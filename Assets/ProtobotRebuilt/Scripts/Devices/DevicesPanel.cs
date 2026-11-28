@@ -23,7 +23,14 @@ namespace Protobot.Devices {
         private const float MinWidth = 640f, MinHeight = 300f, ColumnWidth = 300f;
         // V2: the window's size (drag its edges): cards flow into as many columns as fit.
         private float width = 720f, heightMax = 760f;
-        private int Columns => Mathf.Clamp(Mathf.FloorToInt((width - 30f) / ColumnWidth), 2, 4);   // at least two
+        private int Columns => Mathf.Clamp(Mathf.FloorToInt((width - 30f) / ColumnWidth), docked ? 1 : 2, 4);   // at least two (docked: one)
+        // V2 (build 91, the layout rework): while the simulation runs (not a game), the window is docked on the right,
+        // the full height under the top bar, one column of cards; its left edge sets the width. Pause/Reset/Stop are
+        // on the run bar (Interface/SimulateBar) then.
+        private const string DockWidthKey = "V2.DevicesDockWidth";
+        private const float DockMinWidth = 330f;
+        private bool docked;
+        private RectTransform cube;
         private static DevicesPanel open;
 
         private enum Page { Devices, ThreeWire, Controller }
@@ -94,6 +101,7 @@ namespace Protobot.Devices {
         // ------------------------------------------------------------------ the window
 
         private void Build() {
+            docked = Sandbox.Running && !right && !Game.SkillsGame.Active;
             window = Ui.Panel(transform, "Window", Theme.Panel, 10f).rectTransform;
             window.anchorMin = window.anchorMax = window.pivot = new Vector2(1f, 1f);
             var size = PlayerPrefs.GetString(SizeKey, "").Split(',');
@@ -102,6 +110,7 @@ namespace Protobot.Devices {
                 width = Mathf.Max(MinWidth, sw);
                 heightMax = Mathf.Max(MinHeight, sh);
             }
+            if (docked) width = Mathf.Max(DockMinWidth, PlayerPrefs.GetFloat(DockWidthKey, 420f));
             window.sizeDelta = new Vector2(width, 0f);
             var parts = PlayerPrefs.GetString(PositionKey, "").Split(',');
             window.anchoredPosition = right ? new Vector2(-330f, -(Layout.TopBarBottom + 12f))
@@ -109,7 +118,7 @@ namespace Protobot.Devices {
                   && float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ? new Vector2(x, y)
                 : new Vector2(-450f, -(Layout.TopBarBottom + 12f));
             Ui.Column(window, 8f, new RectOffset(12, 12, 8, 10));
-            window.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            if (!docked) window.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             window.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
 
             // Header: drag it to move the window.
@@ -124,7 +133,7 @@ namespace Protobot.Devices {
             subtitle = Ui.Text(header, "Subtitle", "", Theme.FontSmall, Theme.TextDim);
             subtitle.Size(-1, 30f, 1f);
             simulation = Sandbox.Running;
-            if (simulation) {
+            if (simulation && !docked) {
                 var pause = Ui.Button(header, "Pause", "Pause", null, false, 5f, Theme.FontSmall);
                 pause.onClick.AddListener(() => {
                     if (Sandbox.Instance == null) return;
@@ -151,7 +160,8 @@ namespace Protobot.Devices {
 
             minimizedHide = Ui.Rect("Contents", window);
             Ui.Column(minimizedHide, 8f);
-            minimizedHide.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            if (docked) minimizedHide.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            else minimizedHide.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             tabs = Ui.Rect("Tabs", minimizedHide);
             var tabsLayout = Ui.Row(tabs, 6f);
@@ -161,6 +171,7 @@ namespace Protobot.Devices {
             frame = Ui.Rect("Scroll", minimizedHide);
             frameLayout = frame.gameObject.AddComponent<LayoutElement>();
             frameLayout.preferredHeight = 200f;
+            if (docked) frameLayout.flexibleHeight = 1f;
             frame.gameObject.AddComponent<RectMask2D>();
             content = Ui.Rect("Content", frame);
             content.anchorMin = new Vector2(0f, 1f);
@@ -184,21 +195,49 @@ namespace Protobot.Devices {
             SetMinimized(minimized);
             // Edges and corners to resize it by.
             Grip("Left", new Vector2(0f, 0f), new Vector2(0f, 1f), -1, 0);
-            Grip("Right", new Vector2(1f, 0f), new Vector2(1f, 1f), 1, 0);
-            Grip("Bottom", new Vector2(0f, 0f), new Vector2(1f, 0f), 0, -1);
-            Grip("Bottom Left", Vector2.zero, Vector2.zero, -1, -1);
-            Grip("Bottom Right", new Vector2(1f, 0f), new Vector2(1f, 0f), 1, -1);
+            if (!docked) {   // docked: only the left edge
+                Grip("Right", new Vector2(1f, 0f), new Vector2(1f, 1f), 1, 0);
+                Grip("Bottom", new Vector2(0f, 0f), new Vector2(1f, 0f), 0, -1);
+                Grip("Bottom Left", Vector2.zero, Vector2.zero, -1, -1);
+                Grip("Bottom Right", new Vector2(1f, 0f), new Vector2(1f, 0f), 1, -1);
+            }
             KeepOnScreen();
+            Dock();
         }
 
         private void SetMinimized(bool value) {
             minimized = value;
             PlayerPrefs.SetInt(MinimizedKey, value ? 1 : 0);
             if (minimizedHide != null) minimizedHide.gameObject.SetActive(!value);
+            Dock();
+        }
+
+        // Docked: the full height on the right under the top bar (folded: just its title bar), and the view cube kept
+        // clear of it.
+        private void Dock() {
+            if (!docked || window == null) return;
+            var top = Layout.TopBarBottom + 12f;
+            window.anchorMin = new Vector2(1f, minimized ? 1f : 0f);
+            window.anchorMax = new Vector2(1f, 1f);
+            window.pivot = new Vector2(1f, 1f);
+            window.anchoredPosition = new Vector2(-12f, -top);
+            window.sizeDelta = new Vector2(width, minimized ? 52f : -(top + 12f));
+            if (cube == null) {
+                var canvas = GameObject.Find("Build Canvas");
+                cube = canvas != null ? canvas.transform.Find("Camera Options") as RectTransform : null;
+            }
+            if (cube == null || minimized) return;
+            var a = new Vector3[4];
+            var b = new Vector3[4];
+            window.GetWorldCorners(a);
+            var orbit = cube.Find("Orbit Button") as RectTransform;
+            (orbit != null ? orbit : cube).GetWorldCorners(b);
+            var overlap = b[2].x - (a[0].x - 14f);   // screen pixels (both canvases are overlays)
+            if (overlap > 0.5f) cube.anchoredPosition -= new Vector2(overlap / Mathf.Max(cube.lossyScale.x, 0.0001f), 0f);
         }
 
         private void KeepOnScreen() {
-            if (window == null || Interface.Interface.Root == null) return;
+            if (window == null || Interface.Interface.Root == null || docked) return;
             var root = ((RectTransform)Interface.Interface.Root).rect;
             var p = window.anchoredPosition;
             p.x = Mathf.Clamp(p.x, -root.width + width * 0.3f, 0f);
@@ -213,6 +252,7 @@ namespace Protobot.Devices {
             public void OnPointerDown(PointerEventData e) => moved = false;
 
             public void OnDrag(PointerEventData e) {
+                if (owner.docked) return;
                 moved = true;
                 owner.window.anchoredPosition += e.delta / Mathf.Max(Interface.Interface.Root.lossyScale.x, 0.0001f);
                 owner.KeepOnScreen();
@@ -267,6 +307,7 @@ namespace Protobot.Devices {
             foreach (var update in live) update();
             foreach (var draw in gripDraws) draw();
             UpdateTabs();
+            Dock();
             FitHeight();
             HoverHighlight();
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && MouseOver && !typing && !Sandbox.Running) Close();
@@ -278,7 +319,7 @@ namespace Protobot.Devices {
             var room = rootHeight + window.anchoredPosition.y - 160f;
             var wanted = LayoutUtility.GetPreferredHeight(content);
             // The window's height: what the cards need, up to the size it was given (header, tabs and status: ~145).
-            frameLayout.preferredHeight = Mathf.Clamp(wanted, 60f, Mathf.Max(120f, Mathf.Min(room, heightMax - 145f)));
+            frameLayout.preferredHeight = docked ? 60f : Mathf.Clamp(wanted, 60f, Mathf.Max(120f, Mathf.Min(room, heightMax - 145f)));   // docked: it fills the height
             if (focusKey != null) {
                 var card = cards.FirstOrDefault(c => c.device.Key == focusKey).rect;
                 if (card != null) {
@@ -369,9 +410,9 @@ namespace Protobot.Devices {
         private void UpdateTabs() {
             if (devicesValue == null) return;
             var devices = V5Brain.Devices;
-            devicesValue.text = devices.Count(d => !d.threeWire) + " smart";
+            devicesValue.text = devices.Count(d => !d.threeWire) + (docked ? "" : " smart");   // docked: narrower
             var used = devices.Where(d => d.threeWire && d.OnBrain && d.expander == 0).Sum(d => d.ports);
-            wireValue.text = used + " of 8";
+            wireValue.text = docked ? used + "/8" : used + " of 8";
             controllerValue.text = Controls.DriveModeNames[(int)Controls.Drive];
             var b = V5Brain.Battery;
             batteryValue.text = Mathf.RoundToInt(b * 100f) + "%";
@@ -765,6 +806,11 @@ namespace Protobot.Devices {
 
         private void Resize(Vector2 delta, int dx, int dy) {
             var root = ((RectTransform)Interface.Interface.Root).rect;
+            if (docked) {
+                width = Mathf.Clamp(width - delta.x, DockMinWidth, root.width * 0.6f);
+                Dock();
+                return;
+            }
             if (dx < 0) width = Mathf.Clamp(width - delta.x, MinWidth, root.width - 20f);
             if (dx > 0) {
                 var before = width;
@@ -789,6 +835,10 @@ namespace Protobot.Devices {
                 owner.Resize(e.delta / Mathf.Max(Interface.Interface.Root.lossyScale.x, 0.0001f), dx, dy);
 
             public void OnEndDrag(PointerEventData e) {
+                if (owner.docked) {
+                    PlayerPrefs.SetFloat(DockWidthKey, owner.width);
+                    return;
+                }
                 PlayerPrefs.SetString(SizeKey, owner.width.ToString(CultureInfo.InvariantCulture) + "," + owner.heightMax.ToString(CultureInfo.InvariantCulture));
                 if (!owner.right) {
                     var p = owner.window.anchoredPosition;

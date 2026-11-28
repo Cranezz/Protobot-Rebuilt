@@ -63,6 +63,7 @@ namespace Protobot.Interface {
 
             Overlay.Create(Root);
             TopBar.Create(Root);
+            SimulateBar.Create(Root);   // V2 (build 91): the Simulate workspace's run bar
             ToolRail.Create(Root);
             ToolOptions.Create(Root);
             PartsBrowser.Create(Root);

@@ -68,6 +68,16 @@ if (cmd.StartsWith("card ")) {
     b.onClick.Invoke();
     return "game " + Protobot.Game.SkillsGame.Active + " page " + Protobot.Game.PlayPage.IsOpen;
 }
+if (cmd.StartsWith("bar ")) {
+    var holder = Protobot.Interface.Interface.Root.Find("Simulate Bar");
+    var b = holder.GetComponentsInChildren<UnityEngine.UI.Button>(true).FirstOrDefault(x => x.name == cmd.Substring(4));
+    if (b == null) return "no button";
+    b.onClick.Invoke();
+    var sb = Protobot.Motion.Sandbox.Instance;
+    var dp = GameObject.Find("Devices Panel/Window") as GameObject;
+    var w = dp != null ? (RectTransform)dp.transform : null;
+    return "bar shown " + holder.Find("Bar").gameObject.activeSelf + " paused " + (sb != null && sb.Paused) + " view " + (sb != null ? sb.View.ToString() : "-") + " devices " + (w != null ? w.rect.ToString() : "none");
+}
 if (cmd.StartsWith("shot ")) {
     var t = System.Type.GetType("Protobot.Editor.Playtest, Protobot.Editor");
     return (string)t.GetMethod("Screenshot").Invoke(null, new object[] { cmd.Substring(5) });

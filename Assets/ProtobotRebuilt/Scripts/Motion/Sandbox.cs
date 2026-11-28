@@ -88,6 +88,8 @@ namespace Protobot.Motion {
         // V2: the camera: free, following the robot, or tracking a part or game piece clicked in the view.
         public enum CameraMode { Free, Robot, Part }
         public CameraMode View { get; private set; } = CameraMode.Robot;
+        /// <summary>V2 (build 91): waiting for a click on the part the camera should stay on (the run bar shows it).</summary>
+        public bool Picking => picking;
         private Rigidbody tracked;
         private bool picking;
         private Vector3? lastTarget;
