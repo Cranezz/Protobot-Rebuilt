@@ -19,7 +19,7 @@ namespace Protobot.RobotCode {
     /// marks its line. Examples, and "Open in VS Code" (CodeStore keeps the file in sync).
     /// </summary>
     public class CodePanel : MonoBehaviour {
-        private const string RectKey = "V2.CodePanelRect", PeriodKey = "V2.CodePeriod", TabKey = "V2.CodeTab";
+        private const string PeriodKey = "V2.CodePeriod", TabKey = "V2.CodeTab";
         private const float FontSize = 15f;
         private static CodePanel open;
 
@@ -63,6 +63,48 @@ namespace Protobot.RobotCode {
         private string blocksSource;
 
         public static bool IsOpen => open != null;
+
+        // V2 (build 92, the layout rework): the Code workspace. The window is docked down the left side, the full
+        // height under the top bar (its right edge sets the width, PlayerPrefs `V2.CodeDockWidth`), the robot in the
+        // view beside it; the tool rail, tool options and parts list are hidden meanwhile (they're the Build
+        // workspace's). Close (×) or another workspace leaves it.
+        private const string DockWidthKey = "V2.CodeDockWidth";
+        private const float DockMinWidth = 560f;
+        private float dockWidth;
+
+        /// <summary>How much of the screen's left the docked window takes (canvas units; 0 when closed).</summary>
+        public static float DockedWidth => open != null && open.window != null ? open.dockWidth + 12f : 0f;
+
+        private static readonly string[] BuildChrome = { "Tool Rail", "Tool Options", "Parts Browser" };
+
+        private static void HideBuildChrome(bool hidden) {
+            if (Interface.Interface.Root == null) return;
+            foreach (var name in BuildChrome) {
+                var t = Interface.Interface.Root.Find(name);
+                if (t == null) continue;
+                var group = t.gameObject.GetOrAdd<CanvasGroup>();
+                group.alpha = hidden ? 0f : 1f;
+                group.blocksRaycasts = !hidden;
+                group.interactable = !hidden;
+            }
+        }
+
+        private void Dock() {
+            if (window == null || Interface.Interface.Root == null) return;
+            var root = ((RectTransform)Interface.Interface.Root).rect;
+            dockWidth = Mathf.Clamp(dockWidth, DockMinWidth, Mathf.Max(DockMinWidth, root.width - 320f));
+            var top = Layout.TopBarBottom + 12f;
+            window.anchorMin = new Vector2(0f, 0f);
+            window.anchorMax = new Vector2(0f, 1f);
+            window.pivot = new Vector2(0f, 1f);
+            window.anchoredPosition = new Vector2(12f, -top);
+            window.sizeDelta = new Vector2(dockWidth, -(top + 12f));
+        }
+
+        private void OnDestroy() {
+            if (open == this) open = null;
+            HideBuildChrome(false);
+        }
 
         public static void Open() {
             if (open != null) {
@@ -108,16 +150,10 @@ namespace Protobot.RobotCode {
             var rootRect = ((RectTransform)Interface.Interface.Root).rect;
             window = Ui.Panel(transform, "Window", Theme.Panel, 10f).rectTransform;
             window.anchorMin = window.anchorMax = window.pivot = new Vector2(0f, 1f);
-            var saved = PlayerPrefs.GetString(RectKey, "").Split(',');
-            if (saved.Length == 4 && saved.All(s => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _))) {
-                var v = saved.Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
-                window.anchoredPosition = new Vector2(v[0], v[1]);
-                window.sizeDelta = new Vector2(Mathf.Max(460f, v[2]), Mathf.Max(360f, v[3]));
-            }
-            else {
-                window.anchoredPosition = new Vector2(72f, -(Layout.TopBarBottom + 10f));
-                window.sizeDelta = new Vector2(640f, Mathf.Max(420f, rootRect.height - Layout.TopBarBottom - 60f));
-            }
+            // V2 (build 92): docked on the left (the Code workspace).
+            dockWidth = PlayerPrefs.GetFloat(DockWidthKey, Mathf.Max(640f, rootRect.width * 0.38f));
+            Dock();
+            HideBuildChrome(true);
             var body = (RectTransform)window.GetChild(0);
 
             // Header (drag it to move the window).
@@ -372,11 +408,16 @@ namespace Protobot.RobotCode {
             blocks.onChanged = FromBlocks;
             UpdateMode();
 
-            // Resize from the bottom-right corner.
-            var grip = Ui.Image(window, "Grip", new Color(1f, 1f, 1f, 0.12f), 3f, true).rectTransform;
-            grip.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-3f, 3f), new Vector2(14f, 14f));
+            // V2 (build 92): the right edge sets the docked width.
+            var grip = Ui.Image(window, "Grip", new Color(1f, 1f, 1f, 0f), 0f, true).rectTransform;
+            grip.anchorMin = new Vector2(1f, 0f);
+            grip.anchorMax = new Vector2(1f, 1f);
+            grip.pivot = new Vector2(0.5f, 0.5f);
+            grip.sizeDelta = new Vector2(10f, -24f);
+            grip.anchoredPosition = Vector2.zero;
             grip.gameObject.AddComponent<Resizer>().owner = this;
-            Ui.Tip(grip, "Resize");
+            grip.gameObject.AddComponent<HoverTint>().target = grip.GetComponent<Image>();
+            grip.GetComponent<HoverTint>().hover = new Color(Theme.Accent.r, Theme.Accent.g, Theme.Accent.b, 0.35f);
 
             SetTab(Mathf.Clamp(PlayerPrefs.GetInt(TabKey, 0), 0, 3));
             if (RobotProgram.Current != null) OnState();
@@ -566,10 +607,9 @@ namespace Protobot.RobotCode {
             viewport.gameObject.SetActive(!showBlocks);
             gutterArea.gameObject.SetActive(!showBlocks);
             field.readOnly = isBlocks;   // (the Python of a blocks program is made by its blocks)
-            if (isBlocks && window.sizeDelta.x < 900f) {
-                var rootRect = ((RectTransform)Interface.Interface.Root).rect;
-                window.sizeDelta = new Vector2(Mathf.Min(980f, rootRect.width - window.anchoredPosition.x - 20f), window.sizeDelta.y);
-                KeepOnScreen();
+            if (isBlocks && dockWidth < 900f) {
+                dockWidth = 980f;
+                Dock();
             }
         }
 
@@ -1303,29 +1343,16 @@ namespace Protobot.RobotCode {
 
         // ------------------------------------------------------------------ moving and resizing
 
-        private void KeepOnScreen() {
-            if (window == null || Interface.Interface.Root == null) return;
-            var root = ((RectTransform)Interface.Interface.Root).rect;
-            var p = window.anchoredPosition;
-            p.x = Mathf.Clamp(p.x, -window.sizeDelta.x * 0.7f, root.width - 80f);
-            p.y = Mathf.Clamp(p.y, -root.height + 40f, 0f);
-            window.anchoredPosition = p;
-        }
+        // V2 (build 92): the window is docked (it was a floating window kept on screen, its rect in V2.CodePanelRect).
+        private void KeepOnScreen() => Dock();
 
-        private void SaveRect() {
-            var p = window.anchoredPosition;
-            var s = window.sizeDelta;
-            PlayerPrefs.SetString(RectKey, string.Join(",", new[] { p.x, p.y, s.x, s.y }.Select(v => v.ToString(CultureInfo.InvariantCulture))));
-        }
+        private void SaveRect() => PlayerPrefs.SetFloat(DockWidthKey, dockWidth);
 
         private class Mover : MonoBehaviour, IDragHandler, IEndDragHandler, IPointerDownHandler {
             public CodePanel owner;
             public void OnPointerDown(PointerEventData e) => owner.transform.SetAsLastSibling();
 
-            public void OnDrag(PointerEventData e) {
-                owner.window.anchoredPosition += e.delta / Mathf.Max(Interface.Interface.Root.lossyScale.x, 0.0001f);
-                owner.KeepOnScreen();
-            }
+            public void OnDrag(PointerEventData e) { }   // V2 (build 92): docked, it doesn't move
 
             public void OnEndDrag(PointerEventData e) => owner.SaveRect();
         }
@@ -1335,8 +1362,8 @@ namespace Protobot.RobotCode {
 
             public void OnDrag(PointerEventData e) {
                 var d = e.delta / Mathf.Max(Interface.Interface.Root.lossyScale.x, 0.0001f);
-                var s = owner.window.sizeDelta;
-                owner.window.sizeDelta = new Vector2(Mathf.Max(460f, s.x + d.x), Mathf.Max(360f, s.y - d.y));
+                owner.dockWidth += d.x;
+                owner.Dock();
             }
 
             public void OnEndDrag(PointerEventData e) => owner.SaveRect();

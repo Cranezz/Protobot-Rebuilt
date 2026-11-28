@@ -17,6 +17,10 @@ namespace Protobot.Interface {
         private readonly List<(Sandbox.CameraMode mode, Image background, TextMeshProUGUI label)> views = new();
         private Sandbox counted;
         private float seconds;
+        // Compact (the code window and the devices both docked leave a narrow view): no "Camera" label, short names.
+        private bool compact;
+        private TextMeshProUGUI cameraLabel;
+        private readonly List<(TextMeshProUGUI label, string full, string brief)> names = new();
 
         public static void Create(RectTransform root) {
             Ui.Rect("Simulate Bar", root).Fill().gameObject.AddComponent<SimulateBar>().Build();
@@ -57,19 +61,44 @@ namespace Protobot.Interface {
             Ui.Tip(clock, "Simulated time", null, "Time inside the simulation (it stops while paused).");
             Ui.Divider(bar, true).Size(1f, 22f);
 
-            Ui.Text(bar, "Camera", "Camera", 13f, Theme.TextDim).Size(-1, 34f);
-            View(Sandbox.CameraMode.Robot, "Follow robot", "The camera follows the robot; orbit and zoom round it.");
-            View(Sandbox.CameraMode.Free, "Free", "The camera stays put: orbit, pan and zoom freely.");
-            View(Sandbox.CameraMode.Part, "On a part", "Click a part or a game piece: the camera stays on it.");
+            cameraLabel = Ui.Text(bar, "Camera", "Camera", 13f, Theme.TextDim);
+            cameraLabel.Size(-1, 34f);
+            View(Sandbox.CameraMode.Robot, "Follow robot", "Follow", "The camera follows the robot; orbit and zoom round it.");
+            View(Sandbox.CameraMode.Free, "Free", "Free", "The camera stays put: orbit, pan and zoom freely.");
+            View(Sandbox.CameraMode.Part, "On a part", "Part", "Click a part or a game piece: the camera stays on it.");
             bar.gameObject.SetActive(false);
         }
 
-        private void View(Sandbox.CameraMode mode, string label, string tip) {
+        private void View(Sandbox.CameraMode mode, string label, string brief, string tip) {
             var button = Ui.Button(bar, label, label, () => Sandbox.Instance?.SetCamera(mode), false, 7f, 13f);
             button.transition = Selectable.Transition.None;
             button.Size(-1, 30f);
-            Ui.Tip(button, label, null, tip);
-            views.Add((mode, (Image)button.targetGraphic, button.GetComponentInChildren<TextMeshProUGUI>()));
+            Ui.Tip(button, "Camera: " + label, null, tip);
+            var text = button.GetComponentInChildren<TextMeshProUGUI>();
+            views.Add((mode, (Image)button.targetGraphic, text));
+            names.Add((text, label, brief));
+        }
+
+        private RectTransform cube;
+
+        // How far the view cube's left edge is from the screen's right (canvas units): the bar keeps clear of it.
+        private float CubeInset(float width) {
+            if (cube == null) {
+                var canvas = GameObject.Find("Build Canvas");
+                cube = canvas != null ? canvas.transform.Find("Camera Options/Orbit Button") as RectTransform : null;
+            }
+            if (cube == null || !cube.gameObject.activeInHierarchy) return 0f;
+            var corners = new Vector3[4];
+            cube.GetWorldCorners(corners);
+            var scale = Mathf.Max(transform.lossyScale.x, 0.0001f);
+            return Mathf.Max(0f, width - corners[0].x / scale + 12f);
+        }
+
+        private void SetCompact(bool value) {
+            if (compact == value) return;
+            compact = value;
+            cameraLabel.gameObject.SetActive(!value);
+            foreach (var (label, full, brief) in names) label.text = value ? brief : full;
         }
 
         private void Update() {
@@ -78,6 +107,22 @@ namespace Protobot.Interface {
             if (!shown) {
                 counted = null;
                 return;
+            }
+            // In the middle of the view left between the docked code window and devices, compact when that's narrow,
+            // and drawn over the docked windows.
+            var width = ((RectTransform)transform).rect.width;
+            var left = RobotCode.CodePanel.DockedWidth;
+            var right = Mathf.Max(Devices.DevicesPanel.DockedWidth, CubeInset(width));
+            var room = width - left - right - 24f;
+            if (!compact && bar.rect.width > room) SetCompact(true);
+            else if (compact && bar.rect.width + 170f < room) SetCompact(false);
+            var x = (left - right) / 2f;
+            if (!Mathf.Approximately(bar.anchoredPosition.x, x)) bar.anchoredPosition = new Vector2(x, bar.anchoredPosition.y);
+            var parent = transform.parent;
+            foreach (var name in new[] { "Code Panel", "Devices Panel" }) {
+                var panel = parent.Find(name);
+                if (panel != null && panel.GetSiblingIndex() > transform.GetSiblingIndex())
+                    transform.SetSiblingIndex(panel.GetSiblingIndex());
             }
             var sandbox = Sandbox.Instance;
             if (sandbox != counted) {   // started (or Reset)

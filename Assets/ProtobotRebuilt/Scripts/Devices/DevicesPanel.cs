@@ -31,6 +31,9 @@ namespace Protobot.Devices {
         private const float DockMinWidth = 330f;
         private bool docked;
         private RectTransform cube;
+
+        /// <summary>How much of the screen's right the docked window takes (canvas units; 0 when not docked or folded).</summary>
+        public static float DockedWidth => open != null && open.docked && !open.minimized ? open.width + 12f : 0f;
         private static DevicesPanel open;
 
         private enum Page { Devices, ThreeWire, Controller }
