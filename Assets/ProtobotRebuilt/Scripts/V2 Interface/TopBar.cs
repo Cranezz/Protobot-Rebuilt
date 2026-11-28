@@ -19,6 +19,9 @@ namespace Protobot.Interface {
         public const float Height = 44f;
         public static TopBar Instance { get; private set; }
 
+        /// <summary>V2 (build 93): the weight chip's text ("9.41 lb"), or null.</summary>
+        public static string Weight => Instance != null && Instance.weight != null ? Instance.weight.text : null;
+
         private Transform old;
         private RectTransform bar, openMenu;
         private string openName;
@@ -237,17 +240,6 @@ namespace Protobot.Interface {
         }
 
         private void OnWorkspace(Workspace.Kind kind) {
-            if (kind == Workspace.Kind.Notebook) {
-                // The Notebook workspace's page is still to come: its exports open from a menu under the button.
-                if (openName == "Notebook") {
-                    CloseMenu();
-                    return;
-                }
-                var anchor = spaces.First(s => s.kind == kind).rect;
-                menuButtons["Notebook"] = anchor;
-                OpenMenu("Notebook", anchor, NotebookMenu());
-                return;
-            }
             CloseMenu();
             Workspace.Switch(kind);
         }
@@ -318,15 +310,6 @@ namespace Protobot.Interface {
             new Item { label = "Parts list and cost…", action = Builds.PartsListWindow.Open },
         };
 
-        // V2 (build 89): under the Notebook workspace button until its own page is made.
-        private List<Item> NotebookMenu() => new() {
-            new Item { label = "Save picture…", action = Builds.PictureSaver.Open },
-            new Item { label = "Parts list and cost…", action = Builds.PartsListWindow.Open },
-            new Item { label = "Export 3D model (OBJ, STL)…", action = Builds.ModelExport.Open },
-            new Item { divider = true },
-            new Item { label = "Exploded views, drawings and build", note = true },
-            new Item { label = "instructions are on the way", note = true },
-        };
 
         private static void Flip(Toggle toggle) {
             if (toggle != null) toggle.isOn = !toggle.isOn;
@@ -458,7 +441,7 @@ namespace Protobot.Interface {
             var mouse = Mouse.current;
             var point = mouse != null ? mouse.position.ReadValue() : new Vector2(-1f, -1f);
             foreach (var (kind, background, label, rect) in spaces) {
-                var on = kind == current || (kind == Workspace.Kind.Notebook && openName == "Notebook");
+                var on = kind == current;
                 var over = !on && RectTransformUtility.RectangleContainsScreenPoint(rect, point);
                 var color = on ? Theme.Accent : over ? Theme.Hover : new Color(1f, 1f, 1f, 0f);
                 if (background.color != color) background.color = color;

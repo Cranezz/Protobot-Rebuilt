@@ -11,6 +11,7 @@ namespace Protobot.Interface {
         public static Kind Current {
             get {
                 if (Game.SkillsGame.Active || Game.ReplayViewer.Active || Game.PlayPage.IsOpen) return Kind.Play;
+                if (NotebookPage.IsOpen) return Kind.Notebook;
                 if (RobotCode.CodePanel.IsOpen) return Kind.Code;
                 if (Motion.Sandbox.Running) return Kind.Simulate;
                 return Kind.Build;
@@ -31,6 +32,7 @@ namespace Protobot.Interface {
             if (kind == current && kind != Kind.Play) return;
             if (kind == Kind.Play && current == Kind.Play) return;
             if (current == Kind.Play && !LeavePlay()) return;
+            NotebookPage.Close();
             switch (kind) {
                 case Kind.Build:
                     RobotCode.CodePanel.Close();
@@ -48,6 +50,11 @@ namespace Protobot.Interface {
                     RobotCode.CodePanel.Close();
                     if (Motion.Sandbox.Running) Motion.Sandbox.Stop();
                     Game.PlayPage.Open();
+                    break;
+                case Kind.Notebook:
+                    RobotCode.CodePanel.Close();
+                    if (Motion.Sandbox.Running) Motion.Sandbox.Stop();
+                    NotebookPage.Open();
                     break;
             }
         }

@@ -78,6 +78,14 @@ if (cmd.StartsWith("bar ")) {
     var w = dp != null ? (RectTransform)dp.transform : null;
     return "bar shown " + holder.Find("Bar").gameObject.activeSelf + " paused " + (sb != null && sb.Paused) + " view " + (sb != null ? sb.View.ToString() : "-") + " devices " + (w != null ? w.rect.ToString() : "none");
 }
+if (cmd.StartsWith("nb ")) {
+    var page = UnityEngine.Object.FindFirstObjectByType<Protobot.Interface.NotebookPage>();
+    if (page == null) return "no page";
+    var b = page.GetComponentsInChildren<UnityEngine.UI.Button>().FirstOrDefault(x => x.name == cmd.Substring(3));
+    if (b == null) return "no button " + cmd.Substring(3);
+    b.onClick.Invoke();
+    return "pressed " + cmd.Substring(3) + " page " + Protobot.Interface.NotebookPage.IsOpen;
+}
 if (cmd.StartsWith("shot ")) {
     var t = System.Type.GetType("Protobot.Editor.Playtest, Protobot.Editor");
     return (string)t.GetMethod("Screenshot").Invoke(null, new object[] { cmd.Substring(5) });

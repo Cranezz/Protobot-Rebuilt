@@ -1217,6 +1217,9 @@ namespace Protobot.Online {
                 camera = null;
             }
         }
+
+        /// <summary>V2 (build 93): what the camera draws when it isn't hidden (pictures taken behind a page).</summary>
+        public static int MaskOf(Camera c) => c != null && c == camera && hiders.Count > 0 ? savedMask : c != null ? c.cullingMask : 0;
     }
 
     /// <summary>The Multiplayer screen's backgrounds: pictures in Resources/Online/Backgrounds, one picked at random and
