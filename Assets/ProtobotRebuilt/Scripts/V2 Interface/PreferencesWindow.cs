@@ -174,6 +174,13 @@ namespace Protobot.Interface {
                 choices = new[] { "Off", "On" },
                 get = () => GetBool("Light Mode") ? 1 : 0, set = i => SetSetting("Light Mode", i == 1),
             });
+            // V2 (build 95): centre of gravity and tipping (V2 Interface/AdvancedView).
+            AddRow(new Option {
+                title = "Advanced view",
+                description = "Shows the robot's centre of gravity, the area it stands on, and how hard it can speed up, brake or turn before it tips (in g), in the build and while simulating. Also in the View menu.",
+                choices = new[] { "Off", "On" },
+                get = () => AdvancedView.On ? 1 : 0, set = i => AdvancedView.On = i == 1,
+            });
             Section("Saving");
             AddRow(new Option {
                 title = "Autosave",
