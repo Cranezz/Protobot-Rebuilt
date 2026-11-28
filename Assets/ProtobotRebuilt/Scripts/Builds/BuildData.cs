@@ -26,6 +26,10 @@ namespace Protobot.Builds {
         // V2 (Phase 9): the robot's program (RobotCode.CodeStore: Python source), "" or null when it has none.
         [System.Runtime.Serialization.OptionalField] public string code;
 
+        // V2 (build 97): the net timeline (Builds/Timeline.Serialize): when each part still in the build was placed,
+        // moved and edited.
+        [System.Runtime.Serialization.OptionalField] public string timeline;
+
         public bool CompareData(BuildData data) {
             if (data.parts.Length != parts.Length) {
                 return false;

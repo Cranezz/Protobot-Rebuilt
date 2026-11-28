@@ -61,11 +61,11 @@ namespace Protobot.Builds {
                         connectingObjects.Add(part);
                     }
                     else
-                        GenerateObject(part, buildData);
+                        GenerateObject(part, buildData, true);
                 }
 
                 foreach (ObjectData part in connectingObjects)
-                    GenerateObject(part, buildData);
+                    GenerateObject(part, buildData, true);
 
             }
             
@@ -85,11 +85,13 @@ namespace Protobot.Builds {
         }
 
         /// <summary>V2: one saved part into the build (saved groups place theirs this way).</summary>
-        public static GameObject GeneratePart(ObjectData objectData, BuildData buildData) => GenerateObject(objectData, buildData);
+        public static GameObject GeneratePart(ObjectData objectData, BuildData buildData) => GenerateObject(objectData, buildData, false);
 
-        private static GameObject GenerateObject(ObjectData objectData, BuildData buildData)
+        // V2 (build 97): `keepUid`: the part keeps its lasting id (a build opened); a copy (a saved group) gets a new one.
+        private static GameObject GenerateObject(ObjectData objectData, BuildData buildData, bool keepUid)
         {
             GameObject generatedObject = PartsManager.GeneratePart(objectData.partId, objectData.GetPos(), objectData.GetRot());
+            if (keepUid && objectData.uid > 0 && generatedObject.TryGetComponent(out SavedObject identity)) identity.uid = objectData.uid;
             //there are only 2 versions of Protobot legacy publicly released that I could find most before Beta 1.3.1 are just guesses
             string[] versionsNoColor = new string[] {"1.0", "1.1", "1.1.1", "Beta 1.2", "Beta 1.3", "Beta 1.3.1", "1.3.2", "1.3.3", "1.3.4" };
             //Debug.Log(buildData.version);    
@@ -164,6 +166,7 @@ namespace Protobot.Builds {
             // V2: parts a game left behind (hidden while it's open: not connected to the Brain) are still the build's
             sceneObjs.AddRange(Game.SkillsGame.LeftBehindParts.Where(p => !sceneObjs.Contains(p)));
 
+            Timeline.PrepareIds();   // V2 (build 97): copies made whole get their own ids
             ObjectData[] newParts = new ObjectData[sceneObjs.Count];
 
             for (int i = 0; i < newParts.Length; i++) {
@@ -175,6 +178,7 @@ namespace Protobot.Builds {
                 var eulerAngles = tForm.eulerAngles;
                 newParts[i] = new ObjectData {
                     partId = savedData.id,
+                    uid = Timeline.IdOf(savedData),   // V2 (build 97)
                     states = savedData.state,
 
                     xPos = position.x,
@@ -201,6 +205,7 @@ namespace Protobot.Builds {
                 drive = Motion.Controls.DriveToken,   // V2
                 controller = Devices.V5Controller.Token,   // V2
                 code = RobotCode.CodeStore.Token,   // V2 (Phase 9): the robot's program
+                timeline = Timeline.Serialize(),   // V2 (build 97)
             };
         }
     }
