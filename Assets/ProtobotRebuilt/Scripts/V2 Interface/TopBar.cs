@@ -29,7 +29,8 @@ namespace Protobot.Interface {
         private TextMeshProUGUI title, weight, plastic, size;
         private TMP_Text oldTitle, oldWeight;
         private Image plasticChip, unsavedDot;
-        private Button sizeChip;
+        private Button sizeChip, inspectChip;
+        private TextMeshProUGUI inspectText;
         private LayoutElement titleLayout;
         private Toggle gridToggle, holesToggle, shadowsToggle, fullscreenToggle;
         private readonly List<(Workspace.Kind kind, Image background, TextMeshProUGUI label, RectTransform rect)> spaces = new();
@@ -195,6 +196,12 @@ namespace Protobot.Interface {
             sheetIcon.transform.SetAsFirstSibling();
             Ui.Tip(chip, "Plastic", null, "The polycarbonate in this build, against the rules: click to see it laid out on sheets.");
 
+            // V2 (build 94): the robot rules (Builds/Inspection): "Legal" or how many things to fix; opens the Inspect tab.
+            inspectChip = Chip(right, "Inspect", () => {
+                Workspace.Switch(Workspace.Kind.Build);
+                PartsBrowser.ShowInspect();
+            }, out inspectText);
+            Ui.Tip(inspectChip, "Inspection", null, "The robot checked against this season's robot rules, as at an event: size, motors, electronics, plastic, pneumatics and more. Click for the list.");
             var weightChip = Chip(right, "Weight", Builds.PartsListWindow.Open, out weight);
             Ui.Tip(weightChip, "Weight", null, "The robot's estimated weight, from every part's VEX weight. Click for the parts list and cost.");
             sizeChip = Chip(right, "Size", null, out size);
@@ -471,6 +478,17 @@ namespace Protobot.Interface {
             if (unsavedDot.enabled != unsaved) unsavedDot.enabled = unsaved;
         }
 
+        // V2 (build 94): the inspection chip.
+        private void UpdateInspect() {
+            if (inspectText == null) return;
+            var any = Builds.Inspection.Rows.Count > 1;
+            if (inspectChip.gameObject.activeSelf != any) inspectChip.gameObject.SetActive(any);
+            var problems = Builds.Inspection.Problems;
+            var text = problems == 0 ? "Legal" : problems + " to fix";
+            if (inspectText.text != text) inspectText.text = text;
+            inspectText.color = problems == 0 ? new Color(0.5f, 0.86f, 0.68f, 1f) : Theme.Warning;
+        }
+
         // V2 (build 89): the box round every part, in inches (across x front to back x height).
         private void UpdateSize() {
             if (Motion.Sandbox.Running || Game.SkillsGame.Active) return;
@@ -517,6 +535,7 @@ namespace Protobot.Interface {
             UpdateSpaces();
             UpdateUnsaved();
             UpdateSize();
+            if (plasticFrame % 15 == 7) UpdateInspect();
 
             // Clicking anywhere else closes the menu.
             var mouse = Mouse.current;

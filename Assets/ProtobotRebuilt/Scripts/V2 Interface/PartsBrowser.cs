@@ -79,10 +79,11 @@ namespace Protobot.Interface {
 
             // Header: title, count, fold.
             var header = Ui.Rect("Header", panel).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -12f), new Vector2(inner + 2f, 30f));
-            var title = Ui.Text(header, "Title", "Parts", Theme.FontTitle + 2f, Theme.Text, Theme.Medium);
-            title.rectTransform.Fill(0, 0, 200, 0);
-            countLabel = Ui.Text(header, "Count", "", Theme.FontSmall, Theme.TextFaint);
-            countLabel.rectTransform.Fill(62, 0, 40, 0);
+            // V2 (build 94): two tabs, Parts and Inspect (the robot rules, Builds/Inspection).
+            partsTab = Tab(header, "Parts", 0f, 58f, () => SetInspect(false));
+            inspectTab = Tab(header, "Inspect", 70f, 120f, () => SetInspect(true));
+            countLabel = Ui.Text(header, "Count", "", Theme.FontSmall, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight);
+            countLabel.rectTransform.Fill(200, 0, 40, 0);
             var fold = Ui.Button(header, "Fold", ">", () => SetCollapsed(true), false, 6f, Theme.FontBody);
             ((RectTransform)fold.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
             fold.targetGraphic.color = new Color(1f, 1f, 1f, 0f);
@@ -162,10 +163,65 @@ namespace Protobot.Interface {
             tab.sizeDelta = new Vector2(84f, 34f);
             Ui.Tip(tabButton, "Show parts");
 
+            inspectArea = Ui.Rect("Inspect", panel);
+            inspectArea.anchorMin = Vector2.zero;
+            inspectArea.anchorMax = Vector2.one;
+            inspectArea.offsetMin = new Vector2(14f, 12f);
+            inspectArea.offsetMax = new Vector2(-12f, -50f);
+            inspectView = inspectArea.gameObject.AddComponent<InspectView>();
+            SetInspect(PlayerPrefs.GetInt(InspectKey, 0) == 1);
+
             GameElementPreferences.Changed += Refresh;
             CustomParts.Changed += OnCustomPartsChanged;
             SetCollapsed(PlayerPrefs.GetInt("V2.PartsFolded", 0) == 1);
             SetCategory(category);
+        }
+
+        // ------------------------------------------------------------------ V2 (build 94): the Inspect tab
+
+        private const string InspectKey = "V2.PartsInspect";
+        private RectTransform inspectArea;
+        private InspectView inspectView;
+        private TextMeshProUGUI partsTab, inspectTab;
+        private bool inspecting;
+
+        /// <summary>Opens the panel on its Inspect tab (the top bar's inspection chip).</summary>
+        public static void ShowInspect() {
+            if (Instance == null) return;
+            Instance.SetCollapsed(false);
+            Instance.SetInspect(true);
+        }
+
+        private static TextMeshProUGUI Tab(RectTransform header, string label, float x, float width, System.Action click) {
+            var button = Ui.Button(header, label + " Tab", null, click, false, 6f);
+            button.transition = Selectable.Transition.None;
+            ((Image)button.targetGraphic).color = new Color(1f, 1f, 1f, 0f);
+            ((RectTransform)button.transform).Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(x, 0f), new Vector2(width, 30f));
+            var text = Ui.Text(button.transform, "Label", label, Theme.FontTitle + 2f, Theme.Text, Theme.Medium);
+            text.rectTransform.Fill();
+            text.overflowMode = TextOverflowModes.Overflow;
+            return text;
+        }
+
+        private void SetInspect(bool value) {
+            inspecting = value;
+            PlayerPrefs.SetInt(InspectKey, value ? 1 : 0);
+            search.gameObject.SetActive(!value);
+            rail.gameObject.SetActive(!value);
+            scrollArea.gameObject.SetActive(!value);
+            if (value) footer.gameObject.SetActive(false);
+            countLabel.gameObject.SetActive(!value);
+            inspectArea.gameObject.SetActive(value);
+            if (value) inspectView.Refresh(true);
+        }
+
+        private void LateUpdate() {
+            if (partsTab == null) return;
+            partsTab.color = inspecting ? Theme.TextFaint : Theme.Text;
+            var problems = Builds.Inspection.Problems;
+            var label = problems > 0 ? "Inspect <color=#F6BE6E>" + problems + "</color>" : "Inspect";
+            if (inspectTab.text != label) inspectTab.text = label;
+            inspectTab.color = inspecting ? Theme.Text : Theme.TextFaint;
         }
 
         private void OnDestroy() {
