@@ -28,6 +28,7 @@ namespace Protobot.Interface {
 
         /// <summary>Leaves the workspace the app is in and opens <paramref name="kind"/>.</summary>
         public static void Switch(Kind kind) {
+            HistoryView.Close();   // V2 (build 99)
             var current = Current;
             if (kind == current && kind != Kind.Play) return;
             if (kind == Kind.Play && current == Kind.Play) return;

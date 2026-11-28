@@ -50,7 +50,7 @@ namespace Protobot.InputEvents {
 
             // V2: keyboard shortcuts (1-5 for the tools, Delete, R...) do nothing while a text box is being typed in.
             // V2: and in the simulation sandbox (the keys drive the robot there).
-            if ((TextInput.IsTyping || TextInput.ShortcutsPaused || Motion.Sandbox.Running || (Claimed != null && Claimed(this))) && IsKeyboardShortcut) {
+            if ((TextInput.IsTyping || TextInput.ShortcutsPaused || Motion.Sandbox.Running || Interface.HistoryView.IsOpen || (Claimed != null && Claimed(this))) && IsKeyboardShortcut) {   // V2 (build 99): and while the build's history plays
                 prevPressStatus = IsPressed = false;
                 return;
             }

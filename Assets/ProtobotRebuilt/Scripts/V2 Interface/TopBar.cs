@@ -296,6 +296,7 @@ namespace Protobot.Interface {
             new Item { label = "Shadows", check = shadowsToggle != null && shadowsToggle.isOn, action = () => Flip(shadowsToggle) },
             new Item { label = "Full screen", check = fullscreenToggle != null && fullscreenToggle.isOn, action = () => Flip(fullscreenToggle) },
             new Item { label = "Advanced view", check = AdvancedView.On, action = () => AdvancedView.On = !AdvancedView.On },   // V2 (build 95)
+            new Item { label = "Build history (play it back)", check = HistoryView.IsOpen, action = () => { if (HistoryView.IsOpen) HistoryView.Close(); else HistoryView.Open(); } },   // V2 (build 99)
             new Item { divider = true },
             new Item { label = "Look at the origin", action = () => {
                 // V2 (the original's issue #93): back to the build's middle.

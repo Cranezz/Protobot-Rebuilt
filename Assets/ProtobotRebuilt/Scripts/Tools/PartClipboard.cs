@@ -67,7 +67,7 @@ namespace Protobot.Tools {
         }
 
         private static bool Blocked(Keyboard keyboard) =>
-            TextInput.IsTyping || TextInput.ShortcutsPaused || Motion.Sandbox.Running || Game.SkillsGame.Active || Placement.Instance == null;
+            TextInput.IsTyping || TextInput.ShortcutsPaused || Motion.Sandbox.Running || Game.SkillsGame.Active || Placement.Instance == null || Interface.HistoryView.IsOpen;
 
         private void Update() {
             var keyboard = Keyboard.current;

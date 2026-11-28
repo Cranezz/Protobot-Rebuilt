@@ -80,10 +80,11 @@ namespace Protobot.Interface {
             // Header: title, count, fold.
             var header = Ui.Rect("Header", panel).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -12f), new Vector2(inner + 2f, 30f));
             // V2 (build 94): two tabs, Parts and Inspect (the robot rules, Builds/Inspection).
-            partsTab = Tab(header, "Parts", 0f, 58f, () => SetInspect(false));
-            inspectTab = Tab(header, "Inspect", 70f, 120f, () => SetInspect(true));
+            partsTab = Tab(header, "Parts", 0f, 58f, () => SetTab(0));
+            inspectTab = Tab(header, "Inspect", 70f, 110f, () => SetTab(1));
+            timelineTab = Tab(header, "Timeline", 190f, 96f, () => SetTab(2));   // V2 (build 99)
             countLabel = Ui.Text(header, "Count", "", Theme.FontSmall, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight);
-            countLabel.rectTransform.Fill(200, 0, 40, 0);
+            countLabel.rectTransform.Fill(290, 0, 40, 0);
             var fold = Ui.Button(header, "Fold", ">", () => SetCollapsed(true), false, 6f, Theme.FontBody);
             ((RectTransform)fold.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
             fold.targetGraphic.color = new Color(1f, 1f, 1f, 0f);
@@ -169,7 +170,13 @@ namespace Protobot.Interface {
             inspectArea.offsetMin = new Vector2(14f, 12f);
             inspectArea.offsetMax = new Vector2(-12f, -50f);
             inspectView = inspectArea.gameObject.AddComponent<InspectView>();
-            SetInspect(PlayerPrefs.GetInt(InspectKey, 0) == 1);
+            timelineArea = Ui.Rect("Timeline", panel);
+            timelineArea.anchorMin = Vector2.zero;
+            timelineArea.anchorMax = Vector2.one;
+            timelineArea.offsetMin = new Vector2(14f, 12f);
+            timelineArea.offsetMax = new Vector2(-12f, -50f);
+            timelineView = timelineArea.gameObject.AddComponent<TimelineView>();
+            SetTab(Mathf.Clamp(PlayerPrefs.GetInt(InspectKey, 0), 0, 2));
 
             GameElementPreferences.Changed += Refresh;
             CustomParts.Changed += OnCustomPartsChanged;
@@ -180,16 +187,18 @@ namespace Protobot.Interface {
         // ------------------------------------------------------------------ V2 (build 94): the Inspect tab
 
         private const string InspectKey = "V2.PartsInspect";
-        private RectTransform inspectArea;
+        private RectTransform inspectArea, timelineArea;
         private InspectView inspectView;
-        private TextMeshProUGUI partsTab, inspectTab;
-        private bool inspecting;
+        private TimelineView timelineView;   // V2 (build 99)
+        private TextMeshProUGUI partsTab, inspectTab, timelineTab;
+        private int tabShown;   // 0 parts, 1 inspect, 2 timeline
+        private bool inspecting => tabShown == 1;
 
         /// <summary>Opens the panel on its Inspect tab (the top bar's inspection chip).</summary>
         public static void ShowInspect() {
             if (Instance == null) return;
             Instance.SetCollapsed(false);
-            Instance.SetInspect(true);
+            Instance.SetTab(1);
         }
 
         private static TextMeshProUGUI Tab(RectTransform header, string label, float x, float width, System.Action click) {
@@ -203,21 +212,32 @@ namespace Protobot.Interface {
             return text;
         }
 
-        private void SetInspect(bool value) {
-            inspecting = value;
-            PlayerPrefs.SetInt(InspectKey, value ? 1 : 0);
-            search.gameObject.SetActive(!value);
-            rail.gameObject.SetActive(!value);
-            scrollArea.gameObject.SetActive(!value);
-            if (value) footer.gameObject.SetActive(false);
-            countLabel.gameObject.SetActive(!value);
-            inspectArea.gameObject.SetActive(value);
-            if (value) inspectView.Refresh(true);
+        /// <summary>V2 (build 99): opens the panel on its Timeline tab.</summary>
+        public static void ShowTimeline() {
+            if (Instance == null) return;
+            Instance.SetCollapsed(false);
+            Instance.SetTab(2);
+        }
+
+        private void SetTab(int tab) {
+            tabShown = tab;
+            PlayerPrefs.SetInt(InspectKey, tab);
+            var parts = tab == 0;
+            search.gameObject.SetActive(parts);
+            rail.gameObject.SetActive(parts);
+            scrollArea.gameObject.SetActive(parts);
+            if (!parts) footer.gameObject.SetActive(false);
+            countLabel.gameObject.SetActive(parts);
+            inspectArea.gameObject.SetActive(tab == 1);
+            timelineArea.gameObject.SetActive(tab == 2);
+            if (tab == 1) inspectView.Refresh(true);
+            if (tab == 2) timelineView.Refresh(true);
         }
 
         private void LateUpdate() {
             if (partsTab == null) return;
-            partsTab.color = inspecting ? Theme.TextFaint : Theme.Text;
+            partsTab.color = tabShown == 0 ? Theme.Text : Theme.TextFaint;
+            timelineTab.color = tabShown == 2 ? Theme.Text : Theme.TextFaint;
             var problems = Builds.Inspection.Problems;
             var label = problems > 0 ? "Inspect <color=#F6BE6E>" + problems + "</color>" : "Inspect";
             if (inspectTab.text != label) inspectTab.text = label;
@@ -819,6 +839,10 @@ namespace Protobot.Interface {
         private PartGenerator Generator => SelectedType != null ? SelectedType.GetComponent<PartGenerator>() : null;
 
         private void StartPlacing() {
+            if (HistoryView.IsOpen) {   // V2 (build 99): the history only looks
+                Interface.Say("Close the build history to place parts", false);
+                return;
+            }
             var generator = Generator;
             if (generator == null || placement == null) return;
             placement.StartPlacing(new PartPlacementData(generator, SelectedType, placement.transform));

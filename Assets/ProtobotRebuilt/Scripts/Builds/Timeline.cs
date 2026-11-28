@@ -65,6 +65,9 @@ namespace Protobot.Builds {
 
         // ------------------------------------------------------------------ ids
 
+        /// <summary>Something else about the build changed (a version saved): saving and recovery copies follow.</summary>
+        public static void Touch() => Version++;
+
         /// <summary>Gives copies made whole their own ids (before saving).</summary>
         public static void PrepareIds() => Unshare(Parts().ToList());
 

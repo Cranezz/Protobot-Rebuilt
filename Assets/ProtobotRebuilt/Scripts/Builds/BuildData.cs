@@ -30,6 +30,9 @@ namespace Protobot.Builds {
         // moved and edited.
         [System.Runtime.Serialization.OptionalField] public string timeline;
 
+        // V2 (build 99): named versions of the build (Builds/Versions), as JSON.
+        [System.Runtime.Serialization.OptionalField] public string versions;
+
         public bool CompareData(BuildData data) {
             if (data.parts.Length != parts.Length) {
                 return false;
@@ -37,6 +40,7 @@ namespace Protobot.Builds {
             if ((data.drive ?? "") != (drive ?? "")) return false;   // V2
             if ((data.controller ?? "") != (controller ?? "")) return false;   // V2
             if ((data.code ?? "") != (code ?? "")) return false;   // V2 (Phase 9)
+            if ((data.versions ?? "") != (versions ?? "")) return false;   // V2 (build 99): a version saved or removed
 
             foreach (ObjectData part in parts) {
                 if (!data.parts.Contains(part))

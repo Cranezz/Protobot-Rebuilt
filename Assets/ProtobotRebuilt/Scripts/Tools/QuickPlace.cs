@@ -90,7 +90,7 @@ namespace Protobot.Tools {
 
         private static bool Blocked(Keyboard keyboard) =>
             TextInput.IsTyping || TextInput.ShortcutsPaused || keyboard.altKey.isPressed || Motion.Sandbox.Running || Game.SkillsGame.Active
-            || Camera.main == null || Placement.Instance == null;
+            || Camera.main == null || Placement.Instance == null || Interface.HistoryView.IsOpen;
 
         private void Update() {
             var keyboard = Keyboard.current;
