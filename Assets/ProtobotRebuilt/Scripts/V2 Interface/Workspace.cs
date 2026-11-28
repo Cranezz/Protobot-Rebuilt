@@ -10,7 +10,7 @@ namespace Protobot.Interface {
 
         public static Kind Current {
             get {
-                if (Game.SkillsGame.Active || Game.ReplayViewer.Active) return Kind.Play;
+                if (Game.SkillsGame.Active || Game.ReplayViewer.Active || Game.PlayPage.IsOpen) return Kind.Play;
                 if (RobotCode.CodePanel.IsOpen) return Kind.Code;
                 if (Motion.Sandbox.Running) return Kind.Simulate;
                 return Kind.Build;
@@ -47,13 +47,14 @@ namespace Protobot.Interface {
                 case Kind.Play:
                     RobotCode.CodePanel.Close();
                     if (Motion.Sandbox.Running) Motion.Sandbox.Stop();
-                    Game.GameUi.OpenPlay();
+                    Game.PlayPage.Open();
                     break;
             }
         }
 
         // An online match is left from its own menu (leaving it here would drop the player by accident).
         private static bool LeavePlay() {
+            Game.PlayPage.Close();
             if (Game.ReplayViewer.Active) {
                 Game.ReplayViewer.Instance.Close();
                 return true;

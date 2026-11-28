@@ -60,6 +60,14 @@ if (cmd.StartsWith("flip ")) {
     buttons[i].onClick.Invoke();
     return "flipped " + buttons[i].name;
 }
+if (cmd.StartsWith("card ")) {
+    var page = UnityEngine.Object.FindFirstObjectByType<Protobot.Game.PlayPage>();
+    if (page == null) return "no page";
+    var b = page.GetComponentsInChildren<UnityEngine.UI.Button>().FirstOrDefault(x => x.name == cmd.Substring(5));
+    if (b == null) return "no card " + cmd.Substring(5);
+    b.onClick.Invoke();
+    return "game " + Protobot.Game.SkillsGame.Active + " page " + Protobot.Game.PlayPage.IsOpen;
+}
 if (cmd.StartsWith("shot ")) {
     var t = System.Type.GetType("Protobot.Editor.Playtest, Protobot.Editor");
     return (string)t.GetMethod("Screenshot").Invoke(null, new object[] { cmd.Substring(5) });

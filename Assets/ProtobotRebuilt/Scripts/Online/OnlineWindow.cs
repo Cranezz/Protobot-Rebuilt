@@ -34,6 +34,13 @@ namespace Protobot.Online {
             AgeCheck.Ensure(() => { if (screen != null) screen.Refresh(true); }, () => { if (screen != null) screen.BackToMenu(); });
         }
 
+        /// <summary>V2 (build 89): straight to a page (the Play workspace's Host a match, Events).</summary>
+        public static void OpenPage(OnlineScreen.Page page) {
+            if (screen == null) screen = OnlineScreen.Create();
+            screen.Show(MatchSessions.Current != null && page == OnlineScreen.Page.Host ? OnlineScreen.Page.Lobby : page);
+            AgeCheck.Ensure(() => { if (screen != null) screen.Refresh(true); }, () => { if (screen != null) screen.BackToMenu(); });
+        }
+
         /// <summary>V2: the Profile page (the home menu's profile card).</summary>
         public static void OpenProfile() {
             if (screen == null) screen = OnlineScreen.Create();

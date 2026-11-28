@@ -1,4 +1,2 @@
-var go = Protobot.PartsManager.FindLoadedObjects()[0];
-var c = go.GetComponent<Renderer>().bounds.center;
-Protobot.PivotCamera.Main.SetTransform(c, new Vector3(15f, 90f, 0f), -7f);
-return "at " + c;
+var c = Camera.main;
+return "fov " + c.fieldOfView + " aspect " + c.aspect + " ortho " + c.orthographic + " physical " + c.usePhysicalProperties + " pixel " + c.pixelWidth + "x" + c.pixelHeight + " rect " + c.rect + " name " + c.name;

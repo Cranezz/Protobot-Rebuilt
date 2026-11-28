@@ -160,70 +160,12 @@ namespace Protobot.Game {
             }
         }
 
+        /// <summary>V2 (build 89): the Play workspace's page (it replaced the "Play a game" window).</summary>
         public static void OpenPlay() {
             if (SkillsGame.Active) return;
-            var games = GameDefinition.All();
-            if (games.Length == 0) {
-                Interface.Interface.Say("No game is installed (Tools > Protobot > Build Game Definitions)", false);
-                return;
-            }
-            var dialog = Dialog.Open("Play a game", new Vector2(660f, 470f));
-            var body = dialog.Body;
-            Ui.Column(body, 10f);
-            var chosen = 0;
-            var light = GraphicsSettingsManager.Current != null && GraphicsSettingsManager.Current.preset <= GraphicsPreset.Low;
-
-            var intro = Ui.Text(body, "Intro", "Put your robot on a competition field and drive it. Robot Skills: one robot, one minute, as many points as you can.", Theme.FontBody, Theme.TextDim);
-            intro.textWrappingMode = TextWrappingModes.Normal;
-            intro.Size(-1, 44f);
-
-            var gameRow = Dialog.Row(body, "Game", 40f, 130f);
-            Popup.Choice(gameRow, games.Select(g => g.Name).ToArray(), 0, i => chosen = i, 380f);
-
-            // V2: Robot Skills or a match (practice on your own), each with its own start, preload and timing.
-            var modeRow = Dialog.Row(body, "Mode", 40f, 130f);
-            var modeChoice = 0;
-            // V2 (Phase 9): Programming Skills: the robot's program drives the whole minute.
-            Popup.Choice(modeRow, new[] { "Driving Skills · 1:00", "Programming Skills · 1:00", "Match practice · 0:15 + 1:45" }, 0, i => modeChoice = i, 380f);
-            var later = Ui.Text(body, "Later", "Programming Skills: the robot's program (Code in the top bar) drives the whole minute. Match practice starts like a match: one Quadrant on your Alliance's side, your Alliance's preload. Against other players: Multiplayer.", Theme.FontSmall, Theme.TextFaint);
-            later.margin = new Vector4(138, 0, 0, 0);
-            later.textWrappingMode = TextWrappingModes.Normal;
-            later.Size(-1, 50f);
-
-            var robotRow = Dialog.Row(body, "Robot", 40f, 130f);
-            var manager = Object.FindAnyObjectByType<Builds.BuildsManager>();
-            var count = Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None).Count(s => s.gameObject.activeInHierarchy && !s.gameObject.IsDeleted());
-            var name = manager != null && !string.IsNullOrEmpty(manager.buildPath) ? System.IO.Path.GetFileNameWithoutExtension(manager.buildPath) : "This build (not saved)";
-            var robot = Ui.Text(robotRow, "Robot", count > 0 ? $"{name} · {count} parts" : "Nothing built yet", Theme.FontBody, count > 0 ? Theme.Text : Theme.Danger, Theme.Medium);
-            robot.Size(-1, 40f, 1f);
-            var open = Ui.Button(robotRow, "Open", "Open a build…", () => {
-                dialog.Close();
-                if (manager != null) manager.OpenBuild();
-                Interface.Interface.Say("Open your robot, then File > Play game… again", false);
-            }, false, 6f);
-            open.Size(-1, 34f);
-
-            var fieldRow = Dialog.Row(body, "Field", 40f, 130f);
-            Popup.Choice(fieldRow, new[] { "Full detail", "Light (faster)" }, light ? 1 : 0, i => light = i == 1, 220f);
-            var fieldNote = Ui.Text(body, "Field Note", "Light draws a fifth of the triangles: pick it on integrated graphics and old cards.", Theme.FontSmall, Theme.TextFaint);
-            fieldNote.margin = new Vector4(138, 0, 0, 0);
-            fieldNote.textWrappingMode = TextWrappingModes.Normal;
-            fieldNote.Size(-1, 34f);
-
-            // V2: online matches (Online/OnlineWindow).
-            var online = Ui.Button(dialog.Footer, "Online", "Multiplayer…", () => {
-                dialog.Close();
-                Online.OnlineWindow.Open();
-            }, false, 6f);
-            online.Size(-1f, 36f);
-            var cancel = Ui.Button(dialog.Footer, "Cancel", "Cancel", dialog.Close, false, 6f);
-            cancel.Size(-1f, 36f);
-            var start = Ui.Button(dialog.Footer, "Start", "Set up the field", () => {
-                dialog.Close();
-                SkillsGame.Open(games[chosen], light, modeChoice == 2 ? SkillsGame.Mode.Match : modeChoice == 1 ? SkillsGame.Mode.Programming : SkillsGame.Mode.Skills);
-            }, true, 6f);
-            start.Size(-1f, 36f);
-            start.interactable = count > 0;
+            RobotCode.CodePanel.Close();
+            if (Motion.Sandbox.Running) Motion.Sandbox.Stop();
+            PlayPage.Open();
         }
 
         // ------------------------------------------------------------------ setup

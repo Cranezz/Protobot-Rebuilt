@@ -51,8 +51,11 @@ namespace Protobot.Interface {
 
         private void Update() {
             if (++frame % 30 == 1) Place();
-            foreach (var (source, background, icon, _) in buttons) {
-                if (source == null) continue;
+            // Not on the game's field (its grid stays hidden) or in a replay.
+            var shown = !Game.SkillsGame.Active && !Game.ReplayViewer.Active;
+            foreach (var (source, background, icon, rect) in buttons) {
+                if (rect.gameObject.activeSelf != shown) rect.gameObject.SetActive(shown);
+                if (source == null || !shown) continue;
                 var on = source.isOn;
                 var color = on ? Theme.Accent : Theme.PanelRaised;
                 if (background.color != color) background.color = color;

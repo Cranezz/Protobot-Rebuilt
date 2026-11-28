@@ -18,5 +18,7 @@ L "flip 0"; sleep 1; L "menu View"; L "close"; L "flip 0"
 L "click Simulate"; sleep 6; L "state"; L "shot layout_sim"
 L "click Code"; sleep 3; L "state"; L "shot layout_code"
 L "click Build"; sleep 4; L "state"
-L "click Play"; sleep 2; L "state"; L "shot layout_play"
+L "click Play"; sleep 2; L "state" | head -1; L "shot layout_play"
+L "click Code"; sleep 2; L "state" | head -1
+L "click Play"; sleep 1; L "click Build"; sleep 1; L "state" | head -1
 grep -a "NullReference\|MissingReference\|Exception" "$LOG" | tail -8
