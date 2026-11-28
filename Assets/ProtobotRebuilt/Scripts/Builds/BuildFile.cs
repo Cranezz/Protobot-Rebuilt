@@ -49,13 +49,13 @@ namespace Protobot.Builds {
         }
 
         public static string BackupFolder => Path.Combine(Application.persistentDataPath, "Backups");
-        private const int BackupsKept = 10;
-        private static readonly TimeSpan BackupEvery = TimeSpan.FromMinutes(10);
+        private const int BackupsKept = 12;   // V2 (build 98): an hour back (was 10, every 10 minutes)
+        private static readonly TimeSpan BackupEvery = TimeSpan.FromMinutes(5);
 
         /// <summary>
         /// V2 (the original's issue #82, broken files losing parts): before a build file is replaced, the old one is
-        /// copied to Backups/&lt;build name&gt;/&lt;time&gt;.pbb, at most every 10 minutes (autosave saves every minute),
-        /// keeping the newest 10.
+        /// copied to Backups/&lt;build name&gt;/&lt;time&gt;.pbb, at most every 5 minutes (autosave saves every minute or
+        /// after every change), keeping the newest 12.
         /// </summary>
         private static void Backup(string path) {
             try {

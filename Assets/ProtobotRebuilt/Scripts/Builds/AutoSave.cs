@@ -5,7 +5,8 @@ using UnityEngine.UI;
 
 namespace Protobot.Builds {
     // V2: saving reminders and autosave.
-    // - Autosave (File > Autosave, remembered): every minute, a build with changes that has a file is saved to it.
+    // - Autosave (File > Autosave, remembered): every minute, or (V2, build 98) 2 s after each change, a build with
+    //   changes that has a file is saved to it (quietly).
     // - A new build that's been worked on for a couple of minutes without a file gets a notice: save it now, and
     //   optionally turn on autosave.
     // - With autosave off, 20 minutes of unsaved changes bring a reminder (and again every 20 minutes).
@@ -24,12 +25,26 @@ namespace Protobot.Builds {
         private RectTransform notice;
 
         public static bool Enabled {
-            get => PlayerPrefs.GetInt(EnabledKey, 0) == 1;
+            get => PlayerPrefs.GetInt(EnabledKey, 0) >= 1;
             set {
-                PlayerPrefs.SetInt(EnabledKey, value ? 1 : 0);
+                PlayerPrefs.SetInt(EnabledKey, value ? Mathf.Max(1, PlayerPrefs.GetInt(EnabledKey, 0)) : 0);
                 if (instance != null) instance.lastAutoSave = Time.unscaledTime;
             }
         }
+
+        // V2 (build 98): 0 off, 1 every minute, 2 after every change.
+        public enum Mode { Off, EveryMinute, EveryChange }
+        public static Mode Current {
+            get => (Mode)Mathf.Clamp(PlayerPrefs.GetInt(EnabledKey, 0), 0, 2);
+            set {
+                PlayerPrefs.SetInt(EnabledKey, (int)value);
+                if (instance != null) instance.lastAutoSave = Time.unscaledTime;
+            }
+        }
+
+        private int seenTimeline;
+        private float changedAt = -1f;
+        private const float ChangeDelay = 2f;
 
         public static void Create(Transform root) => root.gameObject.AddComponent<AutoSave>();
 
@@ -61,9 +76,22 @@ namespace Protobot.Builds {
             var now = Time.unscaledTime;
             var hasFile = builds.buildPath != "";
 
+            // V2 (build 98): after every change: 2 s after the timeline last changed.
+            // (the wall clock, as the recovery copy's: frame time stands still while the app is paused or stepped)
+            var wall = Time.realtimeSinceStartup;
+            if (Timeline.Version != seenTimeline) {
+                seenTimeline = Timeline.Version;
+                changedAt = wall;
+            }
+            if (Current == Mode.EveryChange && hasFile && changedAt > 0f && wall - changedAt >= ChangeDelay && !Motion.Sandbox.Running) {
+                changedAt = -1f;
+                lastAutoSave = now;
+                if (builds.HasUnsavedChanges() && Interface.Dialog.OpenCount == 0 && !Polycarb.SheetEditor.IsOpen) builds.SaveQuietly();
+                return;
+            }
             if (Enabled && hasFile && now - lastAutoSave >= Interval) {
                 lastAutoSave = now;
-                if (builds.HasUnsavedChanges() && Interface.Dialog.OpenCount == 0 && !Polycarb.SheetEditor.IsOpen) builds.Save();
+                if (builds.HasUnsavedChanges() && Interface.Dialog.OpenCount == 0 && !Polycarb.SheetEditor.IsOpen) builds.SaveQuietly();
                 return;
             }
             // Checking for changes reads the whole build: only now and then.

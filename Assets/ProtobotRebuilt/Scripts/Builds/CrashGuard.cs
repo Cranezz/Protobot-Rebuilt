@@ -11,9 +11,9 @@ namespace Protobot.Builds {
     // V2: keeping work safe and bugs reported.
     // - A bug log (persistentDataPath/Logs/bugs.log): every error with the time, version, computer, tool, build and
     //   the last 80 lines logged before it (repeats counted, not copied).
-    // - A recovery copy of the open build (Recovery/recovery.pbb + .json: which build, when) every minute while it
-    //   has unsaved changes, and at once when an error happens (in case it's about to crash). The user's own file
-    //   is never touched.
+    // - A recovery copy of the open build (Recovery/recovery.pbb + .json: which build, when) about 2 s after each
+    //   change (V2, build 98: was every minute), every minute while it has unsaved changes, and at once when an error
+    //   happens (in case it's about to crash). The user's own file is never touched.
     // - A marker while the app runs, removed when it closes normally: found at the next start, the app closed
     //   unexpectedly, and if there's a recovery copy it's offered ("saved 12 seconds before it closed"). Opening
     //   that build later offers it again while the copy is newer than the file.
@@ -122,6 +122,17 @@ namespace Protobot.Builds {
                 nextErrorSave = now + 10f;
                 SaveRecovery(true);
             }
+            // V2 (build 98): soon after each change (the timeline records one), once things have been still for 2 s.
+            if (Timeline.Version != savedTimeline) {
+                savedTimeline = Timeline.Version;
+                changedAt = now;
+                changePending = true;
+            }
+            if (changePending && now - changedAt >= ChangeDelay) {
+                changePending = false;
+                nextSave = now + 60f;
+                SaveRecovery(false);
+            }
             if (now >= nextSave) {
                 nextSave = now + 60f;
                 SaveRecovery(false);
@@ -144,6 +155,10 @@ namespace Protobot.Builds {
         // ------------------------------------------------------------------ recovery copies
 
         private static BuildsManager Manager => FindAnyObjectByType<BuildsManager>();
+        private int savedTimeline;
+        private float changedAt;
+        private bool changePending;
+        private const float ChangeDelay = 2f;
 
         private static void SaveRecovery(bool afterError) {
             try {

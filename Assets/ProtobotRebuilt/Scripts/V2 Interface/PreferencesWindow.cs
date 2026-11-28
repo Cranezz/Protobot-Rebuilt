@@ -184,9 +184,9 @@ namespace Protobot.Interface {
             Section("Saving");
             AddRow(new Option {
                 title = "Autosave",
-                description = "Saves the open build every minute once it has a file (File > Save as…). A copy of each save is kept in the backups folder (Edit > Open backups folder): the last 10, one every 10 minutes.",
-                choices = new[] { "Off", "Every minute" },
-                get = () => Builds.AutoSave.Enabled ? 1 : 0, set = i => Builds.AutoSave.Enabled = i == 1,
+                description = "Saves the open build to its file once it has one (File > Save as…): every minute, or a couple of seconds after every change. A copy is kept in the backups folder (File > Open backups folder) every 5 minutes, the last 12. Whatever you choose, a recovery copy is made a couple of seconds after every change, so a crash loses almost nothing.",
+                choices = new[] { "Off", "Every minute", "After every change" },
+                get = () => (int)Builds.AutoSave.Current, set = i => Builds.AutoSave.Current = (Builds.AutoSave.Mode)i,
             });
             // V2 (build 85): Discord Rich Presence (Online/DiscordPresence).
             Section("Discord");

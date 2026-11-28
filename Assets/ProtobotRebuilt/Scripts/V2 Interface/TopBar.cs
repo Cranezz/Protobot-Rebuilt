@@ -259,7 +259,8 @@ namespace Protobot.Interface {
             new Item { divider = true },
             new Item { label = "Save", shortcut = Key("Save"), action = () => Press(OldButton("File Menu/Save Button")) },
             new Item { label = "Save as…", action = () => Press(OldButton("File Menu/Save As Button")) },
-            new Item { label = Builds.AutoSave.Enabled ? "Autosave every minute: on" : "Autosave every minute: off", action = Builds.AutoSave.Toggle },
+            new Item { label = "Autosave: " + (Builds.AutoSave.Current == Builds.AutoSave.Mode.EveryChange ? "after every change" : Builds.AutoSave.Current == Builds.AutoSave.Mode.EveryMinute ? "every minute" : "off") + "…",
+                       action = () => SettingsWindow.Open(SettingsWindow.Section.Preferences) },   // V2 (build 98): three choices, in Preferences
             new Item { label = "Open backups folder", action = () => {
                 System.IO.Directory.CreateDirectory(Builds.BuildFile.BackupFolder);
                 Application.OpenURL("file:///" + Builds.BuildFile.BackupFolder.Replace('\\', '/'));

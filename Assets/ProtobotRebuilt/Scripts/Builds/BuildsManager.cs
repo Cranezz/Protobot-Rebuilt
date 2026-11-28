@@ -87,6 +87,15 @@ namespace Protobot.Builds {
         
         public void Save() => SaveThen(null);
 
+        /// <summary>V2 (build 98): saves without the "Saved" notice (autosave after every change).</summary>
+        public void SaveQuietly() {
+            quiet = true;
+            try { SaveThen(null); }
+            finally { quiet = false; }
+        }
+
+        private bool quiet;
+
         // V2: saving may first ask about custom parts (old-format files): what comes after (quitting, opening
         // another build) waits for the answer.
         private void SaveThen(Action then) {
@@ -106,7 +115,7 @@ namespace Protobot.Builds {
                 Interface.Interface.Say("Couldn't save the build: " + e.Message, false);
                 return;
             }
-            Interface.Interface.Announce("Saved " + PathToFileName(buildPath));
+            if (!quiet) Interface.Interface.Announce("Saved " + PathToFileName(buildPath));
 
             savedBuildData = sceneBuildData;
             OnSaveBuild?.Invoke(sceneBuildData);
