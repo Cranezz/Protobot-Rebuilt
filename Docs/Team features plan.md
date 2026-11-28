@@ -79,12 +79,12 @@ A switch in Settings > Preferences ("Advanced view") and a small panel in Simula
 - **Live forces** in Simulate: wheel pushes on the floor, motor torque and current, string and chain pulls (already
   labelled), contact pushes.
 
-**Tipping that really happens.** Tested 2026-11-28 with the demo robot, arm up: a hard reversal from 49 in/s pitches
-it 4° (weight shift works); a full-power launch from rest doesn't lift the nose at all. The drivetrain's wheels are
-still spun by setting their speed each step, so the motors' push back on the chassis (what lifts a fast robot's
-nose) is missing. Plan: drive the drivetrain through its hinge drives, as arms and winches already are, check
-traction wheels' grip against VEX's, then prove it with a tall test robot (a cascade lift raised on a fast
-drivetrain) against the tipping formula above. A raised lift on a 600 rpm drive should wheelie; the demo robot shouldn't.
+**Tipping that really happens.** Checked 2026-11-28 (`Tools/AgentTesting/cs/t_wheelie.cs`): the drivetrain already
+pushes back on the chassis (each step the motors' spin change is applied to the frame as the opposite torque), so a
+robot tips when the advanced view says it should. The demo robot (speeding up tips past 2.17 g, braking past 0.44 g):
+a full-power launch doesn't lift it, a stop at up to 0.91 g dips the nose 1.3°. With 4 kg put 16" up near the rear axle
+(speeding up tips past 0.38 g) the same launch flips it (56° nose up since build 96; 10.7° before), and with 3 kg 12" up (0.68 g) it only lifts 1°. Braking was soft (wheels chattering between locked and spinning, ~0.5 g):
+fixed in build 96 by handing the floor's twist on a driven wheel to its gear train; a stop is now ~0.9 g.
 
 ## 4. Mechanism check (rough version first)
 

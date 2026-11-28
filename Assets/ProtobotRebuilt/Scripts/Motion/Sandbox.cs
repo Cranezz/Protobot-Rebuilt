@@ -170,6 +170,17 @@ namespace Protobot.Motion {
         private readonly List<Slide> slides = new();
         private readonly List<Wheel> omnis = new();
         private readonly HashSet<Rigidbody> driven = new();   // V2: bodies in a gear train
+        // V2 (build 96): the floor's twist on a driven wheel (its grip impulse about the wheel's middle), handed to the
+        // wheel's gear train (Turn) instead of spinning the wheel: the light wheel took the robot-sized grip at its rim and
+        // spun past the floor (78 in/s at a robot speed of 43 while stopping), then the train locked it again, so a robot
+        // in brake mode stopped at ~0.5 g with its wheels chattering. Through the train the motor and the floor are
+        // solved together, as the gearbox holds the real wheel. Tests turn it off to compare (t_wheelie.cs).
+        private readonly Dictionary<Rigidbody, Vector3> groundTwist = new();
+        internal static bool GripThroughMotors = true;
+        // ...only while the train drives, or brakes from more than BrakeBand of its free speed: a robot standing still
+        // keeps the contact-point grip and the gearbox hold it was tuned with (through the train it crept 0.6" and
+        // turned 11° in 8 s).
+        private readonly HashSet<Rigidbody> gripThrough = new();
         private readonly List<Renderer> hidden = new();
         private readonly Dictionary<Renderer, Renderer> sourceOf = new();   // V2: a copy -> the build renderer it draws (replays)
 
@@ -1935,6 +1946,7 @@ namespace Protobot.Motion {
             if (!Puppet) RobotCode.RobotProgram.Step(Time.fixedDeltaTime);   // V2 (Phase 9): robot code, before the trains turn
             foreach (var train in trains)
                 if (!train.rotors.Any(r => r.rb != null && r.rb.isKinematic)) Turn(train);   // V2: (another computer drives that robot)
+            groundTwist.Clear();   // V2 (build 96): used by the trains (a wheel in no train keeps nothing)
             RunChains(Time.fixedDeltaTime);
             foreach (var slide in slides) slide.rod.WakeUp();
             Omnis();
@@ -2014,13 +2026,15 @@ namespace Protobot.Motion {
             float inertia = 0f, momentum = 0f;
             var now = new float[train.rotors.Count];
             var spin = new float[train.rotors.Count];
+            var floor = new float[train.rotors.Count];   // V2 (build 96): the floor's turn of each rotor this step (GripThroughMotors)
             for (var i = 0; i < train.rotors.Count; i++) {
                 var (rb, frame, axisLocal, pointLocal, k) = train.rotors[i];
                 var n = rb.transform.TransformDirection(axisLocal);
                 now[i] = Vector3.Dot(rb.angularVelocity - (frame != null ? frame.angularVelocity : Vector3.zero), n);
                 spin[i] = Inertia(rb, n, rb.transform.TransformPoint(pointLocal));
+                if (rb != null && instance != null && instance.groundTwist.TryGetValue(rb, out var twist)) floor[i] = Vector3.Dot(twist, n) / spin[i];
                 inertia += k * k * spin[i];
-                momentum += k * spin[i] * now[i];
+                momentum += k * spin[i] * (now[i] + floor[i]);
             }
             // V2: racks and nuts it drives carry their mass at their ratio (inches per radian of the train).
             var slid = new float[train.sliders.Count];
@@ -2062,6 +2076,14 @@ namespace Protobot.Motion {
             var turning = 0f;
             foreach (var (motor, k) in train.motors) turning = Mathf.Max(turning, Mathf.Abs(k * speed) / Mathf.Max(FreeSpeed(motor), 1e-3f));
             var brake = coasting ? GearboxFriction : Mathf.Clamp(turning / BrakeBand, GearboxFriction, 1f);
+            if (instance != null) {   // V2 (build 96): which wheels take the floor's grip through the train next step
+                var through = GripThroughMotors && (!stopped || turning > BrakeBand);
+                foreach (var rotor in train.rotors)
+                    if (rotor.rb != null) {
+                        if (through) instance.gripThrough.Add(rotor.rb);
+                        else instance.gripThrough.Remove(rotor.rb);
+                    }
+            }
             float next;
             if (train.byJoint && !stopped && b > 0f) {
                 // V2 (build 88): the motors as the hinges' velocity drives: torque = b (a / b - speed), capped at the
@@ -2089,7 +2111,8 @@ namespace Protobot.Motion {
                 if (Mathf.Abs(change) < 1e-6f) continue;
                 var n = rb.transform.TransformDirection(axisLocal);
                 Spin(rb, n, change, rb.transform.TransformPoint(pointLocal));
-                if (frame != null) frame.AddTorque(-n * (change * spin[i]), ForceMode.Impulse);
+                // (the frame takes the motor's share only: the floor's twist is the floor's, not the motor's)
+                if (frame != null) frame.AddTorque(-n * ((change - floor[i]) * spin[i]), ForceMode.Impulse);
                 rb.WakeUp();
             }
             for (var i = 0; i < train.sliders.Count; i++) {
@@ -2239,7 +2262,11 @@ namespace Protobot.Motion {
                 var moving = (rb.linearVelocity - (other != null ? other.linearVelocity : Vector3.zero)).magnitude > StaticSpeed;
                 if (moving || Mathf.Abs(slip) > StaticSpeed) slidingAlong.Add(collider);
                 if (!free) {
-                    rb.AddForceAtPosition(along * j, point, ForceMode.Impulse);
+                    if (GripThroughMotors && gripThrough.Contains(rb)) {
+                        rb.AddForce(along * j, ForceMode.Impulse);
+                        groundTwist[rb] = (groundTwist.TryGetValue(rb, out var twist) ? twist : Vector3.zero) + Vector3.Cross(point - rb.worldCenterOfMass, along * j);
+                    }
+                    else rb.AddForceAtPosition(along * j, point, ForceMode.Impulse);
                     if (other != null) other.AddForceAtPosition(-along * j, point, ForceMode.Impulse);
                 }
                 else {
