@@ -11,9 +11,10 @@ using UnityEngine.UI;
 namespace Protobot.Interface {
     // V2: the top bar in the new interface's style (replaces the original's, which stays hidden and still does
     // the work: these buttons press its buttons and toggles, so saving, preferences, undo and the view toggles
-    // behave as before). Menus (File, Edit, Plastic, Help) open like a desktop app's: once one is open, moving
-    // over another opens that one. In the middle the build's name; on the right the plastic used, the estimated
-    // weight and full screen.
+    // behave as before). Menus (File, Edit, View, Robot, Help) open like a desktop app's: once one is open, moving
+    // over another opens that one. V2 (build 89, the layout rework): in the middle the workspaces (Build, Simulate,
+    // Code, Play, Notebook); on the right the build's name (a dot while unsaved), chips for plastic (when there is
+    // some), weight and size, and the settings gear. The grid/holes/shadows toggles moved under the view cube.
     public class TopBar : MonoBehaviour {
         public const float Height = 44f;
         public static TopBar Instance { get; private set; }
@@ -22,18 +23,25 @@ namespace Protobot.Interface {
         private RectTransform bar, openMenu;
         private string openName;
         private readonly Dictionary<string, RectTransform> menuButtons = new();
-        private TextMeshProUGUI title, weight, plastic;
-        private Button simulate;  // V2
+        private TextMeshProUGUI title, weight, plastic, size;
         private TMP_Text oldTitle, oldWeight;
-        private Image plasticChip;
-        private readonly List<(Toggle source, Image background, Image icon)> toggles = new();
+        private Image plasticChip, unsavedDot;
+        private Button sizeChip;
+        private LayoutElement titleLayout;
+        private Toggle gridToggle, holesToggle, shadowsToggle, fullscreenToggle;
+        private readonly List<(Workspace.Kind kind, Image background, TextMeshProUGUI label, RectTransform rect)> spaces = new();
         private BuildsManager builds;
         private int plasticFrame;
+        private long checkedVersion = long.MinValue, sizedVersion = long.MinValue;
+        private float dirtyAt = -1f;
+        private bool unsaved;
 
         private struct Item {
             public string label, shortcut;
             public Action action;
             public bool divider;
+            public bool? check;   // V2 (build 89): a tick column (View menu)
+            public bool note;     // V2 (build 89): a faint line that isn't clickable
         }
 
         public static void Create(RectTransform root) {
@@ -109,7 +117,8 @@ namespace Protobot.Interface {
 
             MenuButton(left, "File", FileMenu);
             MenuButton(left, "Edit", EditMenu);
-            MenuButton(left, "Plastic", PlasticMenu);
+            MenuButton(left, "View", ViewMenu);    // V2 (build 89): the view toggles, full screen, the origin
+            MenuButton(left, "Robot", RobotMenu);  // V2 (build 89): devices, chains, string, plastic, parts and cost
             MenuButton(left, "Help", HelpMenu);
             Ui.Divider(left, true).Size(1f, 22f);
 
@@ -121,61 +130,73 @@ namespace Protobot.Interface {
             var redoIcon = redoButton.transform.Find("Icon");
             if (redoIcon != null && undo != null && redo != null && undo.GetComponent<Image>().sprite == redo.GetComponent<Image>().sprite)
                 redoIcon.localScale = new Vector3(-1f, 1f, 1f);
-            Ui.Divider(left, true).Size(1f, 22f);
-            ToggleButton(left, OldToggle("Functions Bar/Grid Toggle"), "Grid", Key("Toggle Grid"), "Show the grid under the build");
-            ToggleButton(left, OldToggle("Functions Bar/Select Hole Mode"), "Holes only", Key("Toggle Holes Only"), "Clicks pick holes, not parts");
-            ToggleButton(left, OldToggle("Functions Bar/Toggle Shadows"), "Shadows", null, "Shadows on the build");
 
-            // Middle: the build's name.
-            title = Ui.Text(bar, "Build", "", Theme.FontBody, Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
-            title.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(420f, Height));
+            // V2 (build 89): the grid, holes-only and shadow toggles sit under the view cube now (ViewToggles);
+            // they're in the View menu too.
+            gridToggle = OldToggle("Functions Bar/Grid Toggle");
+            holesToggle = OldToggle("Functions Bar/Select Hole Mode");
+            shadowsToggle = OldToggle("Functions Bar/Toggle Shadows");
+            fullscreenToggle = OldToggle("Fullscreen Toggle");
 
-            // Right: plastic used, weight, full screen.
+            // Middle (V2, build 89): the workspaces. Each shows only its own tools: Build (the tools and parts),
+            // Simulate (the sandbox), Code (the robot code window), Play (games on the field), Notebook (pictures,
+            // parts list, exports).
+            var middle = Ui.Rect("Workspaces", bar);
+            middle.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 34f));
+            var segment = middle.gameObject.AddComponent<Image>();
+            segment.sprite = Theme.Rounded;
+            segment.type = Image.Type.Sliced;
+            segment.pixelsPerUnitMultiplier = Theme.RadiusMultiplier(8f);
+            segment.color = Theme.Field;
+            Ui.Row(middle, 2f, new RectOffset(3, 3, 3, 3));
+            middle.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            foreach (Workspace.Kind kind in Enum.GetValues(typeof(Workspace.Kind))) {
+                var k = kind;
+                var button = Ui.Button(middle, kind.ToString(), kind.ToString(), () => OnWorkspace(k), false, 6f, Theme.FontSmall);
+                button.transition = Selectable.Transition.None;
+                button.targetGraphic.color = new Color(1f, 1f, 1f, 0f);
+                button.Size(-1, 28f);
+                var label = button.GetComponentInChildren<TextMeshProUGUI>();
+                ((HorizontalLayoutGroup)button.GetComponent<HorizontalLayoutGroup>()).padding = new RectOffset(14, 14, 0, 0);
+                Ui.Tip(button, kind.ToString(), null, Workspace.Describe(kind));
+                spaces.Add((kind, (Image)button.targetGraphic, label, (RectTransform)button.transform));
+            }
+
+            // Right: the build's name (a dot while it has unsaved changes), status chips, settings.
             var right = Ui.Rect("Right", bar);
             right.anchorMin = new Vector2(1f, 0f);
             right.anchorMax = new Vector2(1f, 1f);
             right.pivot = new Vector2(1f, 0.5f);
             right.anchoredPosition = new Vector2(-8f, 0f);
-            Ui.Row(right, 8f, null, TextAnchor.MiddleRight);
+            Ui.Row(right, 6f, null, TextAnchor.MiddleRight);
             right.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var chip = Ui.Button(right, "Plastic", null, () => Polycarb.SheetsDialog.Open(), false, 6f);
+            title = Ui.Text(right, "Build", "", Theme.FontSmall, Theme.Text, Theme.Medium, TextAlignmentOptions.MidlineRight);
+            title.Size(-1, Height);
+            titleLayout = title.gameObject.AddComponent<LayoutElement>();
+            unsavedDot = Ui.Image(right, "Unsaved", Theme.Warning);
+            unsavedDot.sprite = Theme.Circle;
+            unsavedDot.Size(7f, 7f);
+            unsavedDot.raycastTarget = true;
+            Ui.Tip(unsavedDot, "Unsaved changes", Key("Save"), "Changes since the build was last saved");
+            unsavedDot.enabled = false;
+            var gap = Ui.Rect("Gap", right);
+            gap.Size(6f, 1f);
+
+            var chip = Chip(right, "Plastic", () => Polycarb.SheetsDialog.Open(), out plastic);
             plasticChip = (Image)chip.targetGraphic;
-            plasticChip.color = Theme.Field;
-            Ui.Row((RectTransform)chip.transform, 6f, new RectOffset(10, 12, 0, 0));
             var sheetIcon = Ui.Image(chip.transform, "Icon", new Color(0.7f, 0.85f, 1f, 1f));
             sheetIcon.sprite = Interface.Instance.sheetsIcon;
             sheetIcon.preserveAspect = true;
-            sheetIcon.Size(16f, 16f);
-            plastic = Ui.Text(chip.transform, "Text", "Plastic", Theme.FontSmall, Theme.TextDim, Theme.Medium);
-            plastic.Size(-1, 30f);
-            chip.Size(-1, 30f);
+            sheetIcon.Size(14f, 14f);
+            sheetIcon.transform.SetAsFirstSibling();
             Ui.Tip(chip, "Plastic", null, "The polycarbonate in this build, against the rules: click to see it laid out on sheets.");
 
-            // V2: a picture of the robot (see-through or white background).
-            var picture = Ui.Button(right, "Picture", "Picture", Builds.PictureSaver.Open, false, 6f, Theme.FontSmall);
-            picture.Size(-1, 30f);
-            Ui.Tip(picture, "Save a picture", null, "The robot as you see it, with a see-through or white background, saved in Pictures\\Protobot (for notebooks, shirts and slides).");
-            // V2: the simulation sandbox.
-            // V2: games on a competition field (Robot Skills for now).
-            var play = Ui.Button(right, "Play", "Play game", () => {
-                if (Game.SkillsGame.Active) Game.SkillsGame.Current.Exit();
-                else Game.GameUi.OpenPlay();
-            }, false, 6f, Theme.FontSmall);
-            play.Size(-1, 30f);
-            Ui.Tip(play, "Play game", null, "Put your robot on this season's field and run Robot Skills: a timed minute, scored as you go.");
-            // V2 (Phase 9): the robot's program.
-            var code = Ui.Button(right, "Code", "Code", RobotCode.CodePanel.Toggle, false, 6f, Theme.FontSmall);
-            code.Size(-1, 30f);
-            Ui.Tip(code, "Robot code", null, "Program the robot in Python (VEXcode V5 style): autonomous routines, driver control, sensors. Runs on the simulated robot.");
-            simulate = Ui.Button(right, "Simulate", "Simulate", Motion.Sandbox.Toggle, true, 6f, Theme.FontSmall);
-            simulate.Size(-1, 30f);
-            Ui.Tip(simulate, "Simulate", null, "Gravity and physics: the robot drives (W/A/S/D, arrows or a gamepad), motors turn, cylinders push; parts not fastened fall off. Stop puts the build back.");
+            var weightChip = Chip(right, "Weight", Builds.PartsListWindow.Open, out weight);
+            Ui.Tip(weightChip, "Weight", null, "The robot's estimated weight, from every part's VEX weight. Click for the parts list and cost.");
+            sizeChip = Chip(right, "Size", null, out size);
+            Ui.Tip(sizeChip, "Size", null, "The box round every part: across × front to back × height. A robot must start inside 18 × 18 × 18 in; a side over 18 in shows in yellow.");
 
-            weight = Ui.Text(right, "Weight", "", Theme.FontSmall, Theme.TextDim, null, TextAlignmentOptions.MidlineRight);
-            weight.Size(-1, Height);
-            var fullscreen = OldToggle("Fullscreen Toggle");
-            ToggleButton(right, fullscreen, "Full screen", null, "Fill the screen");
             // V2 (build 77): every setting in one window.
             var gear = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(x => x.name == "settings-gears");
             var settings = QuickButton(right, "Settings", gear, SettingsWindow.Open, "Settings", null);
@@ -183,9 +204,53 @@ namespace Protobot.Interface {
 
             Polycarb.SheetUsage.Changed += UpdatePlastic;
             UpdatePlastic();
+            if (builds != null) builds.OnSaveBuild.AddListener(OnSaved);
+            ViewToggles.Create(new[] {
+                (gridToggle, "Grid", Key("Toggle Grid"), "Show the grid under the build"),
+                (holesToggle, "Holes only", Key("Toggle Holes Only"), "Clicks pick holes, not parts"),
+                (shadowsToggle, "Shadows", (string)null, "Shadows on the build"),
+            });
         }
 
-        private void OnDestroy() => Polycarb.SheetUsage.Changed -= UpdatePlastic;
+        private void OnDestroy() {
+            Polycarb.SheetUsage.Changed -= UpdatePlastic;
+            if (builds != null) builds.OnSaveBuild.RemoveListener(OnSaved);
+        }
+
+        private void OnSaved(BuildData _) {
+            unsaved = false;
+            checkedVersion = Motion.Dynamics.Version;
+            dirtyAt = -1f;
+        }
+
+        // V2 (build 89): a small rounded chip with a text (and a click, when given).
+        private static Button Chip(RectTransform parent, string name, Action onClick, out TextMeshProUGUI text) {
+            var chip = Ui.Button(parent, name, null, onClick, false, 14f);
+            ((Image)chip.targetGraphic).color = Theme.Field;
+            if (onClick == null) chip.transition = Selectable.Transition.None;
+            Ui.Row((RectTransform)chip.transform, 5f, new RectOffset(10, 10, 0, 0));
+            text = Ui.Text(chip.transform, "Text", "", 13.5f, Theme.TextDim, Theme.Medium);
+            text.overflowMode = TextOverflowModes.Overflow;
+            text.Size(-1, 26f);
+            chip.Size(-1, 26f);
+            return chip;
+        }
+
+        private void OnWorkspace(Workspace.Kind kind) {
+            if (kind == Workspace.Kind.Notebook) {
+                // The Notebook workspace's page is still to come: its exports open from a menu under the button.
+                if (openName == "Notebook") {
+                    CloseMenu();
+                    return;
+                }
+                var anchor = spaces.First(s => s.kind == kind).rect;
+                menuButtons["Notebook"] = anchor;
+                OpenMenu("Notebook", anchor, NotebookMenu());
+                return;
+            }
+            CloseMenu();
+            Workspace.Switch(kind);
+        }
 
         // ------------------------------------------------------------------ menus
 
@@ -196,46 +261,76 @@ namespace Protobot.Interface {
             new Item { label = "Save", shortcut = Key("Save"), action = () => Press(OldButton("File Menu/Save Button")) },
             new Item { label = "Save as…", action = () => Press(OldButton("File Menu/Save As Button")) },
             new Item { label = Builds.AutoSave.Enabled ? "Autosave every minute: on" : "Autosave every minute: off", action = Builds.AutoSave.Toggle },
-            new Item { divider = true },
-            new Item { label = "Play game…", action = Game.GameUi.OpenPlay },
-            new Item { label = "Multiplayer…", action = Online.OnlineWindow.Open },   // V2
-            new Item { label = "Open replay…", action = Game.Replays.OpenFile },   // V2
+            new Item { label = "Open backups folder", action = () => {
+                System.IO.Directory.CreateDirectory(Builds.BuildFile.BackupFolder);
+                Application.OpenURL("file:///" + Builds.BuildFile.BackupFolder.Replace('\\', '/'));
+            } },
             new Item { divider = true },
             new Item { label = "Import part…", action = Custom.ImportDialog.Choose },
             new Item { label = "Custom parts library…", action = Custom.LibraryDialog.Open },
-            new Item { label = "Parts list…", action = Builds.PartsListWindow.Open },   // V2: its exports (spreadsheet, text) are in it
-            new Item { label = "Export 3D model (OBJ, STL)…", action = Builds.ModelExport.Open },   // V2
+            new Item { divider = true },
             new Item { label = "Save picture…", action = Builds.PictureSaver.Open },   // V2
+            new Item { label = "Export 3D model (OBJ, STL)…", action = Builds.ModelExport.Open },   // V2
+            new Item { label = "Open replay…", action = Game.Replays.OpenFile },   // V2
             new Item { divider = true },
             new Item { label = "Exit", action = () => Press(OldButton("File Menu/Exit Button")) },
         };
 
+        // V2 (build 89): Devices, the chain and Robot code went to the Robot menu, the origin to View.
         private List<Item> EditMenu() => new() {
             new Item { label = "Undo", shortcut = Key("Undo"), action = () => Press(OldButton("Functions Bar/Undo")) },
             new Item { label = "Redo", shortcut = Key("Redo"), action = () => Press(OldButton("Functions Bar/Redo")) },
-            new Item { label = "Look at the origin", action = () => {
-                // V2 (the original's issue #93): back to the build's middle.
-                if (PivotCamera.Main != null) PivotCamera.Main.MoveFocusPosition(Vector3.zero);
-                Interface.Say("Looking at the origin");
-            } },
-            new Item { label = "Open backups folder", action = () => {
-                System.IO.Directory.CreateDirectory(Builds.BuildFile.BackupFolder);
-                Application.OpenURL("file:///" + Builds.BuildFile.BackupFolder.Replace('\\', '/'));
-                Interface.Say("Backups are kept for every build you save (the last 10, one every 10 minutes)");
-            } },
-            new Item { label = "Devices (motors, sensors, pneumatics, drive)…", action = () => Devices.DevicesPanel.Open() },
-            new Item { label = "Make a chain…", action = () => Motion.ChainTool.Begin() },
+            new Item { divider = true },
+            new Item { label = "Copy", shortcut = Tools.Keybinds.Label("CopyPart"), action = () => Tools.PartClipboard.Copy(Tools.SelectTool.SelectedPart) },
+            new Item { label = "Paste", shortcut = Tools.Keybinds.Label("PastePart"), action = Tools.PartClipboard.Paste },
             new Item { label = "Mirror", shortcut = Tools.Keybinds.Label("Mirror"), action = Tools.MirrorTool.Open },
             new Item { divider = true },
-            new Item { label = "Robot code…", action = RobotCode.CodePanel.Open },   // V2 (Phase 9)
             // V2 (build 77): preferences, graphics, keys and the controller are one Settings window (also the gear).
             new Item { label = "Settings…", action = SettingsWindow.Open },
         };
 
-        private List<Item> PlasticMenu() => new() {
+        // V2 (build 89): what the top bar's toggles were, with ticks.
+        private List<Item> ViewMenu() => new() {
+            new Item { label = "Grid", shortcut = Key("Toggle Grid"), check = gridToggle != null && gridToggle.isOn, action = () => Flip(gridToggle) },
+            new Item { label = "Holes only", shortcut = Key("Toggle Holes Only"), check = holesToggle != null && holesToggle.isOn, action = () => Flip(holesToggle) },
+            new Item { label = "Shadows", check = shadowsToggle != null && shadowsToggle.isOn, action = () => Flip(shadowsToggle) },
+            new Item { label = "Full screen", check = fullscreenToggle != null && fullscreenToggle.isOn, action = () => Flip(fullscreenToggle) },
+            new Item { divider = true },
+            new Item { label = "Look at the origin", action = () => {
+                // V2 (the original's issue #93): back to the build's middle.
+                if (PivotCamera.Main != null) PivotCamera.Main.MoveFocusPosition(Vector3.zero);
+            } },
+        };
+
+        // V2 (build 89): everything about the robot that isn't a tool: its electronics, chains and string,
+        // plastic, and what it's made of.
+        private List<Item> RobotMenu() => new() {
+            new Item { label = "Devices (motors, sensors, pneumatics)…", action = () => Devices.DevicesPanel.Open() },
+            new Item { label = "Controller…", action = Devices.ControllerScreen.Open },
+            new Item { label = "Robot code…", action = () => Workspace.Switch(Workspace.Kind.Code) },
+            new Item { divider = true },
+            new Item { label = "Make a chain…", action = () => Motion.ChainTool.Begin() },
+            new Item { label = "String or open chain…", action = () => Motion.StringTool.Begin() },
+            new Item { divider = true },
             new Item { label = "New polycarbonate piece…", action = Polycarb.SheetEditor.Open },
             new Item { label = "Plastic sheets…", action = () => Polycarb.SheetsDialog.Open() },
+            new Item { divider = true },
+            new Item { label = "Parts list and cost…", action = Builds.PartsListWindow.Open },
         };
+
+        // V2 (build 89): under the Notebook workspace button until its own page is made.
+        private List<Item> NotebookMenu() => new() {
+            new Item { label = "Save picture…", action = Builds.PictureSaver.Open },
+            new Item { label = "Parts list and cost…", action = Builds.PartsListWindow.Open },
+            new Item { label = "Export 3D model (OBJ, STL)…", action = Builds.ModelExport.Open },
+            new Item { divider = true },
+            new Item { label = "Exploded views, drawings and build", note = true },
+            new Item { label = "instructions are on the way", note = true },
+        };
+
+        private static void Flip(Toggle toggle) {
+            if (toggle != null) toggle.isOn = !toggle.isOn;
+        }
 
         private List<Item> HelpMenu() => new() {
             new Item { label = "Report a bug…", action = () => Builds.CrashGuard.ReportDialog(false) },   // V2: with the bug log
@@ -281,6 +376,7 @@ namespace Protobot.Interface {
             var bottomLeft = Layout.FromScreen(corners[0]);
             openMenu.Place(Vector2.zero, new Vector2(0f, 1f), bottomLeft + new Vector2(0f, -4f), new Vector2(250f, height));
             var y = -4f;
+            var checks = items.Any(i => i.check.HasValue);
             foreach (var item in items) {
                 if (item.divider) {
                     var line = Ui.Image(openMenu, "Divider", Theme.Divider);
@@ -294,8 +390,24 @@ namespace Protobot.Interface {
                 row.rectTransform.pivot = new Vector2(0.5f, 1f);
                 row.rectTransform.anchoredPosition = new Vector2(0f, y);
                 row.rectTransform.sizeDelta = new Vector2(-8f, 28f);
+                if (item.note) {
+                    // V2 (build 89): a faint line, not clickable.
+                    Ui.Text(row.transform, "Label", item.label, 13f, Theme.TextFaint).rectTransform.Fill(12, 0, 10, 0);
+                    y -= 30f;
+                    continue;
+                }
                 row.gameObject.AddComponent<HoverTint>().target = row;
-                Ui.Text(row.transform, "Label", item.label, Theme.FontSmall, Theme.Text).rectTransform.Fill(12, 0, string.IsNullOrEmpty(item.shortcut) ? 10 : 80, 0);
+                var indent = checks ? 34 : 12;
+                if (item.check.HasValue) {
+                    // V2 (build 89): a box, filled when the setting is on.
+                    var box = Ui.Image(row.transform, "Check", item.check.Value ? Theme.Accent : new Color(1f, 1f, 1f, 0.16f), 3f);
+                    box.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(12f, 12f));
+                    if (item.check.Value) {
+                        var inner = Ui.Image(box.transform, "Dot", Color.white, 2f);
+                        inner.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(5f, 5f));
+                    }
+                }
+                Ui.Text(row.transform, "Label", item.label, Theme.FontSmall, Theme.Text).rectTransform.Fill(indent, 0, string.IsNullOrEmpty(item.shortcut) ? 10 : 80, 0);
                 if (!string.IsNullOrEmpty(item.shortcut))
                     Ui.Text(row.transform, "Shortcut", item.shortcut, 12.5f, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight).rectTransform.Fill(0, 0, 12, 0);
                 var button = row.gameObject.AddComponent<Button>();
@@ -329,15 +441,6 @@ namespace Protobot.Interface {
             return button;
         }
 
-        private void ToggleButton(RectTransform parent, Toggle source, string tip, string key, string description) {
-            if (source == null) return;
-            var icon = source.GetComponent<Image>().sprite;
-            var button = Ui.IconButton(parent, tip, icon, () => source.isOn = !source.isOn, 32f, 16f);
-            button.Size(32f, 32f);
-            Ui.Tip(button, tip, key, description);
-            toggles.Add((source, (Image)button.targetGraphic, button.transform.Find("Icon").GetComponent<Image>()));
-        }
-
         private void UpdatePlastic() {
             if (plastic == null) return;
             var pieces = Polycarb.SheetUsage.PiecesInBuild().Count;
@@ -345,22 +448,92 @@ namespace Protobot.Interface {
             plastic.text = current ? "Plastic " + pieces + "/" + Polycarb.SheetUsage.MaxPieces : "Plastic " + pieces + (pieces == 1 ? " piece" : " pieces");
             var over = current ? pieces > Polycarb.SheetUsage.MaxPieces : pieces > 0 && Polycarb.SheetUsage.Plan().OverSheet;
             plastic.color = over ? Theme.Danger : pieces > 0 ? Theme.Text : Theme.TextDim;
+            // V2 (build 89): only shown when the build has plastic (Robot > Plastic sheets otherwise).
+            if (plasticChip.gameObject.activeSelf != pieces > 0) plasticChip.gameObject.SetActive(pieces > 0);
+        }
+
+        // V2 (build 89): the workspace the app is in is lit blue; the mouse over another lightens it.
+        private void UpdateSpaces() {
+            var current = Workspace.Current;
+            var mouse = Mouse.current;
+            var point = mouse != null ? mouse.position.ReadValue() : new Vector2(-1f, -1f);
+            foreach (var (kind, background, label, rect) in spaces) {
+                var on = kind == current || (kind == Workspace.Kind.Notebook && openName == "Notebook");
+                var over = !on && RectTransformUtility.RectangleContainsScreenPoint(rect, point);
+                var color = on ? Theme.Accent : over ? Theme.Hover : new Color(1f, 1f, 1f, 0f);
+                if (background.color != color) background.color = color;
+                var text = on ? Color.white : over ? Theme.Text : Theme.TextDim;
+                if (label.color != text) label.color = text;
+            }
+        }
+
+        // V2 (build 89): the dot beside the name. Comparing the build with the saved one costs a few milliseconds on
+        // a big robot, so it's done once the build has stopped changing for a moment, and on saving.
+        private void UpdateUnsaved() {
+            if (builds == null || Motion.Sandbox.Running || Game.SkillsGame.Active) return;
+            var version = Motion.Dynamics.Version;
+            if (version != checkedVersion) {
+                checkedVersion = version;
+                dirtyAt = Time.unscaledTime + 0.75f;
+            }
+            if (dirtyAt > 0f && Time.unscaledTime >= dirtyAt) {
+                dirtyAt = -1f;
+                try {
+                    unsaved = builds.HasUnsavedChanges();
+                }
+                catch (Exception e) {
+                    Debug.LogWarning("[TopBar] unsaved check: " + e.Message);
+                }
+            }
+            if (unsavedDot.enabled != unsaved) unsavedDot.enabled = unsaved;
+        }
+
+        // V2 (build 89): the box round every part, in inches (across x front to back x height).
+        private void UpdateSize() {
+            if (Motion.Sandbox.Running || Game.SkillsGame.Active) return;
+            var version = Motion.Dynamics.Version;
+            if (version == sizedVersion || plasticFrame % 15 != 0) return;
+            sizedVersion = version;
+            var any = false;
+            var box = new Bounds();
+            foreach (var part in PartsManager.FindLoadedObjects()) {
+                if (part == null || part.IsDeleted()) continue;
+                foreach (var renderer in part.GetComponentsInChildren<Renderer>()) {
+                    if (!renderer.enabled || renderer is ParticleSystemRenderer) continue;
+                    if (any) box.Encapsulate(renderer.bounds);
+                    else {
+                        box = renderer.bounds;
+                        any = true;
+                    }
+                }
+            }
+            sizeChip.gameObject.SetActive(any);
+            if (!any) return;
+            var s = box.size;
+            string F(float v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            size.text = F(s.x) + " × " + F(s.z) + " × " + F(s.y) + " in";
+            var over = s.x > 18.005f || s.y > 18.005f || s.z > 18.005f;
+            size.color = over ? Theme.Warning : Theme.TextDim;
         }
 
         private void Update() {
-            if (oldTitle != null) title.text = oldTitle.text.Trim();
-            if (oldWeight != null) weight.text = oldWeight.text.Trim().Replace("Estimated Weight:", "Weight").Replace("Estimated Weight", "Weight");
-            foreach (var (source, background, icon) in toggles) {
-                if (source == null) continue;
-                background.color = source.isOn ? Theme.AccentSoft : new Color(1f, 1f, 1f, 0f);
-                icon.color = source.isOn ? Theme.Text : Theme.TextFaint;
+            if (oldTitle != null) {
+                var name = oldTitle.text.Trim();
+                if (title.text != name) title.text = name;
+                titleLayout.preferredWidth = Mathf.Min(title.preferredWidth, 240f);
+            }
+            if (oldWeight != null) {
+                // "Total Weight: 9.41 lb" -> "9.41 lb" (the chip's tip says what it is).
+                var w = oldWeight.text.Trim();
+                var colon = w.LastIndexOf(':');
+                if (colon >= 0) w = w.Substring(colon + 1);
+                w = w.Replace("lbs", "lb").Trim();
+                if (weight.text != w) weight.text = w;
             }
             if (++plasticFrame % 30 == 0) UpdatePlastic();
-            if (simulate != null) {
-                var label = simulate.GetComponentInChildren<TextMeshProUGUI>();
-                var text = Motion.Sandbox.Running ? "Stop simulating" : "Simulate";
-                if (label.text != text) label.text = text;
-            }
+            UpdateSpaces();
+            UpdateUnsaved();
+            UpdateSize();
 
             // Clicking anywhere else closes the menu.
             var mouse = Mouse.current;

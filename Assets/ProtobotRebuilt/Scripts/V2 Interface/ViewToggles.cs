@@ -1,0 +1,64 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Protobot.Interface {
+    // V2 (build 89, the layout rework): the grid, holes-only and shadow toggles, which were on the top bar, as a row of
+    // small buttons under the view cube's orthographic/focus row (inside "Camera Options", so they move with it when
+    // the parts list opens). They flip the original's hidden toggles, so the keys and saved settings work as before.
+    public class ViewToggles : MonoBehaviour {
+        private const float Size = 30f, Gap = 6f;
+        private readonly List<(Toggle source, Image background, Image icon, RectTransform rect)> buttons = new();
+        private RectTransform ortho, focus;
+        private int frame;
+
+        public static void Create((Toggle source, string tip, string key, string description)[] toggles) {
+            var canvas = GameObject.Find("Build Canvas");
+            var options = canvas != null ? canvas.transform.Find("Camera Options") : null;
+            if (options == null) return;
+            var holder = new GameObject("View Toggles").AddComponent<ViewToggles>();
+            holder.transform.SetParent(options, false);
+            holder.ortho = options.Find("Ortho Toggle") as RectTransform;
+            holder.focus = options.Find("Focus Button") as RectTransform;
+            foreach (var (source, tip, key, description) in toggles) {
+                if (source == null) continue;
+                var s = source;
+                var button = Ui.IconButton(options, tip, s.GetComponent<Image>().sprite, () => s.isOn = !s.isOn, Size, 15f);
+                var background = (Image)button.targetGraphic;
+                background.sprite = Theme.Rounded;
+                background.type = Image.Type.Sliced;
+                background.pixelsPerUnitMultiplier = Theme.RadiusMultiplier(7f);
+                Ui.Tip(button, tip, key, description);
+                holder.buttons.Add((s, background, button.transform.Find("Icon").GetComponent<Image>(), (RectTransform)button.transform));
+            }
+            holder.Place();
+        }
+
+        // Under the ortho/focus row, centred on it (CameraButtons places that row after the top bar is made).
+        private void Place() {
+            if (focus == null) return;
+            var centre = ortho != null ? (ortho.anchoredPosition + focus.anchoredPosition) / 2f : focus.anchoredPosition;
+            var y = focus.anchoredPosition.y - Size - Gap;
+            for (var i = 0; i < buttons.Count; i++) {
+                var rect = buttons[i].rect;
+                rect.anchorMin = focus.anchorMin;
+                rect.anchorMax = focus.anchorMax;
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(Size, Size);
+                rect.anchoredPosition = new Vector2(centre.x + (i - (buttons.Count - 1) / 2f) * (Size + Gap), y);
+            }
+        }
+
+        private void Update() {
+            if (++frame % 30 == 1) Place();
+            foreach (var (source, background, icon, _) in buttons) {
+                if (source == null) continue;
+                var on = source.isOn;
+                var color = on ? Theme.Accent : Theme.PanelRaised;
+                if (background.color != color) background.color = color;
+                var tint = on ? Color.white : Theme.TextDim;
+                if (icon.color != tint) icon.color = tint;
+            }
+        }
+    }
+}
