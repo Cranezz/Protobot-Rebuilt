@@ -56,7 +56,8 @@ namespace Protobot.Motion {
                 brainPorts.Add(new WirePort { local = new Vector3(2.72f, -0.005f, 0.694f - 0.2f * i), outLocal = Vector3.right, upLocal = Vector3.up,
                                               kind = WireKind.ThreeWire, number = i + 1, label = "Port " + (char)('A' + i), brain = true });
             // V2 (build 116): the battery socket, beside port 21 on the same end: four pin cavities in a row (z 0.53-1.20).
-            brainPorts.Add(new WirePort { local = new Vector3(-2.71f, 0f, 0.865f), outLocal = Vector3.left, upLocal = Vector3.forward,
+            // V2 (build 118): its latch ramp is above the row (+y): up = back puts the plug's latch (up x out) there.
+            brainPorts.Add(new WirePort { local = new Vector3(-2.71f, 0f, 0.875f), outLocal = Vector3.left, upLocal = Vector3.back,
                                           kind = WireKind.Power, number = 0, label = "Battery port", brain = true });
             return brainPorts;
         }

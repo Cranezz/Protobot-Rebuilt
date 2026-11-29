@@ -361,7 +361,7 @@ namespace Protobot.Motion {
         }
 
         public static float CableRadius(PneumaticTube tube) => tube is Wire wire
-            ? (wire.kind == WireKind.Smart ? Wire.FlatWidth / 2f + 0.005f : wire.kind == WireKind.Power ? Wire.PowerRadius * 3.8f : 0.075f) : PneumaticTube.Radius;
+            ? (wire.kind == WireKind.Smart ? Wire.FlatWidth / 2f + 0.005f : wire.kind == WireKind.Power ? Wire.PowerRadius * 4.4f : 0.075f) : PneumaticTube.Radius;
 
         // The depth of the part's hole nearest a point.
         private static float HoleDepth(GameObject part, Vector3 at) {

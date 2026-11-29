@@ -41,8 +41,10 @@ namespace Protobot.Motion {
             // notch above: its plugs are drawn to fit them, so they sit in the socket instead of over its walls)
             WireKind.Smart => inBrain ? new PlugSize { width = 0.215f, height = 0.105f, length = 0.4f, inside = 0.2f }
                                       : new PlugSize { width = 0.38f, height = 0.26f, length = 0.6f, inside = 0.44f },
-            // (its housing goes in only at its tip: most of it stands out of the socket, its latch on top)
-            WireKind.Power => new PlugSize { width = 0.86f, height = 0.34f, length = 1.0f, inside = 0.28f },
+            // (V2, build 118: a 1x4 receptacle housing like a Mini-Fit's, sized to the brain's and battery's headers: four
+            // cavities 0.223" apart, their latch ramp beside the row; its square pegs go 0.2" into the cavities and its
+            // front sits flush on the header's face, the body standing 0.55" out)
+            WireKind.Power => new PlugSize { width = 0.94f, height = 0.3f, length = 0.75f, inside = 0.2f },
             // all the way into a brain port; at a sensor there's no plug (its lead comes out of it)
             _ => new PlugSize { width = 0.31f, height = 0.15f, length = 0.56f, inside = 0.56f },
         };
@@ -155,16 +157,18 @@ namespace Protobot.Motion {
             if (start != null) line = Trim(line, true, cutStart);
             if (end != null) line = Trim(line, false, Cut(endInBrain));
             var up0 = start != null ? startUp : Vector3.zero;
+            if (kind == WireKind.Power) line = Densify(line, FanLength + 0.1f);   // (points near the ends for the fan)
             var sides = Sides(line, up0);
             // V2 (build 117): a battery cable past VEX's longest: the rest in see-through red
             var over = kind == WireKind.Power && Strands.Length(world) > MaxRoute(kind) + 0.01f;
             if (kind == WireKind.Smart) Flat(line, sides, FlatWidth, FlatThick, vertices, normals, subs[Cable]);
             else if (over) {
                 var (ok, okSides, past, pastSides) = SplitAt(line, sides, MaxRoute(kind) - cutStart);
-                Round(kind, ok, okSides, vertices, normals, subs, Cable);
-                Round(kind, past, pastSides, vertices, normals, subs, Over);
+                var total = Strands.Length(line);
+                Round(kind, ok, okSides, vertices, normals, subs, Cable, 0f, total, start != null, end != null);
+                Round(kind, past, pastSides, vertices, normals, subs, Over, MaxRoute(kind) - cutStart, total, start != null, end != null);
             }
-            else Round(kind, line, sides, vertices, normals, subs, Cable);
+            else Round(kind, line, sides, vertices, normals, subs, Cable, 0f, Strands.Length(line), start != null, end != null);
             if (start != null) PlugMesh(kind, start.Value - origin, startOut, startUp, startInBrain, vertices, normals, subs);
             if (end != null) PlugMesh(kind, end.Value - origin, endOut, endUp, endInBrain, vertices, normals, subs, over);
             mesh.indexFormat = vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
@@ -177,16 +181,51 @@ namespace Protobot.Motion {
 
         // Round wires bonded side by side: 3-wire (black, red, white) or the battery cable's four black ones (or all in
         // `sub` for the red past a battery cable's longest).
-        private static void Round(WireKind kind, List<Vector3> line, List<Vector3> sides, List<Vector3> vertices, List<Vector3> normals, List<int>[] subs, int sub) {
+        // V2 (build 118): a battery cable's four wires are separate (not bonded): they leave the housing at its cavities'
+        // spacing and close up into a loose flat bundle over FanLength, as VEX's do. from/total: where this piece of the
+        // line starts along the whole line and the whole line's length (a piece past the longest is drawn on its own).
+        private static void Round(WireKind kind, List<Vector3> line, List<Vector3> sides, List<Vector3> vertices, List<Vector3> normals, List<int>[] subs, int sub,
+                                  float from, float total, bool startPlug, bool endPlug) {
             if (line.Count < 2) return;
             var count = kind == WireKind.Power ? 4 : 3;
             var r = kind == WireKind.Power ? PowerRadius : WireRadius;
+            var along = new float[line.Count];
+            for (var i = 1; i < line.Count; i++) along[i] = along[i - 1] + Vector3.Distance(line[i - 1], line[i]);
+            float Spacing(int i) {
+                if (kind != WireKind.Power) return r * 1.86f;
+                var d = from + along[i];
+                var near = Mathf.Min(startPlug ? d : 99f, endPlug ? total - d : 99f);
+                var t = Mathf.Clamp01(near / FanLength);
+                return Mathf.Lerp(PowerPitch, r * 2.2f, t * t * (3f - 2f * t));
+            }
             for (var w = 0; w < count; w++) {
                 var shifted = new List<Vector3>();
-                for (var i = 0; i < line.Count; i++) shifted.Add(line[i] + sides[i] * ((w - (count - 1) / 2f) * r * 1.86f));
+                for (var i = 0; i < line.Count; i++) shifted.Add(line[i] + sides[i] * ((w - (count - 1) / 2f) * Spacing(i)));
                 var into = sub != Cable || kind == WireKind.Power || w == 0 ? sub : w == 1 ? 2 : 3;   // (3-wire: black, red, white)
                 Strands.Tube(shifted, false, r, 10, vertices, normals, subs[into]);
             }
+        }
+
+        /// <summary>V2 (build 118): the battery header's cavities apart, and how far from a plug its wires close up.</summary>
+        public const float PowerPitch = 0.223f, FanLength = 0.7f;
+
+        // The line with points every 0.05" within `reach` of either end (straight runs have only their ends).
+        private static List<Vector3> Densify(List<Vector3> line, float reach) {
+            if (line.Count < 2) return line;
+            var total = Strands.Length(line);
+            var result = new List<Vector3> { line[0] };
+            var gone = 0f;
+            for (var i = 1; i < line.Count; i++) {
+                var seg = Vector3.Distance(line[i - 1], line[i]);
+                var steps = Mathf.CeilToInt(seg / 0.05f);
+                for (var k = 1; k < steps; k++) {
+                    var at = gone + seg * k / steps;
+                    if (at < reach || at > total - reach) result.Add(Vector3.Lerp(line[i - 1], line[i], (float)k / steps));
+                }
+                result.Add(line[i]);
+                gone += seg;
+            }
+            return result;
         }
 
         // A line (and its sides) cut in two `at` inches along it.
@@ -432,17 +471,33 @@ namespace Protobot.Motion {
                 }
             }
             else if (kind == WireKind.Power) {
-                // The black 4-pin housing (V2, build 117: as VEX's, it stands well out of the socket): the tip in the
-                // socket, the body, the latch arm along its top (from near the tip back to a raised thumb press), the wire
-                // ends' cavities at the back with the four wires going in.
+                // V2 (build 118, from VEX's photos and the brain's and battery's headers as modelled): a black 1x4 receptacle
+                // housing. Its four square pegs (one per contact) go into the header's cavities, its front face sits flush
+                // on the header's face, and its body stands out square to that face. The latch is a flexible arm along the
+                // side the header's ramp is on (`side`: the ramp is 0.19-0.29" from the row's middle, 0.08" proud), joined
+                // to the housing at the back (a thumb press there) with a hook at its front end that drops over the ramp.
+                // At the back each wire goes into its own cavity.
                 var body = subs[over ? Over : Body];
-                RoundBox(front, mouth + outward * 0.02f, up, size.width * 0.96f, 0.19f, 0.03f, v, n, body);   // (the brain's socket is 0.84" x 0.2")
-                RoundBox(mouth + outward * 0.02f, back, up, size.width, size.height, 0.05f, v, n, body);
-                var top = side * (size.height / 2f);
-                RoundBox(mouth + outward * 0.08f + top + side * 0.03f, back - outward * 0.18f + top + side * 0.03f, up, size.width * 0.34f, 0.045f, 0.015f, v, n, body);
-                RoundBox(back - outward * 0.3f + top + side * 0.05f, back - outward * 0.12f + top + side * 0.05f, up, size.width * 0.4f, 0.09f, 0.025f, v, n, body);
-                for (var k = 0; k < 3; k++)   // grip ribs on the latch's thumb press
-                    Box(back - outward * (0.28f - k * 0.06f) + top + side * 0.1f, back - outward * (0.25f - k * 0.06f) + top + side * 0.1f, up, size.width * 0.36f, 0.02f, v, n, body);
+                for (var c = 0; c < 4; c++) {
+                    var at = up * ((c - 1.5f) * PowerPitch);
+                    RoundBox(front + at, mouth + outward * 0.01f + at, up, 0.165f, 0.165f, 0.025f, v, n, body);
+                }
+                var h = size.height / 2f;
+                RoundBox(mouth, back - outward * 0.05f, up, size.width, size.height, 0.03f, v, n, body);
+                RoundBox(back - outward * 0.05f, back, up, size.width - 0.04f, size.height - 0.04f, 0.03f, v, n, body);   // (a small step at the back)
+                // the latch: arm, the bridge at the back, the hook over the ramp, the thumb press with grip ribs
+                var arm = side * (h + 0.06f);
+                RoundBox(mouth + outward * 0.04f + arm, back - outward * 0.1f + arm, up, 0.26f, 0.04f, 0.012f, v, n, body);
+                Box(back - outward * 0.22f + side * (h + 0.025f), back - outward * 0.1f + side * (h + 0.025f), up, 0.26f, 0.07f, v, n, body);
+                Box(mouth + outward * 0.085f + side * (h + 0.04f), mouth + outward * 0.14f + side * (h + 0.04f), up, 0.26f, 0.1f, v, n, body);
+                RoundBox(back - outward * 0.24f + side * (h + 0.1f), back - outward * 0.08f + side * (h + 0.1f), up, 0.3f, 0.06f, 0.02f, v, n, body);
+                for (var k = 0; k < 3; k++)
+                    Box(back - outward * (0.22f - k * 0.05f) + side * (h + 0.135f), back - outward * (0.2f - k * 0.05f) + side * (h + 0.135f), up, 0.28f, 0.015f, v, n, body);
+                // the wires' cavities at the back (dark rings round each wire)
+                for (var c = 0; c < 4; c++) {
+                    var at = up * ((c - 1.5f) * PowerPitch);
+                    RoundBox(back + at - outward * 0.01f, back + at + outward * 0.015f, up, 0.12f, 0.12f, 0.04f, v, n, subs[over ? Over : Cable]);
+                }
             }
             else if (inBrain) {
                 // VEX's 3-pin housing, all the way into the brain's slot (only the wires come out of it).
