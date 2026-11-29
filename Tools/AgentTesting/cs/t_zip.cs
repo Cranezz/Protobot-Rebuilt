@@ -62,8 +62,10 @@ if (cmd[0] == "tie") {
     var across = Vector3.Cross(Vector3.up, along);
     Protobot.Motion.ZipTieTool.Begin();
     var tool = UnityEngine.Object.FindFirstObjectByType<Protobot.Motion.ZipTieTool>();
-    typeof(Protobot.Motion.ZipTieTool).GetField("loose", flags).SetValue(null, cmd[1] == "loose");
-    typeof(Protobot.Motion.ZipTieTool).GetField("looseBy", flags).SetValue(null, 1f);
+    var zs = (Protobot.Motion.ZipTieUi.Settings)typeof(Protobot.Motion.ZipTieTool).GetField("settings", flags).GetValue(null);
+    zs.loose = cmd[1] == "loose";
+    zs.looseBy = 1f;
+    zs.flap = false;
     System.Func<Vector3, Vector3, Protobot.Motion.BandPost> At = (p, dir) => {
         Protobot.Motion.BandPost post;
         return Protobot.Motion.ZipTieTool.ThingAt(new Ray(p - dir * 6f, dir), out post) ? post : null;
@@ -110,7 +112,7 @@ if (cmd[0] == "tie") {
     }
     o.Append("posts: " + (posts == null ? "none" : string.Join(" | ", posts.Select(p => p == null ? "null" : (p.what ?? "?") + " r " + p.radius.ToString("0.000") + (p.hole ? " hole" : "")))) + "\n");
     if (posts != null && posts.Count > 0 && posts.All(p => p != null)) {
-        var ok = (bool)typeof(Protobot.Motion.ZipTieTool).GetMethod("Make", flags).Invoke(tool, new object[] { posts });
+        var ok = (bool)typeof(Protobot.Motion.ZipTieTool).GetMethod("Make", flags).Invoke(tool, new object[] { posts, null });
         o.Append("made " + ok + "\n");
     }
     Protobot.Motion.ZipTieTool.Stop();

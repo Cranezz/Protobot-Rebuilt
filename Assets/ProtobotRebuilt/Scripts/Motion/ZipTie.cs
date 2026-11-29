@@ -32,12 +32,22 @@ namespace Protobot.Motion {
 
         /// <summary>The smallest that goes round a loop this long, or null.</summary>
         public static ZipTieKind Fitting(float loop) => All.FirstOrDefault(k => loop <= k.maxLoop);
+
+        /// <summary>V2 (build 115): the smallest that goes round a loop this long and still has a tail this long left.</summary>
+        public static ZipTieKind Fitting(float loop, float tail) => All.FirstOrDefault(k => loop <= k.maxLoop && tail <= k.TailRoom(loop) + 0.001f);
+
+        /// <summary>The strap left past the head once it's round a loop this long (what an intake flap can be cut to).</summary>
+        public float TailRoom(float loop) => Mathf.Max(0f, length - loop - head.z - 0.15f);
     }
 
     public class ZipTie : MonoBehaviour {
         public ZipTieKind kind = ZipTieKind.All[0];
         public readonly List<BandPost> posts = new();
         public float slack;              // inches of strap beyond a tight loop (0: pulled tight)
+        // V2 (build 115): an intake flap: the tail left this long instead of cut flush, and the way its head faces in
+        // the first post's part (so a flap on a roller turns with it); zero: the head goes on the longest straight run.
+        public float tail;
+        public Vector3 headLocal;
         private Vector3 fallbackNormal = Vector3.up;
 
         public static readonly List<ZipTie> All = new();
@@ -84,13 +94,16 @@ namespace Protobot.Motion {
             public BandShape loop;
             public Vector3 headAt, along, outward;   // the head's place on the strap, the strap's way there, out of the loop
             public float length;
+            public float tail;                         // V2 (build 115): an intake flap's tail (0: cut flush)
+            public readonly List<Vector3> tailLine = new();   // its middle line, from the head out to the cut end
             public string problem;
             public bool Valid => problem == null && loop != null && loop.Valid;
         }
 
-        /// <summary>The loop round these posts (world), tight or with slack, and where its head sits.</summary>
-        public static TieShape ShapeOf(IList<(Vector3 center, Vector3 axis, float radius, bool hole)> posts, ZipTieKind kind, float slack, Vector3 fallback, Vector3? headNear = null) {
-            var shape = new TieShape();
+        /// <summary>The loop round these posts (world), tight or with slack, and where its head sits; with a tail
+        /// (an intake flap), the strap left that long out of the head.</summary>
+        public static TieShape ShapeOf(IList<(Vector3 center, Vector3 axis, float radius, bool hole)> posts, ZipTieKind kind, float slack, Vector3 fallback, Vector3? headNear = null, float tail = 0f) {
+            var shape = new TieShape { tail = tail > 0.01f ? tail : 0f };
             if (posts.Count == 0) {
                 shape.problem = "Click what it goes round";
                 return shape;
@@ -134,8 +147,35 @@ namespace Protobot.Motion {
                                                : "Too long for a " + kind.name + ": use an " + bigger.name;
                 return shape;
             }
+            if (shape.tail > kind.TailRoom(shape.length) + 0.001f) {
+                var longer = ZipTieKind.Fitting(shape.length, shape.tail);
+                var room = kind.TailRoom(shape.length);
+                shape.problem = longer != null && longer != kind ? "A " + kind.name + " has only " + Inch.Format(Mathf.Floor(room * 8f) / 8f) + " left for a flap: use an " + longer.name
+                                                                 : "Too long a flap: " + Inch.Format(Mathf.Floor(room * 8f) / 8f) + " of strap is left past the head";
+                return shape;
+            }
             Head(shape, headNear);
+            if (shape.tail > 0f) TailPoints(shape, kind);
             return shape;
+        }
+
+        // V2 (build 115): an intake flap's tail. The strap comes out of the top of the head, square to the loop (as a
+        // cinched tie's tail stands out of it), leaning back a little and curling a little more toward its end (the set
+        // nylon takes on the reel).
+        private static void TailPoints(TieShape shape, ZipTieKind kind) {
+            shape.tailLine.Clear();
+            var headCenter = shape.headAt + shape.outward * (kind.thick / 2f + kind.head.y / 2f - kind.thick * 0.6f);
+            var p = headCenter + shape.outward * (kind.head.y / 2f - kind.thick) - shape.along * (kind.head.z * 0.18f);
+            var start = (shape.outward * 0.97f - shape.along * 0.24f).normalized;
+            var curled = (shape.outward * 0.85f - shape.along * 0.53f).normalized;
+            var n = Mathf.Clamp(Mathf.CeilToInt(shape.tail / 0.2f), 2, 24);
+            var step = shape.tail / n;
+            shape.tailLine.Add(p);
+            for (var i = 0; i < n; i++) {
+                var t = (i + 0.5f) / n;
+                p += Vector3.Slerp(start, curled, t * t) * step;
+                shape.tailLine.Add(p);
+            }
         }
 
         private static BandShape Ring(Vector3 center, Vector3 axis, float radius) {
@@ -284,16 +324,60 @@ namespace Protobot.Motion {
             // The head: a block on the outside of the strap, its corners rounded off.
             var headCenter = shape.headAt - origin + shape.outward * (kind.thick / 2f + kind.head.y / 2f - kind.thick * 0.6f);
             Box(vertices, normals, triangles, headCenter, shape.along, loop.normal, shape.outward, new Vector3(kind.head.z, kind.head.x, kind.head.y), 0.22f);
-            // The tail, cut off flush: a short stub of strap standing out of the top of the head, cut square.
-            var stub = headCenter + shape.outward * (kind.head.y / 2f + kind.thick * 0.35f) - shape.along * (kind.head.z * 0.18f);
-            var tilt = (shape.outward * 0.94f - shape.along * 0.34f).normalized;
-            var stubAlong = Vector3.Cross(loop.normal, tilt).normalized;
-            Box(vertices, normals, triangles, stub, stubAlong, loop.normal, tilt, new Vector3(kind.thick, kind.width, kind.thick * 0.9f), 0f);
+            if (shape.tail > 0f && shape.tailLine.Count > 1) {
+                // V2 (build 115): an intake flap: the tail left long, cut square at its end, its teeth on one face.
+                var tl = shape.tailLine;
+                walked = 0f;
+                next = pitch * 2f;
+                for (var i = 0; i + 1 < tl.Count; i++) {
+                    var a = tl[i] - origin;
+                    var b = tl[i + 1] - origin;
+                    var seg = Vector3.Distance(a, b);
+                    if (seg < 1e-5f) continue;
+                    var dir = (b - a) / seg;
+                    var face = Vector3.Cross(loop.normal, dir).normalized;
+                    if (Vector3.Dot(face, shape.along) < 0f) face = -face;
+                    // a little longer than the segment, so the joints between them close
+                    Box(vertices, normals, triangles, (a + b) / 2f, dir, loop.normal, face, new Vector3(seg + kind.thick * 0.5f, kind.width, kind.thick), 0f);
+                    while (walked + seg >= next && next < shape.tail - pitch) {
+                        var p = Vector3.Lerp(a, b, (next - walked) / seg);
+                        Box(vertices, normals, triangles, p + face * (kind.thick / 2f + kind.thick * 0.12f), dir, loop.normal, face,
+                            new Vector3(pitch * 0.35f, kind.width * 0.86f, kind.thick * 0.24f), 0f);
+                        next += pitch;
+                    }
+                    walked += seg;
+                }
+            }
+            else {
+                // The tail, cut off flush: a short stub of strap standing out of the top of the head, cut square.
+                var stub = headCenter + shape.outward * (kind.head.y / 2f + kind.thick * 0.35f) - shape.along * (kind.head.z * 0.18f);
+                var tilt = (shape.outward * 0.94f - shape.along * 0.34f).normalized;
+                var stubAlong = Vector3.Cross(loop.normal, tilt).normalized;
+                Box(vertices, normals, triangles, stub, stubAlong, loop.normal, tilt, new Vector3(kind.thick, kind.width, kind.thick * 0.9f), 0f);
+            }
             mesh.indexFormat = vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateBounds();
+        }
+
+        /// <summary>V2 (build 115): an intake flap on a chain link, in the link's own frame (x along the chain, y into the
+        /// loop, z across it): a tie pulled tight round the link at x (its section halfW across, halfH deep), its head on
+        /// the outside and its tail standing out of the loop. The smallest tie that leaves that tail; null if none does.</summary>
+        public static (TieShape shape, ZipTieKind kind) LinkFlap(Mesh mesh, float x, float halfW, float halfH, float tail, ZipTieKind size = null) {
+            var corners = new List<(Vector3, Vector3, float, bool)>();
+            foreach (var (y, z) in new[] { (1f, 1f), (1f, -1f), (-1f, -1f), (-1f, 1f) })
+                corners.Add((new Vector3(x, y * halfH, z * halfW), Vector3.zero, 0.01f, false));
+            var near = new Vector3(x, -halfH - 1f, 0f);
+            foreach (var kind in size != null ? new[] { size } : ZipTieKind.All) {
+                var shape = ShapeOf(corners, kind, 0f, Vector3.right, near, tail);
+                if (!shape.Valid) continue;
+                if (mesh != null) BuildMesh(mesh, shape, kind, Vector3.zero);
+                return (shape, kind);
+            }
+            if (mesh != null) mesh.Clear();
+            return (null, null);
         }
 
         // A box (size along x, y, z = a, b, c axes) with its edges along a cut off by `bevel` of the smaller side.
@@ -360,6 +444,8 @@ namespace Protobot.Motion {
             var hn = new List<Vector3>();
             var ht = new List<int>();
             Strands.Tube(Shape.loop.line.Select(p => p - origin).ToList(), true, Mathf.Max(0.07f, kind.width * 0.8f), 6, hv, hn, ht, Shape.loop.normal);
+            if (Shape.tailLine.Count > 1)   // V2 (build 115): a flap's tail is clicked too
+                Strands.Tube(Shape.tailLine.Select(p => p - origin).ToList(), false, Mathf.Max(0.07f, kind.width * 0.8f), 6, hv, hn, ht, Shape.loop.normal);
             hitMesh.SetVertices(hv);
             hitMesh.SetNormals(hn);
             hitMesh.SetTriangles(ht, 0);
@@ -448,11 +534,12 @@ namespace Protobot.Motion {
         public string Describe() {
             if (Shape == null) return "";
             if (!Shape.Valid) return Shape.problem;
-            return Describe(kind, Shape.length, slack, Pairs());
+            return Describe(kind, Shape.length, slack, Pairs(), tail);
         }
 
-        public static string Describe(ZipTieKind kind, float loop, float slack, List<(BandPost a, BandPost b, bool clamp, float most)> pairs) {
+        public static string Describe(ZipTieKind kind, float loop, float slack, List<(BandPost a, BandPost b, bool clamp, float most)> pairs, float tail = 0f) {
             var text = kind.name + " · " + Inch.Format(Mathf.Round(loop * 8f) / 8f) + " round" + (slack > 0.01f ? " · loose by " + Inch.Format(Mathf.Round(slack * 8f) / 8f) : " · pulled tight");
+            if (tail > 0.01f) text += "\nIntake flap: tail cut to " + Inch.Format(Mathf.Round(tail * 16f) / 16f);
             var held = pairs.Where(p => p.clamp).Select(p => Both(p.a.part, p.b.part)).Distinct().ToList();
             var tethered = pairs.Where(p => !p.clamp).Select(p => Both(p.a.part, p.b.part)).Distinct().ToList();
             if (held.Count > 0) text += "\nHolds the " + string.Join(", ", held) + " together";
@@ -471,11 +558,14 @@ namespace Protobot.Motion {
         private static string F(float f) => f.ToString("0.####", CultureInfo.InvariantCulture);
         private static string V(Vector3 v) => F(v.x) + "," + F(v.y) + "," + F(v.z);
 
-        /// <summary>"kind|slack|normal|posts" (posts relative to the tie's place: center, axis, radius, flags).</summary>
+        /// <summary>"kind|slack|normal|posts" (posts relative to the tie's place: center, axis, radius, flags), then for
+        /// an intake flap "|tail|head" (the head's way in the first post's part).</summary>
         public string Token() {
             var origin = transform.position;
             var list = posts.Select(p => V(p.Center - origin) + "," + V(p.Axis) + "," + F(p.radius) + "," + (p.hole ? 2 : 0));
-            return kind.key + "|" + F(slack) + "|" + V(fallbackNormal) + "|" + string.Join("/", list);
+            var token = kind.key + "|" + F(slack) + "|" + V(fallbackNormal) + "|" + string.Join("/", list);
+            if (tail > 0.01f) token += "|" + F(tail) + "|" + V(headLocal);
+            return token;
         }
 
         private void Save() {
@@ -485,11 +575,15 @@ namespace Protobot.Motion {
         }
 
         /// <summary>Sets it round these posts (world), then saves it.</summary>
-        public void Set(IList<BandPost> newPosts, ZipTieKind newKind, float newSlack, Vector3 normal) {
+        public void Set(IList<BandPost> newPosts, ZipTieKind newKind, float newSlack, Vector3 normal, float newTail = 0f, Vector3? headWorld = null) {
             posts.Clear();
             foreach (var p in newPosts) posts.Add(p.Copy());
             UseKind(newKind);
             slack = Mathf.Max(0f, newSlack);
+            tail = Mathf.Max(0f, newTail);
+            headLocal = Vector3.zero;
+            if (headWorld is Vector3 h && h.sqrMagnitude > 1e-8f && posts.Count > 0)
+                headLocal = posts[0].part != null ? posts[0].part.transform.InverseTransformDirection(h.normalized) : h.normalized;
             if (normal.sqrMagnitude > 1e-6f) fallbackNormal = normal.normalized;
             if (posts.Count > 0) transform.SetPositionAndRotation(posts[0].Center, Quaternion.identity);
             Save();
@@ -497,9 +591,15 @@ namespace Protobot.Motion {
         }
 
         /// <summary>Another size or slack (its posts stay).</summary>
-        public void Change(ZipTieKind newKind, float newSlack) {
+        public void Change(ZipTieKind newKind, float newSlack, float newTail) {
             UseKind(newKind);
             slack = Mathf.Max(0f, newSlack);
+            if (newTail > 0.01f && tail <= 0.01f && headLocal == Vector3.zero && Shape != null && Shape.Valid && posts.Count > 0) {
+                // a tie made into a flap keeps its head where it is (and turns with its part from now on)
+                var h = Shape.outward;
+                headLocal = posts[0].part != null ? posts[0].part.transform.InverseTransformDirection(h) : h;
+            }
+            tail = Mathf.Max(0f, newTail);
             Save();
             Refresh(true);
         }
@@ -539,6 +639,12 @@ namespace Protobot.Motion {
                 float.TryParse(f[6], NumberStyles.Float, CultureInfo.InvariantCulture, out var r);
                 int.TryParse(f[7], out var flags);
                 posts.Add(Attach(origin + c, axis, r, (flags & 2) != 0));
+            }
+            tail = 0f;
+            headLocal = Vector3.zero;
+            if (fields.Length >= 6 && float.TryParse(fields[4], NumberStyles.Float, CultureInfo.InvariantCulture, out var t)) {   // V2 (build 115)
+                tail = Mathf.Max(0f, t);
+                if (Parse3(fields[5].Split(','), 0, out var h)) headLocal = h;
             }
         }
 
@@ -610,19 +716,34 @@ namespace Protobot.Motion {
             return (point, along);
         }
 
+        /// <summary>V2 (build 115): where the head goes now: the way it faces in its part (turning with a roller), or
+        /// null (the longest straight run).</summary>
+        public Vector3? HeadNear(List<(Vector3 center, Vector3 axis, float radius, bool hole)> now) {
+            if (headLocal == Vector3.zero || now.Count == 0) return null;
+            var part = posts[0].part;
+            var dir = part != null ? part.transform.TransformDirection(headLocal) : headLocal;
+            if (Sandbox.Running && part != null) dir = Sandbox.SimDirection(part, dir);
+            return now[0].center + dir.normalized * (now[0].radius + 0.25f);
+        }
+
+        private Vector3 lastHead;
+
         public void Refresh(bool force) {
             if (posts.Count == 0) return;
             var now = PostsNow();
-            var moved = force || now.Count != lastCenters.Length;
+            var head = HeadNear(now);
+            var moved = force || now.Count != lastCenters.Length || (head ?? Vector3.zero) != lastHead;
             for (var i = 0; i < now.Count && !moved; i++)
                 if ((now[i].center - lastCenters[i]).sqrMagnitude > 1e-9f) moved = true;
             if (!moved) return;
             lastCenters = now.Select(p => p.center).ToArray();
+            lastHead = head ?? Vector3.zero;
             if (!Sandbox.Running && posts[0].part != null && (transform.position - posts[0].Center).sqrMagnitude > 1e-9f) {
                 transform.position = posts[0].Center;
                 Save();
             }
-            Shape = ShapeOf(now, kind, slack, fallbackNormal);
+            Shape = ShapeOf(now, kind, slack, fallbackNormal, head, tail);
+            if (!Shape.Valid && tail > 0f) Shape = ShapeOf(now, kind, slack, fallbackNormal, head, Mathf.Min(tail, kind.TailRoom(Shape.length > 0f ? Shape.length : 0f)));
             Draw();
             if (!Sandbox.Running) Relink();
         }

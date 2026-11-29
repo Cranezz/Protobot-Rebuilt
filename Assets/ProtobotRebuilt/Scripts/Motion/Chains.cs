@@ -379,6 +379,15 @@ namespace Protobot.Motion {
         public readonly List<ChainWrap> wraps = new();
         public float phase;
         public int fixedLinks;   // V2: kept by a tensioner (ChainTensioner): the chain's own links, not the loop's
+        // V2 (build 115): intake flaps: a zip tie on a link every `flapSpacing` inches (0: none), its tail cut to
+        // `flapLength` (teams' chain and tank tread intakes; VEX: zip ties "attach to rollers or tank tread to assist
+        // an intake"). flapKind: the tie chosen, or null for the smallest that leaves that tail.
+        public float flapSpacing, flapLength = 1.5f;
+        public ZipTieKind flapKind;
+        public ZipTie.TieShape FlapShape { get; private set; }   // one flap in its link's frame (null: none)
+        public ZipTieKind FlapTie { get; private set; }
+        public int FlapEvery { get; private set; }
+        private Mesh flapMesh;
         public ChainPath Path { get; private set; }
         public Vector3 Normal => transform.forward;
 
@@ -409,6 +418,7 @@ namespace Protobot.Motion {
         private new void OnDestroy() {
             All.Remove(this);
             if (band != null) Destroy(band);
+            if (flapMesh != null) Destroy(flapMesh);
             base.OnDestroy();
         }
 
@@ -504,7 +514,8 @@ namespace Protobot.Motion {
             var c = CultureInfo.InvariantCulture;
             return family.key + "|" + phase.ToString("0.####", c) + "|" + string.Join("/", wraps.Select(w =>
                 w.center.x.ToString("0.#####", c) + "," + w.center.y.ToString("0.#####", c) + "," + w.radius.ToString("0.#####", c) + "," + w.way + "," + w.teeth))
-                + "|" + style + (fixedLinks > 0 ? "|" + fixedLinks : "");
+                + "|" + style + (fixedLinks > 0 || flapSpacing > 0f ? "|" + fixedLinks : "")
+                + (flapSpacing > 0f ? "|" + flapSpacing.ToString("0.####", c) + "," + flapLength.ToString("0.####", c) + "," + (flapKind?.key ?? "auto") : "");
         }
 
         public void Load(string token = null) {
@@ -517,6 +528,15 @@ namespace Protobot.Motion {
             float.TryParse(parts[1], NumberStyles.Float, c, out phase);
             style = parts.Length > 3 && parts[3].Length > 0 ? parts[3] : "chain";
             fixedLinks = parts.Length > 4 && int.TryParse(parts[4], out var kept) ? kept : 0;   // V2
+            flapSpacing = 0f;   // V2 (build 115): "spacing,length,tie"
+            if (parts.Length > 5) {
+                var f = parts[5].Split(',');
+                if (f.Length >= 2 && float.TryParse(f[0], NumberStyles.Float, c, out var spacing) && float.TryParse(f[1], NumberStyles.Float, c, out var length)) {
+                    flapSpacing = Mathf.Max(0f, spacing);
+                    flapLength = Mathf.Max(0.25f, length);
+                    flapKind = f.Length > 2 && f[2] != "auto" ? ZipTieKind.Of(f[2]) : null;
+                }
+            }
             wraps.Clear();
             foreach (var entry in parts[2].Split('/')) {
                 var v = entry.Split(',');
@@ -753,11 +773,65 @@ namespace Protobot.Motion {
                 links[i].GetComponent<MeshRenderer>().sharedMaterial = material;
             }
             Band(linkWidth, family.pitch * 0.8f + 0.04f);
+            var flaps = Flaps(count);
             if (TryGetComponent(out Parts_List.PartName partName)) {
-                partName.name = family.name + " (" + count + " links)";
-                partName.weightInGrams = count * family.gramsPerLink;
+                partName.name = family.name + " (" + count + " links" + (flaps > 0 ? ", " + flaps + " zip tie flaps" : "") + ")";
+                partName.weightInGrams = count * family.gramsPerLink + (flaps > 0 ? flaps * FlapTie.grams : 0f);
             }
             Place(links, phase);
+        }
+
+        // V2 (build 115): a link's section where a flap's tie goes round it (half across, half deep), in its frame.
+        public (float halfW, float halfH) FlapSection() =>
+            style != "chain" && family.HasTreads ? (0.22f, 0.09f) : (family.width / 2f + 0.01f, family.pitch * 0.36f);
+
+        /// <summary>How many links apart flaps this far apart go on this chain.</summary>
+        public int FlapStep(float spacing) => Mathf.Max(1, Mathf.RoundToInt(spacing / family.pitch));
+
+        // V2 (build 115): the flap ties, a child "Flap" of every FlapEvery-th link; how many.
+        private int Flaps(int count) {
+            FlapShape = null;
+            FlapTie = null;
+            FlapEvery = 0;
+            var any = false;
+            if (flapSpacing > 0f && count > 0) {
+                if (flapMesh == null) flapMesh = new Mesh { name = "Chain flap" };
+                var (halfW, halfH) = FlapSection();
+                var (shape, kind) = ZipTie.LinkFlap(flapMesh, Path.length / count / 2f, halfW, halfH, flapLength, flapKind);
+                if (shape != null) {
+                    FlapShape = shape;
+                    FlapTie = kind;
+                    FlapEvery = FlapStep(flapSpacing);
+                    any = true;
+                }
+            }
+            var made = 0;
+            for (var i = 0; i < links.Count; i++) {
+                var flap = links[i].Find("Flap");
+                var wanted = any && i % FlapEvery == 0 && (links.Count - i) * 2 >= FlapEvery;   // (not one crowding the first)
+                if (!wanted) {
+                    if (flap != null) Destroy(flap.gameObject);
+                    continue;
+                }
+                if (flap == null) {
+                    flap = new GameObject("Flap") { layer = gameObject.layer }.transform;
+                    flap.SetParent(links[i], false);
+                    flap.gameObject.AddComponent<MeshFilter>();
+                    flap.gameObject.AddComponent<MeshRenderer>().sharedMaterial = ZipTiePartGenerator.Material;
+                }
+                flap.GetComponent<MeshFilter>().sharedMesh = flapMesh;
+                made++;
+            }
+            return made;
+        }
+
+        /// <summary>V2 (build 115): puts flaps on it (spacing 0 takes them off) and saves it.</summary>
+        public void SetFlaps(float spacing, float length, ZipTieKind kind) {
+            flapSpacing = Mathf.Max(0f, spacing);
+            flapLength = Mathf.Max(0.25f, length);
+            flapKind = kind;
+            Save();
+            Rebuild();
         }
 
         private Mesh band;

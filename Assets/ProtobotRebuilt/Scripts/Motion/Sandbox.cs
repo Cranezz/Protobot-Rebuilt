@@ -28,7 +28,10 @@ namespace Protobot.Motion {
 
         // V2 game mode (Scripts/Game): a game puts the robot on a field. It sets these before Begin.
         public const int ElementLayer = 18, FieldLayer = 19;
-        private static readonly int[] SimLayers = { Layer, GroundLayer, ElementLayer, FieldLayer };
+        // V2 (build 115): zip tie intake flaps: they touch game elements only (a real flap bends past the robot's own
+        // parts, the floor and the field's walls; a stiff one would jam on them).
+        public const int FlapLayer = 20;
+        private static readonly int[] SimLayers = { Layer, GroundLayer, ElementLayer, FieldLayer, FlapLayer };
         /// <summary>The floor's height (the field's tiles) instead of the build's lowest point.</summary>
         public static float? FloorHeight;
         /// <summary>Adds the field's colliders and game elements to the simulation (under its root, so they go with it).</summary>
@@ -63,7 +66,7 @@ namespace Protobot.Motion {
             if (a > b) (a, b) = (b, a);
             if (a == Layer) return b == Layer || b == GroundLayer || b == ElementLayer || b == FieldLayer;
             if (a == GroundLayer) return b == ElementLayer;
-            if (a == ElementLayer) return b == ElementLayer || b == FieldLayer;
+            if (a == ElementLayer) return b == ElementLayer || b == FieldLayer || b == FlapLayer;
             return false;
         }
         public static Sandbox Instance => instance;
@@ -194,6 +197,7 @@ namespace Protobot.Motion {
             public Transform holder;    // V2: the chain's plane (rides on frame)
             public SimTension tension;  // V2: its tensioner, if it has one
             public SimStop stop;        // V2: its length stops sprockets that move apart (not on its frame)
+            public readonly List<(Transform link, Rigidbody rb)> flaps = new();   // V2 (build 115): its intake flaps
         }
 
         private readonly List<SimChain> chains = new();
@@ -817,6 +821,9 @@ namespace Protobot.Motion {
                         Physics.IgnoreCollision(a, b, true);
                 }
 
+            // V2 (build 115): loose game elements in the build go on the game elements' layer once their pairs are set
+            // (pair settings stay), so intake flaps, which touch nothing else, catch them as they do the game's own.
+            foreach (var c in elementColliders) if (c != null) c.gameObject.layer = ElementLayer;
             MakeHinges(hinges);
             MakeFlexes();   // V2
             MakeUJoints();   // V2
@@ -824,6 +831,7 @@ namespace Protobot.Motion {
             MakeInterlocks();   // V2 (build 109): railless lifts (Sandbox.Interlocks.cs)
             MakeElastics();   // V2
             MakeTies();   // V2 (build 114)
+            MakeFlaps();   // V2 (build 115)
             MakeTrains(rotors);
             driven.Clear();   // V2: the bodies a gear train turns (Omnis: a free wheel's grip is worked out apart)
             foreach (var train in trains) foreach (var rotor in train.rotors) driven.Add(rotor.rb);
@@ -1849,9 +1857,82 @@ namespace Protobot.Motion {
                 renderer.enabled = false;
                 hidden.Add(renderer);
                 sim.links.Add(copy.transform);
+                // V2 (build 115): its intake flap rides on it, and a body of its own follows it (MoveFlaps)
+                var flap = link.Find("Flap");
+                if (flap != null && flap.TryGetComponent(out MeshRenderer flapRenderer) && chain.FlapShape != null) {
+                    var flapCopy = new GameObject("Flap");
+                    flapCopy.transform.SetParent(copy.transform, false);
+                    flapCopy.AddComponent<MeshFilter>().sharedMesh = flap.GetComponent<MeshFilter>().sharedMesh;
+                    var shown = flapCopy.AddComponent<MeshRenderer>();
+                    shown.sharedMaterial = flapRenderer.sharedMaterial;
+                    flapRenderer.enabled = false;
+                    hidden.Add(flapRenderer);
+                    var body = new GameObject("Chain flap") { layer = FlapLayer };
+                    body.transform.SetParent(root, false);
+                    var rb = body.AddComponent<Rigidbody>();
+                    rb.isKinematic = true;
+                    rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                    FlapColliders(body.transform, chain.FlapShape.tailLine, chain.FlapTie, Matrix4x4.identity);
+                    sim.flaps.Add((copy.transform, rb));
+                }
             }
             chain.Place(sim.links, sim.phase);
+            foreach (var (link, rb) in sim.flaps) rb.transform.SetPositionAndRotation(link.position, link.rotation);
             chains.Add(sim);
+        }
+
+        // V2 (build 115): chain flaps follow their links (kinematic: moved, so PhysX knows their speed and they push).
+        private void MoveFlaps() {
+            foreach (var sim in chains)
+                foreach (var (link, rb) in sim.flaps) {
+                    if (link == null || rb == null) continue;
+                    rb.MovePosition(link.position);
+                    rb.MoveRotation(link.rotation);
+                }
+        }
+
+        /// <summary>V2 (build 115): an intake flap's tail as a few soft boxes under `holder` (a body's own transform or
+        /// a child of it): the line given in `toHolder`'s space (a link's frame, or world -> body).</summary>
+        private static void FlapColliders(Transform holder, List<Vector3> line, ZipTieKind kind, Matrix4x4 toHolder) {
+            if (line == null || line.Count < 2 || kind == null) return;
+            var pieces = Mathf.Clamp(Mathf.CeilToInt((line.Count - 1) / 3f), 1, 4);
+            var per = (line.Count - 1) / (float)pieces;
+            for (var k = 0; k < pieces; k++) {
+                var a = toHolder.MultiplyPoint3x4(line[Mathf.RoundToInt(k * per)]);
+                var b = toHolder.MultiplyPoint3x4(line[Mathf.Min(line.Count - 1, Mathf.RoundToInt((k + 1) * per))]);
+                var along = b - a;
+                if (along.sqrMagnitude < 1e-6f) continue;
+                var piece = new GameObject("Flap piece") { layer = FlapLayer };
+                piece.transform.SetParent(holder, false);
+                piece.transform.localPosition = (a + b) / 2f;
+                piece.transform.localRotation = Quaternion.LookRotation(along, Mathf.Abs(Vector3.Dot(along.normalized, Vector3.up)) < 0.95f ? Vector3.up : Vector3.right);
+                var box = piece.AddComponent<BoxCollider>();
+                // thicker than the strap (0.04"): a thin one let fast pieces through between steps
+                box.size = new Vector3(Mathf.Max(kind.width, 0.12f) * 1.2f, 0.12f, along.magnitude);
+                box.contactOffset = 0.02f;
+                box.sharedMaterial = Material(0.5f);
+                FlexGrip.RegisterFlap(box);
+            }
+        }
+
+        /// <summary>V2 (build 115): the intake flaps the last run made (tests): the body each rides on.</summary>
+        public static readonly List<Rigidbody> FlapBodies = new();
+
+        // V2 (build 115): zip tie flaps on rollers (a tie with its tail left long): the tail rides on the body of what
+        // it's round (the roller shaft turns it), soft and touching game elements only.
+        private void MakeFlaps() {
+            FlapBodies.Clear();
+            foreach (var tie in ZipTie.All) {
+                if (tie == null || !tie.gameObject.activeInHierarchy || tie.gameObject.IsDeleted() || tie.tail <= 0.01f || tie.posts.Count == 0) continue;
+                var shape = tie.Shape;
+                if (shape == null || !shape.Valid || shape.tailLine.Count < 2 || tie.posts[0].part == null) continue;
+                if (!bodyOf.TryGetValue(tie.posts[0].part, out var body) || body.rb == null) continue;
+                var holder = new GameObject("Zip tie flap") { layer = FlapLayer }.transform;
+                holder.SetParent(body.rb.transform, false);
+                FlapColliders(holder, shape.tailLine, tie.kind, body.rb.transform.worldToLocalMatrix);
+                body.rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                FlapBodies.Add(body.rb);
+            }
         }
 
         // Chains that no shaft turns (round idlers only) still go with what holds their first sprocket.
@@ -2090,6 +2171,7 @@ namespace Protobot.Motion {
                 if (!train.rotors.Any(r => r.rb != null && r.rb.isKinematic)) Turn(train);   // V2: (another computer drives that robot)
             groundTwist.Clear();   // V2 (build 96): used by the trains (a wheel in no train keeps nothing)
             RunChains(Time.fixedDeltaTime);
+            MoveFlaps();   // V2 (build 115)
             foreach (var slide in slides) slide.rod.WakeUp();
             Omnis();
             BogieFriction();   // V2

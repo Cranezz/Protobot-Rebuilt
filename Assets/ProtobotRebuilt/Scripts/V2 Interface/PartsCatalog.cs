@@ -263,6 +263,11 @@ namespace Protobot.Interface {
                     .Concat(Vex(s, "VXHIGHSTRENGTHSH", o => Contains(o, "Bushing")))));
             Add(Wheels());
             Add(FlexWheels());
+            // V2 (build 115): zip tie intake flaps (the Zip tie tool with its tail left long)
+            Add(new CatalogNode { section = s, name = "Intake flaps", action = "zipflap", iconType = "SPCR",
+                                  tip = "Zip ties with their tails left long, as teams make roller and chain intakes. Click a shaft, standoff or roller: a flap "
+                                        + "round it, its tail out toward where you clicked. Click a chain or tank tread: a flap on a link every so far apart "
+                                        + "(click it again to take them off). Set the flap's length in the bar." });
             Add(Group(s, "Special wheels", "VXWHEELS", Vex(s, "VXWHEELS", o => Contains(o, "Bogie", "Intake Roller", "VersaHub", "VersaHex", "6 Wheel Leg"))));
             Add(Group(s, "Gears", "GEAR",
                 Group(s, "Normal", "GEAR", Sizes(s, "GEAR", "Normal", o => o + " gear")),
