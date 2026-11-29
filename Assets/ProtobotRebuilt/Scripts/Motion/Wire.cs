@@ -37,9 +37,9 @@ namespace Protobot.Motion {
         }
 
         public static PlugSize Plug(WireKind kind, bool inBrain = true) => kind switch {
-            // (V2, build 117: the brain model's smart sockets are smaller than real ones, 0.22" x 0.11" with the latch's
-            // notch above: its plugs are drawn to fit them, so they sit in the socket instead of over its walls)
-            WireKind.Smart => inBrain ? new PlugSize { width = 0.215f, height = 0.105f, length = 0.4f, inside = 0.2f }
+            // (V2, build 119: the brain model's smart sockets, seen square on along their 45 degree axis, are about 0.25" x
+            // 0.18": its plugs are drawn to fit them)
+            WireKind.Smart => inBrain ? new PlugSize { width = 0.25f, height = 0.17f, length = 0.55f, inside = 0.3f }
                                       : new PlugSize { width = 0.38f, height = 0.26f, length = 0.6f, inside = 0.44f },
             // (V2, build 118: a 1x4 receptacle housing like a Mini-Fit's, sized to the brain's and battery's headers: four
             // cavities 0.223" apart, their latch ramp beside the row; its square pegs go 0.2" into the cavities and its

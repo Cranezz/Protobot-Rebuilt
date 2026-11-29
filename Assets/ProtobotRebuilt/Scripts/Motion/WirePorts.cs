@@ -40,15 +40,17 @@ namespace Protobot.Motion {
         private static List<WirePort> BrainPorts() {
             if (brainPorts != null) return brainPorts;
             brainPorts = new List<WirePort>();
-            // 1-10 on the +z side from the 3-wire end, 11-20 back along the -z side. V2 (build 117, measured by rays on the
-            // model): each socket's opening is 0.22" wide (along x) and 0.11" tall (y 0.33-0.44) with the latch's notch
-            // above it (0.12" wide, to y 0.50), its mouth level with the walls between sockets (z +-1.6). `up` is
-            // chosen so the plug's latch (on up x out) faces +y, into the notch.
+            // 1-10 on the +z side from the 3-wire end, 11-20 back along the -z side. V2 (build 119, measured by rays on the
+            // model, as VEX's brain is): the sockets sit in a recess along the top edge whose floor slopes at 45 degrees
+            // (y 0.50 at |z| 1.55 down to 0.27 at 1.80), each opening square to that slope, so a plug goes in diagonally,
+            // up and out (build 117 had them straight out of the side). Mouth: the slope's middle (y 0.395, |z| 1.67);
+            // `up` (the plug's long side) along x, chosen so its latch (up x out) faces up the slope, into the notch.
+            var slope = new Vector3(0f, 0.7071f, 0.7071f);
             for (var i = 0; i < 10; i++)
-                brainPorts.Add(new WirePort { local = new Vector3(BrainX[i], 0.385f, 1.6f), outLocal = Vector3.forward, upLocal = Vector3.left,
+                brainPorts.Add(new WirePort { local = new Vector3(BrainX[i], 0.395f, 1.67f), outLocal = slope, upLocal = Vector3.left,
                                               kind = WireKind.Smart, number = i + 1, label = "Port " + (i + 1), brain = true });
             for (var i = 0; i < 10; i++)
-                brainPorts.Add(new WirePort { local = new Vector3(BrainX[9 - i], 0.385f, -1.6f), outLocal = Vector3.back, upLocal = Vector3.right,
+                brainPorts.Add(new WirePort { local = new Vector3(BrainX[9 - i], 0.395f, -1.67f), outLocal = new Vector3(0f, slope.y, -slope.z), upLocal = Vector3.right,
                                               kind = WireKind.Smart, number = 11 + i, label = "Port " + (11 + i), brain = true });
             brainPorts.Add(new WirePort { local = new Vector3(-2.72f, 0.05f, -1.05f), outLocal = Vector3.left, upLocal = Vector3.forward,
                                           kind = WireKind.Smart, number = 21, label = "Port 21", brain = true });
