@@ -19,8 +19,51 @@ namespace Protobot.Online {
             var code = Argument("-join");
             var host = Argument("-host");
             var eventCode = Argument("-event");   // V2 (build 88, testing): join this event and lock in the opened build
+            // V2 (build 104, testing): "-buildjoin CODE" joins that shared build; "-buildpoke" then moves a part up 2"
+            // (one undo step) and places a copy of it 6" to the side, so the host sees a joiner's changes come in.
+            var buildCode = Argument("-buildjoin");
+            if (!string.IsNullOrEmpty(buildCode)) {
+                _ = BuildJoin(buildCode, HasFlag("-buildpoke"));
+                return;
+            }
             if (string.IsNullOrEmpty(open) && string.IsNullOrEmpty(code) && string.IsNullOrEmpty(host) && string.IsNullOrEmpty(eventCode)) return;
             _ = Run(open, code, Argument("-team"), host, HasFlag("-autostart"), eventCode);
+        }
+
+        private static async Task BuildJoin(string code, bool poke) {
+            await Task.Delay(3000);
+            CloseLaunchWindow();
+            for (var i = 0; i < 30 && !(OnlineServices.SignedIn && AgeCheck.Ready); i++) {
+                if (i == 0) _ = OnlineServices.Start();
+                await Task.Delay(1000);
+            }
+            var problem = await BuildTogether.Join(code);
+            Debug.Log("[Build together] -buildjoin " + code + ": " + (problem ?? "ok"));
+            if (problem != null) return;
+            for (var i = 0; i < 60 && BuildTogether.Active && BuildTogether.Current.Loading; i++) await Task.Delay(500);
+            Debug.Log("[Build together] loaded: " + PartsManager.FindLoadedObjects().Count + " parts");
+            if (poke) {
+                await Task.Delay(4000);   // (the opened build settles)
+                var part = PartsManager.FindLoadedObjects().Where(p => p.GetComponent<SavedObject>() != null).OrderBy(p => p.GetComponent<SavedObject>().uid).FirstOrDefault();
+                if (part != null) {
+                    StateSystems.StateSystem.AddElement(new StateSystems.ObjectElement(part));
+                    part.transform.position += Vector3.up * 2f;
+                    StateSystems.StateSystem.AddState(new StateSystems.State(new System.Collections.Generic.List<StateSystems.IElement> { new StateSystems.ObjectElement(part) }));
+                    Debug.Log("[Build together] -buildpoke moved uid " + part.GetComponent<SavedObject>().uid + " up 2\"");
+                    await Task.Delay(2000);
+                    var data = SceneBuild.PartData(part);
+                    data.uid = 0;
+                    data.xPos += 6;
+                    var copy = SceneBuild.GeneratePart(data, new BuildData { version = Application.version });
+                    StateSystems.StateSystem.AddState(new StateSystems.State(new System.Collections.Generic.List<StateSystems.IElement> { new StateSystems.ObjectElement(copy) }));
+                    Debug.Log("[Build together] -buildpoke placed a copy, uid " + copy.GetComponent<SavedObject>().uid);
+                }
+            }
+            for (var i = 0; i < 120 && BuildTogether.Active; i++) {
+                await Task.Delay(5000);
+                Debug.Log("[Build together] status: " + PartsManager.FindLoadedObjects().Count + " parts, " + BuildTogether.Current.people.Count + " people"
+                          + string.Concat(BuildTogether.Current.people.Select(p => ", seat " + p.seat + " has " + p.selected + " selected")));
+            }
         }
 
         /// <summary>"-eventauto" (testing): an event match called for this player is joined at once.</summary>

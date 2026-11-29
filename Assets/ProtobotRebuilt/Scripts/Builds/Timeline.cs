@@ -58,10 +58,52 @@ namespace Protobot.Builds {
                 if (removed > 0) Rebuild();
                 pendingStep = StateSystem.curIndex;
             };
-            StateSystem.OnUndo += _ => Rebuild();
-            StateSystem.OnRedo += _ => Rebuild();
+            // V2 (build 104): an undo or redo changes the parts of one step: they're this computer's changes too.
+            StateSystem.OnUndo += _ => {
+                Rebuild();
+                ChangedBy(StateSystem.curIndex + 1);
+            };
+            StateSystem.OnRedo += _ => {
+                Rebuild();
+                ChangedBy(StateSystem.curIndex);
+            };
             SceneBuild.OnGenerateBuild += Loaded;
         }
+
+        // ------------------------------------------------------------------ building together (build 104)
+
+        /// <summary>The parts this computer changed (placed, moved, edited, deleted, or an undo/redo put back), by uid,
+        /// once it has seen them: Online/BuildTogether sends them to the others.</summary>
+        public static event Action<IReadOnlyCollection<int>> LocalChange;
+
+        private static void ChangedBy(int step) {
+            var uids = new HashSet<int>(entries.Where(e => e.step == step).Select(e => e.uid));
+            if (uids.Count > 0) LocalChange?.Invoke(uids);
+        }
+
+        /// <summary>A part someone else changed (put in the build by BuildTogether): what it is now is what the timeline
+        /// expects, as an entry of no undo step, so it isn't taken for this computer's change.</summary>
+        public static void Absorb(int uid) {
+            var part = Parts().FirstOrDefault(p => p.uid == uid);
+            expected.TryGetValue(uid, out var was);
+            if (part == null) {
+                if (was != null && was.kind != Kind.Delete)
+                    Add(new Entry { time = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), kind = Kind.Delete, uid = uid, partId = was.partId, position = was.position, euler = was.euler, step = -1 });
+            }
+            else {
+                var entry = Snapshot(part, uid, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), -1);
+                entry.kind = was == null || was.kind == Kind.Delete ? Kind.Place
+                    : (was.state ?? "") != (entry.state ?? "") || (was.colors ?? "") != (entry.colors ?? "") || was.partId != entry.partId ? Kind.Edit : Kind.Move;
+                Add(entry);
+            }
+            Version++;
+        }
+
+        /// <summary>The biggest uid in the build or its timeline.</summary>
+        public static int MaxUid() => Mathf.Max(Parts().Select(p => p.uid).DefaultIfEmpty(0).Max(), entries.Select(e => e.uid).DefaultIfEmpty(0).Max(), nextUid - 1);
+
+        /// <summary>New parts get ids from <paramref name="start"/> (each computer in a shared build has its own block).</summary>
+        public static void UseIdsFrom(int start) => nextUid = Mathf.Max(1, start);
 
         // ------------------------------------------------------------------ ids
 
@@ -143,7 +185,10 @@ namespace Protobot.Builds {
                     Add(new Entry { time = now, kind = Kind.Delete, uid = uid, partId = was.partId, position = was.position, euler = was.euler, step = step });
                     added = true;
                 }
-            if (added) Version++;
+            if (added) {
+                Version++;
+                ChangedBy(step);   // V2 (build 104)
+            }
         }
 
         // A part copied whole (Instantiate: the Mirror tool, some copies) carries its original's uid: the one where the

@@ -87,6 +87,9 @@ namespace Protobot.Builds {
         /// <summary>V2: one saved part into the build (saved groups place theirs this way).</summary>
         public static GameObject GeneratePart(ObjectData objectData, BuildData buildData) => GenerateObject(objectData, buildData, false);
 
+        /// <summary>V2 (build 104): one part, keeping its lasting id (a part someone made in a shared build).</summary>
+        public static GameObject GeneratePart(ObjectData objectData, BuildData buildData, bool keepUid) => GenerateObject(objectData, buildData, keepUid);
+
         // V2 (build 97): `keepUid`: the part keeps its lasting id (a build opened); a copy (a saved group) gets a new one.
         private static GameObject GenerateObject(ObjectData objectData, BuildData buildData, bool keepUid)
         {
@@ -138,6 +141,35 @@ namespace Protobot.Builds {
             return newBuild;
         }
 
+        /// <summary>V2 (build 104): one part as saved (what ToBuildData writes for it).</summary>
+        public static ObjectData PartData(GameObject part) {
+            Transform tForm = part.transform;
+            SavedObject savedData = tForm.GetComponent<SavedObject>();
+            Renderer savedColor = tForm.GetComponent<Renderer>();
+            var position = tForm.position;
+            var eulerAngles = tForm.eulerAngles;
+            return new ObjectData {
+                partId = savedData.id,
+                uid = Timeline.IdOf(savedData),   // V2 (build 97)
+                states = savedData.state,
+
+                xPos = position.x,
+                yPos = position.y,
+                zPos = position.z,
+
+                xRot = eulerAngles.x,
+                yRot = eulerAngles.y,
+                zRot = eulerAngles.z,
+
+                rColor = savedColor.material.color.r,
+                bColor = savedColor.material.color.b,
+                gColor = savedColor.material.color.g,
+                colors = savedColor.sharedMaterials.Length > 1
+                    ? string.Join(",", savedColor.sharedMaterials.Select(m => m != null ? ColorUtility.ToHtmlStringRGB(m.color) : "FFFFFF"))
+                    : null,
+            };
+        }
+
         /// <summary>
         /// Converts scene objects into BuildData
         /// </summary>
@@ -169,34 +201,7 @@ namespace Protobot.Builds {
             Timeline.PrepareIds();   // V2 (build 97): copies made whole get their own ids
             ObjectData[] newParts = new ObjectData[sceneObjs.Count];
 
-            for (int i = 0; i < newParts.Length; i++) {
-                Transform tForm = sceneObjs[i].transform;
-                SavedObject savedData = tForm.GetComponent<SavedObject>();
-                Renderer savedColor = tForm.GetComponent<Renderer>();
-
-                var position = tForm.position;
-                var eulerAngles = tForm.eulerAngles;
-                newParts[i] = new ObjectData {
-                    partId = savedData.id,
-                    uid = Timeline.IdOf(savedData),   // V2 (build 97)
-                    states = savedData.state,
-
-                    xPos = position.x,
-                    yPos = position.y,
-                    zPos = position.z,
-
-                    xRot = eulerAngles.x,
-                    yRot = eulerAngles.y,
-                    zRot = eulerAngles.z,
-
-                    rColor = savedColor.material.color.r,
-                    bColor = savedColor.material.color.b,
-                    gColor = savedColor.material.color.g,
-                    colors = savedColor.sharedMaterials.Length > 1
-                        ? string.Join(",", savedColor.sharedMaterials.Select(m => m != null ? ColorUtility.ToHtmlStringRGB(m.color) : "FFFFFF"))
-                        : null,
-                };
-            }
+            for (int i = 0; i < newParts.Length; i++) newParts[i] = PartData(sceneObjs[i]);   // V2 (build 104): PartData
 
 
             return new BuildData {

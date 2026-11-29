@@ -256,6 +256,7 @@ namespace Protobot.Interface {
         private List<Item> FileMenu() => new() {
             new Item { label = "New build", action = () => Press(OldButton("File Menu/New Button")) },
             new Item { label = "Open…", action = () => Press(OldButton("File Menu/Open Button")) },
+            new Item { label = Online.BuildTogether.Active ? "Building together…" : "Build together…", action = BuildTogetherUi.Open },   // V2 (build 104)
             new Item { divider = true },
             new Item { label = "Save", shortcut = Key("Save"), action = () => Press(OldButton("File Menu/Save Button")) },
             new Item { label = "Save as…", action = () => Press(OldButton("File Menu/Save As Button")) },

@@ -12,6 +12,9 @@ namespace Protobot.Interface {
         private TextMeshProUGUI title;
         private Action<RectTransform> builder;
 
+        /// <summary>The options bar's panel while it shows (others keep clear of it), else null.</summary>
+        public static RectTransform Panel => instance != null && instance.panel != null && instance.panel.gameObject.activeInHierarchy ? instance.panel : null;
+
         public static void Create(RectTransform root) {
             instance = Ui.Rect("Tool Options", root).Fill().gameObject.AddComponent<ToolOptions>();
             instance.Build();
