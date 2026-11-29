@@ -51,6 +51,7 @@ namespace Protobot.Interface {
 
         private void LeaveInstructions() {
             if (stands == null) return;
+            videoCancel = true;   // a video being made stops (NotebookPage.Video)
             stands.Dispose();
             stands = null;
             Motion.Highlights.Clear(InstructionsKey);
@@ -175,6 +176,8 @@ namespace Protobot.Interface {
             exportStatus.Size(-1, 48f, 1f);
             var pictures = PageStyle.Soft(bottom, "Save Pictures", "Save pictures", () => StartCoroutine(Export(false)), 48f);
             pictures.interactable = pages.Count > 0;
+            var videoButton = PageStyle.Soft(bottom, "Save Video", "Save video…", VideoDialog, 48f);
+            videoButton.interactable = pages.Count > 0;
             var pdf = Ui.Button(bottom, "Save PDF", "Save PDF", () => StartCoroutine(Export(true)), true, 10f, Theme.FontTitle);
             pdf.Size(180f, 48f);
             pdf.interactable = pages.Count > 0;
@@ -198,6 +201,7 @@ namespace Protobot.Interface {
         private IEnumerator Export(bool pdf) {
             if (exporting || stands == null || pages.Count == 0) yield break;
             exporting = true;
+            videoCancel = false;
             var name = Builds.ModelExport.BuildName();
             var folder = Builds.PictureSaver.Folder;
             Directory.CreateDirectory(folder);
