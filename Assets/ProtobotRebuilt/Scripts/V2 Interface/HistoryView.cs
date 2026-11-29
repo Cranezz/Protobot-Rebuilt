@@ -38,8 +38,7 @@ namespace Protobot.Interface {
         private readonly List<List<Timeline.Entry>> steps = new();
         private readonly Dictionary<int, Stand> stands = new();
         private readonly Dictionary<int, GameObject> parts = new();
-        private readonly List<Renderer> hidden = new();
-        private Transform holder;
+        private StandIns standIns;
         private int at;               // steps shown (0: nothing yet; steps.Count: the build as it is)
         private bool playing;
         private int speed = 1;
@@ -70,44 +69,15 @@ namespace Protobot.Interface {
         // ------------------------------------------------------------------ the stand-ins
 
         private bool Build() {
-            foreach (var saved in FindObjectsByType<SavedObject>(FindObjectsSortMode.None))
-                if (saved.gameObject.activeInHierarchy && !saved.gameObject.IsDeleted()) parts[Timeline.IdOf(saved)] = saved.gameObject;
-            // The steps: the entries for parts still in the build, grouped by undo step (the file's by time).
-            var inForce = Timeline.Entries.Where(e => (e.step < 0 || e.step <= StateSystem.curIndex) && e.kind != Timeline.Kind.Delete && parts.ContainsKey(e.uid)).ToList();
-            foreach (var entry in inForce) {
-                var last = steps.Count > 0 ? steps[^1] : null;
-                var together = last != null && entry.time > 0 && last[0].time > 0
-                               && (entry.step >= 0 ? last[0].step == entry.step : last[0].step < 0 && last[0].time == entry.time);
-                if (together) last.Add(entry);
-                else steps.Add(new List<Timeline.Entry> { entry });
-            }
+            foreach (var (uid, part) in StandIns.LiveParts()) parts[uid] = part;
+            steps.AddRange(StandIns.Steps(parts));
             if (steps.Count == 0) {
                 Interface.Say("Nothing to play back yet: the timeline starts with the next part you place", false);
                 return false;
             }
-            // The copies (meshes and materials only), and the real parts hidden.
-            holder = new GameObject("Stand-ins").transform;
-            holder.SetParent(transform, false);
-            foreach (var (uid, part) in parts) {
-                var root = new GameObject(part.name).transform;
-                root.SetParent(holder, false);
-                root.SetPositionAndRotation(part.transform.position, part.transform.rotation);
-                foreach (var renderer in part.GetComponentsInChildren<Renderer>()) {
-                    if (!renderer.enabled || renderer is not MeshRenderer || !renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) continue;
-                    var copy = new GameObject(renderer.name);
-                    copy.transform.SetParent(root, false);
-                    copy.transform.localPosition = part.transform.InverseTransformPoint(renderer.transform.position);
-                    copy.transform.localRotation = Quaternion.Inverse(part.transform.rotation) * renderer.transform.rotation;
-                    var scale = renderer.transform.lossyScale;
-                    var parent = part.transform.lossyScale;
-                    copy.transform.localScale = new Vector3(scale.x / Mathf.Max(parent.x, 1e-6f), scale.y / Mathf.Max(parent.y, 1e-6f), scale.z / Mathf.Max(parent.z, 1e-6f));
-                    copy.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
-                    copy.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
-                    renderer.enabled = false;
-                    hidden.Add(renderer);
-                }
-                stands[uid] = new Stand { uid = uid, root = root.gameObject, shown = true };
-            }
+            // The copies (meshes and materials only), and the real parts hidden (StandIns).
+            standIns = new StandIns(parts, transform);
+            foreach (var (uid, root) in standIns.roots) stands[uid] = new Stand { uid = uid, root = root, shown = true };
             // Editing paused: no selecting, the tools' rail and options away.
             var manager = GameObject.Find("Primary Selection Manager");
             if (manager != null && manager.TryGetComponent(out SelectionSystem.SelectionManager selection)) selection.ClearCurrent();
@@ -124,7 +94,7 @@ namespace Protobot.Interface {
         private void OnDestroy() {
             SceneBuild.OnGenerateBuild -= OnBuildOpened;
             DOTween.Kill(this);
-            foreach (var renderer in hidden) if (renderer != null) renderer.enabled = true;
+            standIns?.Dispose();
             Motion.Highlights.Clear(HighlightKey);
             Motion.ToolBlock.Pop();
             Chrome(false);
@@ -142,13 +112,7 @@ namespace Protobot.Interface {
             }
         }
 
-        // Where each part is after `count` steps (null: not placed yet).
-        private Dictionary<int, (Vector3 position, Quaternion rotation)> PosesAfter(int count) {
-            var poses = new Dictionary<int, (Vector3, Quaternion)>();
-            for (var i = 0; i < count && i < steps.Count; i++)
-                foreach (var e in steps[i]) poses[e.uid] = (e.position, Quaternion.Euler(e.euler));
-            return poses;
-        }
+        private Dictionary<int, (Vector3 position, Quaternion rotation)> PosesAfter(int count) => StandIns.PosesAfter(steps, count);
 
         // The build after `count` steps; `glide`: moves glide and new parts grow in (playing, stepping on).
         private void Show(int count, bool glide) {

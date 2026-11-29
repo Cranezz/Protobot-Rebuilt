@@ -18,11 +18,11 @@ namespace Protobot.Interface {
     // preview, Shift+drag a box round several); a see-through, white or dark background; saved in Pictures\Protobot.
     // "The view as you see it" is the old Save picture. Parts list: the count and weight, the parts list and cost
     // window. 3D model: OBJ/STL export. Esc (or another workspace) closes it.
-    public class NotebookPage : MonoBehaviour {
+    public partial class NotebookPage : MonoBehaviour {   // V2 (build 100): partial, Build instructions in NotebookPage.Instructions.cs
         private static NotebookPage open;
         public static bool IsOpen => open != null;
 
-        private enum Section { Pictures, Parts, Model }
+        private enum Section { Pictures, Parts, Model, Instructions }
 
         private static readonly (string name, Vector3 from)[] Angles = {
             ("Front right", new Vector3(0.8f, 0.6f, 1f)), ("Front", new Vector3(0f, 0.12f, 1f)), ("Back left", new Vector3(-0.8f, 0.6f, -1f)),
@@ -48,7 +48,7 @@ namespace Protobot.Interface {
         public static void Open() {
             if (open != null) return;
             open = PageStyle.Create("Notebook Page").gameObject.AddComponent<NotebookPage>();
-            open.section = (Section)Mathf.Clamp(PlayerPrefs.GetInt(Key + "Section", 0), 0, 2);
+            open.section = (Section)Mathf.Clamp(PlayerPrefs.GetInt(Key + "Section", 0), 0, 3);
             open.angle = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Angle", 0), 0, Angles.Length - 1);
             open.background = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Background", 0), 0, Backgrounds.Length - 1);
             open.size = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Size", 0), 0, Widths.Length - 1);
@@ -67,6 +67,7 @@ namespace Protobot.Interface {
         private void OnDestroy() {
             ViewHider.Set(this, false);
             Motion.Highlights.Clear(HighlightKey);
+            LeaveInstructions();
             if (preview != null) {
                 preview.Release();
                 Destroy(preview);
@@ -84,6 +85,7 @@ namespace Protobot.Interface {
         // The preview is drawn again (at most once a frame) after the view or the parts change; Highlights puts the
         // chosen parts' outlines on in its LateUpdate, so a frame later they show.
         private void LateUpdate() {
+            LateInstructions();
             if (redraw <= 0 || image == null) return;
             redraw--;
             preview = view.Render(BackgroundColor, 1200, 900, preview);
@@ -101,15 +103,18 @@ namespace Protobot.Interface {
             section = next;
             PlayerPrefs.SetInt(Key + "Section", (int)next);
             if (next != Section.Pictures && picking) StopPicking(false);
+            if (next != Section.Instructions) LeaveInstructions();
             foreach (Transform child in nav) Destroy(child.gameObject);
             foreach (Transform child in card) Destroy(child.gameObject);
             image = null;
             PageStyle.NavButton(nav, "Pictures", section == Section.Pictures, () => Show(Section.Pictures));
+            PageStyle.NavButton(nav, "Build instructions", section == Section.Instructions, () => Show(Section.Instructions));
             PageStyle.NavButton(nav, "Parts list", section == Section.Parts, () => Show(Section.Parts));
             PageStyle.NavButton(nav, "3D model", section == Section.Model, () => Show(Section.Model));
             var content = Ui.Rect("Content", card).Fill(32, 28, 32, 28);
             Ui.Column(content, 10f);
             if (section == Section.Pictures) PicturesPage(content);
+            else if (section == Section.Instructions) InstructionsPage(content);
             else if (section == Section.Parts) PartsPage(content);
             else ModelPage(content);
         }

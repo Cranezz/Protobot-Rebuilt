@@ -51,21 +51,31 @@ namespace Protobot.Interface {
             if (all != null) reach = Mathf.Max(all.Value.extents.magnitude, 1f);
             var box = BoundsOf(Shown) ?? all;
             if (box == null) return;
-            var b = box.Value;
+            FitBox(box.Value, from, aspect);
+        }
+
+        /// <summary>V2 (build 100): looks at <paramref name="b"/> (the build instructions' stand-ins) from <paramref name="from"/>.</summary>
+        public void FitBox(Bounds b, Vector3 from, float aspect) {
+            reach = Mathf.Max(reach, b.extents.magnitude, 1f);
             from = from.sqrMagnitude > 0f ? from.normalized : Vector3.forward;
             yaw = Mathf.Atan2(from.x, from.z) * Mathf.Rad2Deg;
             pitch = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(from.y, -1f, 1f)) * Mathf.Rad2Deg, -89.5f, 89.5f);
             target = b.center;
-            var radius = Mathf.Max(b.extents.magnitude, 0.5f);
-            distance = radius / Mathf.Sin(Lens * 0.5f * Mathf.Deg2Rad) * 0.9f;
-            // The flat view's size: the box's own outline on the picture's plane.
+            // Near enough that every corner of the box is in the picture (a sphere round it left a flat robot small), and
+            // the flat view's size: the box's own outline on the picture's plane.
             var rotation = Rotation;
             var right = rotation * Vector3.right;
             var up = rotation * Vector3.up;
+            var back = Direction;
+            var tan = Mathf.Tan(Lens * 0.5f * Mathf.Deg2Rad);
             half = 0f;
+            distance = 0.5f;
             for (var i = 0; i < 8; i++) {
                 var d = Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
-                half = Mathf.Max(half, Mathf.Abs(Vector3.Dot(d, up)), Mathf.Abs(Vector3.Dot(d, right)) / aspect);
+                var x = Mathf.Abs(Vector3.Dot(d, right)) / aspect;
+                var y = Mathf.Abs(Vector3.Dot(d, up));
+                half = Mathf.Max(half, x, y);
+                distance = Mathf.Max(distance, Vector3.Dot(d, back) + Mathf.Max(x, y) * 1.08f / tan);
             }
             half = Mathf.Max(half * 1.08f, 0.25f);
         }
