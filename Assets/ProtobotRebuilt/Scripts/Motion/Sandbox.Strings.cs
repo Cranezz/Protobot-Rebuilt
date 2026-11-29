@@ -41,6 +41,10 @@ namespace Protobot.Motion {
             // end and the motor's sprocket that drives it: `sub`), and the turns on its drum.
             public List<StringNode> nodes;
             public bool sub;
+            public string dbg;   // (tests: DebugStrings)
+            public List<SimString> drivers;   // V2 (build 111): DrivePullNow
+            public float drivePull;
+            public bool soft;   // V2 (build 111): its walls are springy (StopJoint)
             public SimString partner;   // the open chain's run on the other side of its drive sprocket
             public float Turns => sub ? 0f : line.TurnsNow;
         }
@@ -55,7 +59,59 @@ namespace Protobot.Motion {
         internal static float EvenUp = 2.5f;
         internal static float MaxGive = 0.03f;
         internal static bool SpoolAheadOff;   // tests
-        internal static float SpoolLead = 0.01f;   // V2 (build 110): inches a step a drum may always wind into (StringStop)
+        // V2 (build 111): a string's stretch: lbf per inch at each of its stops (braided rope stretches ~3% at its
+        // 100 lb rating: ~200 lbf/in over a 16" span; 1000 at each stop keeps a cascade's stages 1:2:3, 250 let them slip
+        // 0.7", 4000 shook), and the share of critical damping on the lighter body.
+        internal static float RopeStiffness = 1000f;
+        internal static float RopeDamping = 1f;
+        internal static bool RopeSoftOff;   // tests: rigid walls (build 110)
+        internal static bool DebugStrings;   // tests: each string's last step in StringDebug
+        // V2 (build 111): the strongest pull a drum or drive sprocket puts on a string now (lbf, from last step's joints).
+        // When a cascade tops out with its winch still winding, its ropes and the stages' stops make a closed loop, and
+        // whatever stretch the ropes picked up arriving stayed locked in (the stalled winch holds its side): 75-140 lbf
+        // in ropes that free statics put at 10-24, until they "broke". A real rope in that loop slips at its knots and the
+        // motor stalls sooner: a string that isn't wound pulls at most DriveCap x this.
+        // Only for strings linked to a wound one through the bodies they move (a cascade's ropes share its stages): a rope
+        // holding an arm elsewhere on the robot isn't limited by the lift's winch.
+        internal static float DriveCap = 2f;
+        internal static bool RopeCapOff;   // tests
+
+        private void DrivePullNow() {
+            foreach (var st in strings) {
+                if (st.drivers == null) st.drivers = DriversOf(st);
+                st.drivePull = 0f;
+                foreach (var d in st.drivers)
+                    if (d.spoolJoint != null && !d.broken)
+                        st.drivePull = Mathf.Max(st.drivePull, d.spoolJoint.currentForce.magnitude / (4.448f * Newton));
+            }
+        }
+
+        // The wound strings (a drum or drive sprocket at an end) reached from this one through shared moving bodies.
+        private List<SimString> DriversOf(SimString start) {
+            var found = new List<SimString>();
+            if (start.spoolJoint != null) return found;
+            var seen = new HashSet<SimString> { start };
+            var queue = new Queue<SimString>();
+            queue.Enqueue(start);
+            while (queue.Count > 0) {
+                var at = queue.Dequeue();
+                var bodiesOf = MovingBodies(at);
+                foreach (var other in strings) {
+                    if (seen.Contains(other) || !MovingBodies(other).Overlaps(bodiesOf)) continue;
+                    seen.Add(other);
+                    if (other.spoolJoint != null) found.Add(other);
+                    else queue.Enqueue(other);
+                }
+            }
+            return found;
+        }
+
+        private static HashSet<Rigidbody> MovingBodies(SimString st) {
+            var set = new HashSet<Rigidbody>();
+            foreach (var m in st.moving) if (m.joint != null && m.joint.TryGetComponent(out Rigidbody rb)) set.Add(rb);
+            return set;
+        }
+        internal static float SpoolLead = 0.01f;   // V2 (build 110): inches a step a drum may always wind into (StringStop); build 111: not with springy walls (they let a drum start; the lead made a stalled lift creep)
         internal static bool GiveSpool;   // (tests: the drum's end in the give too; it walked a chain lift at its stop)   // (4 shook a cascade carriage; 0.5 lowered it at a fifth of its speed)
         private const int BreakSteps = 60;   // 1/4 s past the rating (V2 build 110: was 1/40 s; a stage slamming into its stop spiked a cascade rope past 100 lb under a 23 lbf winch)
 
@@ -174,10 +230,10 @@ namespace Protobot.Motion {
                     if (rb == null || rb == frame || i == st.spool) continue;   // (the drum's end: its own joint below)
                     var center = st.buildCenters[i];
                     if (frame != null && OnHingeAxis(rb, frame, center)) continue;   // a pulley turning on the frame: its middle stays
-                    var joint = StopJoint(rb, frame, center);
+                    var joint = StopJoint(rb, frame, center, st);
                     st.moving.Add((i, joint, joint.anchor));
                 }
-                if (st.spoolBody != null) st.spoolJoint = StopJoint(st.spoolBody, frame, st.buildCenters[st.spool]);
+                if (st.spoolBody != null) st.spoolJoint = StopJoint(st.spoolBody, frame, st.buildCenters[st.spool], st);
                 if (st.moving.Count == 0 && st.spoolJoint == null) return;   // every point on one body (or turning on it): it holds nothing
                 FindPins(st, bodies);
                 strings.Add(st);
@@ -260,7 +316,7 @@ namespace Protobot.Motion {
         }
 
         // A point's stop: a distance limit to the frame, its wall moved every step (StringStop).
-        private static ConfigurableJoint StopJoint(Rigidbody rb, Rigidbody frame, Vector3 center) {
+        private ConfigurableJoint StopJoint(Rigidbody rb, Rigidbody frame, Vector3 center, SimString st) {
             var joint = rb.gameObject.AddComponent<ConfigurableJoint>();
             joint.connectedBody = frame;
             joint.autoConfigureConnectedAnchor = false;
@@ -274,6 +330,16 @@ namespace Protobot.Motion {
             // (no projection: a winch pulling at its stall moved the point back by teleporting the lighter body, which
             // spun a whole light robot round; the limit's contact distance holds it instead)
             joint.projectionMode = JointProjectionMode.None;
+            // V2 (build 111): on a railless lift's stages the wall is springy, as rope stretches: a rigid wall moved onto
+            // a body held by a hard stop (a stage at the top of its interlocked travel) pushed it with no limit, hundreds
+            // of lbf, past its stop. (Only there: slide-truck lifts, whose ropes are rigid walls as before, rose by
+            // themselves with springy ones.)
+            if (!RopeSoftOff && (interlocked.Contains(rb) || (frame != null && interlocked.Contains(frame)))) {
+                st.soft = true;
+                var k = RopeStiffness * 4.448f * Newton;
+                var m = frame != null ? Mathf.Min(rb.mass, frame.mass) : rb.mass;
+                joint.linearLimitSpring = new SoftJointLimitSpring { spring = k, damper = RopeDamping * 2f * Mathf.Sqrt(k * m) };
+            }
             rb.solverIterations = Mathf.Max(rb.solverIterations, 40);
             rb.solverVelocityIterations = Mathf.Max(rb.solverVelocityIterations, 12);
             return joint;
@@ -403,7 +469,7 @@ namespace Protobot.Motion {
                 var rim = st.spoolBody.GetPointVelocity(leaves) - (st.frame != null ? st.frame.GetPointVelocity(leaves) : Vector3.zero);
                 // (the lead only while the string isn't already stretched: given at a stall it wound on and on into the
                 // stretch, 300-600 lbf in the ropes of a lift at its stop)
-                spoolAhead = Mathf.Max(0f, Vector3.Dot(rim, (leaves - toward).normalized) * Time.fixedDeltaTime) + (st.slack > -SpoolLead ? SpoolLead : 0f);
+                spoolAhead = Mathf.Max(0f, Vector3.Dot(rim, (leaves - toward).normalized) * Time.fixedDeltaTime) + (!st.soft && st.slack > -SpoolLead ? SpoolLead : 0f);
                 coming += spoolAhead;
             }
             var step = (st.slack - coming) / total;   // each moves this far along its way (beyond where it's going) to make the string exactly its length
@@ -460,10 +526,21 @@ namespace Protobot.Motion {
                 if (joint == null || grads[k].sqrMagnitude < 1e-8f) continue;
                 var way = grads[k].normalized;
                 var now = joint.transform.TransformPoint(anchorLocal);
-                var wall = now + way * (ahead[k] + step + give[k]);
+                var reach = ahead[k] + step + give[k];
+                // V2 (build 111): a string no drum winds pulls at most DriveCap x the strongest winch's pull now (see
+                // DrivePullNow); past that it slips rather than tightening further
+                if (st.soft && st.spoolJoint == null && st.drivePull > 1f && !RopeCapOff)
+                    reach = Mathf.Max(reach, -DriveCap * st.drivePull * grads[k].magnitude / RopeStiffness);
+                var wall = now + way * reach;
                 var back = wall - way * StringReach;
                 joint.connectedAnchor = st.frame != null ? st.frame.transform.InverseTransformPoint(back) : back;
                 joint.linearLimit = new SoftJointLimit { limit = StringReach, contactDistance = StringContact };
+            }
+            if (DebugStrings) {
+                var d = new System.Text.StringBuilder("ways " + string.Join(",", whole.ways) + " nodes " + string.Join(" ", st.world.Select(w => w.center.ToString("F2"))) + " slack " + st.slack.ToString("F3") + " step " + step.ToString("F4") + " coming " + coming.ToString("F4") + (spoolWay != Vector3.zero ? " spool ahead " + spoolAhead.ToString("F4") + " give " + give[st.moving.Count].ToString("F4") + " f " + (st.spoolJoint.currentForce.magnitude / (4.448f * Newton)).ToString("F1") : ""));
+                for (var k = 0; k < st.moving.Count; k++)
+                    d.Append(" | n" + st.moving[k].node + " at " + st.world[st.moving[k].node].center.ToString("F2") + " g " + grads[k].ToString("F2") + " ah " + ahead[k].ToString("F4") + " gv " + give[k].ToString("F4") + " f " + (st.moving[k].joint != null ? (st.moving[k].joint.currentForce.magnitude / (4.448f * Newton)).ToString("F1") : "-"));
+                st.dbg = d.ToString();
             }
         }
 
@@ -570,7 +647,7 @@ namespace Protobot.Motion {
                 sb.Append(st.line.kind.key + (st.sub ? " run" : "") + " nodes " + st.nodes.Count + " frame " + (st.frame != null ? st.frame.name + " m" + st.frame.mass.ToString("F2") : "world")
                           + " spool " + st.spool + (st.spoolBody != null ? " on " + st.spoolBody.name + " m" + st.spoolBody.mass.ToString("F3") : "") + " side " + (st.spool >= 0 ? st.nodes[st.spool].side : 0)
                           + " moving " + string.Join(",", st.moving.Select(m => m.node + ":" + (m.joint != null ? m.joint.GetComponent<Rigidbody>().mass.ToString("F3") : "-")))
-                          + " wound " + st.wound.ToString("F2") + " target " + st.target.ToString("F2") + " slack " + st.slack.ToString("F3"));
+                          + " wound " + st.wound.ToString("F2") + " target " + st.target.ToString("F2") + " slack " + st.slack.ToString("F3") + (st.dbg != null ? " || " + st.dbg : ""));
                 sb.AppendLine();
             }
             return sb.ToString();

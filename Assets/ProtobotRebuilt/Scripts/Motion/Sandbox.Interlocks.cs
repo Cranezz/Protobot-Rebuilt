@@ -28,8 +28,12 @@ namespace Protobot.Motion {
 
         private static bool IsChannel(string id) => id != null && (id.StartsWith("CCHL-") || id.StartsWith("UCHL-") || id.StartsWith("CHNL-"));
 
+        // V2 (build 111): the bodies joined by interlocks (their strings get springy walls: Sandbox.Strings StopJoint)
+        private readonly HashSet<Rigidbody> interlocked = new();
+
         private void MakeInterlocks() {
             Interlocks.Clear();
+            interlocked.Clear();
             var channels = new List<Channel>();
             foreach (var body in bodies) {
                 if (body.rb == null) continue;
@@ -110,10 +114,17 @@ namespace Protobot.Motion {
                     else joints[key] = (p.u, q.center, tMin, tMax, q.part, p.part);
                 }
             }
+            // V2 (build 110): where ropes stop the slides; build 111: the slides a cascade's ropes tie together stop
+            // together (CascadeStops)
+            foreach (var key in joints.Keys.ToList()) {
+                var j = joints[key];
+                RopeStops(key.Item1, key.Item2, j.u, ref j.min, ref j.max);
+                joints[key] = j;
+            }
+            CascadeStops(joints, rank);
             foreach (var kv in joints) {
                 var (a, b) = kv.Key;
                 var (u, at, min, max, pa, pb) = kv.Value;
-                RopeStops(a, b, u, ref min, ref max);   // V2 (build 110)
                 if (min > max || a.rb == null || b.rb == null) continue;
                 var joint = a.rb.gameObject.AddComponent<ConfigurableJoint>();
                 joint.connectedBody = b.rb;
@@ -137,6 +148,8 @@ namespace Protobot.Motion {
                 joint.enableCollision = false;
                 joint.enablePreprocessing = false;
                 Interlocks.Add((pa, pb, -min, max));
+                interlocked.Add(a.rb);
+                interlocked.Add(b.rb);
             }
         }
 
@@ -146,6 +159,59 @@ namespace Protobot.Motion {
         // put 100-200 lbf into a team's cascade ropes (they "broke") and shook the robot round. A real lift tops out
         // there too. The slide ends where the span is 60° from the slide (at least the posts' radii plus 0.02" short of
         // level): a joint limit, clean like the end of its travel. `moving` moves by t along u relative to `on`.
+        // V2 (build 111): a rope tied on one stage, over a post on the next and down to the one after (continuous cascade
+        // rigging) makes the two slides travel alike: the stage above rises on its stage as far as that one rises on its
+        // own. So they stop together, at the shortest travel of any slide so tied. Each stopping alone, the carriage
+        // reached its stop first and the winch drove the other stages on, stretching the ropes between the stops (100+
+        // lbf locked in until they broke, or with the ropes' cap a slow creep up to the next stop).
+        private void CascadeStops(Dictionary<(SimBody, SimBody), (Vector3 u, Vector3 at, float min, float max, GameObject pa, GameObject pb)> joints, Dictionary<SimBody, int> rank) {
+            (SimBody, SimBody)? KeyOf(SimBody x, SimBody y) => joints.ContainsKey((x, y)) ? (x, y) : joints.ContainsKey((y, x)) ? (y, x) : ((SimBody, SimBody)?)null;
+            // each joint's travel up: how far its upper stage may rise on its lower one, read and written in its own t
+            bool Upright(Vector3 u) => Mathf.Abs(Vector3.Dot(u, Vector3.up)) > 0.5f;
+            bool QUpper((SimBody, SimBody) k) => rank.TryGetValue(k.Item1, out var a) && rank.TryGetValue(k.Item2, out var b) && a > b;
+            float Up((SimBody, SimBody) k) {
+                var j = joints[k];
+                var up = Vector3.Dot(j.u, Vector3.up) > 0f;
+                return QUpper(k) ? (up ? j.max : -j.min) : (up ? -j.min : j.max);
+            }
+            void SetUp((SimBody, SimBody) k, float travel) {
+                var j = joints[k];
+                var up = Vector3.Dot(j.u, Vector3.up) > 0f;
+                if (QUpper(k) == up) j.max = Mathf.Min(j.max, travel);
+                else j.min = Mathf.Max(j.min, -travel);
+                joints[k] = j;
+            }
+            var group = new Dictionary<(SimBody, SimBody), (SimBody, SimBody)>();
+            (SimBody, SimBody) Root((SimBody, SimBody) k) {
+                while (group.TryGetValue(k, out var up) && !up.Equals(k)) k = up;
+                return k;
+            }
+            foreach (var k in joints.Keys) group[k] = k;
+            foreach (var line in StringLine.All) {
+                if (line == null || !line.gameObject.activeInHierarchy) continue;
+                for (var i = 0; i + 2 < line.nodes.Count; i++) {
+                    SimBody b0 = null, b1 = null, b2 = null;
+                    var p0 = line.nodes[i].post?.part; var p1 = line.nodes[i + 1].post?.part; var p2 = line.nodes[i + 2].post?.part;
+                    if (p0 == null || p1 == null || p2 == null || !bodyOf.TryGetValue(p0, out b0) || !bodyOf.TryGetValue(p1, out b1) || !bodyOf.TryGetValue(p2, out b2)) continue;
+                    if (!rank.TryGetValue(b0, out var r0) || !rank.TryGetValue(b1, out var r1) || !rank.TryGetValue(b2, out var r2)) continue;
+                    if (!(r0 < r1 && r1 < r2) && !(r0 > r1 && r1 > r2)) continue;   // (three stages in a row)
+                    var k1 = KeyOf(b0, b1);
+                    var k2 = KeyOf(b1, b2);
+                    if (k1 == null || k2 == null || !Upright(joints[k1.Value].u) || !Upright(joints[k2.Value].u)) continue;
+                    var a = Root(k1.Value);
+                    var c = Root(k2.Value);
+                    if (!a.Equals(c)) group[a] = c;
+                }
+            }
+            foreach (var members in joints.Keys.ToList().GroupBy(Root)) {
+                if (members.Count() < 2) continue;
+                var travel = members.Min(Up);
+                foreach (var k in members) SetUp(k, travel);
+            }
+        }
+
+        internal static float RopeStopAngle = 60f;   // degrees from the slide (tests)
+
         private void RopeStops(SimBody moving, SimBody on, Vector3 u, ref float min, ref float max) {
             foreach (var line in StringLine.All) {
                 if (line == null || !line.gameObject.activeInHierarchy) continue;   // (broken is the last run's: MakeStrings resets it after)
@@ -171,7 +237,7 @@ namespace Protobot.Motion {
                     var along = w / length;
                     var apart = Vector3.Dot(d, along);                      // q from p along the slide
                     var aside = (d - apart * along).magnitude;              // and square to it
-                    var stopAt = Mathf.Max(p.radius + q.radius + 0.02f, aside * Mathf.Tan(30f * Mathf.Deg2Rad));
+                    var stopAt = Mathf.Max(p.radius + q.radius + 0.02f, aside / Mathf.Tan(RopeStopAngle * Mathf.Deg2Rad));
                     if (apart <= -stopAt) max = Mathf.Min(max, (-stopAt - apart) / length);
                     else if (apart >= stopAt) min = Mathf.Max(min, (stopAt - apart) / length);
                 }

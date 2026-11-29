@@ -2041,6 +2041,7 @@ namespace Protobot.Motion {
             PullBands();   // V2
             foreach (var st in tensions) Tension(st);   // V2: chain tensioners
             foreach (var st in stops) ChainStop(st);    // V2: chains don't stretch
+            DrivePullNow();   // V2 (build 111)
             foreach (var st in strings) StringStop(st);   // V2 (build 88): nor does string
             SkipTeeth();
             HoldStill();   // V2
