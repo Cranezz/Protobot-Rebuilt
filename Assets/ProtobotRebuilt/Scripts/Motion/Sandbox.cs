@@ -1364,6 +1364,11 @@ namespace Protobot.Motion {
             var cylinder = cylinders.FirstOrDefault(c => c.Rod != null && c.Rod.gameObject == node);
             if (cylinder != null) return CylinderMass(cylinder) * 0.25f;
             var grams = node.TryGetComponent(out Parts_List.PartName name) ? name.weightInGrams : 0f;
+            // V2 (build 113): a pin or cup placed in the build weighs what the game's do (they have no weight set and the
+            // box guess below made each ~425 g: a team's 11-piece stack weighed 10 lb; VEX's spare pin + cup ships 0.34 lb)
+            var elementId = node.TryGetComponent(out SavedObject element) ? element.id : null;
+            if (elementId != null && elementId.StartsWith("OVPN")) grams = Game.ElementShapes.PinMass * 1000f;
+            else if (elementId != null && elementId.StartsWith("OVCP")) grams = Game.ElementShapes.CupMass * 1000f;
             if (grams <= 0f && node.TryGetComponent(out Renderer r)) {
                 var s = r.bounds.size;
                 grams = Mathf.Clamp(s.x * s.y * s.z * 16.387f * 0.4f, 1f, 2000f);  // a guess: 0.4 g/cm³ of its box
