@@ -218,7 +218,11 @@ namespace Protobot.Motion {
                 node.tie = f.Length >= 9 && f[8] == "1";   // V2
                 nodes.Add(node);
             }
+            Loaded();
         }
+
+        /// <summary>V2 (build 117): after its route is read from the saved token (a cable puts brain-port ends on the ports).</summary>
+        protected virtual void Loaded() { }
 
         /// <summary>A node at a world point, on the part there: a port's or hole's part by its hole, else the part
         /// nearest; a point in the air goes with the part the route came from.</summary>

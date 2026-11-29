@@ -1,7 +1,7 @@
 // (Play) cables between real ports. Temp/cable.txt =
 //   "ports"                         the brain's, the battery's and each motor's sockets (world)
 //   "make KIND FROM TO [VIA] [LEN]" KIND V5 / 3W / PW; FROM, TO: brain:11, brain:A, brain:battery, motor:I (the I-th motor),
-//                                   battery; VIA: points "x,y,z;x,y,z" (or "-"); LEN: auto / custom / mm
+//                                   battery; VIA: points "x,y,z;x,y,z" (or "-")
 //   "clear"                         removes every cable
 //   "list"                          every cable: kind, length, what it says
 //   "look X Y Z PITCH YAW DIST NAME" camera, picture to Temp/NAME.png
@@ -71,7 +71,6 @@ if (a[0] == "make") {
         }
     route.Add(new Protobot.Motion.TubeNode { part = to.part, local = to.local, dirLocal = to.outLocal, kind = Protobot.Motion.TubeNode.Port, depth = Protobot.Motion.Wire.PortDepth(kind) });
     wire.Set(route);
-    if (a.Length > 5 && a[5] != "auto") wire.SetLength(a[5] == "custom" ? -1 : int.Parse(a[5]));
     return "made: " + wire.Describe(wire.Length).Replace("\n", " / ") + " · route " + wire.Length.ToString("F2") + "\"";
 }
 if (a[0] == "list") {

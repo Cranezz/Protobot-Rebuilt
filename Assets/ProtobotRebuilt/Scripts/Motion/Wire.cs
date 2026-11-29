@@ -12,21 +12,16 @@ namespace Protobot.Motion {
     // V2 (build 116, remade from VEX's product pictures):
     // - V5 Smart Cable: flat 4-conductor modular cable (4.1 x 1.5 mm) with a clear 6P4C RJ-style plug on each end (9.65 mm
     //   wide, 6.6 mm deep, its latch on one face, four gold contacts at its tip and the four colored conductors showing
-    //   through it); in a socket only the plug's back shows. VEX sells them 200, 300, 600, 900, 1200 and 1500 mm long, or
-    //   crimped to any length from cable stock (custom).
+    //   through it); in a socket only the plug's back shows. Teams crimp them to any length from VEX's cable stock, so a
+    //   cable is as long as its route (V2, build 117: no stock lengths).
     // - 3-wire cable: black, red and white wires bonded side by side; in a brain 3-wire port its housing goes all the
     //   way in (only the wires come out of the slot); at a sensor it's the sensor's own lead (no plug: a small boot).
-    // - V5 battery cable (VEX's Power Cable Assortment 276-4817: 180, 300 and 500 mm, nothing longer): four black wires
-    //   side by side with a black 4-pin latching housing on each end, the brain's power socket to the battery's.
-    // A cable longer than its route (a stock length) has the extra folded into a flat hank and zip tied, as teams do.
+    // - V5 battery cable (VEX's Power Cable Assortment 276-4817: 500 mm the longest): four black wires side by side with a
+    //   black 4-pin latching housing on each end standing well out of the socket, the brain's power socket to the
+    //   battery's. Past 500 mm the rest is drawn in see-through red (it can't be made).
     public class Wire : PneumaticTube {
         public WireKind kind;
         public static readonly List<Wire> Wires = new();
-
-        /// <summary>The length chosen (mm): 0 = the shortest VEX length that reaches (auto), -1 = cut to the route
-        /// (a custom crimped smart cable; 3-wire cables are always their route). Saved as "wirelen:mm".</summary>
-        public int lengthMm;
-        private string parsedLength;
 
         // ------------------------------------------------------------------ sizes
 
@@ -42,9 +37,12 @@ namespace Protobot.Motion {
         }
 
         public static PlugSize Plug(WireKind kind, bool inBrain = true) => kind switch {
-            // (the brain's smart ports are 0.35" apart on its model: its plugs are drawn a little narrower so neighbours don't meet)
-            WireKind.Smart => new PlugSize { width = inBrain ? 0.33f : 0.38f, height = 0.26f, length = 0.6f, inside = 0.44f },
-            WireKind.Power => new PlugSize { width = 0.98f, height = 0.3f, length = 0.56f, inside = 0.44f },
+            // (V2, build 117: the brain model's smart sockets are smaller than real ones, 0.22" x 0.11" with the latch's
+            // notch above: its plugs are drawn to fit them, so they sit in the socket instead of over its walls)
+            WireKind.Smart => inBrain ? new PlugSize { width = 0.215f, height = 0.105f, length = 0.4f, inside = 0.2f }
+                                      : new PlugSize { width = 0.38f, height = 0.26f, length = 0.6f, inside = 0.44f },
+            // (its housing goes in only at its tip: most of it stands out of the socket, its latch on top)
+            WireKind.Power => new PlugSize { width = 0.86f, height = 0.34f, length = 1.0f, inside = 0.28f },
             // all the way into a brain port; at a sensor there's no plug (its lead comes out of it)
             _ => new PlugSize { width = 0.31f, height = 0.15f, length = 0.56f, inside = 0.56f },
         };
@@ -52,52 +50,36 @@ namespace Protobot.Motion {
         /// <summary>A port node's depth so the cable leaves straight out of the plug's back (BuildLine: depth / 2 + Lead).</summary>
         public static float PortDepth(WireKind kind) => 2f * (Plug(kind).Out + 0.06f - Lead);
 
-        /// <summary>VEX's lengths (mm) for a cable of this kind (none for 3-wire: a sensor's lead and extensions).</summary>
-        public static int[] Stock(WireKind kind) => kind switch {
-            WireKind.Smart => new[] { 200, 300, 600, 900, 1200, 1500 },
-            WireKind.Power => new[] { 180, 300, 500 },
-            _ => new int[0],
-        };
-
         public const float MmPerInch = 25.4f;
-
-        /// <summary>The cable a route this long (inches, socket to socket) takes: a stock length (mm), -1 cut to it, or
-        /// 0 when it's longer than VEX makes (only a custom smart cable reaches further).</summary>
-        public static int LengthFor(WireKind kind, float route, int chosen) {
-            if (kind == WireKind.ThreeWire || chosen < 0) return -1;
-            var need = Needed(kind, route) * MmPerInch;
-            if (chosen > 0) return chosen >= need - 1f ? chosen : 0;
-            foreach (var mm in Stock(kind))
-                if (mm >= need - 1f) return mm;
-            return 0;
-        }
 
         /// <summary>The cable a route takes, end to end (inches): the route between the sockets plus the plugs in them.</summary>
         public static float Needed(WireKind kind, float route) => route + 2f * Mathf.Min(0.3f, Plug(kind).inside);
 
-        public static string LengthText(int mm) => mm + " mm (" + Inch.Format(Mathf.Round(mm / MmPerInch * 8f) / 8f) + ")";
+        /// <summary>V2 (build 117): the longest battery cable VEX makes (its Power Cable Assortment: 180, 300, 500 mm).</summary>
+        public const int BatteryMaxMm = 500;
+
+        /// <summary>The longest route (socket to socket, inches) a cable of this kind can take: only battery cables have one.</summary>
+        public static float MaxRoute(WireKind kind) => kind == WireKind.Power ? BatteryMaxMm / MmPerInch - 2f * Mathf.Min(0.3f, Plug(kind).inside) : float.PositiveInfinity;
+
+        public static string LengthText(float inches) => Inch.Format(Mathf.Round(inches * 8f) / 8f) + " (" + Mathf.RoundToInt(inches * MmPerInch) + " mm)";
+
+        /// <summary>A battery cable longer than VEX makes.</summary>
+        public bool TooLong => Length > MaxRoute(kind) + 0.01f;
 
         protected override float WeightNow => CableLength * WeightPerInch;
         public override float WeightPerInch => kind == WireKind.Smart ? 0.12f : kind == WireKind.Power ? 0.55f : 0.25f;
         public override string Title => TitleOf(kind);
         public static string TitleOf(WireKind kind) => kind == WireKind.Smart ? "V5 Smart Cable" : kind == WireKind.Power ? "V5 Battery Cable" : "3-wire cable";
 
-        /// <summary>Its stock length now (mm), -1 cut to its route, 0 too long for any.</summary>
-        public int CableMm => LengthFor(kind, Length, lengthMm);
-
-        /// <summary>The cable's own length (inches): its stock length, or the route.</summary>
-        public float CableLength => CableMm > 0 ? CableMm / MmPerInch : Needed(kind, Length);
+        /// <summary>The cable's own length (inches): its route plus the plugs.</summary>
+        public float CableLength => Needed(kind, Length);
 
         public override string Describe(float length) {
-            var mm = LengthFor(kind, length, lengthMm);
             string text;
             if (kind == WireKind.ThreeWire) text = Inch.Format(Mathf.Round(length * 8f) / 8f) + " of 3-wire cable";
-            else if (mm > 0) {
-                var extra = mm / MmPerInch - Needed(kind, length);
-                text = TitleOf(kind) + ", " + LengthText(mm) + (extra > FoldFrom ? " · " + Inch.Format(Mathf.Round(extra * 8f) / 8f) + " folded and zip tied" : "");
-            }
-            else if (mm < 0) text = "Custom " + TitleOf(kind).Replace("V5 ", "").ToLowerInvariant() + ", crimped to " + Inch.Format(Mathf.Round(Needed(kind, length) * 8f) / 8f);
-            else text = kind == WireKind.Power ? "Too long for a battery cable (500 mm at most)" : "Longer than VEX's longest (1500 mm): make it custom";
+            else if (kind == WireKind.Power && length > MaxRoute(kind) + 0.01f)
+                text = "Too long for a battery cable: " + Inch.Format(Mathf.Round((length - MaxRoute(kind)) * 8f) / 8f) + " past VEX's longest (" + BatteryMaxMm + " mm)";
+            else text = TitleOf(kind) + ", " + LengthText(Needed(kind, length));
             var ends = new[] { nodes.FirstOrDefault(), nodes.LastOrDefault() }.Where(n => n != null && n.kind == TubeNode.Port && n.part != null)
                 .Select(n => EndName(n)).ToList();
             return ends.Count == 2 ? text + "\n" + ends[0] + " to " + ends[1] : text;
@@ -119,22 +101,6 @@ namespace Protobot.Motion {
             base.OnDestroy();
         }
 
-        private void Update() {
-            var token = Dynamics.Token(gameObject, "wirelen");
-            if (token == parsedLength) return;
-            parsedLength = token;
-            lengthMm = token != null && int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mm) ? mm : 0;
-            Refresh(true);
-        }
-
-        /// <summary>Sets its length choice (0 auto, -1 custom, or mm) and saves it.</summary>
-        public void SetLength(int mm) {
-            lengthMm = mm;
-            parsedLength = mm == 0 ? null : mm.ToString(CultureInfo.InvariantCulture);
-            Dynamics.SetToken(gameObject, "wirelen", parsedLength);
-            Refresh(true);
-        }
-
         // ------------------------------------------------------------------ drawing
 
         protected override void Draw(bool clicks = true) {
@@ -148,13 +114,10 @@ namespace Protobot.Motion {
             var start = End(0, out var startOut, out var startUp);
             Vector3 endOut = default, endUp = default;
             var end = nodes.Count > 1 ? End(nodes.Count - 1, out endOut, out endUp) : null;
-            // the extra length of a stock cable (its route now: in the simulation parts move)
-            var mm = CableMm;
-            var extra = mm > 0 ? mm / MmPerInch - Needed(kind, Strands.Length(Line)) : 0f;
-            BuildMesh(mesh, Line, kind, origin, start, startOut, startUp, end, endOut, endUp, InBrain(0), InBrain(nodes.Count - 1), extra);
+            BuildMesh(mesh, Line, kind, origin, start, startOut, startUp, end, endOut, endUp, InBrain(0), InBrain(nodes.Count - 1));
             AppendTies(mesh, origin);   // V2: zip ties
             if (!Sandbox.Running && TryGetComponent(out Parts_List.PartName partName)) {
-                partName.name = kind == WireKind.ThreeWire ? "3-Wire Cable" : TitleOf(kind) + (mm > 0 ? " (" + mm + " mm)" : mm < 0 ? " (custom)" : " (too long)");
+                partName.name = kind == WireKind.ThreeWire ? "3-Wire Cable" : TitleOf(kind) + (TooLong ? " (too long)" : "");
                 partName.weightInGrams = CableLength * WeightPerInch;
             }
             if (!clicks) return;
@@ -170,71 +133,103 @@ namespace Protobot.Motion {
             hit.sharedMesh = hitMesh;
         }
 
-        /// <summary>Extra cable shorter than this isn't folded (it's taken up along the route).</summary>
-        public const float FoldFrom = 1.25f;
-
         // Sub-meshes (Materials gives each its material).
-        private const int Cable = 0, Body = 1, Gold = 2, Red = 3, Green = 4, Yellow = 5;   // (a smart cable's; 3-wire: 2 red, 3 white)
+        private const int Cable = 0, Body = 1, Gold = 2, Red = 3, Green = 4, Yellow = 5;   // (a smart cable's; 3-wire: 2 red, 3 white; power: 2 too long)
+        private const int Over = 2;   // a battery cable's length past BatteryMaxMm
 
         /// <summary>The cable along a line (world points, the mesh relative to origin) with a plug in each socket given
-        /// (its mouth, the way out of it, its long side) and `extra` inches folded into a tied hank: the cable itself and
-        /// the routing tool's preview.</summary>
+        /// (its mouth, the way out of it, its long side): the cable itself and the routing tool's preview. A battery cable
+        /// longer than VEX makes is drawn normally up to the longest one and in see-through red past it (with its far plug).</summary>
         public static void BuildMesh(Mesh mesh, List<Vector3> world, WireKind kind, Vector3 origin, Vector3? start, Vector3 startOut, Vector3 startUp,
-                                     Vector3? end, Vector3 endOut, Vector3 endUp, bool startInBrain = false, bool endInBrain = false, float extra = 0f) {
+                                     Vector3? end, Vector3 endOut, Vector3 endUp, bool startInBrain = false, bool endInBrain = false) {
             mesh.Clear();
             if (world.Count < 2) return;
-            var subs = new List<int>[kind == WireKind.Smart ? 6 : kind == WireKind.ThreeWire ? 4 : 2];
+            var subs = new List<int>[kind == WireKind.Smart ? 6 : kind == WireKind.ThreeWire ? 4 : 3];
             for (var i = 0; i < subs.Length; i++) subs[i] = new List<int>();
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();
             var line = world.Select(p => p - origin).ToList();
             // The cable starts at the plug's back (a 3-wire cable at a brain port or a sensor: at the mouth itself).
-            float Cut(bool inBrain) => kind == WireKind.ThreeWire ? 0f : Plug(kind).Out - 0.03f;
-            if (start != null) line = Trim(line, true, Cut(startInBrain));
+            float Cut(bool inBrain) => kind == WireKind.ThreeWire ? 0f : Plug(kind, inBrain).Out - 0.03f;
+            var cutStart = start != null ? Cut(startInBrain) : 0f;
+            if (start != null) line = Trim(line, true, cutStart);
             if (end != null) line = Trim(line, false, Cut(endInBrain));
             var up0 = start != null ? startUp : Vector3.zero;
-            // the cable's own section along the line, its extra folded in
-            var gap = kind == WireKind.Smart ? FlatThick * 1.12f : kind == WireKind.Power ? PowerRadius * 2.2f : WireRadius * 2.2f;
-            (Vector3 center, Vector3 along, Vector3 side, Vector3 across, float height)? hank = null;
-            if (extra > FoldFrom && kind != WireKind.ThreeWire) line = Fold(line, up0, extra, gap, out hank);
             var sides = Sides(line, up0);
+            // V2 (build 117): a battery cable past VEX's longest: the rest in see-through red
+            var over = kind == WireKind.Power && Strands.Length(world) > MaxRoute(kind) + 0.01f;
             if (kind == WireKind.Smart) Flat(line, sides, FlatWidth, FlatThick, vertices, normals, subs[Cable]);
-            else {
-                // Round wires bonded side by side: 3-wire (black, red, white) or the battery cable's four black ones.
-                var count = kind == WireKind.Power ? 4 : 3;
-                var r = kind == WireKind.Power ? PowerRadius : WireRadius;
-                for (var w = 0; w < count; w++) {
-                    var shifted = new List<Vector3>();
-                    for (var i = 0; i < line.Count; i++) shifted.Add(line[i] + sides[i] * ((w - (count - 1) / 2f) * r * 1.86f));
-                    var sub = kind == WireKind.Power || w == 0 ? Cable : w == 1 ? 2 : 3;   // (3-wire: black, red, white)
-                    Strands.Tube(shifted, false, r, 10, vertices, normals, subs[sub]);
-                }
+            else if (over) {
+                var (ok, okSides, past, pastSides) = SplitAt(line, sides, MaxRoute(kind) - cutStart);
+                Round(kind, ok, okSides, vertices, normals, subs, Cable);
+                Round(kind, past, pastSides, vertices, normals, subs, Over);
             }
-            if (hank is { } h) {
-                // the zip tie round the hank's middle
-                var width = kind == WireKind.Smart ? FlatWidth : PowerRadius * 2f * 4f * 0.93f;
-                var posts = new List<(Vector3, Vector3, float, bool)>();
-                foreach (var (a, b) in new[] { (1f, 1f), (1f, -1f), (-1f, -1f), (-1f, 1f) })
-                    posts.Add((h.center + h.side * (a * width / 2f) + h.across * (b * h.height / 2f), Vector3.zero, 0.006f, false));
-                var tie = ZipTie.ShapeOf(posts, ZipTieKind.All[0], 0f, h.along, h.center + h.across * h.height);
-                if (tie.Valid) {
-                    var tieMesh = new Mesh();
-                    ZipTie.BuildMesh(tieMesh, tie, ZipTieKind.All[0], Vector3.zero);
-                    var at = vertices.Count;
-                    vertices.AddRange(tieMesh.vertices);
-                    normals.AddRange(tieMesh.normals);
-                    subs[Cable].AddRange(tieMesh.triangles.Select(t => t + at));
-                    Object.Destroy(tieMesh);
-                }
-            }
+            else Round(kind, line, sides, vertices, normals, subs, Cable);
             if (start != null) PlugMesh(kind, start.Value - origin, startOut, startUp, startInBrain, vertices, normals, subs);
-            if (end != null) PlugMesh(kind, end.Value - origin, endOut, endUp, endInBrain, vertices, normals, subs);
+            if (end != null) PlugMesh(kind, end.Value - origin, endOut, endUp, endInBrain, vertices, normals, subs, over);
             mesh.indexFormat = vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.subMeshCount = subs.Length;
             for (var i = 0; i < subs.Length; i++) mesh.SetTriangles(subs[i], i);
             mesh.RecalculateBounds();
+        }
+
+        // Round wires bonded side by side: 3-wire (black, red, white) or the battery cable's four black ones (or all in
+        // `sub` for the red past a battery cable's longest).
+        private static void Round(WireKind kind, List<Vector3> line, List<Vector3> sides, List<Vector3> vertices, List<Vector3> normals, List<int>[] subs, int sub) {
+            if (line.Count < 2) return;
+            var count = kind == WireKind.Power ? 4 : 3;
+            var r = kind == WireKind.Power ? PowerRadius : WireRadius;
+            for (var w = 0; w < count; w++) {
+                var shifted = new List<Vector3>();
+                for (var i = 0; i < line.Count; i++) shifted.Add(line[i] + sides[i] * ((w - (count - 1) / 2f) * r * 1.86f));
+                var into = sub != Cable || kind == WireKind.Power || w == 0 ? sub : w == 1 ? 2 : 3;   // (3-wire: black, red, white)
+                Strands.Tube(shifted, false, r, 10, vertices, normals, subs[into]);
+            }
+        }
+
+        // A line (and its sides) cut in two `at` inches along it.
+        private static (List<Vector3>, List<Vector3>, List<Vector3>, List<Vector3>) SplitAt(List<Vector3> line, List<Vector3> sides, float at) {
+            var a = new List<Vector3> { line[0] };
+            var aSides = new List<Vector3> { sides[0] };
+            var b = new List<Vector3>();
+            var bSides = new List<Vector3>();
+            var gone = 0f;
+            for (var i = 1; i < line.Count; i++) {
+                var seg = Vector3.Distance(line[i - 1], line[i]);
+                if (b.Count == 0 && gone + seg >= at) {
+                    var t = seg > 1e-6f ? Mathf.Clamp01((at - gone) / seg) : 0f;
+                    var mid = Vector3.Lerp(line[i - 1], line[i], t);
+                    var side = Vector3.Slerp(sides[i - 1], sides[i], t);
+                    a.Add(mid);
+                    aSides.Add(side);
+                    b.Add(mid);
+                    bSides.Add(side);
+                }
+                if (b.Count == 0) {
+                    a.Add(line[i]);
+                    aSides.Add(sides[i]);
+                }
+                else {
+                    b.Add(line[i]);
+                    bSides.Add(sides[i]);
+                }
+                gone += seg;
+            }
+            return (a, aSides, b, bSides);
+        }
+
+        // V2 (build 117): a cable end in a brain port sits on the port as measured now (the smart ports moved 0.1" in build
+        // 117: older cables' ends follow).
+        protected override void Loaded() {
+            foreach (var node in nodes) {
+                if (node.kind != TubeNode.Port || node.part == null || !WirePorts.IsBrain(node.part)) continue;
+                var port = WirePorts.Of(node.part).Where(q => q.kind == kind).OrderBy(q => (q.local - node.local).sqrMagnitude).FirstOrDefault();
+                if (port == null || (port.local - node.local).sqrMagnitude > 0.25f * 0.25f) continue;
+                node.local = port.local;
+                node.dirLocal = port.outLocal;
+            }
         }
 
         // V2: whether a node is plugged into the brain.
@@ -288,98 +283,6 @@ namespace Protobot.Motion {
                 sides.Add(side);
             }
             return sides;
-        }
-
-        // ------------------------------------------------------------------ the extra length, folded
-
-        /// <summary>V2 (build 116): `extra` inches of cable folded back and forth into a flat hank on the longest
-        /// straight run (folds stacked on the cable's flat side, each about 2" long), the cable leaving the far end of
-        /// the hank and dropping back onto its route. hank: its middle, along it, its width and stacking ways, its height.</summary>
-        private static List<Vector3> Fold(List<Vector3> line, Vector3 up0, float extra, float gap,
-                                          out (Vector3 center, Vector3 along, Vector3 side, Vector3 across, float height)? hank) {
-            hank = null;
-            var n = line.Count;
-            if (n < 2) return line;
-            var dist = new float[n];
-            for (var i = 1; i < n; i++) dist[i] = dist[i - 1] + Vector3.Distance(line[i - 1], line[i]);
-            var total = dist[n - 1];
-            // the longest straight run, clear of the plugs
-            int bestFrom = 0, bestTo = n - 1;
-            var bestRun = -1f;
-            var from = 0;
-            for (var i = 1; i < n; i++) {
-                var straight = i + 1 < n && Vector3.Angle(line[i] - line[i - 1], line[i + 1] - line[i]) < 2f;
-                if (straight) continue;
-                var run = dist[i] - dist[from];
-                if (run > bestRun) {
-                    bestRun = run;
-                    bestFrom = from;
-                    bestTo = i;
-                }
-                from = i;
-            }
-            var a0 = Mathf.Min(dist[bestFrom] + 0.4f, total / 2f);
-            var a1 = Mathf.Max(dist[bestTo] - 0.4f, total / 2f);
-            var room = Mathf.Max(0.6f, a1 - a0);
-            var ramp = Mathf.Min(0.35f, room * 0.2f);
-            var f = Mathf.Clamp(room - ramp, 0.6f, 2.25f);
-            var passes = Mathf.Max(1, Mathf.CeilToInt(extra / (2f * f)));
-            if (passes > 10) passes = 10;
-            f = Mathf.Max(0.5f, extra / (2f * passes));
-            var startAt = Mathf.Clamp((a0 + a1) / 2f - (f + ramp) / 2f, 0.05f, Mathf.Max(0.05f, total - f - ramp - 0.05f));
-            Vector3 PointAt(float s, out Vector3 tangent) {
-                var k = 1;
-                while (k < n - 1 && dist[k] < s) k++;
-                var seg = Mathf.Max(1e-6f, dist[k] - dist[k - 1]);
-                tangent = (line[k] - line[k - 1]).normalized;
-                return Vector3.Lerp(line[k - 1], line[k], Mathf.Clamp01((s - dist[k - 1]) / seg));
-            }
-            var s0 = PointAt(startAt, out var t);
-            var sides = Sides(line, up0);
-            var near = 0;
-            for (var i = 1; i < n; i++) if (dist[i] <= startAt) near = i;
-            var side = Vector3.ProjectOnPlane(sides[near], t).normalized;
-            var across = Vector3.Cross(t, side).normalized;
-            // stack away from the robot: up when it can, else the way the cable's flat side faces
-            if (Vector3.Dot(across, Vector3.up) < -0.2f) across = -across;
-            var e0 = s0 + t * f;
-            var result = new List<Vector3>();
-            for (var i = 0; i < n && dist[i] < startAt; i++) result.Add(line[i]);
-            result.Add(s0);
-            var r = gap / 2f;
-            const int Turn = 5;
-            var layer = 0;
-            for (var pass = 0; pass <= 2 * passes; pass++) {
-                var forward = pass % 2 == 0;
-                var a = (forward ? s0 : e0) + across * (layer * gap);
-                var b = (forward ? e0 : s0) + across * (layer * gap);
-                result.Add(a);
-                result.Add(b);
-                if (pass == 2 * passes) break;
-                // the fold: a tight half turn up to the next layer
-                var center = b + across * r;
-                var way = forward ? t : -t;
-                for (var k = 1; k < Turn; k++) {
-                    var phi = -Mathf.PI / 2f + Mathf.PI * k / Turn;
-                    result.Add(center + way * (r * Mathf.Cos(phi)) + across * (r * Mathf.Sin(phi)));
-                }
-                layer++;
-            }
-            // off the top of the hank and back down onto the route
-            var after = startAt + f + ramp;
-            var land = PointAt(after, out var landTangent);
-            // (an S-curve: leaving the top along the hank, arriving along the route)
-            var top = e0 + across * (layer * gap);
-            var span = Vector3.Distance(top, land);
-            for (var k = 1; k <= 6; k++) {
-                var u = k / 6f;
-                float h00 = 2 * u * u * u - 3 * u * u + 1, h10 = u * u * u - 2 * u * u + u, h01 = -2 * u * u * u + 3 * u * u, h11 = u * u * u - u * u;
-                result.Add(top * h00 + t * (span * h10) + land * h01 + landTangent * (span * h11));
-            }
-            for (var i = 0; i < n; i++) if (dist[i] > after) result.Add(line[i]);
-            for (var i = result.Count - 1; i > 0; i--) if ((result[i] - result[i - 1]).sqrMagnitude < 1e-10f) result.RemoveAt(i);
-            hank = (s0 + t * (f / 2f) + across * (layer * gap / 2f), t, side, across, layer * gap + gap);
-            return result;
         }
 
         // ------------------------------------------------------------------ the cable and its plugs
@@ -501,7 +404,7 @@ namespace Protobot.Motion {
         }
 
         // A plug in its socket: mouth = the socket's mouth, outward = out of the socket, up = the socket's long side.
-        private static void PlugMesh(WireKind kind, Vector3 mouth, Vector3 outward, Vector3 up, bool inBrain, List<Vector3> v, List<Vector3> n, List<int>[] subs) {
+        private static void PlugMesh(WireKind kind, Vector3 mouth, Vector3 outward, Vector3 up, bool inBrain, List<Vector3> v, List<Vector3> n, List<int>[] subs, bool over = false) {
             var size = Plug(kind, inBrain);
             var side = Vector3.Cross(up, outward).normalized;
             var front = mouth - outward * size.inside;
@@ -510,38 +413,42 @@ namespace Protobot.Motion {
                 // The clear 6P4C plug: its body, a narrower step at the back where the cable's jacket is crimped, the
                 // latch on one face (a tab from the tip leaning back), four gold contacts in slots at the tip on the
                 // other face, and the cable's four colored conductors running through it.
-                RoundBox(front, back - outward * 0.07f, up, size.width, size.height, 0.03f, v, n, subs[Body]);
-                RoundBox(back - outward * 0.07f, back, up, size.width * 0.82f, size.height * 0.78f, 0.03f, v, n, subs[Body]);
-                var latchFrom = front + outward * 0.05f + side * (size.height / 2f);
-                var latchTo = back - outward * 0.12f + side * (size.height / 2f + 0.075f);
-                RoundBox(latchFrom, latchTo, up, size.width * 0.42f, 0.035f, 0.012f, v, n, subs[Body]);
-                Box(latchTo - outward * 0.06f, latchTo + outward * 0.01f, up, size.width * 0.5f, 0.05f, v, n, subs[Body]);
-                for (var k = 0; k < 4; k++) {
-                    var u = (k - 1.5f) * 0.04f;
-                    Box(front + outward * 0.012f - side * (size.height / 2f - 0.035f) + up * u, front + outward * 0.16f - side * (size.height / 2f - 0.035f) + up * u,
-                        up, 0.016f, 0.05f, v, n, subs[Gold]);
+                // (k: the plug's scale, 1 = VEX's real size; the brain model's sockets take a smaller one)
+                var k = size.width / 0.38f;
+                var h = size.height / 2f;
+                RoundBox(front, back - outward * (0.07f * k), up, size.width, size.height, 0.03f * k, v, n, subs[Body]);
+                RoundBox(back - outward * (0.07f * k), back, up, size.width * 0.82f, size.height * 0.78f, 0.03f * k, v, n, subs[Body]);
+                var latchFrom = front + outward * (0.05f * k) + side * h;
+                var latchTo = back - outward * (0.12f * k) + side * (h + 0.075f * k);
+                RoundBox(latchFrom, latchTo, up, size.width * 0.42f, 0.035f * k, 0.012f * k, v, n, subs[Body]);
+                Box(latchTo - outward * (0.06f * k), latchTo + outward * (0.01f * k), up, size.width * 0.5f, 0.05f * k, v, n, subs[Body]);
+                for (var c = 0; c < 4; c++) {
+                    var u = (c - 1.5f) * 0.04f * k;
+                    Box(front + outward * (0.012f * k) - side * (h - 0.035f * k) + up * u, front + outward * (0.16f * k) - side * (h - 0.035f * k) + up * u,
+                        up, 0.016f * k, 0.05f * k, v, n, subs[Gold]);
                     // the conductors, from the contacts back to the cable
-                    var color = k == 0 ? Cable : k == 1 ? Red : k == 2 ? Green : Yellow;
-                    Box(front + outward * 0.16f + up * u, back - outward * 0.04f + up * u * 1.4f, up, 0.03f, 0.028f, v, n, subs[color]);
+                    var color = c == 0 ? Cable : c == 1 ? Red : c == 2 ? Green : Yellow;
+                    Box(front + outward * (0.16f * k) + up * u, back - outward * (0.04f * k) + up * u * 1.4f, up, 0.03f * k, 0.028f * k, v, n, subs[color]);
                 }
             }
             else if (kind == WireKind.Power) {
-                // The black 4-pin housing: its body, a raised latch ramp on one face, grip ribs at the back.
-                RoundBox(front, back, up, size.width, size.height, 0.04f, v, n, subs[Body]);
-                RoundBox(back - outward * 0.22f + side * (size.height / 2f + 0.025f), back - outward * 0.02f + side * (size.height / 2f + 0.025f),
-                         up, size.width * 0.3f, 0.05f, 0.015f, v, n, subs[Body]);
-                for (var k = -1; k <= 1; k += 2)
-                    Box(back - outward * 0.12f - side * (size.height / 2f + 0.012f) + up * (k * size.width * 0.3f), back - outward * 0.02f - side * (size.height / 2f + 0.012f) + up * (k * size.width * 0.3f),
-                        up, size.width * 0.22f, 0.025f, v, n, subs[Body]);
+                // The black 4-pin housing (V2, build 117: as VEX's, it stands well out of the socket): the tip in the
+                // socket, the body, the latch arm along its top (from near the tip back to a raised thumb press), the wire
+                // ends' cavities at the back with the four wires going in.
+                var body = subs[over ? Over : Body];
+                RoundBox(front, mouth + outward * 0.02f, up, size.width * 0.96f, 0.19f, 0.03f, v, n, body);   // (the brain's socket is 0.84" x 0.2")
+                RoundBox(mouth + outward * 0.02f, back, up, size.width, size.height, 0.05f, v, n, body);
+                var top = side * (size.height / 2f);
+                RoundBox(mouth + outward * 0.08f + top + side * 0.03f, back - outward * 0.18f + top + side * 0.03f, up, size.width * 0.34f, 0.045f, 0.015f, v, n, body);
+                RoundBox(back - outward * 0.3f + top + side * 0.05f, back - outward * 0.12f + top + side * 0.05f, up, size.width * 0.4f, 0.09f, 0.025f, v, n, body);
+                for (var k = 0; k < 3; k++)   // grip ribs on the latch's thumb press
+                    Box(back - outward * (0.28f - k * 0.06f) + top + side * 0.1f, back - outward * (0.25f - k * 0.06f) + top + side * 0.1f, up, size.width * 0.36f, 0.02f, v, n, body);
             }
             else if (inBrain) {
                 // VEX's 3-pin housing, all the way into the brain's slot (only the wires come out of it).
                 RoundBox(front, mouth - outward * 0.01f, up, size.width, size.height, 0.02f, v, n, subs[Body]);
             }
-            else {
-                // A sensor's own lead: it comes out of the sensor through a small molded boot.
-                RoundBox(mouth - outward * 0.04f, mouth + outward * 0.1f, up, WireRadius * 2f * 3f * 0.93f + 0.03f, WireRadius * 2f + 0.03f, 0.02f, v, n, subs[Body]);
-            }
+            // (at a sensor: its own lead, straight out of it; build 116's molded boot read as a zip tie and is gone)
         }
 
         public static Material[] Materials(WireKind kind) {
@@ -555,7 +462,7 @@ namespace Protobot.Motion {
                 return new[] { new Material(black), clear, new Material(gold), new Material(red), new Material(green), new Material(yellow) };
             }
             var housing = ElasticPartGenerator.MaterialFor("Housing black", new Color(0.035f, 0.035f, 0.04f), 0.5f);
-            if (kind == WireKind.Power) return new[] { new Material(black), new Material(housing) };
+            if (kind == WireKind.Power) return new[] { new Material(black), new Material(housing), Transparent("Cable too long", new Color(0.95f, 0.08f, 0.06f, 0.38f), 0.3f) };
             // V2: the colors as the real wire shows them in the app's light (about half their value), the housing a
             // little shinier than the wire's matte PVC.
             var red3 = ElasticPartGenerator.MaterialFor("Wire red", new Color(0.36f, 0.04f, 0.035f), 0.35f);
@@ -563,22 +470,26 @@ namespace Protobot.Motion {
             return new[] { new Material(black), new Material(housing), new Material(red3), new Material(white) };
         }
 
-        private static Material clearTemplate;
+        // Clear plastic (URP Lit, alpha blended), as the plugs are. V2 (build 117): less see-through, a little milky, as
+        // the real plug's thick clear plastic looks (at 0.4 it was barely there).
+        private static Material ClearPlastic() => Transparent("Plug clear", new Color(0.7f, 0.74f, 0.77f, 0.62f), 0.9f);
 
-        // Clear polycarbonate-like plastic (URP Lit, alpha blended), as the plugs are.
-        private static Material ClearPlastic() {
-            if (clearTemplate == null) {
-                clearTemplate = new Material(ElasticPartGenerator.MaterialFor("Plug clear", new Color(0.78f, 0.8f, 0.82f, 0.4f), 0.85f)) { name = "Plug clear" };
-                clearTemplate.SetFloat("_Surface", 1f);
-                clearTemplate.SetFloat("_Blend", 0f);
-                clearTemplate.SetOverrideTag("RenderType", "Transparent");
-                clearTemplate.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                clearTemplate.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                clearTemplate.SetFloat("_ZWrite", 0f);
-                clearTemplate.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                clearTemplate.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        private static readonly Dictionary<string, Material> transparents = new();
+
+        private static Material Transparent(string name, Color color, float smoothness) {
+            if (!transparents.TryGetValue(name, out var template) || template == null) {
+                template = new Material(ElasticPartGenerator.MaterialFor(name, color, smoothness)) { name = name };
+                template.SetFloat("_Surface", 1f);
+                template.SetFloat("_Blend", 0f);
+                template.SetOverrideTag("RenderType", "Transparent");
+                template.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                template.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                template.SetFloat("_ZWrite", 0f);
+                template.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                template.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                transparents[name] = template;
             }
-            return new Material(clearTemplate);
+            return new Material(template);
         }
     }
 

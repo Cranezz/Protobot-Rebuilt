@@ -40,12 +40,15 @@ namespace Protobot.Motion {
         private static List<WirePort> BrainPorts() {
             if (brainPorts != null) return brainPorts;
             brainPorts = new List<WirePort>();
-            // 1-10 on the +z side from the 3-wire end, 11-20 back along the -z side.
+            // 1-10 on the +z side from the 3-wire end, 11-20 back along the -z side. V2 (build 117, measured by rays on the
+            // model): each socket's opening is 0.22" wide (along x) and 0.11" tall (y 0.33-0.44) with the latch's notch
+            // above it (0.12" wide, to y 0.50), its mouth level with the walls between sockets (z +-1.6). `up` is
+            // chosen so the plug's latch (on up x out) faces +y, into the notch.
             for (var i = 0; i < 10; i++)
-                brainPorts.Add(new WirePort { local = new Vector3(BrainX[i], 0.47f, 1.5f), outLocal = Vector3.forward, upLocal = Vector3.right,
+                brainPorts.Add(new WirePort { local = new Vector3(BrainX[i], 0.385f, 1.6f), outLocal = Vector3.forward, upLocal = Vector3.left,
                                               kind = WireKind.Smart, number = i + 1, label = "Port " + (i + 1), brain = true });
             for (var i = 0; i < 10; i++)
-                brainPorts.Add(new WirePort { local = new Vector3(BrainX[9 - i], 0.47f, -1.5f), outLocal = Vector3.back, upLocal = Vector3.right,
+                brainPorts.Add(new WirePort { local = new Vector3(BrainX[9 - i], 0.385f, -1.6f), outLocal = Vector3.back, upLocal = Vector3.right,
                                               kind = WireKind.Smart, number = 11 + i, label = "Port " + (11 + i), brain = true });
             brainPorts.Add(new WirePort { local = new Vector3(-2.72f, 0.05f, -1.05f), outLocal = Vector3.left, upLocal = Vector3.forward,
                                           kind = WireKind.Smart, number = 21, label = "Port 21", brain = true });
