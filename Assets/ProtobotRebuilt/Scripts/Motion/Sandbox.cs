@@ -1434,6 +1434,18 @@ namespace Protobot.Motion {
                 shape.transform.SetPositionAndRotation(node.transform.position, node.transform.rotation);
                 shape.transform.localScale = node.transform.lossyScale;
                 var kind = KindOf(node);
+                // V2 (build 112): a cup placed in the build is hollow, as the game's (a pin stacked in it fell through)
+                // (and a pin follows its barrel: one hull came out small and a stacked pin rattled in its cup)
+                if (body.nodes.Count == 1 && node.TryGetComponent(out SavedObject cupSaved) && cupSaved.id != null && (cupSaved.id.StartsWith("OVCP") || cupSaved.id.StartsWith("OVPN"))) {
+                    var walls = cupSaved.id.StartsWith("OVCP") ? Game.ElementShapes.Hollow(shape.transform, filter.sharedMesh, Layer) : Game.ElementShapes.Turned(shape.transform, filter.sharedMesh, Layer);
+                    foreach (var wall in walls) {
+                        wall.contactOffset = 0.02f;
+                        elementColliders.Add(wall);
+                    }
+                    rb.maxDepenetrationVelocity = 25f;
+                    body.colliders++;
+                    continue;
+                }
                 var collider = shape.AddComponent<MeshCollider>();
                 collider.sharedMesh = Hull(filter.sharedMesh, kind != WheelKind.None ? WheelAxis(node) : (Vector3?)null);
                 if (BogieOf(node) is BogieShape bogieShape) {   // V2: the bracket's own shape; its wheels are bodies

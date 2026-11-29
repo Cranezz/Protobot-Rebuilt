@@ -239,6 +239,102 @@ namespace Protobot.Game {
             }
         }
 
+        private static readonly Dictionary<Mesh, Mesh> AlongZ = new();
+
+        /// <summary>
+        /// V2 (build 112): a whole cup placed in a build (its model runs along +Y from one end) as the game's cups are made:
+        /// a ring of thin convex wedges round its wall, 16 round, 16 along (8 let a pin rattle in it and a tower of six
+        /// fell over), under a holder on `owner`. A single hull filled
+        /// the cup, so a pin stacked in it overlapped it 2.7", the two were let pass through each other and the tower fell.
+        /// </summary>
+        public static List<Collider> Hollow(Transform owner, Mesh mesh, int layer) {
+            var turn = Quaternion.FromToRotation(Vector3.up, Vector3.forward);
+            if (!AlongZ.TryGetValue(mesh, out var turned) || turned == null) {
+                turned = new Mesh { name = mesh.name + " (along z)", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                turned.SetVertices(mesh.vertices.Select(v => turn * v).ToList());
+                AlongZ[mesh] = turned;
+            }
+            var profile = Profile(turned);
+            const int Around = 16, Bands = 16;
+            var holder = new GameObject("Hollow") { layer = layer }.transform;
+            holder.SetParent(owner, false);
+            holder.localRotation = Quaternion.Inverse(turn);
+            var colliders = new List<Collider>();
+            for (var band = 0; band < Bands; band++) {
+                var wedge = Wedge(turned, band, Bands, Around, profile);
+                for (var i = 0; i < Around; i++) {
+                    var go = new GameObject("Wall") { layer = layer };
+                    go.transform.SetParent(holder, false);
+                    go.transform.localRotation = Quaternion.AngleAxis(i * 360f / Around, Vector3.forward);
+                    var collider = go.AddComponent<MeshCollider>();
+                    collider.sharedMesh = wedge;
+                    collider.convex = true;
+                    collider.sharedMaterial = Plastic;
+                    FlexGrip.RegisterElement(collider);
+                    colliders.Add(collider);
+                }
+            }
+            return colliders;
+        }
+
+        private static readonly Dictionary<Mesh, List<Mesh>> Slices = new();
+
+        /// <summary>
+        /// V2 (build 112): a solid piece turned round its axis (a pin placed in a build: its model runs along +Y from one
+        /// end) as 16 short convex 16-sided slices following its outside, under a holder on `owner`. One hull of 96
+        /// points came out a little small, and a pin stacked in a cup rattled in it.
+        /// </summary>
+        public static List<Collider> Turned(Transform owner, Mesh mesh, int layer) {
+            if (!Slices.TryGetValue(mesh, out var slices) || slices == null) {
+                const int Count = 16, Around = 16;
+                var vertices = mesh.vertices;
+                var low = vertices.Min(v => v.y);
+                var high = vertices.Max(v => v.y);
+                var outer = new float[Count + 1];
+                foreach (var v in vertices) {
+                    var t = (v.y - low) / (high - low) * Count;
+                    var r = new Vector2(v.x, v.z).magnitude;
+                    // a point counts for the slices on both sides of it, so each slice reaches the outside at its ends
+                    var k = Mathf.Clamp(Mathf.RoundToInt(t), 0, Count);
+                    outer[k] = Mathf.Max(outer[k], r);
+                }
+                slices = new List<Mesh>();
+                for (var i = 0; i < Count; i++) {
+                    float y0 = Mathf.Lerp(low, high, i / (float)Count), y1 = Mathf.Lerp(low, high, (i + 1) / (float)Count);
+                    var r0 = Mathf.Max(outer[i], 0.05f) / Mathf.Cos(Mathf.PI / Around);
+                    var r1 = Mathf.Max(outer[i + 1], 0.05f) / Mathf.Cos(Mathf.PI / Around);
+                    var points = new List<Vector3>();
+                    for (var a = 0; a < Around; a++) {
+                        var angle = a * Mathf.PI * 2f / Around;
+                        points.Add(new Vector3(Mathf.Cos(angle) * r0, y0, Mathf.Sin(angle) * r0));
+                        points.Add(new Vector3(Mathf.Cos(angle) * r1, y1, Mathf.Sin(angle) * r1));
+                    }
+                    var triangles = new List<int>();
+                    for (var k = 1; k + 1 < points.Count; k++) triangles.AddRange(new[] { 0, k, k + 1 });
+                    var slice = new Mesh { name = mesh.name + " slice " + i };
+                    slice.SetVertices(points);
+                    slice.SetTriangles(triangles, 0);
+                    slice.RecalculateBounds();
+                    slices.Add(slice);
+                }
+                Slices[mesh] = slices;
+            }
+            var holder = new GameObject("Turned") { layer = layer }.transform;
+            holder.SetParent(owner, false);
+            var colliders = new List<Collider>();
+            foreach (var slice in slices) {
+                var go = new GameObject("Slice") { layer = layer };
+                go.transform.SetParent(holder, false);
+                var collider = go.AddComponent<MeshCollider>();
+                collider.sharedMesh = slice;
+                collider.convex = true;
+                collider.sharedMaterial = Plastic;
+                FlexGrip.RegisterElement(collider);
+                colliders.Add(collider);
+            }
+            return colliders;
+        }
+
         private class CupProfile {
             public float zLow, zHigh;
             public float[] outer, inner;   // radius of the outside and of the inside (the hollow) by slice along the axis

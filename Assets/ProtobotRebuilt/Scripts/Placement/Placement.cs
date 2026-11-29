@@ -68,6 +68,8 @@ namespace Protobot {
         // to fit while it's over it, and moving off the hole gives the part its own turn back. T sets it back to
         // where placing began.
         private Quaternion freeRotation, startRotation;
+        /// <summary>V2 (build 112): the held part's own turn (StackPlaceDisplacement keeps its way up).</summary>
+        public Quaternion FreeTurn => freeRotation;
         private bool snappedTurn;
 
         private void Awake() {
@@ -79,6 +81,7 @@ namespace Protobot {
             MountPlaceDisplacement.AddTo(this, placePositions);  // V2: pneumatic mounts onto cylinders
             FollowerPlaceDisplacement.AddTo(this, placePositions);  // V2: a cam follower through its mounting bracket
             Motion.SlidePlaceDisplacement.AddTo(this, placePositions);  // V2: slide trucks into slide members
+            StackPlaceDisplacement.AddTo(this, placePositions);  // V2 (build 112): pins and cups stack
             placing = false;
             rotating = false;
             
