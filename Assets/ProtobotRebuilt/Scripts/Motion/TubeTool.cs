@@ -303,7 +303,7 @@ namespace Protobot.Motion {
                 var saved = hit.collider.GetComponentInParent<SavedObject>();
                 if (saved == null || saved.gameObject.IsDeleted()) continue;
                 var part = SelectAs.Resolve(hit.collider.gameObject) ?? saved.gameObject;
-                if (part.GetComponent<PneumaticTube>() != null || part.GetComponent<ElasticBand>() != null) continue;
+                if (part.GetComponent<PneumaticTube>() != null || part.GetComponent<ElasticBand>() != null || part.GetComponent<ZipTie>() != null) continue;
                 // Snapping: a hole (its rim near the mouse), a corner, an edge.
                 var feature = FeaturePicker.Pick(part);
                 if (feature.Valid && feature.hole != null && (feature.kind == FeaturePicker.Kind.Hole || feature.kind == FeaturePicker.Kind.HoleFace)) {
@@ -451,7 +451,7 @@ namespace Protobot.Motion {
                 var index = InsertIndex(tube, point);
                 var undo = new PneumaticTube.TubeElement(tube);
                 var neighbour = tube.nodes[Mathf.Clamp(index - 1, 0, tube.nodes.Count - 1)].part;
-                var part = Strands.PartAt(point, 0.2f, p => p.GetComponent<PneumaticTube>() != null || p.GetComponent<ElasticBand>() != null) ?? neighbour;
+                var part = Strands.PartAt(point, 0.2f, p => p.GetComponent<PneumaticTube>() != null || p.GetComponent<ElasticBand>() != null || p.GetComponent<ZipTie>() != null) ?? neighbour;
                 tube.nodes.Insert(index, PneumaticTube.Node(tube.transform, part, point, Vector3.zero, TubeNode.Point, 0f));
                 StartDrag(tube, index);
                 before = undo;

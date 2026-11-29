@@ -125,7 +125,7 @@ namespace Protobot.Motion {
                 var saved = hit.collider.GetComponentInParent<SavedObject>();
                 if (saved == null || saved.gameObject.IsDeleted()) continue;
                 var part = SelectAs.Resolve(hit.collider.gameObject) ?? saved.gameObject;
-                if (part.GetComponent<PneumaticTube>() != null || part.GetComponent<ElasticBand>() != null) continue;
+                if (part.GetComponent<PneumaticTube>() != null || part.GetComponent<ElasticBand>() != null || part.GetComponent<ZipTie>() != null) continue;
                 if (!Takes(part, kind)) return null;
                 WirePort best = null;
                 // The socket nearest the mouse as you see it (off the ray, not off where the ray hit: the brain's

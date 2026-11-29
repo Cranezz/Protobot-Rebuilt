@@ -799,6 +799,10 @@ namespace Protobot.Interface {
                 Motion.StringTool.Begin(node.action.Substring("string:".Length));
                 return;
             }
+            if (node.action == "ziptie") {   // V2 (build 114): zip ties
+                Motion.ZipTieTool.Begin();
+                return;
+            }
             if (node.action != null && node.action.StartsWith("band:")) {   // V2: a band round its posts
                 Motion.ElasticTool.Begin(node.action.Substring("band:".Length));
                 return;

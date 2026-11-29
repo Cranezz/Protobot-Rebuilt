@@ -155,7 +155,7 @@ namespace Protobot.Interface {
         // the saw) are left out too; Hidden keeps them from coming back at the end of a section.
         private static readonly HashSet<string> Hidden = new() {
             "OVSG", "OVTG", "OVAG",   // V2: duplicates of OVGL's goals
-            "BAND", "PTUB", "WIRE", "STRG",   // V2: bands, tubing and cables are made by their tools (listed as actions)
+            "BAND", "PTUB", "WIRE", "STRG", "ZIPT",   // V2: bands, tubing, cables and zip ties are made by their tools (listed as actions)
             "CHAN", "VXCCHANNELSTOCK", "VXANGLESTOCK", "VXPLATESTOCK", "VXSLIDEASSEMBLYP", "VXSTANDOFFVEX", "VXV5ELECTRONICS",
             "WSHR", "VXCHAIN9P", "VXGUSSETSVEX",   // V2: replaced by the new washers, made by the Chain tool, the original's gussets
         };
@@ -194,6 +194,11 @@ namespace Protobot.Interface {
             Add(Group(s, "Washers", "VXSPACERS",
                 Group(s, "Steel", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "Steel Washer"), o => o.Replace(" Steel Washer", ""))),
                 Group(s, "Teflon", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "Teflon Washer"), o => o.Replace(" Teflon Washer", "")))));
+            // V2 (build 114): zip ties, put on by their tool (VEX's 4" and 11").
+            Add(new CatalogNode { section = s, name = "Zip tie", action = "ziptie", iconType = "SPCR",
+                                  tip = "VEX's zip ties (4\" and 11\", tails cut flush). Click a cable or tubing to tie it to the part under it, or click the things it goes "
+                                        + "round (a standoff, screw, shaft, a hole, any edge) and press Enter. Tight ties hold what they press together; loose ones keep "
+                                        + "two things from going further apart." });
             Add(Group(s, "Shaft collars", "CLMP",
                 Group(s, "Set screw", "CLMP", Leaf(s, "Shaft collar", "CLMP", "Normal", "Normal")),
                 Group(s, "Clamping", "CLMP", Leaf(s, "Clamping shaft collar", "CLMP", "Clamping", "Normal")),

@@ -474,7 +474,7 @@ namespace Protobot.Motion {
         }
 
         /// <summary>Strings, bands and tubes aren't things a string ties to.</summary>
-        public static bool Skip(GameObject p) => p.GetComponent<StringLine>() != null || p.GetComponent<ElasticBand>() != null || p.GetComponent<PneumaticTube>() != null;
+        public static bool Skip(GameObject p) => p.GetComponent<StringLine>() != null || p.GetComponent<ElasticBand>() != null || p.GetComponent<PneumaticTube>() != null || p.GetComponent<ZipTie>() != null;
 
         // ------------------------------------------------------------------ following its parts
 

@@ -15,6 +15,7 @@ namespace Protobot.Motion {
             else if (action == "wire:V5") texture = Cable(false);
             else if (action == "wire:3W") texture = Cable(true);
             else if (action.StartsWith("band:")) texture = Band(ElasticKind.Of(action.Substring(5)));
+            else if (action == "ziptie") texture = Tie();   // V2 (build 114)
             else if (action.StartsWith("string:")) texture = Rope();   // V2 (build 88)
             else return null;
             texture.name = "Icon " + action;
@@ -67,6 +68,31 @@ namespace Protobot.Motion {
                 else if (p.x > b.x) loop = Mathf.Abs(Vector2.Distance(p, b) - r);
                 else loop = Mathf.Min(Mathf.Abs(p.y - (a.y + r)), Mathf.Abs(p.y - (a.y - r)));
                 c = Over(c, color, width / 2f - loop + 0.5f);
+                return c;
+            });
+        }
+
+        // V2 (build 114): a zip tie round a cable and a bar: the black strap's loop, its square head, the tail cut off.
+        private static Texture2D Tie() {
+            var strap = new Color(0.16f, 0.16f, 0.18f, 1f);
+            var edge = new Color(0.42f, 0.43f, 0.47f, 1f);
+            var bar = new Color(0.72f, 0.74f, 0.78f, 1f);
+            var cable = new Color(0.26f, 0.27f, 0.3f, 1f);
+            Vector2 center = new(64f, 60f);
+            return Paint(p => {
+                var c = new Color(0f, 0f, 0f, 0f);
+                // the bar (a channel seen end on) and the cable on it
+                if (p.x > 26f && p.x < 102f && p.y > 30f && p.y < 52f) c = Over(c, bar, 1f);
+                c = Over(c, cable, 15f - Vector2.Distance(p, new Vector2(64f, 70f)) + 0.5f);
+                // the strap: an oval round both, 7 px wide, with a lighter rim
+                var q = new Vector2((p.x - center.x) / 44f, (p.y - center.y) / 33f);
+                var ring = Mathf.Abs(q.magnitude - 1f) * 38f;
+                c = Over(c, edge, 5f - ring + 0.5f);
+                c = Over(c, strap, 3.5f - ring + 0.5f);
+                // the head on top, and the short cut tail
+                if (Mathf.Abs(p.x - 64f) < 11f && p.y > 88f && p.y < 104f) c = Over(c, edge, 1f);
+                if (Mathf.Abs(p.x - 64f) < 9f && p.y > 90f && p.y < 102f) c = Over(c, strap, 1f);
+                if (Mathf.Abs(p.x - 60f) < 4f && p.y >= 102f && p.y < 108f) c = Over(c, strap, 1f);
                 return c;
             });
         }

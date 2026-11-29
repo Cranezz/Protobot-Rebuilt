@@ -80,7 +80,7 @@ namespace Protobot.Tools {
 
         // Made by their own tools (they're shaped round what they go on): not copied.
         private static bool Skipped(string id) =>
-            id.StartsWith("CHAN") || id.StartsWith("BAND") || id.StartsWith("PTUB") || id.StartsWith("WIRE");
+            id.StartsWith("CHAN") || id.StartsWith("BAND") || id.StartsWith("PTUB") || id.StartsWith("WIRE") || id.StartsWith("ZIPT");
 
         private static Item Remember(GameObject part, Transform frame) {
             var saved = part.GetComponent<SavedObject>();

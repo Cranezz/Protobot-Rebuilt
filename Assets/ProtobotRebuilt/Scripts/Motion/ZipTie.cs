@@ -1,0 +1,692 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Protobot.Interface;
+using Protobot.StateSystems;
+using UnityEngine;
+
+namespace Protobot.Motion {
+    // V2 (build 114): zip ties, as teams use them (VEX's product page: "hold together and manage cables, band rubber
+    // cords, attach to rollers or tank tread", "tie larger objects to metal"; legal for any purpose since 2023, only in
+    // VEX's sizes): a cable tied to the structure (through two holes or round the member), cables bundled, a sensor,
+    // battery or polycarbonate piece tied to metal, a tie cinched round a shaft as a collar, and a loose tie holding two
+    // things at a distance (a cylinder's tubing, a tether). A loop round its posts like a rubber band (BandPost,
+    // BandShape), drawn as the real thing: a flat strap with its teeth on the inside and the locking head, its tail
+    // always cut flush. Pulled tight round parts that touch it holds them together (they move as one, in the build and
+    // the simulation); round parts apart, or loose, it only stops them going further apart.
+    public class ZipTieKind {
+        public string key, name, sku;
+        public float length, width, thick, maxLoop, rating, grams, packPrice;
+        public Vector3 head;   // across the strap, out from it, along it
+        public int pack;
+
+        // VEX's two (vexrobotics.com/zip-ties.html): 4" x 0.100" x 0.042", 18 lb; 11" x 0.1875" x 0.055", 30 lb.
+        public static readonly ZipTieKind[] All = {
+            new() { key = "4", name = "4\" zip tie", sku = "276-1032", length = 4f, width = 0.100f, thick = 0.042f, maxLoop = 3.4f, rating = 18f,
+                    grams = 0.4f, head = new Vector3(0.17f, 0.13f, 0.20f), pack = 100, packPrice = 6.29f },
+            new() { key = "11", name = "11\" zip tie", sku = "275-0125", length = 11f, width = 0.1875f, thick = 0.055f, maxLoop = 10f, rating = 30f,
+                    grams = 2.2f, head = new Vector3(0.30f, 0.22f, 0.32f), pack = 100, packPrice = 8.79f },
+        };
+
+        public static ZipTieKind Of(string key) => All.FirstOrDefault(k => k.key == key) ?? All[0];
+
+        /// <summary>The smallest that goes round a loop this long, or null.</summary>
+        public static ZipTieKind Fitting(float loop) => All.FirstOrDefault(k => loop <= k.maxLoop);
+    }
+
+    public class ZipTie : MonoBehaviour {
+        public ZipTieKind kind = ZipTieKind.All[0];
+        public readonly List<BandPost> posts = new();
+        public float slack;              // inches of strap beyond a tight loop (0: pulled tight)
+        private Vector3 fallbackNormal = Vector3.up;
+
+        public static readonly List<ZipTie> All = new();
+        public TieShape Shape { get; private set; }
+
+        private Mesh mesh, hitMesh;
+        private MeshCollider hit;
+        private string parsedToken;
+        private long seenVersion = -1;
+        private Vector3[] lastCenters = new Vector3[0];
+        private readonly List<GameObject> linked = new();
+
+        /// <summary>Parts a tight tie goes round that come this close are pressed together and held as one.</summary>
+        public const float ClampGap = 0.1f;
+
+        public bool Tight => slack < 0.01f;
+
+        private void Awake() {
+            All.Add(this);
+            mesh = new Mesh { name = "Zip tie" };
+            hitMesh = new Mesh { name = "Zip tie (clicks)" };
+            GetComponent<MeshFilter>().sharedMesh = mesh;
+            var child = transform.Find("Strap");
+            if (child == null) {
+                child = new GameObject("Strap") { layer = gameObject.layer }.transform;
+                child.SetParent(transform, false);
+                child.gameObject.AddComponent<SelectAs>().target = gameObject;
+            }
+            child.GetComponent<SelectAs>().target = gameObject;
+            hit = child.gameObject.GetOrAdd<MeshCollider>();
+            hit.sharedMesh = null;
+        }
+
+        private void OnDestroy() {
+            All.Remove(this);
+            Unlink();
+            if (mesh != null) Destroy(mesh);
+            if (hitMesh != null) Destroy(hitMesh);
+        }
+
+        // ------------------------------------------------------------------ the loop
+
+        public class TieShape {
+            public BandShape loop;
+            public Vector3 headAt, along, outward;   // the head's place on the strap, the strap's way there, out of the loop
+            public float length;
+            public string problem;
+            public bool Valid => problem == null && loop != null && loop.Valid;
+        }
+
+        /// <summary>The loop round these posts (world), tight or with slack, and where its head sits.</summary>
+        public static TieShape ShapeOf(IList<(Vector3 center, Vector3 axis, float radius, bool hole)> posts, ZipTieKind kind, float slack, Vector3 fallback, Vector3? headNear = null) {
+            var shape = new TieShape();
+            if (posts.Count == 0) {
+                shape.problem = "Click what it goes round";
+                return shape;
+            }
+            var half = kind.thick / 2f;
+            BandShape loop;
+            if (posts.Count == 1) {
+                // Cinched round one thing (a shaft, a standoff, a cable bundle): a ring square to it.
+                var p = posts[0];
+                if (p.axis == Vector3.zero || p.hole) {
+                    shape.problem = "Click something else it goes round too";
+                    return shape;
+                }
+                loop = Ring(p.center, p.axis, p.radius + half);
+            }
+            else {
+                // Through a hole: round the metal behind it, away from the other things it goes round.
+                var middle = Vector3.zero;
+                foreach (var p in posts) middle += p.center;
+                middle /= posts.Count;
+                var list = new List<(Vector3, Vector3, float, bool, bool)>();
+                foreach (var p in posts) {
+                    if (p.hole && p.axis != Vector3.zero) {
+                        var side = Vector3.Dot(middle - p.center, p.axis) >= 0f ? 1f : -1f;
+                        list.Add((p.center - p.axis * side * (p.radius / 2f + kind.thick), p.axis, 0.02f, false, true));
+                    }
+                    else list.Add((p.center, p.axis, p.radius, false, false));
+                }
+                loop = BandShape.Of(list, fallback, half);
+            }
+            if (!loop.Valid) {
+                shape.problem = loop.problem;
+                return shape;
+            }
+            if (slack > 0.01f) loop = Loosen(loop, slack);
+            shape.loop = loop;
+            shape.length = loop.length;
+            if (shape.length > kind.maxLoop + 0.01f) {
+                var bigger = ZipTieKind.Fitting(shape.length);
+                shape.problem = bigger == null ? "Too long for one zip tie (" + Inch.Format(Mathf.Round(shape.length * 4f) / 4f) + " round): split it into two"
+                                               : "Too long for a " + kind.name + ": use an " + bigger.name;
+                return shape;
+            }
+            Head(shape, headNear);
+            return shape;
+        }
+
+        private static BandShape Ring(Vector3 center, Vector3 axis, float radius) {
+            var ring = new BandShape { normal = axis.normalized };
+            var u = Vector3.ProjectOnPlane(Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right, axis).normalized;
+            var v = Vector3.Cross(axis.normalized, u);
+            const int Steps = 48;
+            for (var i = 0; i < Steps; i++) {
+                var a = i * Mathf.PI * 2f / Steps;
+                ring.line.Add(center + (u * Mathf.Cos(a) + v * Mathf.Sin(a)) * radius);
+            }
+            ring.length = 2f * Mathf.PI * radius;
+            return ring;
+        }
+
+        // Loose: the loop moved out all round so it's `slack` longer (a convex loop moved out by d grows by 2 pi d).
+        private static BandShape Loosen(BandShape loop, float slack) {
+            var middle = loop.line.Aggregate(Vector3.zero, (s, p) => s + p) / loop.line.Count;
+            var d = slack / (2f * Mathf.PI);
+            var looser = new BandShape { normal = loop.normal, length = loop.length + slack };
+            var n = loop.line.Count;
+            for (var i = 0; i < n; i++) {
+                var tangent = Strands.Tangent(loop.line, i, true);
+                var outward = Vector3.Cross(tangent, loop.normal).normalized;
+                if (Vector3.Dot(outward, loop.line[i] - middle) < 0f) outward = -outward;
+                looser.line.Add(loop.line[i] + outward * d);
+            }
+            foreach (var s in loop.spans) looser.spans.Add(s);
+            return looser;
+        }
+
+        // The head: on the longest straight run (clear of what it's round), or nearest the given point.
+        private static void Head(TieShape shape, Vector3? near) {
+            var line = shape.loop.line;
+            var middle = line.Aggregate(Vector3.zero, (s, p) => s + p) / line.Count;
+            var at = 0;
+            if (near != null) {
+                var best = float.MaxValue;
+                for (var i = 0; i < line.Count; i++) {
+                    var d = (line[i] - near.Value).sqrMagnitude;
+                    if (d < best) { best = d; at = i; }
+                }
+            }
+            else {
+                // the middle of the longest straight run between corners
+                var bestRun = -1f;
+                var n = line.Count;
+                var start = 0;
+                for (var i = 1; i <= n; i++) {
+                    var a = Strands.Tangent(line, (i - 1) % n, true);
+                    var b = Strands.Tangent(line, i % n, true);
+                    if (Vector3.Angle(a, b) < 3f && i < n) continue;
+                    var run = 0f;
+                    for (var k = start; k < i; k++) run += Vector3.Distance(line[k % n], line[(k + 1) % n]);
+                    if (run > bestRun) {
+                        bestRun = run;
+                        at = (start + i) / 2 % n;
+                    }
+                    start = i;
+                }
+            }
+            shape.headAt = line[at];
+            shape.along = Strands.Tangent(line, at, true);
+            var outward = Vector3.Cross(shape.along, shape.loop.normal).normalized;
+            if (Vector3.Dot(outward, line[at] - middle) < 0f) outward = -outward;
+            shape.outward = outward;
+        }
+
+        /// <summary>The things a tight tie goes round, in order round the loop (it follows their outline, whatever
+        /// order they were picked in); one inside the outline of the others (a tight tie doesn't touch it) is left out.</summary>
+        public static List<BandPost> Order(IList<BandPost> picked) {
+            var list = picked.Where(p => p != null).ToList();
+            if (list.Count < 3) return list;
+            var centers = list.Select(p => p.Center).ToList();
+            var middle = centers.Aggregate(Vector3.zero, (a, b) => a + b) / centers.Count;
+            // the loop's plane: square to the posts' axes (not holes'), else to the points' own spread
+            var normal = Vector3.zero;
+            foreach (var p in list)
+                if (!p.hole && p.HasAxis) normal += Vector3.Dot(p.Axis, normal) < 0f ? -p.Axis : p.Axis;
+            if (normal.sqrMagnitude < 1e-6f)
+                for (var i = 1; i + 1 < centers.Count && normal.sqrMagnitude < 1e-6f; i++)
+                    normal = Vector3.Cross(centers[i] - centers[0], centers[i + 1] - centers[0]);
+            if (normal.sqrMagnitude < 1e-6f) return list;
+            normal.Normalize();
+            var u = Vector3.ProjectOnPlane(centers[0] - middle, normal);
+            if (u.sqrMagnitude < 1e-8f) u = Vector3.ProjectOnPlane(Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right, normal);
+            u.Normalize();
+            var v = Vector3.Cross(normal, u);
+            var flat = list.Select(p => new Vector2(Vector3.Dot(p.Center - middle, u), Vector3.Dot(p.Center - middle, v))).ToList();
+            var order = Enumerable.Range(0, list.Count).OrderBy(i => Mathf.Atan2(flat[i].y, flat[i].x)).ToList();
+            // out: a point well inside the outline of its neighbours (the tie runs past it)
+            var changed = true;
+            while (changed && order.Count > 3) {
+                changed = false;
+                for (var k = 0; k < order.Count; k++) {
+                    var a = flat[order[(k - 1 + order.Count) % order.Count]];
+                    var b = flat[order[k]];
+                    var c = flat[order[(k + 1) % order.Count]];
+                    var turn = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);   // > 0: b out past the line a-c (counterclockwise loop)
+                    var reach = (c - a).magnitude;
+                    if (turn / Mathf.Max(reach, 1e-4f) < -(list[order[k]].radius + 0.01f)) {
+                        order.RemoveAt(k);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            return order.Select(i => list[i]).ToList();
+        }
+
+        // ------------------------------------------------------------------ drawing
+
+        /// <summary>The strap (teeth inside), the head and the cut-off tail, relative to origin.</summary>
+        public static void BuildMesh(Mesh mesh, TieShape shape, ZipTieKind kind, Vector3 origin) {
+            mesh.Clear();
+            if (shape == null || !shape.Valid) return;
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var triangles = new List<int>();
+            var loop = shape.loop;
+            var line = loop.line.Select(p => p - origin).ToList();
+            Strands.Ribbon(line, loop.normal, kind.width, kind.thick, vertices, normals, triangles);
+            // The teeth: small ridges across the inside of the strap.
+            var middle = line.Aggregate(Vector3.zero, (s, p) => s + p) / line.Count;
+            var pitch = kind.width * 0.55f;
+            var walked = 0f;
+            var next = pitch;
+            for (var i = 0; i < line.Count; i++) {
+                var a = line[i];
+                var b = line[(i + 1) % line.Count];
+                var seg = Vector3.Distance(a, b);
+                while (walked + seg >= next) {
+                    var t = (next - walked) / Mathf.Max(seg, 1e-5f);
+                    var p = Vector3.Lerp(a, b, t);
+                    var along = (b - a).normalized;
+                    var inward = Vector3.Cross(along, loop.normal).normalized;
+                    if (Vector3.Dot(inward, middle - p) < 0f) inward = -inward;
+                    // not under the head
+                    if ((p + origin - shape.headAt).magnitude > kind.head.z * 0.7f)
+                        Box(vertices, normals, triangles, p + inward * (kind.thick / 2f + kind.thick * 0.12f), along, loop.normal, inward,
+                            new Vector3(pitch * 0.35f, kind.width * 0.86f, kind.thick * 0.24f), 0f);
+                    next += pitch;
+                }
+                walked += seg;
+            }
+            // The head: a block on the outside of the strap, its corners rounded off.
+            var headCenter = shape.headAt - origin + shape.outward * (kind.thick / 2f + kind.head.y / 2f - kind.thick * 0.6f);
+            Box(vertices, normals, triangles, headCenter, shape.along, loop.normal, shape.outward, new Vector3(kind.head.z, kind.head.x, kind.head.y), 0.22f);
+            // The tail, cut off flush: a short stub of strap standing out of the top of the head, cut square.
+            var stub = headCenter + shape.outward * (kind.head.y / 2f + kind.thick * 0.35f) - shape.along * (kind.head.z * 0.18f);
+            var tilt = (shape.outward * 0.94f - shape.along * 0.34f).normalized;
+            var stubAlong = Vector3.Cross(loop.normal, tilt).normalized;
+            Box(vertices, normals, triangles, stub, stubAlong, loop.normal, tilt, new Vector3(kind.thick, kind.width, kind.thick * 0.9f), 0f);
+            mesh.indexFormat = vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+        }
+
+        // A box (size along x, y, z = a, b, c axes) with its edges along a cut off by `bevel` of the smaller side.
+        private static void Box(List<Vector3> vertices, List<Vector3> normals, List<int> triangles, Vector3 center, Vector3 a, Vector3 b, Vector3 c, Vector3 size, float bevel) {
+            a.Normalize(); b.Normalize(); c.Normalize();
+            var hx = size.x / 2f;
+            var hy = size.y / 2f;
+            var hz = size.z / 2f;
+            var cut = Mathf.Min(hy, hz) * bevel;
+            // the cross-section (b, c) as an octagon when bevelled, a square otherwise
+            var section = cut > 1e-5f
+                ? new[] { new Vector2(hy - cut, hz), new Vector2(-hy + cut, hz), new Vector2(-hy, hz - cut), new Vector2(-hy, -hz + cut),
+                          new Vector2(-hy + cut, -hz), new Vector2(hy - cut, -hz), new Vector2(hy, -hz + cut), new Vector2(hy, hz - cut) }
+                : new[] { new Vector2(hy, hz), new Vector2(-hy, hz), new Vector2(-hy, -hz), new Vector2(hy, -hz) };
+            Vector3 P(Vector2 s, float x) => center + a * x + b * s.x + c * s.y;
+            var m = section.Length;
+            for (var i = 0; i < m; i++) {
+                var s0 = section[i];
+                var s1 = section[(i + 1) % m];
+                var mid = (s0 + s1) / 2f;
+                var edge = s1 - s0;
+                var outward2 = new Vector2(edge.y, -edge.x).normalized;
+                if (Vector2.Dot(outward2, mid) < 0f) outward2 = -outward2;
+                var normal = (b * outward2.x + c * outward2.y).normalized;
+                var start = vertices.Count;
+                vertices.Add(P(s0, -hx)); vertices.Add(P(s1, -hx)); vertices.Add(P(s1, hx)); vertices.Add(P(s0, hx));
+                for (var k = 0; k < 4; k++) normals.Add(normal);
+                Quad(vertices, triangles, start, normal);
+            }
+            foreach (var end in new[] { -1f, 1f }) {
+                var start = vertices.Count;
+                foreach (var s in section) {
+                    vertices.Add(P(s, hx * end));
+                    normals.Add(a * end);
+                }
+                for (var i = 1; i + 1 < m; i++) {
+                    var t0 = start;
+                    var t1 = start + i;
+                    var t2 = start + i + 1;
+                    // facing out of the end
+                    if (Vector3.Dot(Vector3.Cross(vertices[t1] - vertices[t0], vertices[t2] - vertices[t0]), a * end) < 0f) (t1, t2) = (t2, t1);
+                    triangles.AddRange(new[] { t0, t1, t2 });
+                }
+            }
+        }
+
+        private static void Quad(List<Vector3> vertices, List<int> triangles, int start, Vector3 normal) {
+            var t = new[] { start, start + 1, start + 2, start, start + 2, start + 3 };
+            if (Vector3.Dot(Vector3.Cross(vertices[start + 1] - vertices[start], vertices[start + 2] - vertices[start]), normal) < 0f)
+                t = new[] { start, start + 2, start + 1, start, start + 3, start + 2 };
+            triangles.AddRange(t);
+        }
+
+        private void Draw() {
+            mesh.Clear();
+            hitMesh.Clear();
+            if (Shape == null || !Shape.Valid) {
+                hit.sharedMesh = null;
+                return;
+            }
+            var origin = transform.position;
+            BuildMesh(mesh, Shape, kind, origin);
+            var hv = new List<Vector3>();
+            var hn = new List<Vector3>();
+            var ht = new List<int>();
+            Strands.Tube(Shape.loop.line.Select(p => p - origin).ToList(), true, Mathf.Max(0.07f, kind.width * 0.8f), 6, hv, hn, ht, Shape.loop.normal);
+            hitMesh.SetVertices(hv);
+            hitMesh.SetNormals(hn);
+            hitMesh.SetTriangles(ht, 0);
+            hitMesh.RecalculateBounds();
+            hit.sharedMesh = null;
+            hit.sharedMesh = hitMesh;
+        }
+
+        // ------------------------------------------------------------------ what it holds
+
+        /// <summary>Each pair of things next to each other round the loop on different parts: held together (tight
+        /// and touching) or only kept from going further apart than now (+ its slack).</summary>
+        public List<(BandPost a, BandPost b, bool clamp, float most)> Pairs() {
+            var list = new List<(BandPost, BandPost, bool, float)>();
+            if (Shape == null || !Shape.Valid || posts.Count < 2) return list;
+            for (var i = 0; i < posts.Count; i++) {
+                var a = posts[i];
+                var b = posts[(i + 1) % posts.Count];
+                if (posts.Count == 2 && i == 1) break;
+                if (a.part == null || b.part == null || a.part == b.part || IsCable(a.part) || IsCable(b.part)) continue;
+                var apart = Vector3.Distance(a.Center, b.Center);
+                list.Add((a, b, Tight && Touching(a.part, b.part), apart + slack / 2f + 0.01f));
+            }
+            return list;
+        }
+
+        private static bool IsCable(GameObject part) => part.GetComponent<PneumaticTube>() != null;
+
+        private static readonly Dictionary<(GameObject, GameObject), (long version, bool touching)> touchingSeen = new();
+
+        /// <summary>Two parts touch (within ClampGap of each other): a tight tie round them presses them together.
+        /// A few hundred of one's points against the other's own (Default layer) mesh collider; kept until the build changes.</summary>
+        public static bool Touching(GameObject a, GameObject b) {
+            if (a == null || b == null) return false;
+            if (touchingSeen.TryGetValue((a, b), out var seen) && seen.version == Dynamics.Version) return seen.touching;
+            var touching = Near(a, b) || Near(b, a);
+            touchingSeen[(a, b)] = (Dynamics.Version, touching);
+            return touching;
+        }
+
+        private static readonly Collider[] around = new Collider[16];
+
+        private static bool Near(GameObject from, GameObject to) {
+            var renderers = to.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return false;
+            var box = renderers[0].bounds;
+            foreach (var r in renderers) box.Encapsulate(r.bounds);
+            box.Expand(ClampGap * 2f);
+            foreach (var filter in from.GetComponentsInChildren<MeshFilter>()) {
+                if (filter.sharedMesh == null || !filter.sharedMesh.isReadable || filter.GetComponent<HoleCollider>() != null) continue;
+                var vertices = filter.sharedMesh.vertices;
+                var step = Mathf.Max(1, vertices.Length / 400);
+                var m = filter.transform.localToWorldMatrix;
+                for (var i = 0; i < vertices.Length; i += step) {
+                    var p = m.MultiplyPoint3x4(vertices[i]);
+                    if (!box.Contains(p)) continue;
+                    var count = Physics.OverlapSphereNonAlloc(p, ClampGap, around, 1, QueryTriggerInteraction.Ignore);
+                    for (var k = 0; k < count; k++) {
+                        var owner = SelectAs.Resolve(around[k].gameObject) ?? around[k].GetComponentInParent<SavedObject>()?.gameObject;
+                        if (owner == to) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // Parts held together move as one in the build: linked through the tie.
+        private void Relink() {
+            Unlink();
+            if (gameObject.IsDeleted()) return;
+            foreach (var (a, b, clamp, _) in Pairs()) {
+                if (!clamp) continue;
+                foreach (var p in new[] { a.part, b.part })
+                    if (!linked.Contains(p)) {
+                        GroupManager.Link(gameObject, p);
+                        linked.Add(p);
+                    }
+            }
+        }
+
+        private void Unlink() {
+            foreach (var p in linked) GroupManager.Unlink(gameObject, p);
+            linked.Clear();
+        }
+
+        public string Describe() {
+            if (Shape == null) return "";
+            if (!Shape.Valid) return Shape.problem;
+            return Describe(kind, Shape.length, slack, Pairs());
+        }
+
+        public static string Describe(ZipTieKind kind, float loop, float slack, List<(BandPost a, BandPost b, bool clamp, float most)> pairs) {
+            var text = kind.name + " · " + Inch.Format(Mathf.Round(loop * 8f) / 8f) + " round" + (slack > 0.01f ? " · loose by " + Inch.Format(Mathf.Round(slack * 8f) / 8f) : " · pulled tight");
+            var held = pairs.Where(p => p.clamp).Select(p => Both(p.a.part, p.b.part)).Distinct().ToList();
+            var tethered = pairs.Where(p => !p.clamp).Select(p => Both(p.a.part, p.b.part)).Distinct().ToList();
+            if (held.Count > 0) text += "\nHolds the " + string.Join(", ", held) + " together";
+            if (tethered.Count > 0) text += "\nKeeps the " + string.Join(", ", tethered) + " from going further apart";
+            return text;
+        }
+
+        // "the C-Channel and Distance Sensor", the same whichever way round
+        private static string Both(GameObject a, GameObject b) {
+            var names = new[] { PartLabels.Short(a), PartLabels.Short(b) }.OrderBy(n => n).ToArray();
+            return names[0] + " and " + names[1];
+        }
+
+        // ------------------------------------------------------------------ saving
+
+        private static string F(float f) => f.ToString("0.####", CultureInfo.InvariantCulture);
+        private static string V(Vector3 v) => F(v.x) + "," + F(v.y) + "," + F(v.z);
+
+        /// <summary>"kind|slack|normal|posts" (posts relative to the tie's place: center, axis, radius, flags).</summary>
+        public string Token() {
+            var origin = transform.position;
+            var list = posts.Select(p => V(p.Center - origin) + "," + V(p.Axis) + "," + F(p.radius) + "," + (p.hole ? 2 : 0));
+            return kind.key + "|" + F(slack) + "|" + V(fallbackNormal) + "|" + string.Join("/", list);
+        }
+
+        private void Save() {
+            var token = Token();
+            Dynamics.SetToken(gameObject, "ziptie", token);
+            parsedToken = token;
+        }
+
+        /// <summary>Sets it round these posts (world), then saves it.</summary>
+        public void Set(IList<BandPost> newPosts, ZipTieKind newKind, float newSlack, Vector3 normal) {
+            posts.Clear();
+            foreach (var p in newPosts) posts.Add(p.Copy());
+            UseKind(newKind);
+            slack = Mathf.Max(0f, newSlack);
+            if (normal.sqrMagnitude > 1e-6f) fallbackNormal = normal.normalized;
+            if (posts.Count > 0) transform.SetPositionAndRotation(posts[0].Center, Quaternion.identity);
+            Save();
+            Refresh(true);
+        }
+
+        /// <summary>Another size or slack (its posts stay).</summary>
+        public void Change(ZipTieKind newKind, float newSlack) {
+            UseKind(newKind);
+            slack = Mathf.Max(0f, newSlack);
+            Save();
+            Refresh(true);
+        }
+
+        private void UseKind(ZipTieKind k) {
+            kind = k ?? ZipTieKind.All[0];
+            var saved = GetComponent<SavedObject>();
+            if (saved != null && saved.id != "ZIPT-" + kind.key) saved.id = "ZIPT-" + kind.key;
+            if (TryGetComponent(out Parts_List.PartName partName)) {
+                partName.name = "Zip Tie " + kind.length.ToString("0", CultureInfo.InvariantCulture) + "\"";
+                partName.weightInGrams = kind.grams;
+            }
+        }
+
+        private static bool Parse3(string[] f, int at, out Vector3 v) {
+            v = default;
+            if (f.Length < at + 3) return false;
+            var ok = float.TryParse(f[at], NumberStyles.Float, CultureInfo.InvariantCulture, out var x)
+                     & float.TryParse(f[at + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y)
+                     & float.TryParse(f[at + 2], NumberStyles.Float, CultureInfo.InvariantCulture, out var z);
+            v = new Vector3(x, y, z);
+            return ok;
+        }
+
+        private void Load(string token) {
+            parsedToken = token;
+            posts.Clear();
+            var origin = transform.position;
+            var fields = token.Split('|');
+            if (fields.Length < 4) return;
+            UseKind(ZipTieKind.Of(fields[0]));
+            float.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out slack);
+            if (Parse3(fields[2].Split(','), 0, out var n) && n.sqrMagnitude > 1e-6f) fallbackNormal = n.normalized;
+            foreach (var entry in fields[3].Split('/')) {
+                var f = entry.Split(',');
+                if (f.Length < 8 || !Parse3(f, 0, out var c) || !Parse3(f, 3, out var axis)) continue;
+                float.TryParse(f[6], NumberStyles.Float, CultureInfo.InvariantCulture, out var r);
+                int.TryParse(f[7], out var flags);
+                posts.Add(Attach(origin + c, axis, r, (flags & 2) != 0));
+            }
+        }
+
+        private BandPost Attach(Vector3 center, Vector3 axis, float radius, bool hole) {
+            var part = Strands.PartAt(center, Mathf.Max(0.25f, (hole ? 0.05f : radius) + 0.15f), p => p == gameObject || p.GetComponent<ZipTie>() != null || p.GetComponent<ElasticBand>() != null);
+            return new BandPost {
+                part = part,
+                local = part != null ? part.transform.InverseTransformPoint(center) : center,
+                axisLocal = axis.sqrMagnitude < 1e-8f ? Vector3.zero : part != null ? part.transform.InverseTransformDirection(axis) : axis,
+                radius = radius, hole = hole,
+            };
+        }
+
+        // ------------------------------------------------------------------ following its parts
+
+        private void LateUpdate() {
+            var token = Dynamics.Token(gameObject, "ziptie");
+            if (token == null) return;
+            if (token != parsedToken) {
+                Load(token);
+                lastCenters = new Vector3[0];
+            }
+            if (seenVersion != Dynamics.Version) {
+                seenVersion = Dynamics.Version;
+                for (var i = 0; i < posts.Count; i++)
+                    if (posts[i].part != null && posts[i].part.IsDeleted()) posts[i] = Attach(posts[i].Center, posts[i].Axis, posts[i].radius, posts[i].hole);
+                Refresh(true);
+                return;
+            }
+            Refresh(false);
+        }
+
+        /// <summary>World centers and axes of its posts now (in the simulation, where their bodies are; a cable's
+        /// point on the cable as it runs now).</summary>
+        public List<(Vector3 center, Vector3 axis, float radius, bool hole)> PostsNow() {
+            var running = Sandbox.Running;
+            var list = new List<(Vector3, Vector3, float, bool)>();
+            foreach (var p in posts) {
+                var c = p.Center;
+                var axis = p.Axis;
+                if (p.part != null && p.part.TryGetComponent(out PneumaticTube tube) && tube.Line.Count > 1) (c, axis) = OnCable(tube, c, axis);
+                else if (running && p.part != null) {
+                    c = Sandbox.SimPoint(p.part, c);
+                    if (axis != Vector3.zero) axis = Sandbox.SimDirection(p.part, axis);
+                }
+                list.Add((c, axis, p.radius, p.hole));
+            }
+            return list;
+        }
+
+        /// <summary>The nearest point of a cable (or tubing) to a point, and its way there.</summary>
+        public static (Vector3 point, Vector3 along) OnCable(PneumaticTube tube, Vector3 near, Vector3 fallback) {
+            var line = tube.Line;   // (world)
+            var best = float.MaxValue;
+            Vector3 point = near, along = fallback;
+            for (var i = 0; i + 1 < line.Count; i++) {
+                var a = line[i];
+                var b = line[i + 1];
+                var ab = b - a;
+                var t = Mathf.Clamp01(Vector3.Dot(near - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-8f));
+                var p = a + ab * t;
+                var d = (p - near).sqrMagnitude;
+                if (d < best) {
+                    best = d;
+                    point = p;
+                    along = ab.normalized;
+                }
+            }
+            return (point, along);
+        }
+
+        public void Refresh(bool force) {
+            if (posts.Count == 0) return;
+            var now = PostsNow();
+            var moved = force || now.Count != lastCenters.Length;
+            for (var i = 0; i < now.Count && !moved; i++)
+                if ((now[i].center - lastCenters[i]).sqrMagnitude > 1e-9f) moved = true;
+            if (!moved) return;
+            lastCenters = now.Select(p => p.center).ToArray();
+            if (!Sandbox.Running && posts[0].part != null && (transform.position - posts[0].Center).sqrMagnitude > 1e-9f) {
+                transform.position = posts[0].Center;
+                Save();
+            }
+            Shape = ShapeOf(now, kind, slack, fallbackNormal);
+            Draw();
+            if (!Sandbox.Running) Relink();
+        }
+
+        // ------------------------------------------------------------------ undo
+
+        public class TieElement : IElement {
+            private readonly ZipTie tie;
+            private readonly string token;
+            private readonly Vector3 position;
+
+            public TieElement(ZipTie tie) {
+                this.tie = tie;
+                token = Dynamics.Token(tie.gameObject, "ziptie");
+                position = tie.transform.position;
+            }
+
+            public void Load() {
+                if (tie == null) return;
+                tie.transform.position = position;
+                Dynamics.SetToken(tie.gameObject, "ziptie", token);
+            }
+        }
+    }
+
+    // The part type "ZIPT-<size>", made at start-up like the bands.
+    public class ZipTiePartGenerator : PartGenerator {
+        public static PartType CreateType() {
+            var obj = new GameObject("Zip Tie");
+            obj.SetActive(false);
+            Object.DontDestroyOnLoad(obj);
+            var type = obj.AddComponent<PartType>();
+            type.id = "ZIPT";
+            type.group = PartType.PartGroup.Motion;
+            var generator = obj.AddComponent<ZipTiePartGenerator>();
+            generator.param1 = new Parameter { name = "Size", value = "4" };
+            generator.param2 = new Parameter { name = "" };
+            return type;
+        }
+
+        public override List<string> GetParam1Options() => ZipTieKind.All.Select(k => k.key).ToList();
+        public override List<string> GetParam2Options() => new();
+
+        private static Mesh empty;
+        private static Mesh Empty => empty != null ? empty : empty = new Mesh { name = "Zip tie (made round what it holds)" };
+        public override Mesh GetMesh() => Empty;
+
+        /// <summary>Black nylon.</summary>
+        public static Material Material => ElasticPartGenerator.MaterialFor("Zip tie", new Color(0.035f, 0.035f, 0.04f), 0.42f);
+
+        public override GameObject Generate(Vector3 position, Quaternion rotation) {
+            var kind = ZipTieKind.Of(param1.value);
+            var obj = new GameObject("Zip Tie");
+            obj.SetActive(false);
+            obj.transform.SetPositionAndRotation(position, Quaternion.identity);
+            obj.AddComponent<MeshFilter>().sharedMesh = Empty;
+            obj.AddComponent<MeshRenderer>().sharedMaterial = new Material(Material);
+            var name = obj.AddComponent<Parts_List.PartName>();
+            name.name = "Zip Tie " + kind.length.ToString("0", CultureInfo.InvariantCulture) + "\"";
+            name.weightInGrams = kind.grams;
+            obj.AddComponent<ZipTie>().kind = kind;
+            obj.SetActive(true);
+            SetId(obj);
+            return obj;
+        }
+    }
+}

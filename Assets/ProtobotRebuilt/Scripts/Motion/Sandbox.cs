@@ -683,7 +683,8 @@ namespace Protobot.Motion {
             root = new GameObject("Simulation").transform;
             var parts = FindObjectsByType<SavedObject>(FindObjectsSortMode.None)
                         .Where(s => s.gameObject.activeInHierarchy && !s.gameObject.IsDeleted() && s.GetComponent<ChainLoop>() == null && s.GetComponent<ElasticBand>() == null && s.GetComponent<PneumaticTube>() == null
-                                    && s.GetComponent<StringLine>() == null)   // V2 (build 88): strings follow their parts (MakeStrings)
+                                    && s.GetComponent<StringLine>() == null   // V2 (build 88): strings follow their parts (MakeStrings)
+                                    && s.GetComponent<ZipTie>() == null)   // V2 (build 114): zip ties hold their parts (TieRide, MakeTies)
                         .Select(s => s.gameObject).ToList();
             if (parts.Count == 0) throw new System.Exception("there's nothing in the build");
             var cylinders = parts.Select(p => p.GetComponent<PneumaticCylinder>()).Where(c => c != null && c.enabled && c.Rod != null).ToList();
@@ -755,6 +756,7 @@ namespace Protobot.Motion {
                     if (onShafts.TryGetValue(part, out var count) && count == 1 && !screwed.Contains(part) && part.GetComponent<MotorDrive>() == null)
                         Union(rotor.shaft, part);
             LooseRide(parts, rotors, hinges);   // V2 (build 110)
+            TieRide();   // V2 (build 114)
 
             // Bodies.
             var byRoot = new Dictionary<GameObject, SimBody>();
@@ -821,6 +823,7 @@ namespace Protobot.Motion {
             MakeSlideTrucks();   // V2
             MakeInterlocks();   // V2 (build 109): railless lifts (Sandbox.Interlocks.cs)
             MakeElastics();   // V2
+            MakeTies();   // V2 (build 114)
             MakeTrains(rotors);
             driven.Clear();   // V2: the bodies a gear train turns (Omnis: a free wheel's grip is worked out apart)
             foreach (var train in trains) foreach (var rotor in train.rotors) driven.Add(rotor.rb);
@@ -896,6 +899,41 @@ namespace Protobot.Motion {
             KindOf(part) != WheelKind.None || GearTrain.Teeth(part, out _) > 0 || part.GetComponent<Shaft>() != null
             || part.GetComponent<MotorDrive>() != null || part.GetComponent<PneumaticCylinder>() != null || part.GetComponent<HingePart>() != null
             || part.GetComponent<UniversalJoint>() != null || part.GetComponent<SlideTruck>() != null || part.GetComponent<ChainLoop>() != null;
+
+        // V2 (build 114): parts a zip tie pulls tight against each other are one body.
+        private void TieRide() {
+            foreach (var tie in ZipTie.All) {
+                if (tie == null || !tie.gameObject.activeInHierarchy || tie.gameObject.IsDeleted()) continue;
+                foreach (var (a, b, clamp, _) in tie.Pairs())
+                    if (clamp && parent.ContainsKey(a.part) && parent.ContainsKey(b.part)) Union(a.part, b.part);
+            }
+        }
+
+        /// <summary>V2 (build 114): the zip tie limits the last run made (tests): two bodies and how far apart.</summary>
+        public static readonly List<(Rigidbody a, Rigidbody b, float most)> TieLimits = new();
+
+        // V2 (build 114): a zip tie round parts apart (or loose) keeps them from going further apart than its strap
+        // lets them: a distance limit between the two points, nothing pushing them together.
+        private void MakeTies() {
+            TieLimits.Clear();
+            foreach (var tie in ZipTie.All) {
+                if (tie == null || !tie.gameObject.activeInHierarchy || tie.gameObject.IsDeleted()) continue;
+                foreach (var (a, b, clamp, most) in tie.Pairs()) {
+                    if (clamp || !bodyOf.TryGetValue(a.part, out var ba) || !bodyOf.TryGetValue(b.part, out var bb) || ba == bb || ba.rb == null || bb.rb == null) continue;
+                    var joint = ba.rb.gameObject.AddComponent<ConfigurableJoint>();
+                    joint.connectedBody = bb.rb;
+                    joint.autoConfigureConnectedAnchor = false;
+                    joint.anchor = ba.rb.transform.InverseTransformPoint(a.Center);
+                    joint.connectedAnchor = bb.rb.transform.InverseTransformPoint(b.Center);
+                    joint.xMotion = joint.yMotion = joint.zMotion = ConfigurableJointMotion.Limited;
+                    joint.angularXMotion = joint.angularYMotion = joint.angularZMotion = ConfigurableJointMotion.Free;
+                    joint.linearLimit = new SoftJointLimit { limit = Mathf.Max(0.01f, most), contactDistance = 0.05f };
+                    joint.enableCollision = true;
+                    joint.enablePreprocessing = false;
+                    TieLimits.Add((ba.rb, bb.rb, most));
+                }
+            }
+        }
 
         /// <summary>V2 (build 110): the unconnected parts the last run put on the body they sit against (tests).</summary>
         public static readonly List<GameObject> LooseParts = new();

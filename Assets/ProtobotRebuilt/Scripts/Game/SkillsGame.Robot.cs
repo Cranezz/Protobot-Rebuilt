@@ -82,6 +82,7 @@ namespace Protobot.Game {
                     if (attached != null) foreach (var a in attached) Link(p.gameObject, a);
                 }
                 if (p.TryGetComponent(out Motion.ElasticBand band)) foreach (var post in band.posts) Link(p.gameObject, post.part);
+                if (p.TryGetComponent(out Motion.ZipTie tie)) foreach (var post in tie.posts) Link(p.gameObject, post.part);   // V2 (build 114)
                 if (p.TryGetComponent(out Motion.PneumaticTube tube)) foreach (var node in tube.nodes) Link(p.gameObject, node.part);
             }
             try {

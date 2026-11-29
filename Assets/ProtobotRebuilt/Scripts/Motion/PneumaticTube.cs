@@ -234,7 +234,7 @@ namespace Protobot.Motion {
                     }
                 }
             }
-            if (part == null) part = Strands.PartAt(point, 0.2f, p => p.GetComponent<PneumaticTube>() != null || p.GetComponent<ElasticBand>() != null);
+            if (part == null) part = Strands.PartAt(point, 0.2f, p => p.GetComponent<PneumaticTube>() != null || p.GetComponent<ElasticBand>() != null || p.GetComponent<ZipTie>() != null);
             if (part == null) part = fallback;
             return Node(tube, part, point, direction, kind, depth);
         }
@@ -343,7 +343,6 @@ namespace Protobot.Motion {
         /// <summary>A zip tie at each tied point: a thin band looped round the tube and the part beside it (from the
         /// tube's middle toward the part's, through the part's surface), with its little square head.</summary>
         private void Ties(Vector3 origin, List<Vector3> vertices, List<Vector3> normals, List<int> triangles) {
-            const float Band = 0.022f;
             for (var i = 0; i < nodes.Count; i++) {
                 var node = nodes[i];
                 if (!node.tie || node.part == null || Line.Count < 2) continue;
@@ -363,22 +362,18 @@ namespace Protobot.Motion {
                 var side = Vector3.Cross(tangent, toward);
                 var reach = Radius + 0.14f;   // round the tube and about an eighth of an inch of the part (a bar or a hole's edge)
                 var a = c + toward * reach;
-                var loop = new List<Vector3>();
-                const int Half = 10;
-                var r0 = Radius + Band;
-                for (var k = 0; k <= Half; k++) {   // round the tube, away from the part
-                    var t = Mathf.PI / 2f + Mathf.PI * k / Half;
-                    loop.Add(c - origin - (side * Mathf.Cos(t) + toward * Mathf.Sin(t)) * r0);
-                }
-                for (var k = 0; k <= Half; k++) {   // round the far side, in the part
-                    var t = -Mathf.PI / 2f + Mathf.PI * k / Half;
-                    loop.Add(a - origin - (side * Mathf.Cos(t) + toward * Mathf.Sin(t)) * (Band * 2f));
-                }
-                Strands.Tube(loop, true, Band, 6, vertices, normals, triangles);
-                // The head: a small block on the band beside the tube.
-                var head = c - origin + side * (r0 + Band) + toward * 0.03f;
-                var box = new List<Vector3> { head - tangent * 0.045f, head + tangent * 0.045f };
-                Strands.Tube(box, false, 0.04f, 4, vertices, normals, triangles, toward);
+                // V2 (build 114): drawn as the real 4" zip tie (strap, teeth, head, tail cut flush), its head beside the tube.
+                var radius = this is Wire wire ? ZipTieTool.CableRadius(wire) : Radius;
+                var shape = ZipTie.ShapeOf(new List<(Vector3, Vector3, float, bool)> { (c, tangent, radius, false), (a, Vector3.zero, 0.02f, false) },
+                                           ZipTieKind.All[0], 0f, side, c + side * radius);
+                if (!shape.Valid) continue;
+                var tie = new Mesh();
+                ZipTie.BuildMesh(tie, shape, ZipTieKind.All[0], origin);
+                var start = vertices.Count;
+                vertices.AddRange(tie.vertices);
+                normals.AddRange(tie.normals);
+                triangles.AddRange(tie.triangles.Select(t => t + start));
+                Destroy(tie);
             }
         }
 

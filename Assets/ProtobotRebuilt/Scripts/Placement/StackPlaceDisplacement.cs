@@ -41,7 +41,10 @@ namespace Protobot {
             Mesh mesh = null;
             if (placementData is PartPlacementData part && part.partGenerator != null) {
                 id = part.partGenerator.GetId();
-                mesh = part.partGenerator.GetMesh();
+                // V2 (build 114): only a pin's or cup's model, and never letting a bad one stop placing
+                if (!Stacks(id)) return false;
+                try { mesh = part.partGenerator.GetMesh(); }
+                catch { return false; }
             }
             else if (placementData.TryParse(out GameObjectPlacementData moving) && moving.GetGameObject() != null && moving.GetGameObject().TryGetComponent(out SavedObject saved)) {
                 self = moving.GetGameObject();

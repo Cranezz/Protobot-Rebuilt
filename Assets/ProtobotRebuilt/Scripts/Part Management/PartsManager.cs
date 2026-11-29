@@ -26,6 +26,7 @@ namespace Protobot {
             partTypes = partTypes.Append(Motion.TubePartGenerator.CreateType()).ToArray();
             partTypes = partTypes.Append(Motion.WirePartGenerator.CreateType()).ToArray();   // V2: cables
             partTypes = partTypes.Append(Motion.StringPartGenerator.CreateType()).ToArray();   // V2 (build 88): string
+            partTypes = partTypes.Append(Motion.ZipTiePartGenerator.CreateType()).ToArray();   // V2 (build 114): zip ties
         }
 
         public static PartType GetPartType(string id) {
