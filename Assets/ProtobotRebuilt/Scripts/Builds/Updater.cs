@@ -269,7 +269,7 @@ namespace Protobot.Builds {
             private TextMeshProUGUI status, amount;
             private Button cancelButton;
             private long bytes;
-            private bool installing;
+            private bool installing, cancelled;
             private float shown;
 
             public static void Run(UpdateManager manager, UpdateInfo info) {
@@ -333,7 +333,7 @@ namespace Protobot.Builds {
                 status.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-60f, -202f), new Vector2(400f, 26f));
                 amount = Ui.Text(card, "Amount", "", Theme.FontBody, Theme.TextDim, null, TextAlignmentOptions.MidlineRight);
                 amount.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(160f, -202f), new Vector2(200f, 26f));
-                cancelButton = Ui.Button(card, "Cancel", "Cancel", () => cancel?.Cancel(), false, 6f, Theme.FontSmall);
+                cancelButton = Ui.Button(card, "Cancel", "Cancel", Cancel, false, 6f, Theme.FontSmall);
                 ((RectTransform)cancelButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(120f, 32f));
                 bytes = DownloadBytes(info);
             }
@@ -343,6 +343,7 @@ namespace Protobot.Builds {
                 cancel = new CancellationTokenSource();
                 try {
                     await manager.DownloadUpdatesAsync(info, p => progress = p, cancel.Token);
+                    if (cancelled || this == null) return;   // V2 (build 108): cancelled while it finished: nothing installs
                     progress = 100;
                     Install();
                 }
@@ -360,6 +361,16 @@ namespace Protobot.Builds {
                     cancelButton.onClick.RemoveAllListeners();
                     cancelButton.onClick.AddListener(() => Destroy(gameObject));
                 }
+            }
+
+            // V2 (build 108): Cancel takes effect at once. Velopack doesn't always stop the download when asked (it kept
+            // going and installed): the screen closes, and a download that finishes anyway is left (nothing installs).
+            private void Cancel() {
+                if (installing) return;
+                cancelled = true;
+                try { cancel?.Cancel(); } catch (Exception) { }
+                Debug.Log("[Updater] download cancelled");
+                Destroy(gameObject);
             }
 
             // Update.exe waits for this app to close, installs the new version and starts it.

@@ -25,69 +25,49 @@ public class PartListOutput : MonoBehaviour
     private void OnEnable() => Protobot.StateSystems.StateSystem.OnChangeState += CalculatePartsList;
     private void OnDisable() => Protobot.StateSystems.StateSystem.OnChangeState -= CalculatePartsList;
 
+    // V2 (build 108): counts the parts and their weight once per change; the text (only the file uses it) is made when
+    // it's saved. It made the text after every change and looked every part kind up with FindObjectsOfType again (n²):
+    // 200 ms a change on a 731-part robot, twice per part placed (Placement calls it too).
+    private readonly Dictionary<string, float> weightOf = new Dictionary<string, float>();
+
     public void CalculatePartsList()
     {
-        //finds all of parts loaded in the scene
-        PartName[] parts = FindObjectsOfType<PartName>();
-
-        //checks for the amount of duplicate parts and creates a dictonary allowing for parts to be listed
-        //"part name" x2
-        //instead of
-        //"part name"
-        //"part name"
+        var parts = FindObjectsByType<PartName>(FindObjectsSortMode.None);
         partCount = new Dictionary<string, int>();
+        weightOf.Clear();
         totalWeight = 0f;
-
         foreach (PartName part in parts)
         {
-            if (partCount.ContainsKey(part.name))
-            {
-                partCount[part.name]++;
-            }
+            var key = part.name;
+            var weight = part.GetWeight();
+            if (partCount.ContainsKey(key)) partCount[key]++;
             else
             {
-                partCount[part.name] = 1;
+                partCount[key] = 1;
+                weightOf[key] = weight;
             }
-
-            // Calculate total weight
-            totalWeight += part.GetWeight(); // Add the weight of this part
+            totalWeight += weight;
         }
-        // Notify subscribers about the weight update
         OnWeightUpdated?.Invoke(totalWeight);
-
-        // Build the parts list string
-        BuildPartsListString();
+        partsList = null;   // made again when it's saved
     }
-        // New method to build the parts list string
+
         private void BuildPartsListString()
         {
-            // Sorts the dictionary in descending order based on the amount of the part
-            var sortedDictLinq = from entry in partCount orderby entry.Value descending select entry;
-            var sortedDict = sortedDictLinq.ToDictionary(pair => pair.Key, pair => pair.Value);
-
-            // Edits the output string in order to add a disclaimer about certain things 
-            partsList = "======DISCLAIMER======\nHS is an abbreviation of High Strength\nNumbers inside of () are used to represent the hole count, for example C-Channel 1x2x1 (25) means the C-Channel is 25 holes long\n======================\n";
-        
-            // Add total weight to the output
-            partsList += $"\nTotal Estimated Weight: {totalWeight} lbs\n\n======PARTS LIST======\n"; // Display total weight
-
-            // Makes the dictionary into a string that is used as the input for txt file output 
-            foreach (string key in sortedDict.Keys)
+            if (partCount.Count == 0) CalculatePartsList();
+            var sorted = partCount.OrderByDescending(pair => pair.Value);
+            var text = new System.Text.StringBuilder();
+            text.Append("======DISCLAIMER======\nHS is an abbreviation of High Strength\nNumbers inside of () are used to represent the hole count, for example C-Channel 1x2x1 (25) means the C-Channel is 25 holes long\n======================\n");
+            text.Append($"\nTotal Estimated Weight: {totalWeight} lbs\n\n======PARTS LIST======\n");
+            foreach (var pair in sorted)
             {
-                // Find the weight of the part by getting the PartName component
-                PartName part = FindObjectsOfType<PartName>().FirstOrDefault(p => p.name == key);
-                if (part.GetWeight() != 0)
-                {
-                    float partWeight = part.GetWeight(); // Get the weight in pounds
-                    partsList += $"{key} x{sortedDict[key]} ({(partWeight * sortedDict[key]):F6} lbs)\n"; // Include total weight for this part type
-                }
-                else
-                {
-                    partsList += $"{key} x{sortedDict[key]} (Weight not found)\n"; // Handle case where part is not found
-                }
+                var weight = weightOf.TryGetValue(pair.Key, out var w) ? w : 0f;
+                if (weight != 0) text.Append($"{pair.Key} x{pair.Value} ({(weight * pair.Value):F6} lbs)\n");
+                else text.Append($"{pair.Key} x{pair.Value} (Weight not found)\n");
             }
+            partsList = text.ToString();
         }
-        
+
         // New method to save the parts list to a file
         public void SavePartsListToFile()
         {
@@ -95,6 +75,7 @@ public class PartListOutput : MonoBehaviour
 
             if (!string.IsNullOrEmpty(fileLocation))
             {
+                if (partsList == null) BuildPartsListString();   // V2 (build 108): made when saved
                 File.WriteAllText(fileLocation, partsList);
             }
         }

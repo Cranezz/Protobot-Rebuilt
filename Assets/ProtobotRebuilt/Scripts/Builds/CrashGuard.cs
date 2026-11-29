@@ -122,17 +122,8 @@ namespace Protobot.Builds {
                 nextErrorSave = now + 10f;
                 SaveRecovery(true);
             }
-            // V2 (build 98): soon after each change (the timeline records one), once things have been still for 2 s.
-            if (Timeline.Version != savedTimeline) {
-                savedTimeline = Timeline.Version;
-                changedAt = now;
-                changePending = true;
-            }
-            if (changePending && now - changedAt >= ChangeDelay) {
-                changePending = false;
-                nextSave = now + 60f;
-                SaveRecovery(false);
-            }
+            // V2 (build 108): back to once a minute (the owner's choice). Build 98 also made a copy 2 s after every change:
+            // 80 ms each time on a 731-part robot, felt as a hitch while building.
             if (now >= nextSave) {
                 nextSave = now + 60f;
                 SaveRecovery(false);
@@ -155,10 +146,6 @@ namespace Protobot.Builds {
         // ------------------------------------------------------------------ recovery copies
 
         private static BuildsManager Manager => FindAnyObjectByType<BuildsManager>();
-        private int savedTimeline;
-        private float changedAt;
-        private bool changePending;
-        private const float ChangeDelay = 2f;
 
         private static void SaveRecovery(bool afterError) {
             try {

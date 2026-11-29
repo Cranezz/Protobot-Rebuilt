@@ -25,6 +25,17 @@ namespace Protobot.Game {
 
         private ReplayFile replay;
         private (Vector3 p, Quaternion r)?[][] samples;
+        // V2 (build 108): robot bodies played back on the chassis (see Smooth): null where a body plays as recorded.
+        private Riding[] riding;
+
+        // A body that rides on the chassis: its place on it (fixed), its turn on it at the first frame, the axle it spins
+        // about (in the chassis' frame; zero: it doesn't spin) and its spin angle at each frame (unwrapped, degrees).
+        private class Riding {
+            public Vector3 place;
+            public Quaternion start;
+            public Vector3 axle;
+            public float[] angle;
+        }
         private GameField field;
         private bool ownField, fromOnline;
         private SkillsGame game;
@@ -189,6 +200,7 @@ namespace Protobot.Game {
                 }
 
             samples = Replays.Decode(replay);
+            riding = Smooth(samples, replay.objects, follow);
             title.text = replay.Title + (string.IsNullOrEmpty(replay.player) ? "" : "  ·  " + replay.player) + (string.IsNullOrEmpty(replay.date) ? "" : "  ·  " + replay.date);
             ready = true;
             Show(0f);
@@ -197,6 +209,74 @@ namespace Protobot.Game {
                 PivotCamera.Main.SetTransform(lastFollow, new Vector3(35f, field.transform.eulerAngles.y + 200f, 0f), -110f);
             }
             Builds.ActionLog.Write("game", "replay " + replay.Title);
+        }
+
+        // V2 (build 108): replays sample each body 10 times a second at 1/50", each on its own, so zoomed in the robot's
+        // parts flickered against each other by a step, and gears and wheels turning up to 180° between samples played
+        // as a rattle (a slerp takes the short way round). A robot body that stays within 0.2" of one place on the
+        // chassis rides on it: that place (the middle of where it was), and its turn on the chassis as a spin about one
+        // axle, unwrapped by expecting the spin to change smoothly (the step nearest the last step, give or take a whole
+        // turn), when that matches every sample within 6° (a knock); otherwise it plays as recorded (an arm swinging, a loose part).
+        private static Riding[] Smooth((Vector3 p, Quaternion r)?[][] samples, ReplayObject[] objects, int chassis) {
+            if (samples == null || samples.Length < 3 || chassis < 0) return null;
+            var result = new Riding[objects.Length];
+            for (var i = 0; i < objects.Length; i++) {
+                if (i == chassis || !objects[i].robot) continue;
+                var place = new List<Vector3>();
+                var turn = new List<Quaternion>();
+                var ok = true;
+                foreach (var frame in samples) {
+                    var c = frame[chassis];
+                    var b = i < frame.Length ? frame[i] : null;
+                    if (c == null || b == null) {
+                        ok = false;   // (it comes and goes: as recorded)
+                        break;
+                    }
+                    var inv = Quaternion.Inverse(c.Value.r);
+                    place.Add(inv * (b.Value.p - c.Value.p));
+                    turn.Add(inv * b.Value.r);
+                }
+                if (!ok || place.Count < 3) continue;
+                var middle = new Vector3(Median(place.Select(v => v.x)), Median(place.Select(v => v.y)), Median(place.Select(v => v.z)));
+                if (place.Any(v => (v - middle).magnitude > 0.2f)) continue;
+                // the axle: the steps' turn axes, all one way round
+                var axle = Vector3.zero;
+                for (var f = 1; f < turn.Count; f++) {
+                    (turn[f] * Quaternion.Inverse(turn[f - 1])).ToAngleAxis(out var deg, out var ax);
+                    if (deg > 180f) { deg = 360f - deg; ax = -ax; }
+                    if (deg < 1f || float.IsNaN(ax.x)) continue;
+                    if (axle != Vector3.zero && Vector3.Dot(ax, axle) < 0f) ax = -ax;
+                    axle += ax * deg;
+                }
+                var ride = new Riding { place = middle, start = turn[0], angle = new float[turn.Count] };
+                if (axle.sqrMagnitude > 1e-6f) {
+                    ride.axle = axle.normalized;
+                    // each frame's spin about the axle since the first (its twist: no error adds up), then unwrapped
+                    var step = 0f;
+                    var last = 0f;
+                    for (var f = 1; f < turn.Count; f++) {
+                        var q = turn[f] * Quaternion.Inverse(turn[0]);
+                        var now = 2f * Mathf.Atan2(Vector3.Dot(new Vector3(q.x, q.y, q.z), ride.axle), q.w) * Mathf.Rad2Deg;
+                        var signed = Mathf.DeltaAngle(last, now);                   // (-180, 180]
+                        last = now;
+                        var best = signed;
+                        foreach (var k in new[] { -360f, 360f })
+                            if (Mathf.Abs(signed + k - step) < Mathf.Abs(best - step)) best = signed + k;
+                        step = best;
+                        ride.angle[f] = ride.angle[f - 1] + step;
+                    }
+                    for (var f = 0; f < turn.Count && ok; f++)
+                        ok = Quaternion.Angle(Quaternion.AngleAxis(ride.angle[f], ride.axle) * ride.start, turn[f]) < 6f;
+                }
+                else for (var f = 0; f < turn.Count && ok; f++) ok = Quaternion.Angle(ride.start, turn[f]) < 6f;
+                if (ok) result[i] = ride;
+            }
+            return result;
+        }
+
+        private static float Median(IEnumerable<float> values) {
+            var list = values.OrderBy(v => v).ToList();
+            return list.Count == 0 ? 0f : list[list.Count / 2];
         }
 
         private float Length => samples == null || samples.Length == 0 ? 0f : (samples.Length - 1) / Mathf.Max(1f, replay.rate);
@@ -218,6 +298,18 @@ namespace Protobot.Game {
                 var s1 = i < samples[f1].Length ? samples[f1][i] : null;
                 var p = s1 != null ? Vector3.Lerp(s0.Value.p, s1.Value.p, a) : s0.Value.p;
                 var r = s1 != null ? Quaternion.Slerp(s0.Value.r, s1.Value.r, a) : s0.Value.r;
+                // V2 (build 108): a body riding on the chassis: from the chassis' pose (as played) and its place on it.
+                var ride = riding != null && i < riding.Length ? riding[i] : null;
+                var c0 = ride != null ? samples[f0][follow] : null;
+                if (ride != null && c0 != null) {
+                    var c1 = samples[f1][follow];
+                    var cp = c1 != null ? Vector3.Lerp(c0.Value.p, c1.Value.p, a) : c0.Value.p;
+                    var cr = c1 != null ? Quaternion.Slerp(c0.Value.r, c1.Value.r, a) : c0.Value.r;
+                    var turn = ride.axle == Vector3.zero ? ride.start
+                        : Quaternion.AngleAxis(Mathf.Lerp(ride.angle[f0], ride.angle[f1], a), ride.axle) * ride.start;
+                    p = cp + cr * ride.place;
+                    r = cr * turn;
+                }
                 o.SetLocalPositionAndRotation(p, r);
                 if (!o.gameObject.activeSelf) o.gameObject.SetActive(true);
             }
