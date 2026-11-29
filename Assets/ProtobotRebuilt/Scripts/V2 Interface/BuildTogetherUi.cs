@@ -9,6 +9,8 @@ namespace Protobot.Interface {
     // V2 (build 104, phase E slice 1): File > Build together…: share the open build (a code to give out) or join one by
     // its code; while building together a small bar under the top bar shows the code and who's here (a dot in their color,
     // what they have selected), and opens this window again (Copy code, Stop sharing / Leave).
+    // Build 105: the owner sets each person's role (Editor / Viewer), undoes their changes, removes or bans them, and
+    // chooses what new people join as and how many parts editors delete at once without asking.
     public class BuildTogetherUi : MonoBehaviour {
         private static BuildTogetherUi bar;
         private static Dialog dialog;
@@ -56,7 +58,7 @@ namespace Protobot.Interface {
                 person.Size(-1, 26f);
                 var dot = Ui.Image(person, "Dot", p.Color, 5f);
                 dot.Size(10f, 10f);
-                var name = p.name + (p.seat == bt.Seat ? " (you)" : "") + (p.seat == 0 ? " · host" : "");
+                var name = p.name + (p.seat == bt.Seat ? " (you)" : "") + (p.seat == 0 ? " · host" : p.Role == BuildTogether.Role.Viewer ? " · viewer" : "");
                 var part = p.seat != bt.Seat && p.selected != 0 ? Timeline.Find(p.selected) : null;
                 if (part != null) name += " · " + PartLabels.Short(part);
                 Ui.Text(person, "Name", name, Theme.FontSmall, Theme.TextDim).Size(-1, 26f);
@@ -86,7 +88,7 @@ namespace Protobot.Interface {
         /// <summary>The Build together window.</summary>
         public static void Open() {
             if (dialog != null) return;
-            dialog = Dialog.Open("Build together", new Vector2(560f, 440f));
+            dialog = Dialog.Open("Build together", new Vector2(600f, 560f));
             dialog.OnClose = () => dialog = null;
             Fill();
         }
@@ -137,19 +139,73 @@ namespace Protobot.Interface {
                 foreach (var p in bt.people.OrderBy(p => p.seat)) {
                     var row = Ui.Rect("Person", dialog.Body);
                     Ui.Row(row, 8f);
-                    row.Size(-1, 26f);
+                    row.Size(-1, 32f);
                     Ui.Image(row, "Dot", p.Color, 6f).Size(12f, 12f);
-                    Ui.Text(row, "Name", p.name + (p.seat == bt.Seat ? " (you)" : "") + (p.seat == 0 ? " · host" : ""), Theme.FontBody, Theme.Text).Size(-1, 26f);
+                    Ui.Text(row, "Name", p.name + (p.seat == bt.Seat ? " (you)" : ""), Theme.FontBody, Theme.Text).Size(-1, 32f, 1f);
+                    if (BuildTogether.IsHost && p.seat != 0) {
+                        var person = p;
+                        Popup.Choice(row, new[] { "Editor", "Viewer" }, p.Role == BuildTogether.Role.Viewer ? 1 : 0,
+                            i => BuildTogether.SetRole(person.seat, i == 1 ? BuildTogether.Role.Viewer : BuildTogether.Role.Editor), 110f);
+                        var more = Ui.Button(row, "More", "…", null, false, 6f, Theme.FontBody);
+                        more.Size(34f, 32f);
+                        more.onClick.AddListener(() => PersonMenu((RectTransform)more.transform, person));
+                    }
+                    else Ui.Text(row, "Role", BuildTogether.RoleNames[p.role], Theme.FontSmall, Theme.TextDim, null, TextAlignmentOptions.MidlineRight).Size(110f, 32f);
+                }
+                if (BuildTogether.IsHost) {
+                    Ui.Rect("Gap", dialog.Body).Size(-1, 4f);
+                    var joinRow = Dialog.Row(dialog.Body, "New people join as", 34f, 230f);
+                    Popup.Choice(joinRow, new[] { "Editors", "Viewers" }, BuildTogether.JoinAs == BuildTogether.Role.Viewer ? 1 : 0,
+                        i => BuildTogether.JoinAs = i == 1 ? BuildTogether.Role.Viewer : BuildTogether.Role.Editor, 150f);
+                    var limitRow = Dialog.Row(dialog.Body, "Editors delete without asking", 34f, 230f);
+                    var limits = BuildTogether.DeleteLimits;
+                    var labels = limits.Select(n => n == 0 ? "Any number" : "Up to " + n + " parts").ToArray();
+                    Popup.Choice(limitRow, labels, System.Array.IndexOf(limits, bt.DeleteLimit), i => BuildTogether.SetDeleteLimit(limits[i]), 150f);
                 }
                 Words(BuildTogether.IsHost
                     ? "Everyone's changes come into your build. Stopping ends it for everyone; they keep a copy."
-                    : "Your changes go to everyone. Leaving keeps the build here as an unsaved copy.", 48f, Theme.TextDim);
+                    : BuildTogether.MyRole == BuildTogether.Role.Viewer
+                        ? "You're a viewer: you can look round and select parts, not change them. The owner can make you an editor."
+                        : "You're an editor: your changes go to everyone. Leaving keeps the build here as an unsaved copy.", 48f, Theme.TextDim);
                 Ui.Button(dialog.Footer, "Leave", BuildTogether.IsHost ? "Stop sharing" : "Leave", async () => {
                     await BuildTogether.Leave(null);
                     Fill();
                 }, false, 6f).Size(-1, 34f);
             }
             Ui.Button(dialog.Footer, "Close", "Close", dialog.Close, bt != null, 6f).Size(-1, 34f);
+        }
+
+        // The owner's menu for one person.
+        private static void PersonMenu(RectTransform anchor, BuildTogether.Person person) {
+            var changed = BuildTogether.ChangedCount(person.seat);
+            var labels = new[] {
+                changed > 0 ? "Undo their changes (" + changed + (changed == 1 ? " part)" : " parts)") : "Undo their changes (none yet)",
+                "Remove from the build",
+                "Ban from the build",
+            };
+            Popup.Open(anchor, labels, -1, i => {
+                if (i == 0 && changed > 0)
+                    Confirm("Undo " + person.name + "'s changes?",
+                        changed + (changed == 1 ? " part goes" : " parts go") + " back to how they were before " + person.name + " changed them, even if someone changed them since. A version is saved first, so you can go back to now from the Timeline tab.",
+                        "Undo their changes", () => BuildTogether.RollBack(person.seat));
+                else if (i == 1) BuildTogether.RemovePerson(person.seat, false);
+                else if (i == 2)
+                    Confirm("Ban " + person.name + "?", person.name + " leaves the build and can't join it again while you're sharing it. Their copy stays with them.",
+                        "Ban", () => BuildTogether.RemovePerson(person.seat, true));
+            });
+        }
+
+        private static void Confirm(string title, string text, string yes, System.Action action) {
+            var ask = Dialog.Open(title, new Vector2(460f, 220f));
+            Ui.Column(ask.Body, 8f);
+            var t = Ui.Text(ask.Body, "Text", text, Theme.FontBody, Theme.TextDim);
+            t.textWrappingMode = TextWrappingModes.Normal;
+            t.Size(-1, 80f);
+            Ui.Button(ask.Footer, "Cancel", "Cancel", ask.Close, false, 6f).Size(-1, 34f);
+            Ui.Button(ask.Footer, "Yes", yes, () => {
+                ask.Close();
+                action();
+            }, true, 6f).Size(-1, 34f);
         }
 
         private static async void Join(string code) {

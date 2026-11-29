@@ -197,6 +197,7 @@ namespace Protobot.Interface {
             Ui.Text(pill.transform, "Word", word, 11.5f, new Color(0.07f, 0.08f, 0.09f, 1f), Theme.Bold, TextAlignmentOptions.Center).Size(-1, 20f);
             var part = Timeline.Find(entry.uid);
             var name = part != null ? PartLabels.Short(part) : Name(entry.partId);
+            if (!string.IsNullOrEmpty(entry.by)) name += "<color=#8A93A3> · " + entry.by + "</color>";   // V2 (build 105): building together
             Ui.Text(row, "Name", name, Theme.FontSmall, Theme.Text).Size(-1, 22f, 1f);
             Ui.Text(row, "Time", Clock(entry.time), 12.5f, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight).Size(64f, 22f);
             if (part == null) return;

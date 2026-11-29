@@ -17,6 +17,7 @@ namespace Protobot.StateSystems {
             rotation = newObj.transform.rotation;
         }
         public void Load() {
+            if (obj == null) return;   // V2 (build 105): a part someone else deleted while building together is gone (undo skips it)
             ApplyExistence(existing);
 
             if (obj.transform.position != position)
@@ -70,6 +71,7 @@ namespace Protobot.StateSystems {
         /// </summary>
         /// <param name="value"></param>
         public void ApplyExistence(bool value) {
+            if (obj == null) return;   // V2 (build 105)
             obj.SetActive(value);
             obj.layer = value ? 0 : LayerMask.NameToLayer("Deleted");
         }

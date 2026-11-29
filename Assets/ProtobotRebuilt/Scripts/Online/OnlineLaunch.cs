@@ -59,11 +59,63 @@ namespace Protobot.Online {
                     Debug.Log("[Build together] -buildpoke placed a copy, uid " + copy.GetComponent<SavedObject>().uid);
                 }
             }
-            for (var i = 0; i < 120 && BuildTogether.Active; i++) {
-                await Task.Delay(5000);
-                Debug.Log("[Build together] status: " + PartsManager.FindLoadedObjects().Count + " parts, " + BuildTogether.Current.people.Count + " people"
-                          + string.Concat(BuildTogether.Current.people.Select(p => ", seat " + p.seat + " has " + p.selected + " selected")));
+            // V2 (build 105, testing): "-buildcmd FILE": a command each time the file's text changes ("N command", N any counter):
+            // move (the lowest-uid part up 2" as one undo step), deletemany K (K parts in one undo step), count, rejoin CODE.
+            var commands = Argument("-buildcmd");
+            string last = null;
+            for (var i = 0; i < 2400; i++) {
+                await Task.Delay(500);
+                if (i % 10 == 0 && BuildTogether.Active)
+                    Debug.Log("[Build together] status: " + PartsManager.FindLoadedObjects().Count + " parts, " + BuildTogether.Current.people.Count + " people, role " + BuildTogether.MyRole
+                              + string.Concat(BuildTogether.Current.people.Select(p => ", seat " + p.seat + " has " + p.selected + " selected")));
+                if (string.IsNullOrEmpty(commands)) {
+                    if (!BuildTogether.Active) break;
+                    continue;
+                }
+                if (!System.IO.File.Exists(commands)) continue;
+                var text = System.IO.File.ReadAllText(commands).Trim();
+                if (text == last) continue;
+                last = text;
+                string result;
+                try { result = await GuestCommand(text.Split(' ').Skip(1).ToArray()); }
+                catch (Exception e) { result = "failed: " + e.Message; }
+                Debug.Log("[Build together] cmd " + text + ": " + result);
             }
+        }
+
+        private static async Task<string> GuestCommand(string[] cmd) {
+            if (cmd.Length == 0) return "nothing";
+            var parts = PartsManager.FindLoadedObjects().Where(p => p != null && p.GetComponent<SavedObject>() != null && !p.IsDeleted())
+                .OrderBy(p => p.GetComponent<SavedObject>().uid).ToList();
+            switch (cmd[0]) {
+                case "move": {
+                    var part = parts.FirstOrDefault();
+                    if (part == null) return "no parts";
+                    var uid = part.GetComponent<SavedObject>().uid;
+                    var y = part.transform.position.y;
+                    StateSystems.StateSystem.AddElement(new StateSystems.ObjectElement(part));
+                    part.transform.position += Vector3.up * 2f;
+                    StateSystems.StateSystem.AddState(new StateSystems.State(new System.Collections.Generic.List<StateSystems.IElement> { new StateSystems.ObjectElement(part) }));
+                    await Task.Delay(2000);
+                    var now = Timeline.Find(uid);
+                    return "uid " + uid + " y " + y.ToString("0.00") + " -> " + (now != null ? now.transform.position.y.ToString("0.00") : "gone");
+                }
+                case "deletemany": {
+                    var count = int.Parse(cmd[1]);
+                    var chosen = parts.Skip(5).Take(count).ToList();
+                    var before = parts.Count;
+                    StateSystems.StateSystem.AddElements(chosen.Select(p => (StateSystems.IElement)new StateSystems.ObjectElement(p)).ToList());
+                    foreach (var p in chosen) new StateSystems.ObjectElement(p).ApplyExistence(false);
+                    StateSystems.StateSystem.AddState(new StateSystems.State(chosen.Select(p => (StateSystems.IElement)new StateSystems.ObjectElement(p)).ToList()));
+                    await Task.Delay(2000);
+                    return "deleted " + chosen.Count + ": " + before + " -> " + PartsManager.FindLoadedObjects().Count(p => p != null && !p.IsDeleted()) + " parts";
+                }
+                case "count":
+                    return parts.Count + " parts, role " + BuildTogether.MyRole + ", active " + BuildTogether.Active;
+                case "rejoin":
+                    return await BuildTogether.Join(cmd[1]) ?? "joined";
+            }
+            return "unknown " + cmd[0];
         }
 
         /// <summary>"-eventauto" (testing): an event match called for this player is joined at once.</summary>

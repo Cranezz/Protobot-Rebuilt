@@ -27,6 +27,7 @@ namespace Protobot.Builds {
             public Vector3 euler;
             public string state, colors;
             public int step;           // the undo step it came with; -1: from the file (always there)
+            public string by;          // V2 (build 105): who changed it, when it was someone else building together (not saved)
         }
 
         private static Timeline host;
@@ -83,17 +84,18 @@ namespace Protobot.Builds {
 
         /// <summary>A part someone else changed (put in the build by BuildTogether): what it is now is what the timeline
         /// expects, as an entry of no undo step, so it isn't taken for this computer's change.</summary>
-        public static void Absorb(int uid) {
+        public static void Absorb(int uid, string by = null) {
             var part = Parts().FirstOrDefault(p => p.uid == uid);
             expected.TryGetValue(uid, out var was);
             if (part == null) {
                 if (was != null && was.kind != Kind.Delete)
-                    Add(new Entry { time = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), kind = Kind.Delete, uid = uid, partId = was.partId, position = was.position, euler = was.euler, step = -1 });
+                    Add(new Entry { time = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), kind = Kind.Delete, uid = uid, partId = was.partId, position = was.position, euler = was.euler, step = -1, by = by });
             }
             else {
                 var entry = Snapshot(part, uid, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), -1);
                 entry.kind = was == null || was.kind == Kind.Delete ? Kind.Place
                     : (was.state ?? "") != (entry.state ?? "") || (was.colors ?? "") != (entry.colors ?? "") || was.partId != entry.partId ? Kind.Edit : Kind.Move;
+                entry.by = by;
                 Add(entry);
             }
             Version++;

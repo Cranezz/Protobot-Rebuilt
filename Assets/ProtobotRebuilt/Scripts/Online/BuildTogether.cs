@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Protobot.Builds;
+using Protobot.Interface;
 using Unity.Collections;
 using Unity.Netcode;
 using Unity.Services.Multiplayer;
@@ -19,12 +20,35 @@ namespace Protobot.Online {
     // change coming back unless someone else changed that part in between (then it applies it, to end in the host's order).
     // Changes from others are put in the build without an undo step (each person's undo is their own) and taken into the
     // timeline as no step's (Timeline.Absorb). Who's there: a roster from the host; each person's selected part is
-    // outlined in their color on the others' screens. Roles, limits and roll-backs are the next slice.
+    // outlined in their color on the others' screens.
+    // Build 105 (slice 2): roles. The host is the owner; others join as editors or viewers (the owner's choice) and the owner
+    // changes them, removes people or bans them (not back in this session). A viewer's own changes are taken back at once
+    // (undone here) and the host refuses them too; an editor who deletes more than the owner's limit of parts at once
+    // (not counting parts they placed themselves) gets them taken back and the owner is asked (the parts outlined): allowed,
+    // the owner deletes them as an undo step of their own. The host keeps each person's parts as they were before that
+    // person first changed them, so the owner can undo all of one person's changes (a version is saved first). Others'
+    // changes show who made them on the timeline (Timeline.Entry.by). Names: under-13 players send their made-up name
+    // (OnlineServices.Name) and the host filters everyone's (NameFilter.Shown); there's no chat or voice here.
     public class BuildTogether : MonoBehaviour {
         public const string SessionType = "build";
         private const string Channel = "protobot.build";
         private const int ChunkSize = 1000, IdBlock = 1_000_000;
-        private enum Msg : byte { Hello = 1, Welcome = 2, Changes = 3, Roster = 4, Presence = 5, Chunk = 6, Reload = 7 }
+        private enum Msg : byte { Hello = 1, Welcome = 2, Changes = 3, Roster = 4, Presence = 5, Chunk = 6, Reload = 7, Removed = 8, DeleteAsk = 9, Notice = 10 }
+
+        public enum Role { Owner = 0, Editor = 1, Viewer = 2 }
+        public static readonly string[] RoleNames = { "Owner", "Editor", "Viewer" };
+
+        /// <summary>The host's choice: what new people join as (Editor or Viewer).</summary>
+        public static Role JoinAs {
+            get => PlayerPrefs.GetInt("V2.BuildTogether.JoinAs", 1) == 2 ? Role.Viewer : Role.Editor;
+            set => PlayerPrefs.SetInt("V2.BuildTogether.JoinAs", (int)value);
+        }
+        /// <summary>The choices for how many parts an editor deletes at once without asking (0: no limit).</summary>
+        public static readonly int[] DeleteLimits = { 5, 10, 25, 50, 0 };
+        public static int DeleteLimitSetting {
+            get => PlayerPrefs.GetInt("V2.BuildTogether.DeleteLimit", 10);
+            set => PlayerPrefs.SetInt("V2.BuildTogether.DeleteLimit", value);
+        }
 
         public static readonly Color[] Colors = {
             new(0.25f, 0.62f, 1f), new(1f, 0.55f, 0.2f), new(0.35f, 0.85f, 0.45f), new(0.95f, 0.35f, 0.6f),
@@ -42,10 +66,14 @@ namespace Protobot.Online {
             public int seat;
             public string name, playerId;
             public int selected;           // the uid of the part they have selected (0: none)
+            public int role;               // Role
             public Color Color => Colors[seat % Colors.Length];
+            public Role Role => (Role)role;
         }
 
-        [Serializable] private class RosterMessage { public Person[] people; }
+        [Serializable] private class RosterMessage { public Person[] people; public int deleteLimit; }
+        [Serializable] private class TextMessage { public string text; }
+        [Serializable] private class DeleteAskMessage { public int seat; public int[] uids; }
         [Serializable] private class HelloMessage { public string name, playerId; }
         [Serializable] private class WelcomeMessage { public int seat, idStart; public string build; }
         [Serializable] private class PresenceMessage { public int seat, selected; }
@@ -65,6 +93,21 @@ namespace Protobot.Online {
         private bool helloSent, applying;
         private float presenceAt;
         private int lastSelected = -1;
+
+        /// <summary>How many parts an editor deletes at once without asking (the host's setting; 0: no limit).</summary>
+        public int DeleteLimit { get; private set; } = 10;
+        public Person Me => people.FirstOrDefault(p => p.seat == Seat);
+        /// <summary>This computer's role (Owner when not building together).</summary>
+        public static Role MyRole => Current?.Me?.Role ?? Role.Owner;
+        private int myIdStart;                                      // the first uid of this computer's block
+        private string removedReason;                               // the owner removed us: why (said when we've left)
+        private bool takeBack, takingBack;                          // a change of ours to undo next frame (viewer, too many deletes)
+        private string takeBackSay;
+        // the host
+        private readonly Dictionary<string, int> roleOf = new();    // player id -> role (kept when they come back)
+        private readonly HashSet<string> banned = new();            // player ids not let back in
+        private readonly Dictionary<int, int> blockOf = new();      // seat -> the first uid of its block
+        private readonly Dictionary<int, Dictionary<int, Change>> before = new();   // seat -> uid -> the part before their first change
 
         // ------------------------------------------------------------------ starting, joining, leaving
 
@@ -91,8 +134,10 @@ namespace Protobot.Online {
                 bt.Seat = 0;
                 bt.nextBlock = (Timeline.MaxUid() / IdBlock + 1) * IdBlock;
                 Timeline.UseIdsFrom(bt.nextBlock + 1);   // the host's own block too
+                bt.myIdStart = bt.nextBlock + 1;
                 bt.nextBlock += IdBlock;
-                bt.people.Add(new Person { seat = 0, name = OnlineServices.Name, playerId = OnlineServices.PlayerId });
+                bt.DeleteLimit = DeleteLimitSetting;
+                bt.people.Add(new Person { seat = 0, name = OnlineServices.Name, playerId = OnlineServices.PlayerId, role = (int)Role.Owner });
                 ActionLog.Write("online", "sharing the build, code " + session.Code);
                 Changed?.Invoke();
                 return null;
@@ -171,7 +216,7 @@ namespace Protobot.Online {
         private void OnRemoved() {
             if (Current != this) return;
             Stop();
-            Interface.Interface.Say(Seat == 0 ? "The shared build ended." : "The host stopped sharing. The build stays open here as an unsaved copy.", false);
+            Interface.Interface.Say(removedReason ?? (Seat == 0 ? "The shared build ended." : "The host stopped sharing. The build stays open here as an unsaved copy."), false);
         }
 
         private void Stop() {
@@ -217,6 +262,13 @@ namespace Protobot.Online {
                 Send(NetworkManager.ServerClientId, Msg.Hello, Json(new HelloMessage { name = OnlineServices.Name, playerId = OnlineServices.PlayerId }));
             }
             SendPresence();
+            if (takeBack) {
+                takeBack = false;
+                takingBack = true;
+                try { FindAnyObjectByType<StateSystems.StateSystem>()?.Undo(); }
+                finally { takingBack = false; }
+                Interface.Interface.Say(takeBackSay, false);
+            }
         }
 
         private void LateUpdate() => SendChanges();
@@ -308,10 +360,28 @@ namespace Protobot.Online {
                     case Msg.Reload when !host: Welcomed(data, true); break;
                     case Msg.Roster when !host:
                         var roster = FromJson<RosterMessage>(data);
+                        var was = Me?.Role;
                         people.Clear();
                         people.AddRange(roster.people ?? Array.Empty<Person>());
+                        foreach (var p in people) p.name = NameFilter.Shown(p.name);
+                        DeleteLimit = roster.deleteLimit;
+                        var now = Me?.Role;
+                        if (was != null && now != null && was != now)
+                            Interface.Interface.Announce(now == Role.Viewer ? "The owner made you a viewer: you can look, not change the build."
+                                                                            : "The owner made you an editor: you can change the build.");
                         ShowPeers();
                         Changed?.Invoke();
+                        break;
+                    case Msg.Removed when !host:
+                        removedReason = FromJson<TextMessage>(data).text;
+                        _ = Leave(null);
+                        Interface.Interface.Say(removedReason, false);
+                        break;
+                    case Msg.Notice when !host:
+                        Interface.Interface.Say(FromJson<TextMessage>(data).text, false);
+                        break;
+                    case Msg.DeleteAsk when host:
+                        AskOwner(sender, FromJson<DeleteAskMessage>(data));
                         break;
                     case Msg.Presence:
                         var presence = FromJson<PresenceMessage>(data);
@@ -327,7 +397,15 @@ namespace Protobot.Online {
                         var set = FromJson<ChangeSet>(data);
                         if (host) {
                             // others' changes go into the host's build; every change goes on to everyone, in this order
-                            if (set.seat != 0) Apply(set, false);
+                            if (set.seat != 0) {
+                                var from = people.FirstOrDefault(p => p.seat == set.seat);
+                                if (from == null || from.Role == Role.Viewer || TooManyDeletes(set)) {
+                                    Correct(sender, set);   // refused: their copy goes back to the host's
+                                    break;
+                                }
+                                Remember(set);
+                                Apply(set, false);
+                            }
                             ToJoiners(Msg.Changes, data);
                         }
                         else Apply(set, true);
@@ -342,6 +420,11 @@ namespace Protobot.Online {
         // ------------------------------------------------------------------ joining: the build
 
         private void Welcome(ulong client, HelloMessage hello) {
+            if (!string.IsNullOrEmpty(hello.playerId) && banned.Contains(hello.playerId)) {
+                Send(client, Msg.Removed, Json(new TextMessage { text = "The owner removed you from this shared build." }));
+                RemoveLater(hello.playerId);
+                return;
+            }
             if (!seatOf.TryGetValue(client, out var seat)) {
                 seat = nextSeat++;
                 seatOf[client] = seat;
@@ -349,7 +432,10 @@ namespace Protobot.Online {
             var block = nextBlock;
             nextBlock += IdBlock;
             people.RemoveAll(p => p.seat == seat);
-            people.Add(new Person { seat = seat, name = NameFilter.Shown(hello.name), playerId = hello.playerId });
+            var key = hello.playerId ?? "";
+            if (!roleOf.TryGetValue(key, out var role)) roleOf[key] = role = (int)JoinAs;
+            blockOf[seat] = block + 1;
+            people.Add(new Person { seat = seat, name = NameFilter.Shown(hello.name), playerId = hello.playerId, role = role });
             Send(client, Msg.Welcome, Pack(new WelcomeMessage { seat = seat, idStart = block + 1, build = ModelExport.BuildName() }));
             SendRoster();
             ActionLog.Write("online", hello.name + " joined the shared build (seat " + seat + ")");
@@ -398,7 +484,10 @@ namespace Protobot.Online {
             finally {
                 applying = false;
             }
-            if (!reload) Timeline.UseIdsFrom(head.idStart);
+            if (!reload) {
+                Timeline.UseIdsFrom(head.idStart);
+                myIdStart = head.idStart;
+            }
             pending.Clear();
             pendingOwn.Clear();
             othersSince.Clear();
@@ -420,14 +509,28 @@ namespace Protobot.Online {
 
         private void SendRoster() {
             if (Seat != 0) return;
-            ToJoiners(Msg.Roster, Json(new RosterMessage { people = people.ToArray() }));
+            ToJoiners(Msg.Roster, Json(new RosterMessage { people = people.ToArray(), deleteLimit = DeleteLimit }));
             ShowPeers();
         }
 
         // ------------------------------------------------------------------ changes
 
         private void OnLocalChange(IReadOnlyCollection<int> uids) {
-            if (applying || Loading) return;
+            if (applying || Loading || takingBack) return;
+            if (Seat > 0 && Me != null) {
+                if (Me.Role == Role.Viewer) {
+                    TakeBack("You're a viewer in this shared build, so your change was undone. The owner can make you an editor.");
+                    return;
+                }
+                if (DeleteLimit > 0) {
+                    var removed = uids.Where(uid => Timeline.Find(uid) == null && !Mine(uid)).ToArray();
+                    if (removed.Length > DeleteLimit) {
+                        TakeBack("Deleting " + removed.Length + " parts at once needs the owner's OK. They've been asked, and the parts are back until then.");
+                        Send(NetworkManager.ServerClientId, Msg.DeleteAsk, Json(new DeleteAskMessage { seat = Seat, uids = removed }));
+                        return;
+                    }
+                }
+            }
             if (pending.Count == 0) sendAt = Time.unscaledTime + SendDelay;
             foreach (var uid in uids) pending.Add(uid);
         }
@@ -440,13 +543,7 @@ namespace Protobot.Online {
             if (pending.Count == 0 || Seat < 0 || Time.unscaledTime < sendAt) return;
             var changes = new List<Change>();
             foreach (var uid in pending) {
-                var part = Timeline.Find(uid);
-                var change = new Change { uid = uid, seq = ++mySeq, gone = part == null };
-                if (part != null) {
-                    change.part = SceneBuild.PartData(part);
-                    var custom = Custom.CustomParts.Find(change.part.partId);
-                    if (custom != null) change.custom = JsonUtility.ToJson(custom);
-                }
+                var change = MakeChange(uid, ++mySeq);
                 if (Seat != 0) {
                     pendingOwn[uid] = change.seq;
                     othersSince.Remove(uid);
@@ -459,21 +556,39 @@ namespace Protobot.Online {
             else Send(NetworkManager.ServerClientId, Msg.Changes, data);
         }
 
-        /// <summary>Changes into this build. <paramref name="echo"/>: from the host, where this computer's own come back.</summary>
+        /// <summary>The part with this uid as it is now (or gone).</summary>
+        private static Change MakeChange(int uid, int seq) {
+            var part = Timeline.Find(uid);
+            var change = new Change { uid = uid, seq = seq, gone = part == null };
+            if (part != null) {
+                change.part = SceneBuild.PartData(part);
+                var custom = Custom.CustomParts.Find(change.part.partId);
+                if (custom != null) change.custom = JsonUtility.ToJson(custom);
+            }
+            return change;
+        }
+
+        /// <summary>Changes into this build. <paramref name="echo"/>: from the host, where this computer's own come back.
+        /// Seat -1: the host putting this computer's copy back (a refused change).</summary>
         private void Apply(ChangeSet set, bool echo) {
             if (Loading) return;
             var build = new BuildData { version = Application.version };
+            var by = set.seat >= 0 && set.seat != Seat ? people.FirstOrDefault(p => p.seat == set.seat)?.name : null;
             applying = true;
             try {
                 foreach (var c in set.changes) {
-                    if (echo && set.seat == Seat) {
+                    if (set.seat == -1) {
+                        pendingOwn.Remove(c.uid);
+                        othersSince.Remove(c.uid);
+                    }
+                    else if (echo && set.seat == Seat) {
                         // my own change back: skip it unless someone else changed the part since (then the host's order wins)
                         if (pendingOwn.TryGetValue(c.uid, out var latest) && c.seq < latest) continue;
                         pendingOwn.Remove(c.uid);
                         if (!othersSince.Remove(c.uid)) continue;
                     }
                     else if (echo && pendingOwn.ContainsKey(c.uid)) othersSince.Add(c.uid);
-                    ApplyOne(c, build);
+                    ApplyOne(c, build, by);
                 }
             }
             finally {
@@ -483,7 +598,7 @@ namespace Protobot.Online {
             ShowPeers();
         }
 
-        private static void ApplyOne(Change c, BuildData build) {
+        private static void ApplyOne(Change c, BuildData build, string by) {
             var existing = Timeline.Find(c.uid);
             if (c.gone || c.part == null) {
                 if (existing != null) Remove(existing);
@@ -503,7 +618,7 @@ namespace Protobot.Online {
                     SceneBuild.GeneratePart(c.part, build, true);
                 }
             }
-            Timeline.Absorb(c.uid);
+            Timeline.Absorb(c.uid, by);
         }
 
         private static bool SameExceptPose(ObjectData a, ObjectData b) =>
@@ -513,6 +628,139 @@ namespace Protobot.Online {
         private static void Remove(GameObject part) {
             part.SetActive(false);
             Destroy(part);
+        }
+
+        // ------------------------------------------------------------------ roles, limits, roll-back (build 105)
+
+        private bool Mine(int uid) => myIdStart > 0 && uid >= myIdStart && uid < myIdStart + IdBlock - 1;
+
+        private void TakeBack(string say) {
+            takeBack = true;
+            takeBackSay = say;
+        }
+
+        /// <summary>The host: an editor's set deletes more parts they didn't place than the limit.</summary>
+        private bool TooManyDeletes(ChangeSet set) {
+            if (DeleteLimit <= 0) return false;
+            blockOf.TryGetValue(set.seat, out var start);
+            var count = set.changes.Count(c => c.gone && Timeline.Find(c.uid) != null && !(start > 0 && c.uid >= start && c.uid < start + IdBlock - 1));
+            return count > DeleteLimit;
+        }
+
+        /// <summary>The host: sends a refused set's parts back to the sender as they are here.</summary>
+        private void Correct(ulong client, ChangeSet set) {
+            var fix = new ChangeSet { seat = -1, changes = set.changes.Select(c => MakeChange(c.uid, 0)).ToArray() };
+            Send(client, Msg.Changes, Json(fix));
+        }
+
+        /// <summary>The host: each part as it was before this person first changed it (for undoing their changes).</summary>
+        private void Remember(ChangeSet set) {
+            if (!before.TryGetValue(set.seat, out var map)) before[set.seat] = map = new Dictionary<int, Change>();
+            foreach (var c in set.changes)
+                if (!map.ContainsKey(c.uid)) map[c.uid] = MakeChange(c.uid, 0);
+        }
+
+        /// <summary>How many parts this person changed (that the owner could put back).</summary>
+        public static int ChangedCount(int seat) => Current != null && Current.before.TryGetValue(seat, out var map) ? map.Count : 0;
+
+        /// <summary>The owner: someone's role.</summary>
+        public static void SetRole(int seat, Role role) {
+            var bt = Current;
+            if (!IsHost || seat == 0 || role == Role.Owner) return;
+            var person = bt.people.FirstOrDefault(p => p.seat == seat);
+            if (person == null) return;
+            person.role = (int)role;
+            if (person.playerId != null) bt.roleOf[person.playerId] = (int)role;
+            ActionLog.Write("online", "made " + person.name + " " + RoleNames[(int)role].ToLowerInvariant());
+            bt.SendRoster();
+            Changed?.Invoke();
+        }
+
+        /// <summary>The owner: how many parts editors delete at once without asking (0: no limit).</summary>
+        public static void SetDeleteLimit(int limit) {
+            DeleteLimitSetting = limit;
+            if (!IsHost) return;
+            Current.DeleteLimit = limit;
+            Current.SendRoster();
+            Changed?.Invoke();
+        }
+
+        /// <summary>The owner: takes someone out of the session (<paramref name="ban"/>: they can't come back to it).</summary>
+        public static void RemovePerson(int seat, bool ban) {
+            var bt = Current;
+            if (!IsHost || seat == 0) return;
+            var person = bt.people.FirstOrDefault(p => p.seat == seat);
+            if (person == null) return;
+            if (ban && !string.IsNullOrEmpty(person.playerId)) bt.banned.Add(person.playerId);
+            var text = ban ? "The owner removed you from this shared build." : "The owner removed you from this shared build. You can join again with its code.";
+            foreach (var client in bt.seatOf.Where(kv => kv.Value == seat).Select(kv => kv.Key).ToList())
+                Send(client, Msg.Removed, Json(new TextMessage { text = text }));
+            bt.RemoveLater(person.playerId);
+            ActionLog.Write("online", (ban ? "banned " : "removed ") + person.name + " from the shared build");
+        }
+
+        // (they leave on the message; taking them out of the session as well makes sure)
+        private async void RemoveLater(string playerId) {
+            if (string.IsNullOrEmpty(playerId) || session == null) return;
+            await Task.Delay(1500);
+            try {
+                if (session != null && session.IsHost && session.Players.Any(p => p.Id == playerId)) await session.AsHost().RemovePlayerAsync(playerId);
+            }
+            catch (Exception e) { Debug.LogWarning("[Build together] Removing a player: " + e.Message); }
+        }
+
+        /// <summary>The owner: puts every part this person changed back as it was before (a version is saved first).</summary>
+        public static void RollBack(int seat) {
+            var bt = Current;
+            if (!IsHost || !bt.before.TryGetValue(seat, out var map) || map.Count == 0) return;
+            var name = bt.people.FirstOrDefault(p => p.seat == seat)?.name ?? "someone";
+            Versions.Save("Before undoing " + name + "'s changes");
+            var build = new BuildData { version = Application.version };
+            bt.applying = true;
+            try {
+                foreach (var c in map.Values) ApplyOne(c, build, "undoing " + name);
+            }
+            finally {
+                bt.applying = false;
+            }
+            bt.pending.Clear();
+            bt.ToJoiners(Msg.Changes, Json(new ChangeSet { seat = 0, changes = map.Keys.Select(uid => MakeChange(uid, 0)).ToArray() }));
+            bt.before.Remove(seat);
+            ActionLog.Write("online", "undid " + name + "'s changes (" + map.Count + " parts)");
+            Changed?.Invoke();
+        }
+
+        /// <summary>The host: an editor asks to delete more parts than the limit. The owner sees them and decides.</summary>
+        private void AskOwner(ulong client, DeleteAskMessage ask) {
+            var who = people.FirstOrDefault(p => p.seat == ask.seat);
+            var parts = (ask.uids ?? Array.Empty<int>()).Select(Timeline.Find).Where(p => p != null).ToList();
+            if (who == null || parts.Count == 0) return;
+            const string key = "deleteask";
+            Motion.Highlights.Set(key, parts, new Color(1f, 0.3f, 0.3f), true);
+            var dialog = Interface.Dialog.Open("Delete " + parts.Count + " parts?", new Vector2(460f, 220f));
+            Interface.Ui.Column(dialog.Body, 8f);
+            var words = Interface.Ui.Text(dialog.Body, "Text", who.name + " wants to delete " + parts.Count + " parts (outlined in red). Editors delete up to "
+                + DeleteLimit + " at once without asking.", Interface.Theme.FontBody, Interface.Theme.TextDim);
+            words.textWrappingMode = TMPro.TextWrappingModes.Normal;
+            words.Size(-1, 66f);
+            var answered = false;
+            dialog.OnClose = () => {
+                Motion.Highlights.Clear(key);
+                if (!answered) Send(client, Msg.Notice, Json(new TextMessage { text = "The owner didn't allow deleting those " + parts.Count + " parts." }));
+            };
+            Interface.Ui.Button(dialog.Footer, "Refuse", "Don't allow", dialog.Close, false, 6f).Size(-1, 34f);
+            Interface.Ui.Button(dialog.Footer, "Allow", "Delete them", () => {
+                answered = true;
+                var alive = parts.Where(p => p != null && !p.IsDeleted()).ToList();
+                if (alive.Count > 0) {
+                    // one undo step of the owner's (their timeline sends it on to everyone)
+                    StateSystems.StateSystem.AddElements(alive.Select(p => (StateSystems.IElement)new StateSystems.ObjectElement(p)).ToList());
+                    foreach (var p in alive) new StateSystems.ObjectElement(p).ApplyExistence(false);
+                    StateSystems.StateSystem.AddState(new StateSystems.State(alive.Select(p => (StateSystems.IElement)new StateSystems.ObjectElement(p)).ToList()));
+                }
+                ActionLog.Write("online", "allowed " + who.name + " to delete " + alive.Count + " parts");
+                dialog.Close();
+            }, true, 6f).Size(-1, 34f);
         }
 
         // ------------------------------------------------------------------ who's here
