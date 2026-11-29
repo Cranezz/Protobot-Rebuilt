@@ -763,10 +763,13 @@ namespace Protobot.Motion {
                 body.nodes.Add(node);
                 bodyOf[node] = body;
             }
-            var floor = 0f;
+            // V2 (build 109): the floor is under the build's lowest point (it was the grid unless something was below it:
+            // a robot built 6" above the grid dropped onto it, and the landing set a tall lift's rope walking it about)
+            var floor = float.PositiveInfinity;
             bogies.Clear();
             bogieWheels.Clear();
             foreach (var body in bodies) MakeBody(body, cylinders, ref floor);
+            if (float.IsInfinity(floor)) floor = 0f;
             MakeBogieWheels();   // V2
             foreach (var body in bodies)
                 if (body.rb != null) body.startInverse = Matrix4x4.TRS(body.rb.position, body.rb.rotation, Vector3.one).inverse;
@@ -811,6 +814,7 @@ namespace Protobot.Motion {
             MakeFlexes();   // V2
             MakeUJoints();   // V2
             MakeSlideTrucks();   // V2
+            MakeInterlocks();   // V2 (build 109): railless lifts (Sandbox.Interlocks.cs)
             MakeElastics();   // V2
             MakeTrains(rotors);
             driven.Clear();   // V2: the bodies a gear train turns (Omnis: a free wheel's grip is worked out apart)

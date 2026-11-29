@@ -159,7 +159,7 @@ namespace Protobot.Builds {
         public bool HasUnsavedChanges() { // V2: public (autosave and its reminders ask)
             var sceneBuild = SceneBuild.ToBuildData();
             
-            if (IsNotSaved) {
+            if (IsNotSaved || savedBuildData?.parts == null) {   // V2 (build 109): nothing to compare with (it threw every frame)
                 return sceneBuild.parts.Length > 0;
             }
 

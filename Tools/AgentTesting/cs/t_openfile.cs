@@ -5,7 +5,5 @@ var path = System.IO.File.ReadAllText("Temp/openfile.txt").Trim();
 var m = UnityEngine.Object.FindAnyObjectByType<Protobot.Builds.BuildsManager>();
 Protobot.PartsManager.DestroyLoadedObjects();
 var data = Protobot.Builds.BuildFile.Read(path);
-Protobot.Builds.SceneBuild.GenerateBuild(data);
-var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-foreach (var name in new[] { "buildPath", "attemptPath" }) { var f = m.GetType().GetField(name, flags); if (f != null) f.SetValue(m, path); }
+m.LoadRecovered(data, path);   // (the path and its saved copy set, as opening does: autosave compares with it)
 return "opened " + path + ": parts " + data.parts.Length;
