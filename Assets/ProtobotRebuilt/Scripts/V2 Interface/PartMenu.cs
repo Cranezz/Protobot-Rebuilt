@@ -88,6 +88,7 @@ namespace Protobot.Interface {
             }
             if (saved.TryGetComponent(out Motion.MotorDrive motor)) {
                 options.Add(("Device info (speed, torque, keys)", () => Motion.MotorControls.Control(new[] { motor })));
+                options.Add(("Mechanism check (what it can lift)", () => MechanismPanel.Open(motor)));   // V2 (build 106)
                 if (motor.Toggled != 0) options.Add(("Stop", () => motor.Run(0)));
                 else {
                     options.Add(("Run forward", () => motor.Run(1)));

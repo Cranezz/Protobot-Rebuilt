@@ -535,6 +535,10 @@ namespace Protobot.RobotCode {
             return measured && track > 1 ? track : 12;
         }
 
+        /// <summary>V2 (build 106): the drive these motors turn (Motion/MechanismCheck): wheel size, track, motor turns per
+        /// wheel turn, and whether it could be measured.</summary>
+        internal static (float diameter, float track, float ratio, bool measured) Drive(List<MotorDevice> left, List<MotorDevice> right) => MeasureDrive(left, right);
+
         private static (float diameter, float track, float ratio, bool measured) MeasureDrive(List<MotorDevice> left, List<MotorDevice> right) {
             try {
                 var rotors = GearTrain.Current();
