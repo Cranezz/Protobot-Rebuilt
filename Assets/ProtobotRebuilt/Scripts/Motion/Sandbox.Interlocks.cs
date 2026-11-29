@@ -10,8 +10,8 @@ namespace Protobot.Motion {
     // whose cross-sections cut into each other both ways (only interlocked Cs do) and overlap along their length are
     // joined by a slide joint along the channels, locked every other way. Its travel keeps at least the overlap they're
     // built with, up to 1.5" (a lift drawn all the way up doesn't go further; one drawn down can rise until 1.5" is
-    // left), and down until the same overlap at the other end; the two bodies don't collide with each other, other parts
-    // (the deck, stops) still do.
+    // left), and down until the same overlap at the other end (build 110: an upright lift's upper stage no lower than
+    // built); the two bodies don't collide with each other, other parts (the deck, stops) still do.
     public partial class Sandbox {
         /// <summary>The interlocks made in the last run (tests): the two bodies' first parts, the travel each way.</summary>
         public static readonly List<(GameObject a, GameObject b, float down, float up)> Interlocks = new();
@@ -39,14 +39,13 @@ namespace Protobot.Motion {
                     if (c != null) channels.Add(c);
                 }
             }
-            // pairs of channels on different bodies, interlocked
-            var joints = new Dictionary<(SimBody, SimBody), (Vector3 u, Vector3 at, float min, float max, GameObject pa, GameObject pb)>();
+            // pairs of channels on different bodies, interlocked: q's extent along p's long axis
+            var pairs = new List<(Channel p, Channel q, float qu0, float qu1, float along)>();
             for (var i = 0; i < channels.Count; i++)
                 for (var j = 0; j < channels.Count; j++) {
                     var p = channels[i];
                     var q = channels[j];
                     if (p.body == q.body || i == j || Mathf.Abs(Vector3.Dot(p.u, q.u)) < 0.998f) continue;
-                    // q along p's axes
                     float qv0 = float.MaxValue, qv1 = float.MinValue, qw0 = float.MaxValue, qw1 = float.MinValue, qu0 = float.MaxValue, qu1 = float.MinValue;
                     foreach (var pt in q.points) {
                         var a = Vector3.Dot(pt, p.u);
@@ -60,10 +59,45 @@ namespace Protobot.Motion {
                     var acrossW = Mathf.Min(p.w1, qw1) - Mathf.Max(p.w0, qw0);
                     var along = Mathf.Min(p.u1, qu1) - Mathf.Max(p.u0, qu0);
                     if (acrossV < 0.02f || acrossW < 0.02f || along < 0.3f) continue;
+                    pairs.Add((p, q, qu0, qu1, along));
+                }
+            // V2 (build 110): the stages in order: hops from the robot's main body through the interlocks (the base 0,
+            // the stage riding in it 1...)
+            var rank = new Dictionary<SimBody, int>();
+            if (main != null) {
+                rank[main] = 0;
+                var queue = new Queue<SimBody>();
+                queue.Enqueue(main);
+                while (queue.Count > 0) {
+                    var at = queue.Dequeue();
+                    foreach (var pair in pairs) {
+                        var next = pair.p.body == at ? pair.q.body : pair.q.body == at ? pair.p.body : null;
+                        if (next == null || rank.ContainsKey(next)) continue;
+                        rank[next] = rank[at] + 1;
+                        queue.Enqueue(next);
+                    }
+                }
+            }
+            var joints = new Dictionary<(SimBody, SimBody), (Vector3 u, Vector3 at, float min, float max, GameObject pa, GameObject pb)>();
+            foreach (var (p, q, qu0, qu1, along) in pairs) {
+                {
                     // q may slide by t along p.u while they keep `keep` of overlap
                     var keep = Mathf.Min(along, MaxKeptOverlap);
                     var tMin = p.u0 + keep - qu1;
                     var tMax = p.u1 - keep - qu0;
+                    // V2 (build 110): an upright lift's upper stage goes no lower than it's built. Lifts are drawn down
+                    // (a robot starts within 18"), and what stops a stage there (its bottom brace on the deck, a standoff
+                    // on the stage below) is on the body it doesn't collide with: lowered all the way, the team's stages
+                    // dropped 7-21" through the robot.
+                    // The upper stage is the one further from the robot's main body.
+                    var upward = Vector3.Dot(p.u, Vector3.up);
+                    var qRank = rank.TryGetValue(q.body, out var rq) ? rq : -1;
+                    var pRank = rank.TryGetValue(p.body, out var rp) ? rp : -1;
+                    if (qRank != pRank && Mathf.Abs(upward) > 0.5f) {
+                        var qUpper = qRank > pRank;
+                        if ((upward > 0f) == qUpper) tMin = Mathf.Max(tMin, 0f);
+                        else tMax = Mathf.Min(tMax, 0f);
+                    }
                     // one joint per pair of bodies, q's body moving on p's: their ranges together
                     var key = (q.body, p.body);
                     if (joints.ContainsKey((p.body, q.body))) continue;   // (the same pair seen the other way round)
@@ -75,9 +109,11 @@ namespace Protobot.Motion {
                     }
                     else joints[key] = (p.u, q.center, tMin, tMax, q.part, p.part);
                 }
+            }
             foreach (var kv in joints) {
                 var (a, b) = kv.Key;
                 var (u, at, min, max, pa, pb) = kv.Value;
+                RopeStops(a, b, u, ref min, ref max);   // V2 (build 110)
                 if (min > max || a.rb == null || b.rb == null) continue;
                 var joint = a.rb.gameObject.AddComponent<ConfigurableJoint>();
                 joint.connectedBody = b.rb;
@@ -97,10 +133,48 @@ namespace Protobot.Motion {
                 joint.targetVelocity = Vector3.zero;
                 // the two don't collide with each other: the joint guides them and its limit is their travel (their hulls,
                 // which fill the Cs, scraped along each other and a winch pulled its lift up at a sixth of its speed);
-                // other parts still collide
+                // other parts still collide. (Build 110 tried letting their other parts collide: a team's lift jammed.)
                 joint.enableCollision = false;
                 joint.enablePreprocessing = false;
                 Interlocks.Add((pa, pb, -min, max));
+            }
+        }
+
+        // V2 (build 110): a rope running between a post on each of two interlocked stages (a cascade's standoffs) stops
+        // them before the moving post comes level with the other. Past that the rope would pull it back (a rope can't
+        // shorten further), and near it the rope pulls almost sideways, so its pull climbs without end: a winch at stall
+        // put 100-200 lbf into a team's cascade ropes (they "broke") and shook the robot round. A real lift tops out
+        // there too. The slide ends where the span is 60° from the slide (at least the posts' radii plus 0.02" short of
+        // level): a joint limit, clean like the end of its travel. `moving` moves by t along u relative to `on`.
+        private void RopeStops(SimBody moving, SimBody on, Vector3 u, ref float min, ref float max) {
+            foreach (var line in StringLine.All) {
+                if (line == null || !line.gameObject.activeInHierarchy) continue;   // (broken is the last run's: MakeStrings resets it after)
+                for (var i = 0; i + 1 < line.nodes.Count; i++) {
+                    var n0 = line.nodes[i].post;
+                    var n1 = line.nodes[i + 1].post;
+                    if (n0?.part == null || n1?.part == null) continue;
+                    if (!bodyOf.TryGetValue(n0.part, out var b0) || !bodyOf.TryGetValue(n1.part, out var b1)) continue;
+                    BandPost q, p;
+                    if (b0 == moving && b1 == on) { q = n0; p = n1; }
+                    else if (b1 == moving && b0 == on) { q = n1; p = n0; }
+                    else continue;
+                    // measured square to the posts' axis (standoffs side by side), else as points
+                    var d = q.Center - p.Center;
+                    var w = u;
+                    var axis = p.HasAxis ? p.Axis : q.HasAxis ? q.Axis : Vector3.zero;
+                    if (axis != Vector3.zero) {
+                        d -= Vector3.Dot(d, axis) * axis;
+                        w -= Vector3.Dot(w, axis) * axis;
+                    }
+                    var length = w.magnitude;
+                    if (length < 1e-3f) continue;
+                    var along = w / length;
+                    var apart = Vector3.Dot(d, along);                      // q from p along the slide
+                    var aside = (d - apart * along).magnitude;              // and square to it
+                    var stopAt = Mathf.Max(p.radius + q.radius + 0.02f, aside * Mathf.Tan(30f * Mathf.Deg2Rad));
+                    if (apart <= -stopAt) max = Mathf.Min(max, (-stopAt - apart) / length);
+                    else if (apart >= stopAt) min = Mathf.Max(min, (stopAt - apart) / length);
+                }
             }
         }
 

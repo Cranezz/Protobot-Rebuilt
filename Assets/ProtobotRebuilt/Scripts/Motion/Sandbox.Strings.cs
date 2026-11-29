@@ -54,8 +54,10 @@ namespace Protobot.Motion {
         // How fast (in/s for each lbf over the weakest-held point) a point held harder than the rest is let go on.
         internal static float EvenUp = 2.5f;
         internal static float MaxGive = 0.03f;
+        internal static bool SpoolAheadOff;   // tests
+        internal static float SpoolLead = 0.01f;   // V2 (build 110): inches a step a drum may always wind into (StringStop)
         internal static bool GiveSpool;   // (tests: the drum's end in the give too; it walked a chain lift at its stop)   // (4 shook a cascade carriage; 0.5 lowered it at a fifth of its speed)
-        private const int BreakSteps = 6;   // 1/40 s past the rating (a single step's spike isn't a break)
+        private const int BreakSteps = 60;   // 1/4 s past the rating (V2 build 110: was 1/40 s; a stage slamming into its stop spiked a cascade rope past 100 lb under a 23 lbf winch)
 
         private void MakeStrings() {
             strings.Clear();
@@ -329,6 +331,7 @@ namespace Protobot.Motion {
             var grads = new Vector3[st.moving.Count];
             var total = 0f;
             var pull = 0f;
+            var pullSeen = false;
             for (var k = 0; k < st.moving.Count; k++) {
                 var m = st.moving[k];
                 var (c, a) = st.world[m.node];
@@ -345,7 +348,13 @@ namespace Protobot.Motion {
                 st.world[m.node] = (c, a);
                 grads[k] = g;
                 total += g.magnitude;
-                if (m.joint != null && g.magnitude > 0.2f) pull = Mathf.Max(pull, m.joint.currentForce.magnitude / g.magnitude);
+                // V2 (build 110): the least of its points' pulls (a string pulls the same all along it; a point pressed
+                // against a hard stop read the stop's push too, and a cascade rope "broke" at 100 lb under a 23 lbf winch)
+                if (m.joint != null && g.magnitude > 0.2f) {
+                    var f = m.joint.currentForce.magnitude / g.magnitude;
+                    pull = pullSeen ? Mathf.Min(pull, f) : f;
+                    pullSeen = true;
+                }
             }
             // The drum's rim where the string leaves: turning it to wind moves that point away from the string.
             var spoolWay = Vector3.zero;
@@ -385,6 +394,18 @@ namespace Protobot.Motion {
                     coming += lengthens;
                     ahead[k] = lengthens / grads[k].magnitude;
                 }
+            // V2 (build 110): the drum's end too: how far its rim turns onto the drum this step, and always a little
+            // lead. Its wall sat exactly where the string left the drum, so a winch whose string started exactly tight
+            // couldn't begin to wind: its motor stalled against the wall, nothing was wound and the stage never moved
+            // (a team's cascade stuck at the bottom about one run in three). What it winds is taken up by the others.
+            var spoolAhead = 0f;
+            if (!SpoolAheadOff && !st.sub && st.spoolJoint != null && st.spoolBody != null && (leaves - toward).sqrMagnitude > 1e-8f) {   // (a winch's drum; not a chain run's drive sprocket)
+                var rim = st.spoolBody.GetPointVelocity(leaves) - (st.frame != null ? st.frame.GetPointVelocity(leaves) : Vector3.zero);
+                // (the lead only while the string isn't already stretched: given at a stall it wound on and on into the
+                // stretch, 300-600 lbf in the ropes of a lift at its stop)
+                spoolAhead = Mathf.Max(0f, Vector3.Dot(rim, (leaves - toward).normalized) * Time.fixedDeltaTime) + (st.slack > -SpoolLead ? SpoolLead : 0f);
+                coming += spoolAhead;
+            }
             var step = (st.slack - coming) / total;   // each moves this far along its way (beyond where it's going) to make the string exactly its length
             // V2 (build 88): a string's pull is the same all along it. A point held much harder than the weakest-held one
             // (stage 2 driven down by its winch against a cascade rope whose carriage needs a pound to follow) is given
@@ -429,7 +450,7 @@ namespace Protobot.Motion {
                 }
             }
             if (spoolWay != Vector3.zero) {
-                var wall = leaves + spoolWay * (step + give[st.moving.Count]);
+                var wall = leaves + spoolWay * (spoolAhead + step + give[st.moving.Count]);
                 var back = wall - spoolWay * StringReach;
                 st.spoolJoint.connectedAnchor = st.frame != null ? st.frame.transform.InverseTransformPoint(back) : back;
                 st.spoolJoint.linearLimit = new SoftJointLimit { limit = StringReach, contactDistance = StringContact };

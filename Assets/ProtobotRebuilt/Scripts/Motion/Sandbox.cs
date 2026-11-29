@@ -72,7 +72,7 @@ namespace Protobot.Motion {
         /// parts stay where they were), else the point itself. Labels and markers use it to follow the robot.</summary>
         public static Vector3 SimPoint(GameObject part, Vector3 world) {
             if (instance == null || part == null || !instance.bodyOf.TryGetValue(part, out var body) || body.rb == null) return world;
-            var now = Matrix4x4.TRS(body.rb.position, body.rb.rotation, Vector3.one);
+            var now = Matrix4x4.TRS(body.rb.position, Quaternion.Normalize(body.rb.rotation), Vector3.one);
             return now.MultiplyPoint3x4(body.startInverse.MultiplyPoint3x4(world));
         }
 
@@ -573,6 +573,7 @@ namespace Protobot.Motion {
             foreach (var motor in MotorDrive.Live()) motor.Manual = 0f;   // V2
             foreach (var motor in MotorDrive.Live()) motor.Silence();
             FlexGrip.Clear();
+            RoundWheels.Clear();   // V2 (build 110)
             AirSupply.End();   // V2
             DriveEnabled = true;
             if (!Hosted) Interface.Interface.Say("Back to building: the build is as it was", true);
@@ -732,9 +733,12 @@ namespace Protobot.Motion {
                     foreach (var next in GroupManager.Neighbours(cylinder.Thread.gameObject))
                         if (next != cylinder.gameObject) Union(cylinder.Rod.gameObject, next);
             // A shaft holds what's locked on it, turns in the rest, and is driven by motors.
+            var rotorShafts = new Dictionary<GameObject, Rotor>();
+            foreach (var rotor in rotors) rotorShafts[rotor.shaft] = rotor;
             foreach (var rotor in rotors) {
                 foreach (var part in rotor.parts) Union(rotor.shaft, part);
-                foreach (var (part, point) in rotor.bearings) hinges.Add((rotor.shaft, part, point, rotor.axis, null));
+                foreach (var (part, point) in rotor.bearings)
+                    if (!BothOnFrames(rotor, part, rotorShafts)) hinges.Add((rotor.shaft, part, point, rotor.axis, null));
                 foreach (var motor in rotor.motors) hinges.Add((rotor.shaft, motor.gameObject, motor.ShaftPoint, rotor.axis, motor));
             }
             // V2: a part held by nothing but one shaft (a spacer or washer between a bearing and a gear) rides on it.
@@ -750,6 +754,7 @@ namespace Protobot.Motion {
                 foreach (var (part, _) in rotor.bearings)
                     if (onShafts.TryGetValue(part, out var count) && count == 1 && !screwed.Contains(part) && part.GetComponent<MotorDrive>() == null)
                         Union(rotor.shaft, part);
+            LooseRide(parts, rotors, hinges);   // V2 (build 110)
 
             // Bodies.
             var byRoot = new Dictionary<GameObject, SimBody>();
@@ -772,7 +777,7 @@ namespace Protobot.Motion {
             if (float.IsInfinity(floor)) floor = 0f;
             MakeBogieWheels();   // V2
             foreach (var body in bodies)
-                if (body.rb != null) body.startInverse = Matrix4x4.TRS(body.rb.position, body.rb.rotation, Vector3.one).inverse;
+                if (body.rb != null) body.startInverse = Matrix4x4.TRS(body.rb.position, Quaternion.Normalize(body.rb.rotation), Vector3.one).inverse;
             main = bodies.OrderByDescending(b => b.mass).First();
             if (RobotOf != null)   // V2: several robots: the camera follows this computer's
                 main = bodies.Where(b => b.nodes.Any(n => RobotOf(n) == LocalRobot)).OrderByDescending(b => b.mass).FirstOrDefault() ?? main;
@@ -819,12 +824,90 @@ namespace Protobot.Motion {
             MakeTrains(rotors);
             driven.Clear();   // V2: the bodies a gear train turns (Omnis: a free wheel's grip is worked out apart)
             foreach (var train in trains) foreach (var rotor in train.rotors) driven.Add(rotor.rb);
+            foreach (var wheel in omnis) if (wheel.rb != null && !driven.Contains(wheel.rb) && wheel.collider != null) RoundWheels.Register(wheel.collider);   // V2 (build 110)
             StillChains();
             MakeTensioners();   // V2
             MakeChainStops();   // V2
             MakeStrings();   // V2 (build 88)
             AirSupply.Begin(parts);   // V2: the robot's tanks (before the slides take their first pressure)
             MakeSlides(cylinders);
+        }
+
+        // V2 (build 110): a part nothing holds (no screw, shaft or joint reaches it) that sits in or against another part
+        // rides on that part's body. A real robot has it screwed on: CAD files leave such parts unconnected (a screw
+        // without its nut, a standoff not quite in its hole), and in the sandbox they all fell out of the robot. Game
+        // elements, and parts any hinge, shaft or gear train uses, are left alone; it goes with the biggest body it
+        // touches.
+        private void LooseRide(List<GameObject> parts, List<Rotor> rotors, List<(GameObject a, GameObject b, Vector3 point, Vector3 axis, MotorDrive motor)> hinges) {
+            var used = new HashSet<GameObject>(hinges.SelectMany(h => new[] { h.a, h.b }));
+            foreach (var rotor in rotors) {
+                used.Add(rotor.shaft);
+                foreach (var p in rotor.parts) used.Add(p);
+                foreach (var (p, _) in rotor.bearings) used.Add(p);
+            }
+            var groups = parts.GroupBy(Find).Select(g => g.ToList()).ToList();
+            var sizes = groups.ToDictionary(g => Find(g[0]), g => g.Count);
+            var owner = parts.ToHashSet();
+            LooseParts.Clear();
+            Physics.SyncTransforms();
+            var hits = new Collider[32];
+            foreach (var group in groups) {
+                // one part fastened to nothing, or a few fasteners fastened only to each other (a screw, its nut and a
+                // retainer)
+                if (group.Any(used.Contains) || group.Any(Moves)) continue;
+                if (group.Count == 1) {
+                    var id = group[0].GetComponent<SavedObject>()?.id;
+                    if (id == null || Game.SkillsGame.IsGameElement(id) || group[0].GetComponent<MotorDrive>() != null) continue;
+                    if (GroupManager.Neighbours(group[0]).Any(n => n != null)) continue;
+                }
+                else if (group.Count > 6 || !group.All(p => Interface.AssemblyOrder.IsFastener(p) || (p.GetComponent<SavedObject>()?.id ?? "").Contains("Retainer"))) continue;
+                // what its surface touches: the other parts' own (Default layer) mesh colliders within NearGap of a few
+                // dozen of its mesh points
+                GameObject best = null;
+                var bestSize = 0;
+                foreach (var part in group)
+                    foreach (var filter in part.GetComponentsInChildren<MeshFilter>()) {
+                        var mesh = filter.sharedMesh;
+                        if (mesh == null || !mesh.isReadable) continue;
+                        var vertices = mesh.vertices;
+                        var step = Mathf.Max(1, vertices.Length / 60);
+                        var m = filter.transform.localToWorldMatrix;
+                        for (var k = 0; k < vertices.Length; k += step) {
+                            var count = Physics.OverlapSphereNonAlloc(m.MultiplyPoint3x4(vertices[k]), NearGap, hits, 1, QueryTriggerInteraction.Ignore);
+                            for (var h = 0; h < count; h++) {
+                                var other = hits[h].GetComponentInParent<SavedObject>()?.gameObject;
+                                if (other == null || group.Contains(other) || !owner.Contains(other)) continue;
+                                var oid = other.GetComponent<SavedObject>().id;
+                                if (oid == null || Game.SkillsGame.IsGameElement(oid)) continue;
+                                sizes.TryGetValue(Find(other), out var size);
+                                if (size > bestSize) { best = other; bestSize = size; }
+                            }
+                        }
+                    }
+                if (best == null) continue;
+                Union(best, group[0]);
+                sizes[Find(best)] = bestSize + group.Count;
+                LooseParts.AddRange(group);
+            }
+        }
+
+        // Parts that turn or slide (wheels, gears, sprockets, shafts, motors, cylinders, hinges...): never stuck on.
+        private static bool Moves(GameObject part) =>
+            KindOf(part) != WheelKind.None || GearTrain.Teeth(part, out _) > 0 || part.GetComponent<Shaft>() != null
+            || part.GetComponent<MotorDrive>() != null || part.GetComponent<PneumaticCylinder>() != null || part.GetComponent<HingePart>() != null
+            || part.GetComponent<UniversalJoint>() != null || part.GetComponent<SlideTruck>() != null || part.GetComponent<ChainLoop>() != null;
+
+        /// <summary>V2 (build 110): the unconnected parts the last run put on the body they sit against (tests).</summary>
+        public static readonly List<GameObject> LooseParts = new();
+
+        // V2 (build 110): a rotor bearing on another rotor (two wheels side by side on one screw, each a bearing of the
+        // other) when both also turn in something that isn't a rotor (the screw, a channel): that hinge adds nothing,
+        // and its axis a fraction of a degree off the other two bound the wheels (a tracking wheel spun ~130°/s on a
+        // robot standing still).
+        private static bool BothOnFrames(Rotor rotor, GameObject part, Dictionary<GameObject, Rotor> rotorShafts) {
+            if (!rotorShafts.TryGetValue(part, out var other) || other == rotor) return false;
+            return rotor.bearings.Any(b => b.part != part && !rotorShafts.ContainsKey(b.part))
+                   && other.bearings.Any(b => b.part != rotor.shaft && !rotorShafts.ContainsKey(b.part));
         }
 
         private const float NearGap = 0.1f;
@@ -2273,13 +2356,20 @@ namespace Protobot.Motion {
                     else rb.AddForceAtPosition(along * j, point, ForceMode.Impulse);
                     if (other != null) other.AddForceAtPosition(-along * j, point, ForceMode.Impulse);
                 }
-                else {
+                else if (FreeFrameMass(rb) < PodMass) {
                     // V2: a tracking wheel's rollers resist at its own scale and don't hold: the robot-sized correction
                     // and static hold (made for the drive wheels) shook the light pod and nudged a still robot along
                     // (0.07" and 0.2° in 10 s).
                     mass = rb.mass / pointsOn[collider];
                     hold = Vector2.zero;
                     next = Vector2.zero;
+                }
+                else {
+                    // V2 (build 110): an unpowered wheel fixed to the chassis (a rigid tracking wheel, an idler) rolls free
+                    // but its rollers resist sliding sideways like a drive wheel's, at the robot's weight on it: at its own
+                    // tiny scale a team's robot resting half on two such wheels was turned round by its lift.
+                    hold.x = 0f;
+                    next.x = 0f;
                 }
                 // V2: the rollers' own rolling resistance across the wheel (RollerResistance of the load): without it a
                 // robot on all omnis kept sliding sideways forever after a turn.
@@ -2318,12 +2408,21 @@ namespace Protobot.Motion {
         private (ConfigurableJoint joint, bool owner) FreeHinge(Rigidbody wheel) {
             if (freeHinges.TryGetValue(wheel, out var found)) return found;
             found = (null, false);
+            // V2 (build 110): of its free hinges, the one to the heaviest body (its frame). Two wheels side by side on
+            // one screw are also hinged to each other (each a bearing of the other): taken as the frame, each wheel's
+            // roll was measured against the other spinning wheel and they spun up and pushed the robot round.
+            var heaviest = -1f;
             foreach (var j in wheel.GetComponents<ConfigurableJoint>())
-                if (j.angularXMotion == ConfigurableJointMotion.Free) found = (j, true);
-            if (found.joint == null)
-                foreach (var b in bodies)
-                    foreach (var j in b.rb.GetComponents<ConfigurableJoint>())
-                        if (j.connectedBody == wheel && j.angularXMotion == ConfigurableJointMotion.Free) found = (j, false);
+                if (j.angularXMotion == ConfigurableJointMotion.Free && j.connectedBody != null && j.connectedBody.mass > heaviest) {
+                    found = (j, true);
+                    heaviest = j.connectedBody.mass;
+                }
+            foreach (var b in bodies)
+                foreach (var j in b.rb.GetComponents<ConfigurableJoint>())
+                    if (j.connectedBody == wheel && j.angularXMotion == ConfigurableJointMotion.Free && b.rb.mass > heaviest) {
+                        found = (j, false);
+                        heaviest = b.rb.mass;
+                    }
             freeHinges[wheel] = found;
             return found;
         }
@@ -2334,15 +2433,25 @@ namespace Protobot.Motion {
             if (!rolled.Add(wheel)) return true;   // (once a step, from its first contact)
             var frame = owner ? joint.connectedBody : joint.GetComponent<Rigidbody>();
             if (frame == null) return true;
+            // V2 (build 110): a wheel hinged to another free wheel (two omnis side by side on one axle, a team's double
+            // tracking wheel) rolls with it: measured against a spinning wheel as its frame, it was set spinning the
+            // other way at full speed.
+            if (!driven.Contains(frame) && omnis.Any(w => w.rb == frame)) {
+                wheel.angularVelocity = frame.angularVelocity;
+                return true;
+            }
             var axisWorld = joint.transform.TransformDirection(joint.axis).normalized;
-            var lever = Vector3.Dot(Vector3.Cross(axisWorld, point - wheel.worldCenterOfMass), along);
+            var lever =Vector3.Dot(Vector3.Cross(axisWorld, point - wheel.worldCenterOfMass), along);
             if (Mathf.Abs(lever) < 0.05f) return true;
             // (the wheel's own radius: the contact point PhysX gives lies a little outside the wheel, and a lever
             // measured to it made the wheel turn 3% short)
             lever = Mathf.Sign(lever) * radius;
             // Heavy about its axle (its own spin only): the floor's bumps under the 48-sided shape can't change its
             // spin within a step. It turns with its arm about the other axes as before.
-            if (heavy.Add(wheel)) {
+            // V2 (build 110): only a tracking wheel on its light pod. An unpowered wheel on the chassis (a team's 2" omnis
+            // hanging 0.2" off the floor beside the drive) made 1000x heavy spun up to 11,000°/s whenever the robot rocked
+            // onto it, and those flywheels' gyroscopic kick threw the robot about the field.
+            if (frame.mass < PodMass && heavy.Add(wheel)) {
                 var local = Quaternion.Inverse(wheel.rotation * wheel.inertiaTensorRotation) * axisWorld;
                 var spinInertia = Vector3.Dot(Vector3.Scale(local, local), wheel.inertiaTensor);
                 var other = Mathf.Max(wheel.inertiaTensor.x, wheel.inertiaTensor.y, wheel.inertiaTensor.z);
@@ -2354,7 +2463,7 @@ namespace Protobot.Motion {
                 else axleIn[wheel] = (Quaternion.Inverse(frame.rotation) * axisWorld, Quaternion.Inverse(wheel.rotation) * axisWorld);
                 // (a light pod holding a cantilevered wheel is a hard case for the solver: more iterations keep the
                 // bearing square)
-                if (frame.mass < 0.25f) {
+                if (frame.mass < PodMass) {
                     wheel.solverIterations = frame.solverIterations = 60;
                     wheel.solverVelocityIterations = frame.solverVelocityIterations = 20;
                 }
@@ -2365,7 +2474,7 @@ namespace Protobot.Motion {
             // Only a wheel hung on a light pod (a tracking wheel in its sensor): drive wheels on the chassis are left to
             // their joints (straightening them against the chassis tore a robot apart).
             var straighten = Vector3.zero;
-            if (!StraightenOff && frame.mass < 0.25f && !driven.Contains(wheel) && axleIn.TryGetValue(wheel, out var ax)) {
+            if (!StraightenOff && frame.mass < PodMass && !driven.Contains(wheel) && axleIn.TryGetValue(wheel, out var ax)) {
                 var podAxle = (frame.rotation * ax.inFrame).normalized;
                 var wheelAxle = (wheel.rotation * ax.inWheel).normalized;
                 if (Vector3.Dot(podAxle, axisWorld) < 0f) podAxle = -podAxle;
@@ -2396,7 +2505,7 @@ namespace Protobot.Motion {
                 rolledTurn[wheel] = should;
                 rollFrom[wheel] = (axle, frame.rotation);
                 var back = (float)((should - turned) / Time.fixedDeltaTime);
-                wheel.angularVelocity = frame.angularVelocity + axisWorld * back + straighten;
+                SetSpin(wheel, frame, axisWorld, back, straighten);
                 return true;
             }
             var moved = axle - from.axle;
@@ -2411,11 +2520,31 @@ namespace Protobot.Motion {
             // It turns that difference during this step (no force passes: a free wheel's own inertia is too small to
             // push a robot).
             var rel = (float)((should - turned) / Time.fixedDeltaTime);
-            if (Mathf.Abs(rel * radius) <= 400f) wheel.angularVelocity = frame.angularVelocity + axisWorld * rel + straighten;
+            if (Mathf.Abs(rel * radius) <= 400f) SetSpin(wheel, frame, axisWorld, rel, straighten);
             return true;
         }
 
+        // The wheel's spin in its frame about the axle set to rel. A tracking wheel on its light pod takes the pod's turn
+        // too (and the straightening); V2 (build 110): one on the chassis keeps the rest of its turn as the solver left
+        // it (given the chassis' whole turn every step, the team's rigid tracking wheels turned their robot ~4.5°/s).
+        private static void SetSpin(Rigidbody wheel, Rigidbody frame, Vector3 axis, float rel, Vector3 straighten) {
+            if (frame.mass < PodMass) {
+                wheel.angularVelocity = frame.angularVelocity + axis * rel + straighten;
+                return;
+            }
+            var now = Vector3.Dot(wheel.angularVelocity - frame.angularVelocity, axis);
+            wheel.angularVelocity += axis * (rel - now);
+        }
+
+        // The mass of what a free wheel turns in (its pod or the chassis); infinity when it has no free hinge.
+        private float FreeFrameMass(Rigidbody wheel) {
+            var (joint, owner) = FreeHinge(wheel);
+            var frame = joint == null ? null : owner ? joint.connectedBody : joint.GetComponent<Rigidbody>();
+            return frame == null ? float.PositiveInfinity : frame.mass;
+        }
+
         private readonly Dictionary<Rigidbody, (Vector3 axle, Quaternion rot)> rollFrom = new();
+        private const float PodMass = 0.25f;   // kg: a free wheel's frame lighter than this is a tracking wheel's pod
 
         private readonly HashSet<Rigidbody> heavy = new();
         private readonly Dictionary<Rigidbody, (Vector3 inFrame, Vector3 inWheel)> axleIn = new();

@@ -1,0 +1,1 @@
+return Protobot.Motion.Sandbox.LooseParts.Count + " loose parts ride: " + string.Join(", ", Protobot.Motion.Sandbox.LooseParts.Where(p => p != null).Select(p => p.name + "#" + Protobot.Builds.Timeline.IdOf(p.GetComponent<Protobot.SavedObject>())));
