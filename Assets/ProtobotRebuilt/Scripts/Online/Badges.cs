@@ -152,6 +152,7 @@ namespace Protobot.Online {
             chip.Size(-1f, height, 0f);
             var element = chip.GetComponent<LayoutElement>();
             element.preferredWidth = element.minWidth = -1f;
+            element.flexibleHeight = 0f;   // V2 (build 107): its layout group said it could stretch: the profile's name line grew into a tall bar
             Ui.Tip(chip, Title(id), null, About(id));
             return chip.rectTransform;
         }

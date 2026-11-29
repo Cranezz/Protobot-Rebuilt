@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Protobot Rebuilt V2 ("Protobot") is a free, open-source robot building program made by a volunteer developer (GitHub user Cranezz). This policy says what Protobot keeps, what it sends, who sees it and how to have it deleted. Effective 22 November 2026 (updated: usage time, see below).
+Protobot Rebuilt V2 ("Protobot") is a free, open-source robot building program made by a volunteer developer (GitHub user Cranezz). This policy says what Protobot keeps, what it sends, who sees it and how to have it deleted. Effective 22 November 2026 (updated: usage time; 28 November 2026: the Discord stats boards, see "Stats and leaderboard").
 
 # The short version
 
@@ -27,7 +27,7 @@ If the Discord app is running on your computer, Protobot tells it what you're do
 - **Account (optional, any age):** a username, a password and your birth month and year. The username can't be an email address. Players 13 and older play under their username; a younger player's username is only for signing in and nobody else sees it. The birth month and year are kept with the account so the rules for players under 13 follow you to another computer and end by themselves when you turn 13. They can't be changed afterward.
 - **Your name in matches:** the name you choose (players under 13 get a made-up one, like "Speedy Gear 42"). Others in the server list, the lobby and the match see it, and your robot's name (just "Robot" for players under 13).
 - **Matches:** your robot (its build and custom parts) and its moves go to the other players in that match while it's played, through Unity's relay. They're not kept afterward, except in a report (below).
-- **Stats and leaderboard:** matches won, lost and tied, points and skills scores. The leaderboard shows your name, score and robot name to everyone.
+- **Stats and leaderboard:** matches won, lost and tied, points and skills scores. The leaderboard shows your name, score and robot name to everyone. Each online match's result is kept with which alliance you were on, to work out ratings. If you have an account, your match stats and rating (wins, losses, ties, win rate, rating and the points you add to your alliance) are shown with your name on the stats boards in the Protobot Discord server; switch it off on your Profile page. Guests aren't shown, and your usage time never is.
 - **Usage time (after you agree to these terms):** while Protobot is open and being used, once a minute it sends how many seconds were spent on each part of the app (the home menu, building, simulating, games, multiplayer, robot code, sketching, replays), with your player id, the name you play under and whether it's an account. Unity keeps your total, the time per part and per day (the last 60 days), and when you were first and last online. Only the developer sees it, to learn how Protobot is used and what to improve, and to show the number of players online on the home menu (just a number). It's never shown to other players, sold or used for advertising, and Delete my online data deletes it.
 - **Badges:** badges your account has earned (like Beta tester, for playing 10 minutes during the beta: Protobot counts the time on your computer and the badge is claimed with an account). Other players see them beside your name in the server list and lobbies.
 - **Shared replays:** your best skills run on the leaderboard, so others can watch it. It holds your robot and its program. Players under 13 don't share replays.
@@ -54,7 +54,7 @@ They can still play matches, keep stats and appear on the skills leaderboard und
 
 # Deleting your data
 
-- **In Protobot:** the Profile page (click your name at the bottom left of the home menu, or Multiplayer > Profile): Delete my online data deletes your player or account, your stats, badges, usage time, birth month and year, shared replays and leaderboard scores (the scores disappear at once and are removed for good by the developer within 30 days).
+- **In Protobot:** the Profile page (click your name at the bottom left of the home menu, or Multiplayer > Profile): Delete my online data deletes your player or account, your stats, match results, badges, usage time, birth month and year, shared replays and leaderboard scores (the scores disappear at once and are removed for good by the developer within 30 days).
 - **On your computer:** uninstall Protobot and delete its data folder (Help > Open bug log folder opens its Logs folder; delete the folder above it).
 - **Anything else** (a report you sent): ask the developer (below).
 

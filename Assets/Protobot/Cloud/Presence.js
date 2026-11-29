@@ -19,7 +19,7 @@
 //     `!help`, `!test ask|notify <text>` (only the developer's own players: "secrets"/"devPlayers"); an optional time after the command (`!ask 2h ...`: default 24 h, at most 7 days). The bot answers each
 //     command as a reply. Only people (and the bot itself, for tests) give commands: other bots and webhooks are ignored.
 // Params: areas = { area: seconds since the last heartbeat }, name = the name they play under, account = "1" when signed
-// in to an account, leaving = "1" when the app is closing (they're no longer counted). Returns { online, latest, messages }
+// in to an account, board = "0" when they switched off the Discord stats boards (DiscordStats.js), leaving = "1" when the app is closing (they're no longer counted). Returns { online, latest, messages }
 // (messages: [{ id, kind "ask"|"notify", text }] that are up now).
 const axios = require("axios-1.6");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
@@ -270,6 +270,7 @@ module.exports = async ({ params, context, logger }) => {
       for (const d of Object.keys(u.days)) if (!keep.includes(d)) delete u.days[d];
       u.name = String(params.name || u.name || "").slice(0, 40);
       u.account = params.account === "1" || params.account === true;
+      if (params.board === "0" || params.board === "1") u.board = params.board === "1";   // V2 (build 107): on the Discord stats boards
       u.last = now;
       u.first = u.first || now;
       await data.setPrivateCustomItem(project, "usage", { key: player, value: u });
@@ -299,5 +300,6 @@ module.exports.params = {
   areas: { type: "ANY", required: false },
   name: { type: "STRING", required: false },
   account: { type: "STRING", required: false },
+  board: { type: "STRING", required: false },
   leaving: { type: "STRING", required: false },
 };

@@ -29,6 +29,19 @@ module.exports = async ({ context, logger }) => {
         await data.setPrivateCustomItem(projectId, id, { key: playerId, value: { deleted: true } });
       }
     });
+  // V2 (build 107): their match records (private custom "matches", keys ending in "_<player id>").
+  await attempt("matches", async () => {
+    let after;
+    const mine = [];
+    for (let page = 0; page < 200; page++) {
+      const got = await data.getPrivateCustomItems(projectId, "matches", undefined, after);
+      for (const r of got.data.results) if (r.key.endsWith("_" + playerId)) mine.push(r.key);
+      const next = got.data.links && got.data.links.next;
+      after = next ? new URL(next, "https://x").searchParams.get("after") : undefined;
+      if (!after) break;
+    }
+    for (const key of mine) await data.deletePrivateCustomItem(key, projectId, "matches");
+  });
   await attempt("public", () => data.deletePublicItems(projectId, playerId));
   await attempt("default", () => data.deleteItems(projectId, playerId));
   await attempt("files", async () => {

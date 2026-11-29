@@ -1,5 +1,8 @@
 // V2: an online match's result for the player who played it (each player records their own): matches, wins, losses,
 // ties and points in their stats (protected data: only Cloud Code writes it). At most one match a minute counts.
+// V2 (build 107): with the match's id (from the host's plan) and the player's alliance ("red" = "1"), the result is also
+// kept as private custom data "matches" ("m<match>_<player>": { match, player, at, red, mine, theirs }) for the
+// ratings DiscordStats.js works out (each player writes their own item: no two write the same one).
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 
 module.exports = async ({ params, context, logger }) => {
@@ -21,6 +24,15 @@ module.exports = async ({ params, context, logger }) => {
   stats.points += mine;
   stats.lastMatch = now;
   await data.setProtectedItem(projectId, playerId, { key: "stats", value: stats });
+  const match = String(params.match || "");
+  if (/^[A-Za-z0-9]{8,40}$/.test(match) && /^[A-Za-z0-9]{1,64}$/.test(playerId)) {
+    try {
+      await data.setPrivateCustomItem(projectId, "matches", {
+        key: "m" + match + "_" + playerId,
+        value: { match, player: playerId, at: now, red: params.red === "1", mine, theirs },
+      });
+    } catch (e) { logger.warning("Match record: " + e.message); }
+  }
   logger.info("Match recorded", { "player": playerId, "mine": mine, "theirs": theirs });
   return { recorded: true, stats };
 };
@@ -39,4 +51,6 @@ async function readStats(data, projectId, playerId) {
 module.exports.params = {
   mine: { type: "NUMERIC", required: true },
   theirs: { type: "NUMERIC", required: true },
+  match: { type: "STRING", required: false },
+  red: { type: "STRING", required: false },
 };

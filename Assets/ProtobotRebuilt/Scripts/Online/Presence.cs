@@ -94,6 +94,7 @@ namespace Protobot.Online {
                 if (!await OnlineServices.Start()) return;
                 var json = await CloudCodeService.Instance.CallEndpointAsync("Presence", new Dictionary<string, object> {
                     { "areas", sent }, { "name", OnlineServices.Name }, { "account", Accounts.IsGuest ? "0" : "1" },
+                    { "board", Accounts.OnDiscordBoards ? "1" : "0" },   // V2 (build 107): the Discord stats boards
                 });
                 foreach (var kv in sent) seconds[kv.Key] = Mathf.Max(0f, (seconds.TryGetValue(kv.Key, out var s) ? s : 0f) - Convert.ToSingle(kv.Value));
                 var result = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);

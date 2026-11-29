@@ -2,7 +2,7 @@
 
     python -I Tools/Discord/setup_server.py [steps...]
 
-Steps (default: all, in this order): settings roles channels online leaderboard community automod messages guides tutorials welcome
+Steps (default: all, in this order): settings roles channels online leaderboard stats community automod messages guides tutorials welcome
 onboarding webhooks invite check. Safe to run again: roles and channels are found by name, messages are edited in place.
 Private output (webhook URLs, the invite) goes to C:/Dev/ProtobotRebuiltV2/Discord, never to the repository."""
 import json
@@ -285,6 +285,22 @@ def leaderboard():
     log("leaderboard message: posted")
 
 
+def stats():
+    """V2 (build 107): the player stats boards: one message in #player-stats that Cloud Code DiscordStats.js keeps up to
+    date (hourly). Posted once here (a placeholder); its id goes to Cloud Save from Tools/AgentTesting/cs/t_discord_stats.cs."""
+    msgs = state.setdefault("messages", {})
+    channel = state["channels"]["stats"]
+    mid = msgs.get("stats")
+    if mid and call("GET", f"/channels/{channel}/messages/{mid}", ok404=True):
+        log("stats message: kept")
+        return
+    m = call("POST", f"/channels/{channel}/messages", {"embeds": [{"title": "📊 Protobot Player Stats",
+              "description": "Loading the stats…", "color": 0x3FA0FF}], "allowed_mentions": {"parse": []}})
+    msgs["stats"] = m["id"]
+    save_state(state)
+    log("stats message: posted")
+
+
 def community():
     ids = state["channels"]
     g = call("GET", f"/guilds/{G}")
@@ -565,7 +581,7 @@ def check():
     log("check:", "ok" if problems == 0 else f"{problems} roles with too much")
 
 
-STEPS = {"settings": settings, "roles": roles, "channels": channels, "online": online, "leaderboard": leaderboard, "console": console, "event": event, "community": community, "automod": automod,
+STEPS = {"settings": settings, "roles": roles, "channels": channels, "online": online, "leaderboard": leaderboard, "stats": stats, "console": console, "event": event, "community": community, "automod": automod,
          "messages": messages, "guides": guides, "tutorials": tutorials, "welcome": welcome_screen,
          "onboarding": onboarding, "webhooks": webhooks, "invite": invite, "check": check}
 

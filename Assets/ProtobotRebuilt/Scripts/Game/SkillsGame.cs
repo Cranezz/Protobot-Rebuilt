@@ -1104,7 +1104,7 @@ namespace Protobot.Game {
         private async void Post() {
             try {
                 if (online && score.match) {
-                    Online.Accounts.RecordMatch(Red ? score.red : score.blue, Red ? score.blue : score.red);
+                    Online.Accounts.RecordMatch(Red ? score.red : score.blue, Red ? score.blue : score.red, Red);   // V2 (build 107): and the alliance
                     Online.Events.MatchFinished(Red ? score.red : score.blue, Red ? score.blue : score.red);   // V2 (build 88): an event's match
                     return;
                 }

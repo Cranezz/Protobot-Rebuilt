@@ -218,14 +218,24 @@ namespace Protobot.Online {
             }
         }
 
-        /// <summary>An online match's result for this player (each player records their own).</summary>
-        public static async void RecordMatch(int mine, int theirs) {
+        /// <summary>An online match's result for this player (each player records their own). V2 (build 107): with the
+        /// match's id and their alliance, kept for the ratings on the Discord stats boards (Cloud Code DiscordStats.js).</summary>
+        public static async void RecordMatch(int mine, int theirs, bool red = false) {
             if (!OnlineServices.SignedIn) return;
             try {
-                await CloudCodeService.Instance.CallEndpointAsync("RecordMatch", new Dictionary<string, object> { { "mine", mine }, { "theirs", theirs } });
+                var args = new Dictionary<string, object> { { "mine", mine }, { "theirs", theirs }, { "red", red ? "1" : "0" } };
+                if (!string.IsNullOrEmpty(OnlineMatch.MatchId)) args["match"] = OnlineMatch.MatchId;
+                await CloudCodeService.Instance.CallEndpointAsync("RecordMatch", args);
                 Builds.ActionLog.Write("online", "match recorded " + mine + " to " + theirs);
             }
             catch (Exception e) { Debug.LogWarning("[Online] match result: " + e.Message); }
+        }
+
+        /// <summary>V2 (build 107): whether this player's match stats and ratings show on the Discord server's stats boards
+        /// (accounts only; on unless switched off in the Profile). Sent with the heartbeat (Presence).</summary>
+        public static bool OnDiscordBoards {
+            get => PlayerPrefs.GetInt("V2.Online.DiscordBoards", 1) == 1;
+            set => PlayerPrefs.SetInt("V2.Online.DiscordBoards", value ? 1 : 0);
         }
 
         /// <summary>Sends a finished skills run; Cloud Code checks it and posts it to the leaderboard. Returns the

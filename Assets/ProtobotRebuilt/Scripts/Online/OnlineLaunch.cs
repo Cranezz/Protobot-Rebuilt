@@ -21,6 +21,13 @@ namespace Protobot.Online {
             var eventCode = Argument("-event");   // V2 (build 88, testing): join this event and lock in the opened build
             // V2 (build 104, testing): "-buildjoin CODE" joins that shared build; "-buildpoke" then moves a part up 2"
             // (one undo step) and places a copy of it 6" to the side, so the host sees a joiner's changes come in.
+            // V2 (build 107, testing): "-recordtest MATCHID" records a made-up match result (7 to 3, red) with that id through
+            // Cloud Code RecordMatch, as an online match's end does, and logs the answer (use a throwaway -profile).
+            var recordTest = Argument("-recordtest");
+            if (!string.IsNullOrEmpty(recordTest)) {
+                _ = RecordTest(recordTest);
+                return;
+            }
             var buildCode = Argument("-buildjoin");
             if (!string.IsNullOrEmpty(buildCode)) {
                 _ = BuildJoin(buildCode, HasFlag("-buildpoke"));
@@ -28,6 +35,22 @@ namespace Protobot.Online {
             }
             if (string.IsNullOrEmpty(open) && string.IsNullOrEmpty(code) && string.IsNullOrEmpty(host) && string.IsNullOrEmpty(eventCode)) return;
             _ = Run(open, code, Argument("-team"), host, HasFlag("-autostart"), eventCode);
+        }
+
+        private static async Task RecordTest(string match) {
+            await Task.Delay(3000);
+            CloseLaunchWindow();
+            for (var i = 0; i < 30 && !(OnlineServices.SignedIn && AgeCheck.Ready); i++) {
+                if (i == 0) _ = OnlineServices.Start();
+                await Task.Delay(1000);
+            }
+            try {
+                var answer = await Unity.Services.CloudCode.CloudCodeService.Instance.CallEndpointAsync("RecordMatch", new System.Collections.Generic.Dictionary<string, object> {
+                    { "mine", 7 }, { "theirs", 3 }, { "red", "1" }, { "match", match },
+                });
+                Debug.Log("[Stats] -recordtest " + match + " player " + OnlineServices.PlayerId + ": " + answer);
+            }
+            catch (Exception e) { Debug.Log("[Stats] -recordtest failed: " + e.Message); }
         }
 
         private static async Task BuildJoin(string code, bool poke) {

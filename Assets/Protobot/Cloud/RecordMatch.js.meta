@@ -15,4 +15,10 @@ ScriptedImporter:
   - Name: theirs
     ParameterType: 1
     Required: 1
+  - Name: match
+    ParameterType: 0
+    Required: 0
+  - Name: red
+    ParameterType: 0
+    Required: 0
   Source: 0

@@ -21,4 +21,7 @@ ScriptedImporter:
   - Name: leaving
     ParameterType: 0
     Required: 0
+  - Name: board
+    ParameterType: 0
+    Required: 0
   Source: 0

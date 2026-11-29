@@ -968,6 +968,12 @@ namespace Protobot.Online {
             appeal.Size(260f, 34f);
             Ui.Tip(appeal, "Appeal", null, "If a run of yours was taken off the leaderboard or you were warned, and you think it was a mistake.");
 
+            // V2 (build 107): the Discord server's stats boards (accounts' match stats and ratings).
+            if (!guest) {
+                var boardRow = Row(36f);
+                ToolOptions.Switch(boardRow, "Show my match stats and rating on the Protobot Discord's stats boards", Accounts.OnDiscordBoards, v => Accounts.OnDiscordBoards = v);
+            }
+
             // V2: your data: read the policy and terms, or delete everything kept online about you.
             var dataRow = Row(40f);
             var privacy = Ui.Button(dataRow, "Privacy", "Privacy Policy", () => LegalDocs.Open(LegalDocs.Doc.Privacy), false, 8f, Theme.FontSmall);

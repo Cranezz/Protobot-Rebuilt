@@ -24,6 +24,7 @@ namespace Protobot.Online {
     /// <summary>Who plays where: sent by the host when the match starts.</summary>
     [Serializable]
     public class MatchPlan {
+        public string id;   // V2 (build 107): the match's own id (its players' results are kept together for the ratings)
         public List<Seat> seats = new();
         public bool skipAutonomous = true;
         public int hostRobot;   // the host's seat (it owns the game pieces nobody touches)
@@ -62,6 +63,8 @@ namespace Protobot.Online {
     /// </summary>
     public class OnlineMatch : MonoBehaviour {
         public static OnlineMatch Current { get; private set; }
+        /// <summary>V2 (build 107): the match being played's id (null: none).</summary>
+        public static string MatchId => Current?.plan?.id;
         public static bool Active => Current != null;
 
         private enum Msg : byte {
@@ -228,7 +231,7 @@ namespace Protobot.Online {
             var session = MatchSessions.Current;
             if (session == null || !session.IsHost) return "Only the host can start the match.";
             if (!IsHost) return "The match isn't connected yet: wait a moment.";
-            var newPlan = new MatchPlan();
+            var newPlan = new MatchPlan { id = Guid.NewGuid().ToString("N") };
             int reds = 0, blues = 0;
             foreach (var player in session.Players) {
                 var team = MatchSessions.Get(player, MatchSessions.TeamKey);
