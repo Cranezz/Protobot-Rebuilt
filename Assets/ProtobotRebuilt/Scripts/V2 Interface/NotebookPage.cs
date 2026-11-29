@@ -22,7 +22,7 @@ namespace Protobot.Interface {
         private static NotebookPage open;
         public static bool IsOpen => open != null;
 
-        private enum Section { Pictures, Parts, Model, Instructions }
+        private enum Section { Pictures, Parts, Model, Instructions, Exploded }   // V2 (build 102): Exploded
 
         private static readonly (string name, Vector3 from)[] Angles = {
             ("Front right", new Vector3(0.8f, 0.6f, 1f)), ("Front", new Vector3(0f, 0.12f, 1f)), ("Back left", new Vector3(-0.8f, 0.6f, -1f)),
@@ -48,7 +48,7 @@ namespace Protobot.Interface {
         public static void Open() {
             if (open != null) return;
             open = PageStyle.Create("Notebook Page").gameObject.AddComponent<NotebookPage>();
-            open.section = (Section)Mathf.Clamp(PlayerPrefs.GetInt(Key + "Section", 0), 0, 3);
+            open.section = (Section)Mathf.Clamp(PlayerPrefs.GetInt(Key + "Section", 0), 0, 4);
             open.angle = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Angle", 0), 0, Angles.Length - 1);
             open.background = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Background", 0), 0, Backgrounds.Length - 1);
             open.size = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Size", 0), 0, Widths.Length - 1);
@@ -68,6 +68,7 @@ namespace Protobot.Interface {
             ViewHider.Set(this, false);
             Motion.Highlights.Clear(HighlightKey);
             LeaveInstructions();
+            LeaveExploded();
             if (preview != null) {
                 preview.Release();
                 Destroy(preview);
@@ -104,10 +105,12 @@ namespace Protobot.Interface {
             PlayerPrefs.SetInt(Key + "Section", (int)next);
             if (next != Section.Pictures && picking) StopPicking(false);
             if (next != Section.Instructions) LeaveInstructions();
+            if (next != Section.Exploded) LeaveExploded();
             foreach (Transform child in nav) Destroy(child.gameObject);
             foreach (Transform child in card) Destroy(child.gameObject);
             image = null;
             PageStyle.NavButton(nav, "Pictures", section == Section.Pictures, () => Show(Section.Pictures));
+            PageStyle.NavButton(nav, "Exploded view", section == Section.Exploded, () => Show(Section.Exploded));
             PageStyle.NavButton(nav, "Build instructions", section == Section.Instructions, () => Show(Section.Instructions));
             PageStyle.NavButton(nav, "Parts list", section == Section.Parts, () => Show(Section.Parts));
             PageStyle.NavButton(nav, "3D model", section == Section.Model, () => Show(Section.Model));
@@ -115,6 +118,7 @@ namespace Protobot.Interface {
             Ui.Column(content, 10f);
             if (section == Section.Pictures) PicturesPage(content);
             else if (section == Section.Instructions) InstructionsPage(content);
+            else if (section == Section.Exploded) ExplodedPage(content);
             else if (section == Section.Parts) PartsPage(content);
             else ModelPage(content);
         }
@@ -297,7 +301,9 @@ namespace Protobot.Interface {
             Apply(false);
         }
 
-        private void Save() {
+        private void Save() => Save(null);
+
+        private void Save(string kind) {
             var width = Widths[size];
             var height = width * 3 / 4;
             var target = view.Render(BackgroundColor, width, height);
@@ -316,7 +322,8 @@ namespace Protobot.Interface {
                 texture.SetPixels32(pixels);
             }
             Directory.CreateDirectory(Builds.PictureSaver.Folder);
-            var what = (angle >= 0 ? Angles[angle].name.ToLowerInvariant() : "view") + (view.orthographic ? " flat" : "") + (view.only.Count > 0 ? " parts" : "");
+            var what = (angle >= 0 ? Angles[angle].name.ToLowerInvariant() : "view") + (view.orthographic ? " flat" : "")
+                       + (view.only.Count > 0 || (kind != null && chosenOnly && chosen.Count > 0) ? " parts" : "") + (kind != null ? " " + kind : "");
             var path = Path.Combine(Builds.PictureSaver.Folder, Builds.ModelExport.BuildName() + " " + what + " "
                 + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture) + ".png");
             File.WriteAllBytes(path, texture.EncodeToPNG());

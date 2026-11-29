@@ -123,7 +123,7 @@ namespace Protobot.Interface {
         }
 
         /// <summary>What touches what: fastened (GroupManager), a screw's or shaft's holes, a shaft's rotor and bearings.</summary>
-        private static Dictionary<GameObject, HashSet<GameObject>> Links(List<GameObject> parts) {
+        internal static Dictionary<GameObject, HashSet<GameObject>> Links(List<GameObject> parts) {
             var set = new HashSet<GameObject>(parts);
             var links = new Dictionary<GameObject, HashSet<GameObject>>();
             void Link(GameObject a, GameObject b) {

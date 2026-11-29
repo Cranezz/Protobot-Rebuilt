@@ -80,6 +80,31 @@ namespace Protobot.Interface {
             half = Mathf.Max(half * 1.08f, 0.25f);
         }
 
+        /// <summary>V2 (build 102): pans and zooms (keeping the turn) so <paramref name="points"/> fill <paramref name="fill"/>
+        /// of the picture, centred: tighter than FitBox, which fits the box round them.</summary>
+        public void Tighten(List<Vector3> points, float aspect, float fill = 0.9f) {
+            if (points.Count == 0) return;
+            var tan = Mathf.Tan(Lens * 0.5f * Mathf.Deg2Rad);
+            for (var pass = 0; pass < 3; pass++) {
+                Vector2 min = new(float.MaxValue, float.MaxValue), max = new(float.MinValue, float.MinValue);
+                foreach (var p in points) {
+                    var uv = UvOf(p, aspect);
+                    if (uv == null) continue;
+                    min = Vector2.Min(min, uv.Value);
+                    max = Vector2.Max(max, uv.Value);
+                }
+                if (min.x > max.x) return;
+                var visibleHeight = orthographic ? half * 2f : 2f * distance * tan;
+                var rotation = Rotation;
+                var middle = (min + max) * 0.5f;
+                target += rotation * new Vector3((middle.x - 0.5f) * visibleHeight * aspect, (middle.y - 0.5f) * visibleHeight, 0f);
+                var scale = Mathf.Max(max.x - min.x, max.y - min.y) / fill;
+                if (scale <= 0.001f) return;
+                if (orthographic) half *= scale;
+                else distance *= scale;
+            }
+        }
+
         /// <summary>Turns round the point it looks at (screen pixels dragged).</summary>
         public void Orbit(Vector2 delta) {
             yaw += delta.x * 0.3f;
