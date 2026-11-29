@@ -3,7 +3,7 @@ using System.Linq;
 using UnityEngine;
 
 namespace Protobot.Motion {
-    public enum WireKind { Smart, ThreeWire }
+    public enum WireKind { Smart, ThreeWire, Power }   // V2 (build 116): Power = the battery cable
 
     /// <summary>A socket a cable plugs into: on the brain (numbered smart ports 1-21, 3-wire A-H), a motor's or V5
     /// sensor's smart port, or (a 3-wire sensor's lead, a device whose socket isn't modelled) a spot on the part.</summary>
@@ -52,6 +52,9 @@ namespace Protobot.Motion {
             for (var i = 0; i < 8; i++)
                 brainPorts.Add(new WirePort { local = new Vector3(2.72f, -0.005f, 0.694f - 0.2f * i), outLocal = Vector3.right, upLocal = Vector3.up,
                                               kind = WireKind.ThreeWire, number = i + 1, label = "Port " + (char)('A' + i), brain = true });
+            // V2 (build 116): the battery socket, beside port 21 on the same end: four pin cavities in a row (z 0.53-1.20).
+            brainPorts.Add(new WirePort { local = new Vector3(-2.71f, 0f, 0.865f), outLocal = Vector3.left, upLocal = Vector3.forward,
+                                          kind = WireKind.Power, number = 0, label = "Battery port", brain = true });
             return brainPorts;
         }
 
@@ -59,9 +62,16 @@ namespace Protobot.Motion {
 
         public static bool IsBrain(GameObject part) => Id(part) == "BRAN" || Id(part).StartsWith("BRAN-");
 
+        /// <summary>V2 (build 116): the V5 battery (its power socket on its end: four pin cavities in a row, measured on its model).</summary>
+        public static bool IsBattery(GameObject part) => Id(part) == "BTRY" || Id(part).StartsWith("BTRY-");
+
+        private static readonly WirePort BatteryPort = new() { local = new Vector3(3.14f, 0.24f, 0.43f), outLocal = Vector3.right, upLocal = Vector3.up,
+                                                               kind = WireKind.Power, label = "Power port" };
+
         /// <summary>What a part plugs in with (null: nothing; the brain takes both).</summary>
         public static WireKind? DeviceKind(GameObject part) {
             var id = Id(part);
+            if (IsBattery(part)) return WireKind.Power;   // V2 (build 116)
             if (id.StartsWith("MOTR") || id.StartsWith("RDIO")) return WireKind.Smart;
             if (id.StartsWith("SNSR-")) return id.EndsWith("-V5") && !id.Contains("Potentiometer") ? WireKind.Smart : WireKind.ThreeWire;
             if (id.StartsWith("SWCH-")) return WireKind.ThreeWire;
@@ -83,6 +93,7 @@ namespace Protobot.Motion {
         public static List<WirePort> Of(GameObject part) {
             if (part == null) return new List<WirePort>();
             if (IsBrain(part)) return BrainPorts().Select(p => p.On(part)).ToList();
+            if (IsBattery(part)) return new List<WirePort> { BatteryPort.On(part) };   // V2 (build 116)
             if (DeviceKind(part) != WireKind.Smart || !part.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null || !filter.sharedMesh.isReadable)
                 return new List<WirePort>();
             if (!found.TryGetValue(filter.sharedMesh, out var list)) {
@@ -197,7 +208,7 @@ namespace Protobot.Motion {
                     if (wire == null || wire.gameObject.IsDeleted() || wire.nodes.Count < 2) continue;
                     var a = wire.nodes[0];
                     var b = wire.nodes[^1];
-                    if (a.kind != TubeNode.Port || b.kind != TubeNode.Port || a.part == null || b.part == null) continue;
+                    if (a.kind != TubeNode.Port || b.kind != TubeNode.Port || a.part == null || b.part == null || wire.kind == WireKind.Power) continue;
                     if (IsBrain(b.part) && !IsBrain(a.part)) (a, b) = (b, a);
                     if (!IsBrain(a.part) || IsBrain(b.part)) continue;
                     var port = Near(a.part, a.Position(wire.transform), 0.2f);

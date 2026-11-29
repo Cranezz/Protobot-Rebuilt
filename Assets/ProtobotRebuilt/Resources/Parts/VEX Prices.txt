@@ -118,6 +118,10 @@ Potentiometer     | 276-7417 | 15.99  | 2 | each | Potentiometer V2 (2-pack)
 Limit             | 276-2174 | 15.99  | 2 | each | Limit Switch (2-pack)
 Bumper            | 276-4858 | 15.99  | 2 | each | Bumper Switch v2 (2-pack)
 3-Wire Expander   | 276-5299 | 44.29  | 1 | each | 3-Wire Expander
+name:^V5 Smart Cable \((200|300|600) mm\) | 276-4860 | 6.49 | 4 | each | V5 Smart Cables (Short Assortment: 2 x 200, 300, 600 mm)
+name:^V5 Smart Cable \((900|1200|1500) mm\) | 276-4861 | 12.89 | 6 | each | V5 Smart Cables (Long Assortment: 2 x 600, 900, 1200, 2 x 1500 mm)
+name:^V5 Smart Cable \(custom | 276-5774 | 7.79 | 1 | inches 315 | V5 Smart Cable Stock (8m), crimped (connectors 276-5775)
+name:^V5 Battery Cable | 276-4817 | 36.99 | 3 | each | V5 Power Cable Assortment (180, 300, 500 mm)
 
 # ---- pneumatics (V5)
 ^(PNMT|PSTN)-25mm | 276-8642 | 23.99 | 1  | each | V5 Dual Acting Cylinder, 25mm Stroke

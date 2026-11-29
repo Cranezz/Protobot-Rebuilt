@@ -40,6 +40,7 @@ namespace Protobot.Motion {
         public readonly List<TubeNode> nodes = new();
         // V2: what a wire (Wire, a tube of another kind) changes.
         public virtual float WeightPerInch => GramsPerInch;
+        protected virtual float WeightNow => Length * WeightPerInch;   // V2 (build 116): a stock cable weighs its whole length
         public virtual string Title => "Pneumatic tubing";
         public virtual string Describe(float length) => Inch.Format(Mathf.Round(length * 8f) / 8f) + " of 4 mm tubing";
         /// <summary>How smoothly it bends round its points (the radius of each bend; legs too short for it get less):
@@ -182,7 +183,7 @@ namespace Protobot.Motion {
             parsedToken = token;
             parsedBend = Mathf.Abs(bendRadius - BendRadius) < 1e-4f ? null : F(bendRadius);
             Dynamics.SetToken(gameObject, "tubebend", parsedBend);
-            if (TryGetComponent(out Parts_List.PartName partName)) partName.weightInGrams = Length * WeightPerInch;
+            if (TryGetComponent(out Parts_List.PartName partName)) partName.weightInGrams = WeightNow;
         }
 
         /// <summary>Its route (nodes already on their parts), then saves it.</summary>

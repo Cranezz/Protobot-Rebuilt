@@ -165,7 +165,7 @@ namespace Protobot.Motion {
         private static void TailPoints(TieShape shape, ZipTieKind kind) {
             shape.tailLine.Clear();
             var headCenter = shape.headAt + shape.outward * (kind.thick / 2f + kind.head.y / 2f - kind.thick * 0.6f);
-            var p = headCenter + shape.outward * (kind.head.y / 2f - kind.thick) - shape.along * (kind.head.z * 0.18f);
+            var p = headCenter + shape.outward * (kind.head.y / 2f - kind.thick) + shape.along * SlotOffset(kind);
             var start = (shape.outward * 0.97f - shape.along * 0.24f).normalized;
             var curled = (shape.outward * 0.85f - shape.along * 0.53f).normalized;
             var n = Mathf.Clamp(Mathf.CeilToInt(shape.tail / 0.2f), 2, 24);
@@ -321,9 +321,10 @@ namespace Protobot.Motion {
                 }
                 walked += seg;
             }
-            // The head: a block on the outside of the strap, its corners rounded off.
+            // The head (V2, build 116: modelled as the real one): a block with rounded corners and a rounded top edge on
+            // the outside of the strap, the strap's slot open in its top.
             var headCenter = shape.headAt - origin + shape.outward * (kind.thick / 2f + kind.head.y / 2f - kind.thick * 0.6f);
-            Box(vertices, normals, triangles, headCenter, shape.along, loop.normal, shape.outward, new Vector3(kind.head.z, kind.head.x, kind.head.y), 0.22f);
+            HeadMesh(vertices, normals, triangles, headCenter, shape.along, loop.normal, shape.outward, kind);
             if (shape.tail > 0f && shape.tailLine.Count > 1) {
                 // V2 (build 115): an intake flap: the tail left long, cut square at its end, its teeth on one face.
                 var tl = shape.tailLine;
@@ -349,11 +350,11 @@ namespace Protobot.Motion {
                 }
             }
             else {
-                // The tail, cut off flush: a short stub of strap standing out of the top of the head, cut square.
-                var stub = headCenter + shape.outward * (kind.head.y / 2f + kind.thick * 0.35f) - shape.along * (kind.head.z * 0.18f);
-                var tilt = (shape.outward * 0.94f - shape.along * 0.34f).normalized;
-                var stubAlong = Vector3.Cross(loop.normal, tilt).normalized;
-                Box(vertices, normals, triangles, stub, stubAlong, loop.normal, tilt, new Vector3(kind.thick, kind.width, kind.thick * 0.9f), 0f);
+                // The tail, cut off flush: the strap's cut end in the slot, level with the top of the head.
+                var slot = headCenter + shape.along * SlotOffset(kind);
+                var depth = kind.head.y * 0.5f;
+                Box(vertices, normals, triangles, slot + shape.outward * (kind.head.y / 2f - 0.004f - depth / 2f), shape.along, loop.normal, shape.outward,
+                    new Vector3(kind.thick, kind.width * 0.98f, depth), 0f);
             }
             mesh.indexFormat = vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
             mesh.SetVertices(vertices);
@@ -378,6 +379,121 @@ namespace Protobot.Motion {
             }
             if (mesh != null) mesh.Clear();
             return (null, null);
+        }
+
+        // V2 (build 116): where the strap's slot is along the head (from its middle): toward the strap's free end.
+        private static float SlotOffset(ZipTieKind kind) => -kind.head.z * 0.16f;
+
+        // A rounded rectangle (half sizes ha along a, hb along b, corner radius r), counterclockwise, `per` points a corner.
+        private static List<Vector2> RoundedRect(float ha, float hb, float r, int per) {
+            r = Mathf.Min(r, Mathf.Min(ha, hb) * 0.95f);
+            var list = new List<Vector2>();
+            var corners = new[] { new Vector2(ha - r, hb - r), new Vector2(-ha + r, hb - r), new Vector2(-ha + r, -hb + r), new Vector2(ha - r, -hb + r) };
+            for (var c = 0; c < 4; c++)
+                for (var k = 0; k <= per; k++) {
+                    var angle = (c * 90f + k * 90f / per) * Mathf.Deg2Rad;
+                    list.Add(corners[c] + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * r);
+                }
+            return list;
+        }
+
+        /// <summary>V2 (build 116): a zip tie's head, as the real one: rounded corners, its top edge rounded over, and
+        /// the slot the strap goes through open in its top (a walls and a floor, so it reads as a hole).</summary>
+        private static void HeadMesh(List<Vector3> vertices, List<Vector3> normals, List<int> triangles, Vector3 center, Vector3 a, Vector3 b, Vector3 c, ZipTieKind kind) {
+            a.Normalize(); b.Normalize(); c.Normalize();
+            var ha = kind.head.z / 2f;
+            var hb = kind.head.x / 2f;
+            var h = kind.head.y;
+            const int Per = 4;
+            var outline = RoundedRect(ha, hb, Mathf.Min(ha, hb) * 0.45f, Per);
+            var n = outline.Count;
+            var fillet = h * 0.28f;
+            Vector3 At(Vector2 q, float up) => center + a * q.x + b * q.y + c * (up - h / 2f);
+            Vector2 Normal2(List<Vector2> loop, int i) {
+                var prev = loop[(i - 1 + loop.Count) % loop.Count];
+                var next = loop[(i + 1) % loop.Count];
+                var t = (next - prev).normalized;
+                return new Vector2(t.y, -t.x);   // (counterclockwise loop: out)
+            }
+            // rings from the bottom up: the straight side, then round the fillet to the top face (inset by the fillet)
+            const int Arc = 4;
+            var rings = new List<(float inset, float up, float lean)>();   // lean: 0 = side, 1 = straight up
+            rings.Add((0f, 0f, 0f));
+            for (var k = 0; k <= Arc; k++) {
+                var t = k * 90f / Arc * Mathf.Deg2Rad;
+                rings.Add((fillet * (1f - Mathf.Cos(t)), h - fillet + fillet * Mathf.Sin(t), t / (Mathf.PI / 2f)));
+            }
+            var start = vertices.Count;
+            var outward = new List<Vector2>();
+            for (var i = 0; i < n; i++) outward.Add(Normal2(outline, i));
+            foreach (var (inset, up, lean) in rings)
+                for (var i = 0; i < n; i++) {
+                    var q = outline[i] - outward[i] * inset;
+                    vertices.Add(At(q, up));
+                    var side = a * outward[i].x + b * outward[i].y;
+                    var angle = lean * Mathf.PI / 2f;
+                    normals.Add((side * Mathf.Cos(angle) + c * Mathf.Sin(angle)).normalized);
+                }
+            for (var r = 0; r + 1 < rings.Count; r++)
+                for (var i = 0; i < n; i++) {
+                    int p0 = start + r * n + i, p1 = start + r * n + (i + 1) % n, q0 = p0 + n, q1 = p1 + n;
+                    AddFacing(vertices, triangles, p0, p1, q1, normals[p0]);
+                    AddFacing(vertices, triangles, p0, q1, q0, normals[p0]);
+                }
+            // the top: from the top ring in to the slot's rim
+            var top = start + (rings.Count - 1) * n;
+            var slotCenter = new Vector2(SlotOffset(kind), 0f);
+            var slot = RoundedRect(kind.thick * 0.68f, kind.width * 0.54f, kind.thick * 0.2f, Per).Select(q => q + slotCenter).ToList();
+            var rim = vertices.Count;
+            foreach (var q in slot) {
+                vertices.Add(At(q, h));
+                normals.Add(c);
+            }
+            var topFlat = vertices.Count;
+            for (var i = 0; i < n; i++) {
+                vertices.Add(vertices[top + i]);
+                normals.Add(c);
+            }
+            for (var i = 0; i < n; i++) {
+                int o0 = topFlat + i, o1 = topFlat + (i + 1) % n, i0 = rim + i, i1 = rim + (i + 1) % n;
+                AddFacing(vertices, triangles, o0, o1, i1, c);
+                AddFacing(vertices, triangles, o0, i1, i0, c);
+            }
+            // the slot's walls down to its floor (the strap in it)
+            var depth = h * 0.55f;
+            var walls = vertices.Count;
+            for (var i = 0; i < n; i++) {
+                var inward = -Normal2(slot, i);
+                var wn = a * inward.x + b * inward.y;
+                vertices.Add(At(slot[i], h));
+                normals.Add(wn);
+                vertices.Add(At(slot[i], h - depth));
+                normals.Add(wn);
+            }
+            for (var i = 0; i < n; i++) {
+                int t0 = walls + i * 2, b0 = t0 + 1, t1 = walls + (i + 1) % n * 2, b1 = t1 + 1;
+                AddFacing(vertices, triangles, t0, b0, b1, normals[t0]);
+                AddFacing(vertices, triangles, t0, b1, t1, normals[t0]);
+            }
+            var floor = vertices.Count;
+            foreach (var q in slot) {
+                vertices.Add(At(q, h - depth));
+                normals.Add(c);
+            }
+            for (var i = 1; i + 1 < n; i++) AddFacing(vertices, triangles, floor, floor + i, floor + i + 1, c);
+            // the bottom
+            var bottom = vertices.Count;
+            foreach (var q in outline) {
+                vertices.Add(At(q, 0f));
+                normals.Add(-c);
+            }
+            for (var i = 1; i + 1 < n; i++) AddFacing(vertices, triangles, bottom, bottom + i, bottom + i + 1, -c);
+        }
+
+        // A triangle wound to face along `normal`.
+        private static void AddFacing(List<Vector3> vertices, List<int> triangles, int i0, int i1, int i2, Vector3 normal) {
+            if (Vector3.Dot(Vector3.Cross(vertices[i1] - vertices[i0], vertices[i2] - vertices[i0]), normal) >= 0f) triangles.AddRange(new[] { i0, i1, i2 });
+            else triangles.AddRange(new[] { i0, i2, i1 });
         }
 
         // A box (size along x, y, z = a, b, c axes) with its edges along a cut off by `bevel` of the smaller side.

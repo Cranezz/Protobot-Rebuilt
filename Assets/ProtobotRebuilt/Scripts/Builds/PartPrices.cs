@@ -92,6 +92,8 @@ namespace Protobot.Builds {
                 case "inches": {
                     // V2 (build 88): a string's length to cut (it can take more than one piece of stock)
                     if (part != null && part.TryGetComponent(out Motion.StringLine line) && rule.stockA > 0f) return line.CutLength / rule.stockA;
+                    // V2 (build 116): a custom smart cable's share of the cable stock
+                    if (part != null && part.TryGetComponent(out Motion.Wire wire) && rule.stockA > 0f) return wire.CableLength / rule.stockA;
                     var length = Number(parts.Last());
                     return length > 0f && rule.stockA > 0f ? Mathf.Min(1f, length / rule.stockA) : 1f;
                 }

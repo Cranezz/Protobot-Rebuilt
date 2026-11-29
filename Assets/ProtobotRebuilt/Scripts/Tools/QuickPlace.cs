@@ -117,7 +117,8 @@ namespace Protobot.Tools {
             // V2: over a free port of the brain, a motor or a sensor: "E  Place wiring", E runs a cable from it.
             var wirePort = port == null ? HoverWirePort() : null;
             if (wirePort != null) {
-                Interface.KeyHint.Show(Keybinds.Label("PlaceTubing"), "Place wiring" + (wirePort.brain ? " (" + wirePort.label.Replace("Port ", "port ") + ")" : ""));
+                Interface.KeyHint.Show(Keybinds.Label("PlaceTubing"), (wirePort.kind == Motion.WireKind.Power ? "Place battery cable" : "Place wiring")
+                                                                     + (wirePort.brain && wirePort.kind != Motion.WireKind.Power ? " (" + wirePort.label.Replace("Port ", "port ") + ")" : ""));
                 Ring(wirePort.Position);   // which socket it means (the brain's are 0.35" apart)
                 if (Keybinds.Pressed("PlaceTubing")) {
                     Motion.TubeTool.BeginWire(wirePort.kind, wirePort);
@@ -330,7 +331,7 @@ namespace Protobot.Tools {
             var hole = HoverHole();
             if (hole != null && hole.IsEmpty && !Motion.WirePorts.IsBrain(hole.transform.parent != null ? hole.transform.parent.gameObject : null)) return null;
             var ray = MouseRay();
-            foreach (var kind in new[] { Motion.WireKind.ThreeWire }) {   // V2 (build 73): no Smart Cables to place
+            foreach (var kind in new[] { Motion.WireKind.Smart, Motion.WireKind.ThreeWire, Motion.WireKind.Power }) {   // V2 (build 116: smart and battery cables again)
                 var port = Motion.WirePorts.Under(ray, kind);
                 if (port == null) continue;
                 return port;

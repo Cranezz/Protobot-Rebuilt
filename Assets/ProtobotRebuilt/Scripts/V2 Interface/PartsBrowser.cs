@@ -788,7 +788,7 @@ namespace Protobot.Interface {
                 return;
             }
             if (node.action != null && node.action.StartsWith("wire:")) {   // V2: a cable, routed port to port
-                Motion.TubeTool.BeginWire(node.action == "wire:3W" ? Motion.WireKind.ThreeWire : Motion.WireKind.Smart);
+                Motion.TubeTool.BeginWire(node.action == "wire:3W" ? Motion.WireKind.ThreeWire : node.action == "wire:PW" ? Motion.WireKind.Power : Motion.WireKind.Smart);
                 return;
             }
             if (node.action == "ptube") {   // V2: pneumatic tubing, routed

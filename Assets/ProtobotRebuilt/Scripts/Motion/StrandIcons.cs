@@ -13,7 +13,7 @@ namespace Protobot.Motion {
             if (made.TryGetValue(action, out var texture) && texture != null) return texture;
             if (action == "ptube") texture = Tube();
             else if (action == "wire:V5") texture = Cable(false);
-            else if (action == "wire:3W") texture = Cable(true);
+            else if (action == "wire:3W" || action == "wire:PW") texture = Cable(true);
             else if (action.StartsWith("band:")) texture = Band(ElasticKind.Of(action.Substring(5)));
             else if (action == "ziptie" || action == "zipflap") texture = Tie();   // V2 (build 114; 115 flaps)
             else if (action.StartsWith("string:")) texture = Rope();   // V2 (build 88)

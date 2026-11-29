@@ -92,7 +92,7 @@ namespace Protobot.Builds {
 
             // R6 / R12 / R13: one Brain, one Battery, a Radio (VEXnet).
             var brains = parts.Where(p => global::Protobot.Game.SkillsGame.IsBrain(p.GetComponent<SavedObject>())).ToList();
-            var batteries = parts.Where(p => Id(p).StartsWith("BATT")).ToList();
+            var batteries = parts.Where(p => Id(p).StartsWith("BTRY") || Id(p).StartsWith("BATT")).ToList();   // V2 (build 116): the battery is BTRY (no battery was ever found)
             var radios = parts.Where(p => Id(p).StartsWith("RDIO")).ToList();
             var electronics = new List<string>();
             if (brains.Count != 1) electronics.Add(brains.Count == 0 ? "no V5 Brain" : brains.Count + " V5 Brains (one is allowed)");

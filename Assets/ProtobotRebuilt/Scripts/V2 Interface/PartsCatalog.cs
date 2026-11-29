@@ -360,9 +360,13 @@ namespace Protobot.Interface {
         private static void Electronics() {
             const string s = "Electronics";
             // V2: cables, routed from port to port.
-            // (build 73: V5 Smart Cables were taken out: cosmetic, and placing them lagged; builds that have some keep
-            // them. Devices take the next free port and keep it.)
+            // (build 73: V5 Smart Cables were taken out; build 116: back, remade from VEX's pictures, with VEX's lengths and
+            // the battery cable.)
             Add(Group(s, "Wiring", "MOTR",
+                new CatalogNode { section = s, name = "V5 Smart Cable", action = "wire:V5", iconType = "MOTR",
+                                  tip = "The brain to a motor or V5 sensor: click a port, put points where it runs, click the port it goes to. It takes the shortest of VEX's lengths (200-1500 mm) and folds and zip ties what's left over, or is crimped to the route (Custom)." },
+                new CatalogNode { section = s, name = "Battery cable", action = "wire:PW", iconType = "MOTR",
+                                  tip = "The V5 battery to the brain's battery port (beside port 21). VEX makes them 180, 300 and 500 mm long: nothing longer, so the battery has to be within reach." },
                 new CatalogNode { section = s, name = "3-wire cable", action = "wire:3W", iconType = "MOTR",
                                   tip = "A brain 3-wire port (A-H) to a sensor, switch or solenoid: click a port, put points where it runs, click where it goes." }));
             Add(Group(s, "Motors", "MOTR", Each(s, "MOTR", o => o + " motor")));

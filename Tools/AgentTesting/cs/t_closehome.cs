@@ -1,1 +1,1 @@
-Protobot.Online.OnlineLaunch.CloseLaunchWindow(); return "closed";
+var close = GameObject.Find("Close Button"); if (close != null) close.GetComponent<UnityEngine.UI.Button>().onClick.Invoke(); return "closed";

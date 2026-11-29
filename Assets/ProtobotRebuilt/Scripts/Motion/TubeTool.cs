@@ -30,6 +30,7 @@ namespace Protobot.Motion {
         private readonly List<TubeNode> nodes = new();   // a node with no part: local is a world point
         private GameObject preview;
         private Mesh previewMesh;
+        private WireKind? previewKind;
         private RectTransform window, body;
         private TMPro.TextMeshProUGUI readout;
         private TubeTarget target;
@@ -37,6 +38,8 @@ namespace Protobot.Motion {
         private static float radius = PneumaticTube.BendRadius;
         // V2: wiring uses this tool too (a Wire is a tube of another kind): which cable, or null for tubing.
         private WireKind? wire;
+        // V2 (build 116): a smart cable cut to its route (crimped from cable stock) instead of VEX's stock lengths.
+        private static bool customLength;
 
         /// <summary>Runs a cable from a port (or, with none, from the first port clicked).</summary>
         public static void BeginWire(WireKind kind, WirePort from = null) {
@@ -90,7 +93,7 @@ namespace Protobot.Motion {
             BuildWindow();
         }
 
-        private string Noun => wire == null ? "tubing" : wire == WireKind.Smart ? "smart cable" : "3-wire cable";
+        private string Noun => wire == null ? "tubing" : wire == WireKind.Smart ? "smart cable" : wire == WireKind.Power ? "battery cable" : "3-wire cable";
         private string EndWord => wire == null ? "fitting" : "port";
 
         private void BuildWindow() {
@@ -106,11 +109,27 @@ namespace Protobot.Motion {
             body = Ui.Rect("Body", window);
             Ui.Column(body, 8f);
             body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            Ui.Text(body, "Title", wire == null ? "Pneumatic tubing" : wire == WireKind.Smart ? "V5 Smart Cable" : "3-wire cable", Theme.FontTitle, Theme.Text, Theme.Medium).Size(-1, 28f);
-            var spec = Ui.Text(body, "Spec", wire == null ? "4 mm OD x 2.5 mm ID polyurethane (V5 kit)" : wire == WireKind.Smart ? "Flat 4-wire cable, a clear plug on each end: the brain to a motor or V5 sensor"
+            Ui.Text(body, "Title", wire == null ? "Pneumatic tubing" : Wire.TitleOf(wire.Value), Theme.FontTitle, Theme.Text, Theme.Medium).Size(-1, 28f);
+            var spec = Ui.Text(body, "Spec", wire == null ? "4 mm OD x 2.5 mm ID polyurethane (V5 kit)"
+                                  : wire == WireKind.Smart ? "Flat 4-wire cable, a clear plug on each end: the brain to a motor or V5 sensor. VEX's lengths: 200, 300, 600, 900, 1200, 1500 mm"
+                                  : wire == WireKind.Power ? "The battery to the brain's battery port. VEX's lengths: 180, 300 and 500 mm (nothing longer)"
                                   : "Black, red and white wires: a brain 3-wire port (A-H) to a sensor, switch or solenoid", Theme.FontSmall, Theme.TextDim);
             spec.textWrappingMode = TMPro.TextWrappingModes.Normal;
-            spec.Size(-1, wire == null ? 18f : 36f);
+            spec.Size(-1, wire == null ? 18f : wire == WireKind.ThreeWire ? 36f : 52f);
+            if (wire == WireKind.Smart) {
+                // V2 (build 116): VEX's stock lengths (the extra folded and zip tied) or crimped to the route
+                var lengths = Ui.Rect("Length", body);
+                Ui.Row(lengths, 10f);
+                lengths.Size(-1, 30f);
+                Ui.Text(lengths, "Label", "Length", Theme.FontSmall, Theme.TextDim).Size(46f, 28f);
+                ToolOptions.Segmented(lengths, new[] { "VEX lengths", "Custom (crimped)" }, customLength ? 1 : 0, i => {
+                    customLength = i == 1;
+                    Destroy(window.gameObject);
+                    BuildWindow();
+                    Refresh();
+                }, 118f);
+                Ui.Tip(lengths.GetChild(lengths.childCount - 1), "Cable length", null, "VEX lengths: the shortest of VEX's cables that reaches; what's left over is folded into a hank and zip tied, as teams do. Custom: cut to the route from V5 Smart Cable Stock and crimped (VEX's crimp tool).");
+            }
             readout = Ui.Text(body, "Readout", "", Theme.FontBody, Theme.Text);
             readout.textWrappingMode = TMPro.TextWrappingModes.Normal;
             readout.Size(-1, 44f);
@@ -135,12 +154,14 @@ namespace Protobot.Motion {
             if (nodes.Count == 0) {
                 readout.text = wire == null ? "Click a fitting's push-in end (or a tee's, a valve's) to start the tube there."
                     : wire == WireKind.Smart ? "Click a port on the brain, a motor or a V5 sensor to start the cable there."
+                    : wire == WireKind.Power ? "Click the battery's socket or the brain's battery port (beside port 21) to start the cable there."
                     : "Click a 3-wire port on the brain (A-H), or a sensor, switch or solenoid, to start the cable there.";
                 readout.color = Theme.TextDim;
                 return;
             }
             var line = PneumaticTube.BuildLine(World(nodes), radius);
             readout.text = (nodes.Count == 1 ? "Started. " : nodes.Count + " points, ") + Inch.Format(Mathf.Round(Strands.Length(line) * 8f) / 8f) + " so far. Put points where it should run, then click the " + EndWord + " it goes to.";
+            if (wire != null && wire != WireKind.ThreeWire) readout.text += "\n" + LengthNote(Strands.Length(line), false);
             readout.color = Theme.Text;
         }
 
@@ -199,14 +220,33 @@ namespace Protobot.Motion {
             Refresh();
         }
 
+        // V2 (build 116): the cable a route this long takes, said for the readout and the mouse.
+        private string LengthNote(float route, bool done) {
+            if (wire == null || wire == WireKind.ThreeWire) return "";
+            var mm = Wire.LengthFor(wire.Value, route, customLength && wire == WireKind.Smart ? -1 : 0);
+            if (mm < 0) return "Crimped to " + Inch.Format(Mathf.Round(Wire.Needed(wire.Value, route) * 8f) / 8f);
+            if (mm == 0) return wire == WireKind.Power ? "Too long: VEX's battery cables are 500 mm at most" : "Longer than VEX's longest (1500 mm): use Custom";
+            var extra = mm / Wire.MmPerInch - Wire.Needed(wire.Value, route);
+            return (done ? "A " : "So far a ") + mm + " mm cable" + (extra > Wire.FoldFrom ? " (" + Inch.Format(Mathf.Round(extra * 8f) / 8f) + " left over: folded and zip tied)" : "");
+        }
+
         private void Finish() {
             if (nodes.Count < 2) {
                 Interface.Interface.Say("Put down at least one more point (or click the " + EndWord + " it goes to)", false);
                 return;
             }
+            var chosen = wire == WireKind.Smart && customLength ? -1 : 0;
+            if (wire != null && wire != WireKind.ThreeWire && Wire.LengthFor(wire.Value, Strands.Length(PneumaticTube.BuildLine(World(nodes), radius)), chosen) == 0) {
+                Interface.Interface.Say(wire == WireKind.Power ? "A V5 battery cable is 500 mm (19 11/16\") at most: put the battery nearer the brain"
+                                                               : "Longer than VEX's longest smart cable (1500 mm): choose Custom (crimped) in the window", false);
+                Audio.Sounds.Play(Audio.Sounds.Error);
+                nodes.RemoveAt(nodes.Count - 1);
+                Refresh();
+                return;
+            }
             var type = PartsManager.GetPartType(wire == null ? "PTUB" : "WIRE");
             var generator = type.GetComponent<PartGenerator>();
-            if (wire != null) generator.param1.value = wire == WireKind.Smart ? "V5" : "3W";
+            if (wire != null) generator.param1.value = WirePartGenerator.Key(wire.Value);
             var start = WorldOf(nodes[0]);
             var obj = generator.Generate(start, Quaternion.identity);
             var tube = obj.GetComponent<PneumaticTube>();
@@ -218,6 +258,7 @@ namespace Protobot.Motion {
                 return c;
             }).ToList();
             tube.Set(route);
+            if (tube is Wire made && chosen != 0) made.SetLength(chosen);   // V2 (build 116)
             StateSystem.AddElement(new ObjectElement(obj) { existing = false });
             StateSystem.AddState(new State(new List<IElement> { new ObjectElement(obj), new PneumaticTube.TubeElement(tube) }));
             Audio.Sounds.Play(Audio.Sounds.Clack);
@@ -242,15 +283,24 @@ namespace Protobot.Motion {
             if (wire != null && line.Count >= 2) {
                 // A cable: drawn as it will be (flat, or three wires), with its plugs in the ports it's in.
                 var renderer = preview.GetComponent<MeshRenderer>();
-                if (renderer.sharedMaterials.Length != 4) renderer.sharedMaterials = Wire.Materials(wire.Value);
+                if (previewKind != wire) {
+                    renderer.sharedMaterials = Wire.Materials(wire.Value);
+                    previewKind = wire;
+                }
                 preview.transform.position = line[0];
                 Vector3? start = null, end = null;
                 Vector3 startOut = default, startUp = default, endOut = default, endUp = default;
                 if (route.Count > 0 && route[0].kind == TubeNode.Port) start = PlugAt(route[0], world[0], out startOut, out startUp);
                 if (route.Count > 1 && route[^1].kind == TubeNode.Port) end = PlugAt(route[^1], world[^1], out endOut, out endUp);
+                // (the left-over cable folded in once it ends in a port: as it will be made)
+                var extra = 0f;
+                if (end != null && wire != WireKind.ThreeWire) {
+                    var mm = Wire.LengthFor(wire.Value, Strands.Length(line), customLength && wire == WireKind.Smart ? -1 : 0);
+                    if (mm > 0) extra = mm / Wire.MmPerInch - Wire.Needed(wire.Value, Strands.Length(line));
+                }
                 Wire.BuildMesh(previewMesh, line, wire.Value, line[0], start, startOut, startUp, end, endOut, endUp,
                                route.Count > 0 && route[0].kind == TubeNode.Port && WirePorts.IsBrain(route[0].part),
-                               route.Count > 1 && route[^1].kind == TubeNode.Port && WirePorts.IsBrain(route[^1].part));
+                               route.Count > 1 && route[^1].kind == TubeNode.Port && WirePorts.IsBrain(route[^1].part), extra);
             }
             else if (line.Count >= 2) {
                 var v = new List<Vector3>();
@@ -274,6 +324,7 @@ namespace Protobot.Motion {
             var length = Strands.Length(line);
             var label = target.what + (nodes.Count > 0 ? "\n" + Inch.Format(Mathf.Round(length * 8f) / 8f) + " of " + Noun : "");
             if (nodes.Count > 0) label += target.kind == TubeNode.Port && wire != null ? "\nClick: plug it in and finish" : target.kind == TubeNode.Port ? "\nClick: push it in and finish" : "\nClick or Enter: put a point here";
+            if (nodes.Count > 0 && wire != null && wire != WireKind.ThreeWire) label += "\n" + LengthNote(length, target.kind == TubeNode.Port);   // V2 (build 116)
             Overlay.MouseText(label, Color.white);
         }
 
