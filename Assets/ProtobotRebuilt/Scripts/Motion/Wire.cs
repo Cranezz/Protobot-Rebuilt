@@ -37,10 +37,10 @@ namespace Protobot.Motion {
         }
 
         public static PlugSize Plug(WireKind kind, bool inBrain = true) => kind switch {
-            // (V2, build 119: the brain model's smart sockets, seen square on along their 45 degree axis, are about 0.25" x
-            // 0.18": its plugs are drawn to fit them)
-            WireKind.Smart => inBrain ? new PlugSize { width = 0.25f, height = 0.17f, length = 0.55f, inside = 0.3f }
-                                      : new PlugSize { width = 0.38f, height = 0.26f, length = 0.6f, inside = 0.44f },
+            // (V2, build 120: plugs fill their sockets: the brain model's openings, mapped along their 45 degree axis, are
+            // 0.31" x 0.28"; a motor's or V5 sensor's socket is 0.441" x 0.315")
+            WireKind.Smart => inBrain ? new PlugSize { width = 0.3f, height = 0.25f, length = 0.6f, inside = 0.32f }
+                                      : new PlugSize { width = 0.43f, height = 0.3f, length = 0.66f, inside = 0.44f },
             // (V2, build 118: a 1x4 receptacle housing like a Mini-Fit's, sized to the brain's and battery's headers: four
             // cavities 0.223" apart, their latch ramp beside the row; its square pegs go 0.2" into the cavities and its
             // front sits flush on the header's face, the body standing 0.55" out)
@@ -527,7 +527,7 @@ namespace Protobot.Motion {
 
         // Clear plastic (URP Lit, alpha blended), as the plugs are. V2 (build 117): less see-through, a little milky, as
         // the real plug's thick clear plastic looks (at 0.4 it was barely there).
-        private static Material ClearPlastic() => Transparent("Plug clear", new Color(0.7f, 0.74f, 0.77f, 0.62f), 0.9f);
+        private static Material ClearPlastic() => Transparent("Plug clear", new Color(0.4f, 0.43f, 0.46f, 0.84f), 0.9f);
 
         private static readonly Dictionary<string, Material> transparents = new();
 
