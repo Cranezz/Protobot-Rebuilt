@@ -22,7 +22,7 @@ namespace Protobot.Interface {
         private static NotebookPage open;
         public static bool IsOpen => open != null;
 
-        private enum Section { Pictures, Parts, Model, Instructions, Exploded }   // V2 (build 102): Exploded
+        private enum Section { Pictures, Parts, Model, Instructions, Exploded, Drawings }   // V2 (build 102): Exploded; (103) Drawings
 
         private static readonly (string name, Vector3 from)[] Angles = {
             ("Front right", new Vector3(0.8f, 0.6f, 1f)), ("Front", new Vector3(0f, 0.12f, 1f)), ("Back left", new Vector3(-0.8f, 0.6f, -1f)),
@@ -48,7 +48,7 @@ namespace Protobot.Interface {
         public static void Open() {
             if (open != null) return;
             open = PageStyle.Create("Notebook Page").gameObject.AddComponent<NotebookPage>();
-            open.section = (Section)Mathf.Clamp(PlayerPrefs.GetInt(Key + "Section", 0), 0, 4);
+            open.section = (Section)Mathf.Clamp(PlayerPrefs.GetInt(Key + "Section", 0), 0, 5);
             open.angle = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Angle", 0), 0, Angles.Length - 1);
             open.background = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Background", 0), 0, Backgrounds.Length - 1);
             open.size = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Size", 0), 0, Widths.Length - 1);
@@ -69,6 +69,7 @@ namespace Protobot.Interface {
             Motion.Highlights.Clear(HighlightKey);
             LeaveInstructions();
             LeaveExploded();
+            FreeDrawing();
             if (preview != null) {
                 preview.Release();
                 Destroy(preview);
@@ -106,11 +107,13 @@ namespace Protobot.Interface {
             if (next != Section.Pictures && picking) StopPicking(false);
             if (next != Section.Instructions) LeaveInstructions();
             if (next != Section.Exploded) LeaveExploded();
+            FreeDrawing();
             foreach (Transform child in nav) Destroy(child.gameObject);
             foreach (Transform child in card) Destroy(child.gameObject);
             image = null;
             PageStyle.NavButton(nav, "Pictures", section == Section.Pictures, () => Show(Section.Pictures));
             PageStyle.NavButton(nav, "Exploded view", section == Section.Exploded, () => Show(Section.Exploded));
+            PageStyle.NavButton(nav, "Drawings", section == Section.Drawings, () => Show(Section.Drawings));
             PageStyle.NavButton(nav, "Build instructions", section == Section.Instructions, () => Show(Section.Instructions));
             PageStyle.NavButton(nav, "Parts list", section == Section.Parts, () => Show(Section.Parts));
             PageStyle.NavButton(nav, "3D model", section == Section.Model, () => Show(Section.Model));
@@ -119,6 +122,7 @@ namespace Protobot.Interface {
             if (section == Section.Pictures) PicturesPage(content);
             else if (section == Section.Instructions) InstructionsPage(content);
             else if (section == Section.Exploded) ExplodedPage(content);
+            else if (section == Section.Drawings) DrawingPage(content);
             else if (section == Section.Parts) PartsPage(content);
             else ModelPage(content);
         }

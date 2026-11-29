@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using UnityEngine;
 
 namespace Protobot.Builds {
     // V2 (build 100): a small PDF writer for the build instructions: pages (US Letter landscape) of JPEG pictures and
@@ -42,6 +43,35 @@ namespace Protobot.Builds {
             if (current == null) NewPage();
             current.content.Append(N(gray)).Append(" g BT /").Append(bold ? "F2" : "F1").Append(' ').Append(N(size)).Append(" Tf ")
                 .Append(N(x)).Append(' ').Append(N(y)).Append(" Td (").Append(Escape(text)).Append(") Tj ET\n");
+        }
+
+        /// <summary>V2 (build 103): text turned a quarter turn (reading upward), its baseline starting at (x, y).</summary>
+        public void TextUp(string text, float x, float y, float size, bool bold = false, float gray = 0f) {
+            if (current == null) NewPage();
+            current.content.Append(N(gray)).Append(" g BT /").Append(bold ? "F2" : "F1").Append(' ').Append(N(size)).Append(" Tf 0 1 -1 0 ")
+                .Append(N(x)).Append(' ').Append(N(y)).Append(" Tm (").Append(Escape(text)).Append(") Tj ET\n");
+        }
+
+        /// <summary>V2 (build 103): about how wide Helvetica text is (digits and capitals are ~0.6 of the size, the rest less).</summary>
+        public static float TextWidth(string text, float size) {
+            var w = 0f;
+            foreach (var c in text ?? "") w += char.IsDigit(c) ? 0.556f : char.IsUpper(c) ? 0.68f : c == ' ' ? 0.278f : c is '/' or '"' or '.' or '\'' ? 0.3f : 0.5f;
+            return w * size;
+        }
+
+        /// <summary>V2 (build 103): a straight line (gray 0 black .. 1 white), dashed when <paramref name="dash"/> > 0.</summary>
+        public void Line(float x1, float y1, float x2, float y2, float width, float gray = 0f, float dash = 0f) {
+            if (current == null) NewPage();
+            current.content.Append(N(gray)).Append(" G ").Append(N(width)).Append(" w ")
+                .Append(dash > 0f ? "[" + N(dash) + " " + N(dash * 0.7f) + "] 0 d " : "[] 0 d ")
+                .Append(N(x1)).Append(' ').Append(N(y1)).Append(" m ").Append(N(x2)).Append(' ').Append(N(y2)).Append(" l S\n");
+        }
+
+        /// <summary>V2 (build 103): a filled triangle (an arrowhead).</summary>
+        public void Triangle(Vector2 a, Vector2 b, Vector2 c, float gray = 0f) {
+            if (current == null) NewPage();
+            current.content.Append(N(gray)).Append(" g ").Append(N(a.x)).Append(' ').Append(N(a.y)).Append(" m ").Append(N(b.x)).Append(' ').Append(N(b.y))
+                .Append(" l ").Append(N(c.x)).Append(' ').Append(N(c.y)).Append(" l h f\n");
         }
 
         /// <summary>A filled rectangle (gray 0 black .. 1 white).</summary>
