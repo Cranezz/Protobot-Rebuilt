@@ -2,6 +2,14 @@
 
 **Beta 2: a new layout with workspaces, an engineering notebook that builds itself, building together online, a robot inspection and mechanism check, zip ties, real VEX cables, and a steadier simulation.**
 
+## Highlights
+- **New layout**: workspaces for Build, Simulate, Code, Play and Notebook.
+- **Engineering notebook**: pictures, build instructions, videos, exploded views and drawings.
+- **Build history**: a timeline, saved versions, and the build replayed step by step.
+- **Building together**: build the same robot live with your team.
+- **Inspection and mechanism check**: the robot rules checked live, and whether your motors can do the job.
+- **Zip ties, intake flaps and real VEX cables**: smart, 3-wire and battery cables.
+
 ## A new layout
 - **Workspaces** in the middle of the top bar: **Build**, **Simulate**, **Code**, **Play** and **Notebook**. Each opens what it's for and puts the rest away.
 - **New menus**: File, Edit, **View** (grid, holes only, shadows, full screen, look at the origin) and **Robot** (devices, robot code, chains, string, plastic, inspection, mechanism check).
