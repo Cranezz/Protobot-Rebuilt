@@ -1,6 +1,6 @@
 """Makes a GitHub release easy to download from: run it after `vpk upload github` (and the Mac upload, if any).
 
-    python -I Tools/Release/tidy_release.py N            # tidy v2.0.0-beta.1.N
+    python -I Tools/Release/tidy_release.py N            # tidy v2.0.0-beta.2.N (--beta=1 for older ones)
     python -I Tools/Release/tidy_release.py N --dry-run  # show what it would do
 
 What it does:
@@ -73,7 +73,8 @@ def main():
         sys.exit(__doc__)
     build = int(args[0])
     tok = token()
-    release = call("GET", f"{API}/releases/tags/v2.0.0-beta.1.{build}", tok)
+    beta = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--beta=")), 2)
+    release = call("GET", f"{API}/releases/tags/v2.0.0-beta.{beta}.{build}", tok)
 
     mac_asset, mac_build = next((a for a in release["assets"] if a["name"] == MAC), None), None
     if mac_asset is None:   # the newest release that has a Mac app

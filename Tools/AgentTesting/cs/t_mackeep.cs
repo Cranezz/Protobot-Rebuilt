@@ -1,1 +1,1 @@
-UnityEngine.PlayerPrefs.SetInt("t_mac_keep", 1); return "keep";
+UnityEngine.PlayerPrefs.SetInt("t_mac_keep", 1); UnityEngine.PlayerPrefs.Save(); return "keep set";

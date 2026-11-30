@@ -835,7 +835,10 @@ namespace Protobot.Motion {
             MakeTrains(rotors);
             driven.Clear();   // V2: the bodies a gear train turns (Omnis: a free wheel's grip is worked out apart)
             foreach (var train in trains) foreach (var rotor in train.rotors) driven.Add(rotor.rb);
-            foreach (var wheel in omnis) if (wheel.rb != null && !driven.Contains(wheel.rb) && wheel.collider != null) RoundWheels.Register(wheel.collider);   // V2 (build 110)
+            // V2 (build 110; Beta 2: drive wheels too): omni wheels are 48-sided on a frictionless tread with the grip added
+            // by Omnis, so the floor pushing square to whichever flat they stand on rocked a loaded robot's drive wheels and
+            // kept it above HoldStill's speed: the demo robot crept 2.2" and 2.7° in 12 s standing still.
+            foreach (var wheel in omnis) if (wheel.rb != null && wheel.collider != null) RoundWheels.Register(wheel.collider);
             StillChains();
             MakeTensioners();   // V2
             MakeChainStops();   // V2
@@ -2444,6 +2447,14 @@ namespace Protobot.Motion {
         private void Omnis() {
             rolled.Clear();
             if (contacts.Count == 0) { held.Clear(); FreeRollers(); return; }
+            // V2 (Beta 2): a robot held still (HoldStill) needs no grip: its impulses, queued here, were still applied by
+            // the physics step after HoldStill zeroed the speeds, and the demo robot crept ~0.07 in/s standing still.
+            if (HeldStill) {
+                held.Clear();
+                contacts.Clear();
+                FreeRollers();
+                return;
+            }
             var total = bodies.Sum(b => b.mass);
             var touching = Mathf.Max(1, contacts.Select(c => c.collider).Distinct().Count());
             // V2: a wheel touching at several points shares its correction between them (each took half the slip:

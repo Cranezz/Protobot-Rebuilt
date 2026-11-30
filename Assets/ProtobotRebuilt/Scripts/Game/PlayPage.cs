@@ -169,12 +169,13 @@ namespace Protobot.Game {
                 FindAnyObjectByType<Builds.BuildsManager>()?.OpenBuild();
             }, 48f);
             Ui.Rect("Space", bottom).Size(-1, -1, 1f);
-            var go = Ui.Button(bottom, "Start", "Set up the field", () => Start(mode), true, 10f, Theme.FontTitle);
+            var go = Ui.Button(bottom, "Start", "Set up the field", () => SetUp(mode), true, 10f, Theme.FontTitle);
             go.Size(220f, 48f);
             go.interactable = problem == null;
         }
 
-        private void Start(SkillsGame.Mode mode) {
+        // V2 (Beta 2): not "Start": Unity took a Start with a parameter for its own and logged an error at every launch.
+        private void SetUp(SkillsGame.Mode mode) {
             var lightField = light;
             Close();
             SkillsGame.Open(Game, lightField, mode);

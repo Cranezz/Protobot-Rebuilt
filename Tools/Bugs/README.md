@@ -55,11 +55,11 @@ hand.
    `Tools > Protobot > Open Bug Report…`-style loading), fix it in the original's style (`// V2:` comments in its files,
    American spelling, inches), and play-test the exact case from the report. A bug that can't be reproduced or fixed
    safely: comment on the issue with what was found and leave it open.
-4. If anything was fixed: bump the build (`cs/t_bump.cs`), add `Release/Release v2.0 Beta 1 (build N).md` (short, user-facing:
+4. If anything was fixed: bump the build (`cs/t_bump.cs`), add `Release/Release v2.0 Beta 2 (build N).md` (short, user-facing:
    "Bug fixes:" bullets, one per issue, no personal details), build and release as in CLAUDE.md / AGENT_HANDOFF.md
    ("Build and release routine"): `bash Tools/AgentTesting/release_build.sh`, delete the
    BurstDebugInformation folder, copy the notes into the build folder as "Release notes.md", `vpk pack` (version
-   2.0.0-beta.1.N), `vpk upload github --tag v2.0.0-beta.1.N --releaseName "v2.0 Beta 1 (build N)"`, `python -I Tools/Release/tidy_release.py N` (Download table, no portable
+   2.0.0-beta.2.N), `vpk upload github --tag v2.0.0-beta.2.N --releaseName "v2.0 Beta 2 (build N)"`, `python -I Tools/Release/tidy_release.py N` (Download table, no portable
    zip), then a one-line
    post in #releases: `python -I Tools/Discord/post_release.py N --short` (the owner's rule: bug fixes get one line, the
    full notes are on GitHub; no ping). Revert the font atlases, commit (no co-author line), push
