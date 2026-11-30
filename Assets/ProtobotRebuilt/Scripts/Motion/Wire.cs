@@ -26,7 +26,7 @@ namespace Protobot.Motion {
         // ------------------------------------------------------------------ sizes
 
         // A V5 Smart Cable's flat 4-conductor cable, its edges round.
-        public const float FlatWidth = 0.16f, FlatThick = 0.06f;
+        public const float FlatWidth = 0.28f, FlatThick = 0.08f;   // V2 (build 121): nearly as wide as the plug, as VEX's (it was 0.16")
         public const float WireRadius = 0.024f;     // a 3-wire cable's wires
         public const float PowerRadius = 0.045f;    // a battery cable's wires
 
@@ -157,8 +157,10 @@ namespace Protobot.Motion {
             if (start != null) line = Trim(line, true, cutStart);
             if (end != null) line = Trim(line, false, Cut(endInBrain));
             var up0 = start != null ? startUp : Vector3.zero;
-            if (kind == WireKind.Power) line = Densify(line, FanLength + 0.1f);   // (points near the ends for the fan)
+            if (kind == WireKind.Power) line = Densify(line, FanLength + 0.1f, 0.05f);   // (points near the ends for the fan)
+            line = Densify(line, float.MaxValue, 0.25f);   // V2 (build 121): points all along it, so its twist is smooth
             var sides = Sides(line, up0);
+            if (end != null) TwistTo(line, sides, endUp);   // V2 (build 121): meet the far plug square too
             // V2 (build 117): a battery cable past VEX's longest: the rest in see-through red
             var over = kind == WireKind.Power && Strands.Length(world) > MaxRoute(kind) + 0.01f;
             if (kind == WireKind.Smart) Flat(line, sides, FlatWidth, FlatThick, vertices, normals, subs[Cable]);
@@ -209,15 +211,15 @@ namespace Protobot.Motion {
         /// <summary>V2 (build 118): the battery header's cavities apart, and how far from a plug its wires close up.</summary>
         public const float PowerPitch = 0.223f, FanLength = 0.7f;
 
-        // The line with points every 0.05" within `reach` of either end (straight runs have only their ends).
-        private static List<Vector3> Densify(List<Vector3> line, float reach) {
+        // The line with points every `step` within `reach` of either end (straight runs have only their ends).
+        private static List<Vector3> Densify(List<Vector3> line, float reach, float step) {
             if (line.Count < 2) return line;
             var total = Strands.Length(line);
             var result = new List<Vector3> { line[0] };
             var gone = 0f;
             for (var i = 1; i < line.Count; i++) {
                 var seg = Vector3.Distance(line[i - 1], line[i]);
-                var steps = Mathf.CeilToInt(seg / 0.05f);
+                var steps = Mathf.CeilToInt(seg / step);
                 for (var k = 1; k < steps; k++) {
                     var at = gone + seg * k / steps;
                     if (at < reach || at > total - reach) result.Add(Vector3.Lerp(line[i - 1], line[i], (float)k / steps));
@@ -307,6 +309,26 @@ namespace Protobot.Motion {
             if (result.Count < 2) result = list.Skip(list.Count - 2).ToList();
             if (!atStart) result.Reverse();
             return result;
+        }
+
+        /// <summary>V2 (build 121): turns the cable's sideways directions a little more at each point along it (the most
+        /// at its far end) so it arrives with its width along the far plug's long side, as a flat cable twists between two
+        /// plugs (half a turn either way is the same for a symmetric cable: the smaller twist is taken).</summary>
+        private static void TwistTo(List<Vector3> line, List<Vector3> sides, Vector3 endUp) {
+            var n = line.Count;
+            if (n < 2 || endUp.sqrMagnitude < 1e-8f) return;
+            var lastTangent = Strands.Tangent(line, n - 1, false);
+            var want = Vector3.ProjectOnPlane(endUp, lastTangent);
+            if (want.sqrMagnitude < 1e-8f) return;
+            var angle = Vector3.SignedAngle(sides[n - 1], want.normalized, lastTangent);
+            if (angle > 90f) angle -= 180f;
+            else if (angle < -90f) angle += 180f;
+            if (Mathf.Abs(angle) < 0.5f) return;
+            var along = new float[n];
+            for (var i = 1; i < n; i++) along[i] = along[i - 1] + Vector3.Distance(line[i - 1], line[i]);
+            var total = Mathf.Max(1e-5f, along[n - 1]);
+            for (var i = 1; i < n; i++)
+                sides[i] = Quaternion.AngleAxis(angle * along[i] / total, Strands.Tangent(line, i, false)) * sides[i];
         }
 
         // The cable's sideways direction along its line, carried smoothly from its first end's plug.
@@ -456,7 +478,7 @@ namespace Protobot.Motion {
                 var k = size.width / 0.38f;
                 var h = size.height / 2f;
                 RoundBox(front, back - outward * (0.07f * k), up, size.width, size.height, 0.03f * k, v, n, subs[Body]);
-                RoundBox(back - outward * (0.07f * k), back, up, size.width * 0.82f, size.height * 0.78f, 0.03f * k, v, n, subs[Body]);
+                RoundBox(back - outward * (0.07f * k), back, up, Mathf.Max(size.width * 0.82f, FlatWidth + 0.02f), size.height * 0.78f, 0.03f * k, v, n, subs[Body]);
                 var latchFrom = front + outward * (0.05f * k) + side * h;
                 var latchTo = back - outward * (0.12f * k) + side * (h + 0.075f * k);
                 RoundBox(latchFrom, latchTo, up, size.width * 0.42f, 0.035f * k, 0.012f * k, v, n, subs[Body]);
