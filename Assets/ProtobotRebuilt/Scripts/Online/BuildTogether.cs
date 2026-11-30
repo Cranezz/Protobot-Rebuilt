@@ -129,6 +129,7 @@ namespace Protobot.Online {
                         [MatchSessions.VersionKey] = new(BuildInfo.Display, VisibilityPropertyOptions.Public),
                     },
                 }.WithRelayNetwork();
+                await MatchSessions.ClearStale(SessionType);   // V2 (Beta 2): a session left over from before
                 var session = await MultiplayerService.Instance.CreateSessionAsync(options);
                 var bt = Start(session);
                 bt.Seat = 0;
@@ -156,6 +157,7 @@ namespace Protobot.Online {
             if (!await OnlineServices.Start()) return OnlineServices.Problem;
             Prepare();
             try {
+                await MatchSessions.ClearStale(SessionType);   // V2 (Beta 2): a session left over from before
                 var session = await MultiplayerService.Instance.JoinSessionByCodeAsync(MatchSessions.CleanCode(code), new JoinSessionOptions { Type = SessionType });
                 var build = session.Properties.TryGetValue(MatchSessions.BuildKey, out var b) && int.TryParse(b.Value, out var n) ? n : 0;
                 if (build != BuildInfo.Build) {
@@ -216,6 +218,9 @@ namespace Protobot.Online {
         private void OnRemoved() {
             if (Current != this) return;
             Stop();
+            // V2 (Beta 2): a dropped connection ended it here but the multiplayer service still held the session: let go
+            // of it (sharing or joining again was refused: "already registered")
+            _ = MatchSessions.ClearStale(SessionType);
             Interface.Interface.Say(removedReason ?? (Seat == 0 ? "The shared build ended." : "The host stopped sharing. The build stays open here as an unsaved copy."), false);
         }
 

@@ -124,6 +124,31 @@ namespace Protobot.Online {
             public bool autonomous = PlayerPrefs.GetInt("V2.Online.Autonomous", 1) == 1;   // V2 (Phase 9): robot code runs it
         }
 
+        /// <summary>V2 (Beta 2): lets go of a session of this type the multiplayer service still holds from before (a
+        /// shared build whose connection dropped, a match left while offline). It allows one session per type, so a
+        /// leftover one refused every later share or join: "A session for type: build is already registered" (a
+        /// player's report). Its own Leave throws when the lobby is already gone and then keeps it: it's forgotten
+        /// locally then.</summary>
+        public static async Task ClearStale(string type) {
+            var service = MultiplayerService.Instance;
+            if (service == null || !service.Sessions.TryGetValue(type, out var stale) || stale == null) return;
+            ActionLog.Write("online", "letting go of an old " + type + " session (" + stale.Id + ")");
+            try {
+                if (stale.IsHost) await stale.AsHost().DeleteAsync();
+                else await stale.LeaveAsync();
+            }
+            catch (Exception e) { Debug.LogWarning("[Online] Leaving an old " + type + " session: " + e.Message); }
+            if (!service.Sessions.ContainsKey(type)) return;
+            try {
+                const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                var manager = service.GetType().GetField("m_SessionManager", Any)?.GetValue(service);
+                var sessions = manager?.GetType().GetProperty("Sessions", Any)?.GetValue(manager) as System.Collections.IDictionary;
+                sessions?.Remove(type);
+                if (service.Sessions.ContainsKey(type)) Debug.LogWarning("[Online] An old " + type + " session couldn't be let go of");
+            }
+            catch (Exception e) { Debug.LogWarning("[Online] Forgetting an old " + type + " session: " + e.Message); }
+        }
+
         public static async Task<string> Host(HostOptions o) {
             if (!AgeCheck.Ready) return AgeCheck.NotReady;
             if (!await OnlineServices.Start()) return OnlineServices.Problem;
@@ -151,6 +176,7 @@ namespace Protobot.Online {
                     },
                     PlayerProperties = MyProperties(0),
                 }.WithRelayNetwork();
+                await ClearStale(SessionType);   // V2 (Beta 2)
                 var session = await MultiplayerService.Instance.CreateSessionAsync(options);
                 Use(session);
                 ActionLog.Write("online", "hosting \"" + session.Name + "\" code " + session.Code + " (" + session.Id + ")");
@@ -167,6 +193,7 @@ namespace Protobot.Online {
             if (!AgeCheck.Ready) return AgeCheck.NotReady;
             if (!await OnlineServices.Start()) return OnlineServices.Problem;
             await Leave(null);
+            await ClearStale(SessionType);   // V2 (Beta 2)
             SayWhoIAm();
             try {
                 var options = new JoinSessionOptions { Type = SessionType, Password = string.IsNullOrEmpty(password) ? null : password, PlayerProperties = MyProperties(-1) };
