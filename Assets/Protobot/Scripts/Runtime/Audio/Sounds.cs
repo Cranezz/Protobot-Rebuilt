@@ -11,7 +11,7 @@ namespace Protobot.Audio
     {
         const int Rate = 44100;
 
-        static AudioClip air, motorLoop, motorStrain, fanfare, saw, drill, spray, clack, tick, error, pop, pickup, release, metalHit, plasticHit, trash, freeze;
+        static AudioClip intro, air, motorLoop, motorStrain, fanfare, saw, drill, spray, clack, tick, error, pop, pickup, release, metalHit, plasticHit, trash, freeze;
 
         // ---------------------------------------------------------------- tools
 
@@ -93,6 +93,40 @@ namespace Protobot.Audio
         });
 
         // ---------------------------------------------------------------- interface
+
+        /// <summary>V2 (Beta 2): the intro, under its picture (the gear spinning in, settling at 1.35 s, the name at 1.9 s):
+        /// a soft airy rise, a low thump and a warm bell chord as the gear lands (D, F#, A, D), one high note for the
+        /// name, and a quiet pad fading under the menu. It replaced the motor's whine, which players found grating.</summary>
+        public static AudioClip Intro => intro ??= MakeIntro();
+
+        static AudioClip MakeIntro()
+        {
+            var low = 0f;
+            return Make("Intro", 3.9f, (t, noise) =>
+            {
+                // the rise: filtered noise swelling up to the landing
+                low += (noise.White() - low) * 0.045f;
+                var rise = Mathf.Clamp01((t - 0.15f) / 1.1f);
+                var air = low * rise * rise * Mathf.Clamp01((1.42f - t) / 0.12f) * 0.55f;
+                float Bell(float f, float start, float decay) {
+                    var local = t - start;
+                    if (local < 0f) return 0f;
+                    var envelope = Mathf.Clamp01(local / 0.006f) * Mathf.Exp(-local * decay);
+                    return (Mathf.Sin(local * Mathf.PI * 2f * f) + 0.28f * Mathf.Sin(local * Mathf.PI * 4.01f * f) + 0.08f * Mathf.Sin(local * Mathf.PI * 6.03f * f)) * envelope;
+                }
+                var land = t - 1.35f;
+                var thump = land < 0f ? 0f : Mathf.Sin(land * Mathf.PI * 2f * (70f + 40f * Mathf.Exp(-land * 30f))) * Mathf.Exp(-land * 14f) * 0.9f;
+                var chord = 0.5f * (Bell(293.66f, 1.35f, 1.6f) + Bell(369.99f, 1.37f, 1.7f) + Bell(440f, 1.39f, 1.8f) + 0.7f * Bell(587.33f, 1.41f, 2f));
+                var name = 0.35f * Bell(1174.66f, 1.9f, 2.6f);
+                // the pad: D and A, in slowly, out with the intro
+                var pad = 0f;
+                if (t > 1.3f) {
+                    var p = Mathf.Clamp01((t - 1.3f) / 0.8f) * Mathf.Clamp01((3.9f - t) / 1.2f);
+                    pad = (Mathf.Sin(t * Mathf.PI * 2f * 146.83f) + 0.6f * Mathf.Sin(t * Mathf.PI * 2f * 220f) + 0.3f * Mathf.Sin(t * Mathf.PI * 2f * 293.66f)) * p * 0.22f;
+                }
+                return (air + thump + chord + name + pad) * 0.2f;
+            });
+        }
 
         /// <summary>V2: a badge earned: three bright rising notes and a held chord (C, E, G, then C-E-G-C).</summary>
         public static AudioClip Fanfare => fanfare ??= Make("Fanfare", 1.1f, (t, noise) =>

@@ -147,6 +147,10 @@ namespace Protobot.Motion {
             // of the train's turn), and the way its first rotor can't turn (a ratchet: +1 / -1, 0 free).
             public readonly List<(Rigidbody rb, Rigidbody frame, Vector3 axisLocal, float k)> sliders = new();
             public int blocked;
+            // V2 (Beta 2): hold mode keeps the place it stopped at (its first rotor's turn in its frame then)
+            public bool held;
+            public Quaternion heldRel;
+            public float holdAim;
         }
 
         private class Slide {
@@ -961,6 +965,89 @@ namespace Protobot.Motion {
 
         private const float NearGap = 0.1f;
 
+        private static readonly Dictionary<Mesh, List<Bounds>> profileBoxes = new();
+        internal static bool ProfileBoxesOff;   // tests
+
+        /// <summary>V2 (Beta 2): boxes (in the mesh's own space) filling a long part's cross-section, run the part's whole
+        /// length: its end faces' outline on a fine grid, merged into rectangles. Null when the part isn't long (2.5x
+        /// its width), its cross-section is mostly solid already (a hull fits it), or it would take more than 8.</summary>
+        private static List<Bounds> ProfileBoxes(Mesh mesh) {
+            if (profileBoxes.TryGetValue(mesh, out var cached)) return cached;
+            List<Bounds> result = null;
+            try { result = MakeProfileBoxes(mesh); }
+            catch (System.Exception e) { Debug.LogWarning("[Sim] Profile boxes for " + mesh.name + ": " + e.Message); }
+            profileBoxes[mesh] = result;
+            return result;
+        }
+
+        private static List<Bounds> MakeProfileBoxes(Mesh mesh) {
+            var b = mesh.bounds;
+            var size = b.size;
+            var axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+            int u = (axis + 1) % 3, v = (axis + 2) % 3;
+            if (size[axis] < 2.5f * Mathf.Max(size[u], size[v])) return null;
+            var vertices = mesh.vertices;
+            var triangles = mesh.triangles;
+            // the end faces: triangles square to the long axis (none: every triangle, projected)
+            var ends = new List<int>();
+            for (var t = 0; t < triangles.Length; t += 3) {
+                var n = Vector3.Cross(vertices[triangles[t + 1]] - vertices[triangles[t]], vertices[triangles[t + 2]] - vertices[triangles[t]]);
+                if (n.sqrMagnitude > 1e-12f && Mathf.Abs(n.normalized[axis]) > 0.95f) ends.Add(t);
+            }
+            if (ends.Count == 0) for (var t = 0; t < triangles.Length; t += 3) ends.Add(t);
+            var cell = Mathf.Max(0.008f, Mathf.Min(size[u], size[v]) / 40f);
+            int nu = Mathf.Clamp(Mathf.CeilToInt(size[u] / cell), 1, 400), nv = Mathf.Clamp(Mathf.CeilToInt(size[v] / cell), 1, 400);
+            var grid = new bool[nu, nv];
+            float U0 = b.min[u], V0 = b.min[v];
+            foreach (var t in ends) {
+                Vector2 P(int k) => new(vertices[triangles[t + k]][u], vertices[triangles[t + k]][v]);
+                Vector2 a = P(0), c = P(1), d = P(2);
+                var area = (c.x - a.x) * (d.y - a.y) - (d.x - a.x) * (c.y - a.y);
+                if (Mathf.Abs(area) < 1e-12f) continue;
+                int i0 = Mathf.Max(0, Mathf.FloorToInt((Mathf.Min(a.x, c.x, d.x) - U0) / cell)), i1 = Mathf.Min(nu - 1, Mathf.FloorToInt((Mathf.Max(a.x, c.x, d.x) - U0) / cell));
+                int j0 = Mathf.Max(0, Mathf.FloorToInt((Mathf.Min(a.y, c.y, d.y) - V0) / cell)), j1 = Mathf.Min(nv - 1, Mathf.FloorToInt((Mathf.Max(a.y, c.y, d.y) - V0) / cell));
+                for (var i = i0; i <= i1; i++)
+                    for (var j = j0; j <= j1; j++) {
+                        var p = new Vector2(U0 + (i + 0.5f) * cell, V0 + (j + 0.5f) * cell);
+                        float w0 = (c.x - a.x) * (p.y - a.y) - (p.x - a.x) * (c.y - a.y);
+                        float w1 = (d.x - c.x) * (p.y - c.y) - (p.x - c.x) * (d.y - c.y);
+                        float w2 = (a.x - d.x) * (p.y - d.y) - (p.x - d.x) * (a.y - d.y);
+                        if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)) grid[i, j] = true;
+                    }
+            }
+            var filled = 0;
+            foreach (var g in grid) if (g) filled++;
+            if (filled == 0 || filled > 0.7f * nu * nv) return null;
+            // greedy rectangles
+            var used = new bool[nu, nv];
+            var boxes = new List<Bounds>();
+            for (var j = 0; j < nv; j++)
+                for (var i = 0; i < nu; i++) {
+                    if (!grid[i, j] || used[i, j]) continue;
+                    var w = 1;
+                    while (i + w < nu && grid[i + w, j] && !used[i + w, j]) w++;
+                    var h = 1;
+                    while (j + h < nv) {
+                        var full = true;
+                        for (var k = i; k < i + w; k++) if (!grid[k, j + h] || used[k, j + h]) { full = false; break; }
+                        if (!full) break;
+                        h++;
+                    }
+                    for (var k = i; k < i + w; k++) for (var m = j; m < j + h; m++) used[k, m] = true;
+                    if (w * h < 3) continue;   // (specks: a burr on the outline)
+                    var center = b.center;
+                    center[u] = U0 + (i + w / 2f) * cell;
+                    center[v] = V0 + (j + h / 2f) * cell;
+                    var s = Vector3.zero;
+                    s[axis] = size[axis];
+                    s[u] = w * cell;
+                    s[v] = h * cell;
+                    boxes.Add(new Bounds(center, s));
+                    if (boxes.Count > 8) return null;
+                }
+            return boxes.Count >= 2 ? boxes : null;
+        }
+
         // V2 (build 88): the colliders of loose game elements in the build (Cups, Pins...: SkillsGame.IsGameElement).
         private readonly HashSet<Collider> elementColliders = new();
 
@@ -1497,6 +1584,20 @@ namespace Protobot.Motion {
                         elementColliders.Add(wall);
                     }
                     rb.maxDepenetrationVelocity = 25f;
+                    body.colliders++;
+                    continue;
+                }
+                // V2 (Beta 2): a long part with an open profile (a C-channel, angle, U-channel, rail) collides as boxes
+                // along its cross-section (web and flanges) instead of one hull, which filled the U: game pieces pushed
+                // into an intake ended up inside a "solid" channel and stuck there.
+                if (!ProfileBoxesOff && kind == WheelKind.None && BogieOf(node) == null && ProfileBoxes(filter.sharedMesh) is { } boxes) {
+                    foreach (var b in boxes) {
+                        var box = shape.AddComponent<BoxCollider>();
+                        box.center = b.center;
+                        box.size = b.size;
+                        box.contactOffset = 0.02f;
+                        box.sharedMaterial = Material(0.35f);
+                    }
                     body.colliders++;
                     continue;
                 }
@@ -2197,6 +2298,8 @@ namespace Protobot.Motion {
         private const int StillSteps = 24;                      // 0.1 s at 240 steps a second
         private int stillFor;
         internal static bool HoldStillOff;                      // tests compare with and without
+        internal static float HeldRate = 4f;   // V2 (Beta 2): a held train's speed back to where it stopped, per radian off
+        internal static bool HeldOff;          // tests: hold mode without keeping its place
 
         /// <summary>V2: the robot is being held still (HoldStill): its free tracking wheels don't roll.</summary>
         private bool HeldStill => !HoldStillOff && stillFor >= StillSteps;
@@ -2297,6 +2400,22 @@ namespace Protobot.Motion {
             // it slowly: a robot standing still crept ~0.07"/s.
             var stopped = train.motors.Count > 0 && train.motors.All(m => Mathf.Abs(m.motor.Command) < 0.001f);
             var hold = stopped && train.motors.Any(m => Controls.Hold(m.motor.gameObject));
+            // V2 (Beta 2): how far a held train has turned since it stopped: it's turned back (a hold that only took
+            // the speed away let an arm sag ~0.25°/s under its weight until it lay on the robot and wedged there, so
+            // its motor then did nothing: "motors don't work in Simulate").
+            var heldError = 0f;
+            if (hold && !HeldOff && train.rotors.Count > 0 && train.rotors[0].rb != null) {
+                var (rb0, frame0, axis0, _, k0) = train.rotors[0];
+                var rel = (frame0 != null ? Quaternion.Inverse(frame0.rotation) : Quaternion.identity) * rb0.rotation;
+                if (!train.held) {
+                    train.held = true;
+                    train.heldRel = rel;
+                }
+                (Quaternion.Inverse(train.heldRel) * rel).ToAngleAxis(out var angle, out var turnAxis);
+                if (angle > 180f) angle -= 360f;
+                if (Mathf.Abs(k0) > 1e-6f) heldError = angle * Mathf.Deg2Rad * Vector3.Dot(turnAxis, axis0.normalized) / k0;
+            }
+            else train.held = false;
             // V2: brake mode stops the motor actively (up to its full torque while it still turns, fading to the
             // gearbox's static hold as it stops): a brake that pulled only in proportion to the speed (shorted windings
             // alone) faded as the robot slowed, and a robot let go of mid-turn kept turning for 2 s (8-25° more).
@@ -2323,7 +2442,9 @@ namespace Protobot.Motion {
                 DriveHinges(train, aim, b, most);
                 next = train.blocked != 0 && Mathf.Sign(speed) == train.blocked ? 0f : speed;
             } else {
-                Hold(train, stopped ? (hold ? most : most * brake) : 0f);
+                // (held: its hinges' drives creep it back to where it stopped, solved by the physics with the robot:
+                // setting the rotors' speed here kicked the robot through the motor's rotor inertia)
+                Hold(train, stopped ? (hold ? most : most * brake) : 0f, hold ? Mathf.Clamp(-heldError * HeldRate, -2f, 2f) : 0f);
                 next = (inertia * speed + a * dt) / (inertia + b * dt);
             }
             // V2: hold mode (Controls.Hold): not driven, its motors stop the train where it is (up to their stall torque).
@@ -2398,14 +2519,18 @@ namespace Protobot.Motion {
         }
 
         // V2: the train's hinges hold up to this torque at the motors (each shares it by its ratio).
-        private static void Hold(Train train, float torque) {
-            if (Mathf.Abs(torque - train.holding) < 1e-3f * Mathf.Max(1f, torque)) return;
+        // V2 (Beta 2): `aim`: the train's speed the drives aim at (a held train creeping back to where it stopped).
+        private static void Hold(Train train, float torque, float aim = 0f) {
+            if (Mathf.Abs(torque - train.holding) < 1e-3f * Mathf.Max(1f, torque) && Mathf.Abs(aim - train.holdAim) < 1e-4f) return;
             train.holding = torque;
+            train.holdAim = aim;
             var sum = train.hinges.Sum(h => h.k * h.k);
             if (sum <= 0f) return;
-            foreach (var (joint, k) in train.hinges) {
+            for (var i = 0; i < train.hinges.Count; i++) {
+                var (joint, k) = train.hinges[i];
                 if (joint == null) continue;
-                joint.targetAngularVelocity = Vector3.zero;
+                var sign = i < train.hingeSigns.Count ? train.hingeSigns[i] : 1f;
+                joint.targetAngularVelocity = new Vector3(JointDriveSign * sign * k * aim, 0f, 0f);
                 joint.angularXDrive = new JointDrive { positionSpring = 0f, positionDamper = torque > 0f ? 1e7f : 0f, maximumForce = torque * Mathf.Abs(k) / sum };
             }
         }

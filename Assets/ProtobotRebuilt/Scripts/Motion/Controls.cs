@@ -68,7 +68,11 @@ namespace Protobot.Motion {
             return value != null && System.Enum.TryParse(value, out Key key) ? key : fallback;
         }
 
+        /// <summary>V2 (tests): keys scripts hold (a script can't press the game's keyboard from the editor).</summary>
+        public static readonly HashSet<Key> TestHeld = new();
+
         public static bool Held(Key key) {
+            if (key != Key.None && TestHeld.Contains(key)) return true;
             if (key == Key.None || Keyboard.current == null) return false;
             var control = Keyboard.current[key];
             // V2: or the gamepad control bound to the V5 controller button this key is on.

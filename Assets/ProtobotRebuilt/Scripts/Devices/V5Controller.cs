@@ -218,6 +218,7 @@ namespace Protobot.Devices {
 
         private static bool KeyHeld(string id) {
             var key = KeyOf(id);
+            if (key != Key.None && Motion.Controls.TestHeld.Contains(key)) return true;   // V2 (tests)
             if (key == Key.None || Keyboard.current == null || Typing) return false;
             var control = Keyboard.current[key];
             return control != null && control.isPressed;

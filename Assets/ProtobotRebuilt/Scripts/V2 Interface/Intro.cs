@@ -92,11 +92,12 @@ namespace Protobot.Interface {
                 menu.alpha = 0f;
             }
 
+            // V2 (Beta 2): its own sound, in time with the picture (the motor's whine before)
             whine = gameObject.AddComponent<AudioSource>();
-            whine.clip = Audio.Sounds.MotorLoop;
-            whine.loop = true;
+            whine.clip = Audio.Sounds.Intro;
+            whine.loop = false;
             whine.playOnAwake = false;
-            whine.volume = 0f;
+            whine.volume = 1f;
             whine.spatialBlend = 0f;
             whine.Play();
             Apply(0f);
@@ -143,7 +144,7 @@ namespace Protobot.Interface {
             var behind = Smooth(Span(t, 0.3f, 1.2f)) * (1f - toMenu);
             tint.color = new Color(0.03f, 0.04f, 0.06f, Mathf.Lerp(0.15f, 0.38f, toMenu) + 0.22f * behind);
 
-            // The gear spins in (with the motor's whine), then slides left for the name.
+            // The gear spins in, then slides left for the name.
             var spin = Span(t, 0.35f, 1.35f);
             var aside = Smooth(Span(t, 1.25f, 1.9f));
             gear.color = new Color(1f, 1f, 1f, Smooth(Span(t, 0.35f, 0.75f)));
@@ -168,12 +169,7 @@ namespace Protobot.Interface {
                 menu.transform.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, Ease(Span(t, 3.4f, Total)));
             }
 
-            // The whine: up while the gear spins, gone as it settles.
-            if (whine != null) {
-                var level = Mathf.Sin(Mathf.PI * Span(t, 0.3f, 1.6f));
-                whine.volume = 0.22f * level;
-                whine.pitch = Mathf.Lerp(0.5f, 1.35f, Ease(Span(t, 0.3f, 1.4f)));
-            }
+
         }
 
         private void Update() {
