@@ -701,6 +701,9 @@ namespace Protobot.Motion {
             // V2: a hinge's top leaf is a body of its own, turning on the pin.
             var hingeParts = parts.Select(p => p.GetComponent<HingePart>()).Where(h => h != null && h.enabled && h.Leaf != null).ToList();
             nodes.AddRange(hingeParts.Select(h => h.Leaf.gameObject));
+            // V2 (V5 Claw): its fingers are bodies of their own on driven joints (Sandbox.Claws.cs).
+            var clawParts = parts.Select(p => p.GetComponent<ClawMotion>()).Where(c => c != null && c.enabled && c.Fingers.Count() == 2).ToList();
+            nodes.AddRange(clawParts.SelectMany(c => c.Fingers.Select(f => f.gameObject)));
             // V2: a universal joint's far yoke too (joined at the cross: MakeUJoints).
             ujoints = parts.Select(p => p.GetComponent<UniversalJoint>()).Where(u => u != null && u.enabled && u.Yoke != null).ToList();
             nodes.AddRange(ujoints.Select(u => u.Yoke.gameObject));
@@ -736,6 +739,11 @@ namespace Protobot.Motion {
                 }
             }
             foreach (var hingePart in hingeParts) hinges.Add((hingePart.gameObject, hingePart.Leaf.gameObject, hingePart.PinPoint, hingePart.PinAxis, null));
+            // V2 (Clawbot): a battery in its clips is one body with them.
+            foreach (var part in parts)
+                if (part.TryGetComponent(out BatteryHold hold))
+                    foreach (var clip in hold.Clips)
+                        if (clip != null && parent.ContainsKey(clip)) Union(part, clip);
             // A cylinder's rod holds what its thread fastens.
             foreach (var cylinder in cylinders)
                 if (cylinder.Thread != null)
@@ -836,6 +844,7 @@ namespace Protobot.Motion {
             MakeElastics();   // V2
             MakeTies();   // V2 (build 114)
             MakeFlaps();   // V2 (build 115)
+            MakeClaws(clawParts);   // V2 (V5 Claw)
             MakeTrains(rotors);
             driven.Clear();   // V2: the bodies a gear train turns (Omnis: a free wheel's grip is worked out apart)
             foreach (var train in trains) foreach (var rotor in train.rotors) driven.Add(rotor.rb);
@@ -1500,6 +1509,8 @@ namespace Protobot.Motion {
             var cylinder = cylinders.FirstOrDefault(c => c.Rod != null && c.Rod.gameObject == node);
             if (cylinder != null) return CylinderMass(cylinder) * 0.25f;
             var grams = node.TryGetComponent(out Parts_List.PartName name) ? name.weightInGrams : 0f;
+            // V2 (V5 Claw): a claw finger (its part's weight is the whole claw's): a share, not its box's guess (294 g each)
+            if (grams <= 0f && node.GetComponent<SavedObject>() == null && node.transform.parent != null && node.transform.parent.GetComponent<ClawMotion>() != null) grams = 30f;
             // V2 (build 113): a pin or cup placed in the build weighs what the game's do (they have no weight set and the
             // box guess below made each ~425 g: a team's 11-piece stack weighed 10 lb; VEX's spare pin + cup ships 0.34 lb)
             var elementId = node.TryGetComponent(out SavedObject element) ? element.id : null;
@@ -1519,6 +1530,7 @@ namespace Protobot.Motion {
             var rodOf = node.GetComponent<PneumaticCylinder>();
             var hingeOf = node.GetComponent<HingePart>();   // V2: its top leaf is its own body
             var ujOf = node.GetComponent<UniversalJoint>();
+            var clawOf = node.GetComponent<ClawMotion>();   // V2: its fingers are bodies of their own
             foreach (var renderer in node.GetComponentsInChildren<MeshRenderer>()) {
                 if (!renderer.enabled || renderer.GetComponent<MeshFilter>() == null) continue;
                 if (renderer.gameObject.layer == HoleCollider.HOLE_COLLISIONS_LAYER || renderer.GetComponent<HoleFace>() != null) continue;
@@ -1526,6 +1538,7 @@ namespace Protobot.Motion {
                 if (rodOf != null && rodOf.Rod != null && renderer.transform.IsChildOf(rodOf.Rod)) continue;
                 if (hingeOf != null && hingeOf.Leaf != null && renderer.transform.IsChildOf(hingeOf.Leaf)) continue;
                 if (ujOf != null && ujOf.Yoke != null && renderer.transform.IsChildOf(ujOf.Yoke)) continue;
+                if (clawOf != null && clawOf.enabled && clawOf.IsFinger(renderer.transform)) continue;
                 var owner = renderer.GetComponentInParent<SavedObject>();
                 if (owner != null && owner.gameObject != node && node.GetComponent<SavedObject>() != null) continue;
                 yield return renderer;
@@ -2180,34 +2193,38 @@ namespace Protobot.Motion {
             var (left, right) = DriveEnabled ? DrivePower() : (0f, 0f);
             // V2: a robot driven from another computer (an online match) takes its player's controls.
             DriveInput? InputFor(GameObject part) => InputOf?.Invoke(RobotOf?.Invoke(part) ?? 0);
-            foreach (var train in trains)
-                foreach (var (motor, _) in train.motors) {
-                    if (motor == null) continue;   // V2: a build part deleted while simulating
-                    if (RobotCode.RobotProgram.Owns(motor)) continue;   // V2: the robot's program drives it
-                    var side = Controls.Side(motor.gameObject);
-                    var remote = InputFor(motor.gameObject);
-                    float direction;
-                    if (remote is DriveInput r) {
-                        direction = 0f;
-                        if (!DriveEnabled) { }
-                        else if (side == "L") direction = r.left;
-                        else if (side == "R") direction = r.right;
-                        else {
-                            if (r.held(Controls.ForwardKey(motor.gameObject))) direction += 1f;
-                            if (r.held(Controls.ReverseKey(motor.gameObject))) direction -= 1f;
-                        }
-                    }
-                    else if (side == "L") direction = left;
-                    else if (side == "R") direction = right;
+            void Command(MotorDrive motor) {
+                if (RobotCode.RobotProgram.Owns(motor)) return;   // V2: the robot's program drives it
+                var side = Controls.Side(motor.gameObject);
+                var remote = InputFor(motor.gameObject);
+                float direction;
+                if (remote is DriveInput r) {
+                    direction = 0f;
+                    if (!DriveEnabled) { }
+                    else if (side == "L") direction = r.left;
+                    else if (side == "R") direction = r.right;
                     else {
-                        direction = 0f;
-                        if (!typing && Controls.Held(Controls.ForwardKey(motor.gameObject))) direction += 1f;
-                        if (!typing && Controls.Held(Controls.ReverseKey(motor.gameObject))) direction -= 1f;
+                        if (r.held(Controls.ForwardKey(motor.gameObject))) direction += 1f;
+                        if (r.held(Controls.ReverseKey(motor.gameObject))) direction -= 1f;
                     }
-                    motor.Command = direction * Controls.Speed(motor.gameObject) * (Controls.Reversed(motor.gameObject) ? -1f : 1f);
-                    // V2: run by hand from the Devices panel (< and >, as on the Brain's motor screen).
-                    if (Mathf.Abs(motor.Manual) > 0.001f && remote == null) motor.Command = motor.Manual;
                 }
+                else if (side == "L") direction = left;
+                else if (side == "R") direction = right;
+                else {
+                    direction = 0f;
+                    if (!typing && Controls.Held(Controls.ForwardKey(motor.gameObject))) direction += 1f;
+                    if (!typing && Controls.Held(Controls.ReverseKey(motor.gameObject))) direction -= 1f;
+                }
+                motor.Command = direction * Controls.Speed(motor.gameObject) * (Controls.Reversed(motor.gameObject) ? -1f : 1f);
+                // V2: run by hand from the Devices panel (< and >, as on the Brain's motor screen).
+                if (Mathf.Abs(motor.Manual) > 0.001f && remote == null) motor.Command = motor.Manual;
+            }
+            foreach (var train in trains)
+                foreach (var (motor, _) in train.motors)
+                    if (motor != null) Command(motor);   // V2: (null: a build part deleted while simulating)
+            // V2 (V5 Claw): a claw's motor turns no gear train (its 12T is the claw's): its keys still drive it (RunClaws).
+            foreach (var claw in claws)
+                if (claw.motor != null && !trains.Any(t => t.motors.Any(m => m.motor == claw.motor))) Command(claw.motor);
             // V2: one key per cylinder. Air to both ends: out, in. Air to one end: that way (stiff), then loose.
             foreach (var slide in slides) {
                 var key = Controls.CylinderKey(slide.cylinder.gameObject);
@@ -2276,6 +2293,7 @@ namespace Protobot.Motion {
             groundTwist.Clear();   // V2 (build 96): used by the trains (a wheel in no train keeps nothing)
             RunChains(Time.fixedDeltaTime);
             MoveFlaps();   // V2 (build 115)
+            RunClaws(Time.fixedDeltaTime);   // V2 (V5 Claw)
             foreach (var slide in slides) slide.rod.WakeUp();
             Omnis();
             BogieFriction();   // V2
@@ -2524,14 +2542,23 @@ namespace Protobot.Motion {
             if (Mathf.Abs(torque - train.holding) < 1e-3f * Mathf.Max(1f, torque) && Mathf.Abs(aim - train.holdAim) < 1e-4f) return;
             train.holding = torque;
             train.holdAim = aim;
-            var sum = train.hinges.Sum(h => h.k * h.k);
-            if (sum <= 0f) return;
+            if (train.hinges.Count == 0) return;
+            // V2 (Clawbot): each shaft holds the train's torque through its own ratio (torque / |k|, shared by its own
+            // hinges). Shared by k² over the whole train, a 12:84 arm's pivot got 1/52 of it per bearing (0.85 N·m in
+            // all against 1.3 N·m of claw) and the arm sank to the floor: the gears aren't physical, so the load on the
+            // arm never reached the motor's hinge.
+            var onRotor = new Dictionary<int, int>();
+            foreach (var (_, k) in train.hinges) {
+                var key = Mathf.RoundToInt(Mathf.Abs(k) * 1000f);
+                onRotor[key] = onRotor.TryGetValue(key, out var n) ? n + 1 : 1;
+            }
             for (var i = 0; i < train.hinges.Count; i++) {
                 var (joint, k) = train.hinges[i];
                 if (joint == null) continue;
                 var sign = i < train.hingeSigns.Count ? train.hingeSigns[i] : 1f;
+                var share = onRotor[Mathf.RoundToInt(Mathf.Abs(k) * 1000f)];
                 joint.targetAngularVelocity = new Vector3(JointDriveSign * sign * k * aim, 0f, 0f);
-                joint.angularXDrive = new JointDrive { positionSpring = 0f, positionDamper = torque > 0f ? 1e7f : 0f, maximumForce = torque * Mathf.Abs(k) / sum };
+                joint.angularXDrive = new JointDrive { positionSpring = 0f, positionDamper = torque > 0f ? 1e7f : 0f, maximumForce = torque / Mathf.Max(Mathf.Abs(k), 1e-3f) / share };
             }
         }
 

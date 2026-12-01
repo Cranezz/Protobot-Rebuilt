@@ -16,13 +16,13 @@ It's still Protobot at heart. You pick parts and snap them together hole to hole
 - A polycarb sketcher that works a lot like SolidWorks. It checks your plastic against the size rules.
 - An Inspect tab that checks the robot against the game manual: the 18" size limit, motor watts, one brain, license plates and so on. The Clawbot passes everything except license plates, because I didn't add any.
 
-The V5 Claw wasn't in the parts list before, so I added it for this build from VEX's CAD. It's in Motion > Claw, hinges & bumpers.
+The V5 Claw wasn't in the parts list before, so I added it for this build from VEX's CAD. It's in Motion > Claw, hinges & bumpers, and it actually works: the claw motor turns the 12T, the gear sectors swing the fingers open and closed on their real linkage, and you can also open or close it from the right-click menu. The battery snaps into V5 Battery Clips like in VEX's instructions (or you can zip tie it on).
 
-![Raising the arm in the simulator](2-simulate.jpg)
+![Holding a pin in the simulator](2-simulate.jpg)
 
 **Simulating**
 
-Hit Simulate and the robot gets real physics: motor torque curves for each cartridge, gear ratios, wheel grip, and the weight of every part. On the Clawbot the 100 rpm arm motor drives the 12T into the 84T and lifts the claw. If a motor can't hold the load, you'll see it stall. The Devices panel on the right lists every port, so you can check speeds, positions, current and the battery while it runs.
+Hit Simulate and the robot gets real physics: motor torque curves for each cartridge, gear ratios, wheel grip, and the weight of every part. On the Clawbot the 100 rpm arm motor drives the 12T into the 84T to lift the arm, and the claw closes on a pin and squeezes it hard enough to carry it up. If a motor can't hold the load, you'll see it stall. The Devices panel on the right lists every port, so you can check speeds, positions, current and the battery while it runs.
 
 **Coding**
 

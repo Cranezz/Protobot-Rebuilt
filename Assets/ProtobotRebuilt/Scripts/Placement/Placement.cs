@@ -82,6 +82,7 @@ namespace Protobot {
             FollowerPlaceDisplacement.AddTo(this, placePositions);  // V2: a cam follower through its mounting bracket
             Motion.SlidePlaceDisplacement.AddTo(this, placePositions);  // V2: slide trucks into slide members
             StackPlaceDisplacement.AddTo(this, placePositions);  // V2 (build 112): pins and cups stack
+            BatteryPlaceDisplacement.AddTo(this, placePositions);  // V2 (Clawbot): the battery into its clips
             placing = false;
             rotating = false;
             

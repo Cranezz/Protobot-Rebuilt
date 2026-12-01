@@ -26,8 +26,10 @@ namespace Protobot.Motion {
                 VexHoleFixes.Apply(part, id);   // V2: long slots, wrong holes
                 if (id.Contains("License Plate") && part.GetComponent<LicensePlate>() == null) part.AddComponent<LicensePlate>();   // V2: team number
                 if (RubberLinkPart.Is(id) && part.GetComponent<RubberLinkPart>() == null) part.AddComponent<RubberLinkPart>();   // V2: studs, bending
+                if (ClawMotion.Is(id) && part.GetComponent<ClawMotion>() == null) part.AddComponent<ClawMotion>();   // V2: opens and closes
             }
             else if (VexHoleFixes.Handles(id)) VexHoleFixes.Apply(part, id);
+            if (BatteryClip.IsBattery(id) && part.GetComponent<BatteryHold>() == null) part.AddComponent<BatteryHold>();   // V2: held by battery clips
             if (id.StartsWith("MCMS-")) PartColors.Apply(part, id);   // V2: the original's gear kit in VEX's colors
             if (id.StartsWith("FWHL-") || id.StartsWith("SPCR-") || id.StartsWith("PSPC-")) PartColors.Apply(part, id);   // V2: flex wheels by hardness, gray spacers
         }

@@ -55,7 +55,15 @@ namespace Protobot.EditorTools {
 
             // Electronics: the Brain on the middle cross-members (screen up), the battery under it, the radio at the back.
             M("BRAN", new Vector3(0f, RailTop + 0.55f + 0.62f, -0.75f), Quaternion.Euler(0f, 90f, 0f));   // (long way along the robot: clear of the arms)
-            M("BTRY", new Vector3(0f, 2.39f, 0f), Quaternion.Euler(90f, 0f, 0f));
+            // The battery in two V5 Battery Clips (step 18) under the middle cross-members' webs, its length along the
+            // robot under the Brain: each clip's base against a web, its holes on the web's (x -0.5, 0, 0.5; z +-0.75).
+            var clips = new List<GameObject>();
+            foreach (var z in new[] { -0.75f, 0.75f })
+                clips.Add(M("BTCL", new Vector3(0f, RailTop + 0.01f - 0.355f, z), Quaternion.LookRotation(Vector3.down, Vector3.forward)));   // (its base's underside 0.355" below its origin)
+            Physics.SyncTransforms();
+            var battery = M("BTRY", Vector3.zero, Quaternion.identity);
+            var (batteryAt, batteryTurn) = Motion.BatteryClip.Seat(clips[0], battery.GetComponent<MeshFilter>().sharedMesh, Quaternion.identity, battery);
+            battery.transform.SetPositionAndRotation(batteryAt, batteryTurn);
             M("RDIO", new Vector3(2.6f, RailTop + 1.8f, -4.5f), Quaternion.Euler(0f, 0f, 90f));   // standing on the back cross-member, inside the frame
 
             if (ChassisOnly) { Physics.SyncTransforms(); return "chassis only: " + Parts.Count + " parts"; }   // (tests)
@@ -63,10 +71,10 @@ namespace Protobot.EditorTools {
             var up = RailTop + 0.05f + 3.75f;   // standing on the rails behind the back cross-member
             M("CCHL-1x2-15", new Vector3(-TowerX, up, TowerMid), Quaternion.LookRotation(Vector3.left, Vector3.back));
             M("CCHL-1x2-15", new Vector3(TowerX, up, TowerMid), Quaternion.LookRotation(Vector3.right, Vector3.forward));
-            // The arm, down to the front, its end hole 1.75" off the floor; pivoting on its third hole.
+            // The arm, down to the front, its end hole 2" off the floor; pivoting on its fourth hole.
             var pivot = new Vector3(0f, PivotY, TowerZ);
-            var end = new Vector3(0f, 1.75f, 0f);
-            var reach = 11.0f;   // (pivot on the third hole: the robot stays inside 18")
+            var end = new Vector3(0f, 2.0f, 0f);   // (the claw ~1/2" off the floor: a claw dragging on it stops the robot)
+            var reach = 10.5f;   // (pivot on the fourth hole: the robot stays inside 18")
             var dy = end.y - pivot.y;
             var dz = Mathf.Sqrt(reach * reach - dy * dy);
             end.z = pivot.z + dz;
@@ -86,7 +94,7 @@ namespace Protobot.EditorTools {
             foreach (var s in new[] { -1f, 1f }) {
                 var outward = s < 0f ? Vector3.left : Vector3.right;
                 var rotation = Quaternion.LookRotation(outward, Vector3.Cross(outward, d));
-                var arm = M("CCHL-1x2-25", new Vector3(s * ArmX, 0f, 0f) + pivot + d * 5.0f, rotation);
+                var arm = M("CCHL-1x2-25", new Vector3(s * ArmX, 0f, 0f) + pivot + d * 4.5f, rotation);
                 MotionTestRig.Seat(arm, new Vector3(s * ArmX, pivot.y, pivot.z) - d * 0.2f, new Vector3(s * ArmX, pivot.y, pivot.z), Vector3.right);
             }
             var screwAt = pivot + d * 1.5f;
@@ -104,10 +112,10 @@ namespace Protobot.EditorTools {
                     MotionTestRig.Nut(new Vector3(s * 0.5f, end.y, end.z), outward);
                 }
                 // its motor on top, the shaft down into the claw's gear
-                // (its shaft in the claw's hole at x 0.75, its two screw holes over the claw's screw channels at -0.25
-                // and 0.25: 1 1/2" screws up from under the claw, step 38)
-                var top = claw.transform.TransformPoint(new Vector3(0.75f, 0.62f, 1.0f));
-                ClawMotor = MotionTestRig.Motor(top, Vector3.down, claw.transform.TransformDirection(Vector3.left));
+                // (its shaft in the claw's hole at x -0.75, in its 12T gear (ClawMotion drives the claw from it), its two
+                // screw holes over the claw's screw channels at -0.25 and 0.25: 1 1/2" screws up from under the claw, step 38)
+                var top = claw.transform.TransformPoint(new Vector3(-0.75f, 0.62f, 1.0f));
+                ClawMotor = MotionTestRig.Motor(top, Vector3.down, claw.transform.TransformDirection(Vector3.right));
                 Parts.Add(ClawMotor);
                 Physics.SyncTransforms();
                 foreach (var x in new[] { -0.25f, 0.25f })
@@ -125,6 +133,10 @@ namespace Protobot.EditorTools {
             // the uprights to the back cross-member's flanges (through both, along z)
             foreach (var x in new[] { -1.0f, 1.0f })
                 if (MotionTestRig.Bolt(new Vector3(x, RailTop + 0.3f, -3.9f), Vector3.forward)) bolts++;
+            // the battery clips to the cross-members' webs (from above, nuts inside the clips)
+            foreach (var z in new[] { -0.75f, 0.75f })
+                foreach (var x in new[] { -0.5f, 0.5f })
+                    if (MotionTestRig.Bolt(new Vector3(x, RailTop + 0.3f, z), Vector3.down)) bolts++;
             // the drive motors to the rails' inner flanges (their screw holes 1/2" and 1" ahead of the shaft)
             foreach (var x in new[] { -1f, 1f })
                 foreach (var ahead in new[] { 0.5f, 1.0f })

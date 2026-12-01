@@ -288,6 +288,10 @@ public static class VexPartImporter {
         part.AddComponent<MeshFilter>().sharedMesh = mesh;
         part.AddComponent<MeshRenderer>().sharedMaterials = materials.Select(m => MapMaterial(m, family)).ToArray();
         part.AddComponent<MeshCollider>().sharedMesh = mesh;
+        // V2 (V5 Claw): a model whose materials are named "<color>#<piece>" has moving pieces: their sub-meshes are recorded
+        // so the part can move them (Motion/ClawMotion).
+        if (materials.Any(m => m != null && m.name.Contains('#')))
+            part.AddComponent<Protobot.Motion.PartPieces>().pieces = materials.Select(m => m != null && m.name.Contains('#') ? m.name.Substring(m.name.IndexOf('#') + 1).Trim() : "").ToArray();
         part.AddComponent<SavedObject>();
         var data = part.AddComponent<PartData>();
         data.param1Value = option;

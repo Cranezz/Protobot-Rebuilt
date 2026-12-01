@@ -2103,3 +2103,28 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   to nothing that rest against it (`Touching`, 2,000 mesh points: the V5 Battery has no holes and was left behind) and a
   Brain fastened to nothing goes with what it rests on; the Loaders hint card stays under the HUD's score card
   (`GameUi.HudBottom`); Code -> Simulate keeps the build tools hidden (`CodePanel.OnDestroy`).
+- Build 126 (the user: "does the claw actually work?", battery clips / zip ties):
+  - The V5 Claw opens and closes (`Motion/ClawMotion`): `claw_to_fbx.py` names the moving pieces' materials "<color>#<side><piece>"
+    (A = the model's -x; sector / link / finger (with its screws, spacers, rubber band) / gear: the 12T stays in the model);
+    `VexPartImporter` records them in `Motion/PartPieces` (one name per sub-mesh). ClawMotion splits the mesh once per model
+    (the part keeps the rest; each piece a child "Claw <name>" with the part's materials, layer and SelectAs) and solves each
+    side's four-bar (sector pin 19.1/0 mm, link pin 44.4/-25.4, finger pinned at 29.0/49.8 and 53.2/-1.6; the sectors mesh;
+    12T:35 drives side A). Opening = the sectors' turn from the model's pose (Closed -12.8° pads meet, MostOpen 50° = 4.06"
+    apart), state "claw:<deg>", undo per run. Driven by the motor whose shaft is on the 12T's axis (`Driver`; in the build
+    the motor has no gear train, so MotorRunner leaves it turning on its own: its Level), right-click Open/Close the claw.
+  - Simulation (`Sandbox.Claws.cs`): the fingers are nodes of their own (30 g each: the box guess made them 294 g), touching
+    with a box along their rubber-band pad (`ClawMotion.PadBox`: one hull round a finger slanted in and squeezed a pin out
+    forward), held to the claw's body by a ConfigurableJoint whose drives pull them to the four-bar's pose at the target
+    opening, capped at `ClawSqueeze` 15 N; the target follows the claw motor's Command (Level is the build's and was left
+    over) and stays when it stops; sectors/links/12T copies drawn at the opening the fingers are really at. Claw motors with
+    no gear train get their keys too (`Command` local function in Update). Test `cs/_claw.cs`, `_clawpin.cs`, `_clawsim.cs`:
+    a standing pin is gripped and lifted to 22" and stays.
+  - Geared holds (`Sandbox.Hold`): each shaft holds the train's torque through its own ratio (torque / |k|, shared by its own
+    hinges); shared by k² over the train, a 12:84 arm's pivot got 1/52 per bearing and the Clawbot's arm sank onto the floor
+    (and its claw dragging there stopped the robot). Demo robot / cascade lift standing still unchanged (0.001" / 0).
+  - Battery clips (`Motion/BatteryClip`, `BatteryHold` on BTRY, `Placement/BatteryPlaceDisplacement`): a battery held over a
+    BTCL goes into it (bottom on the clip's base, `SeatHeight` by a ray between its holes; centred between the clips in line
+    it reaches); clipped = GroupManager link (moves with the robot, plays in games) and one sim body with the clips. Zip ties
+    already hold a battery (round its edges and a channel's: "Holds the Battery and C-Channel together").
+  - Clawbot rig: battery in two clips under the middle cross-members (4 more bolts), claw motor on the 12T's hole (x -0.75),
+    arm pivot on the 4th hole, end 2" up: 17.3", drives 55"/s, turns 124°/s, stands still.

@@ -63,6 +63,9 @@ namespace Protobot.Interface {
             // V2: a hinge's angle.
             if (saved.TryGetComponent(out Motion.HingePart hinge) && hinge.enabled)
                 options.Add(("Hinge angle…", () => Motion.HingePart.Edit(hinge)));
+            // V2 (V5 Claw): open it or close it by hand.
+            if (saved.TryGetComponent(out Motion.ClawMotion claw) && claw.enabled)
+                options.Add((claw.IsOpen ? "Close the claw" : "Open the claw", () => claw.OpenOrClose(!claw.IsOpen)));
             // V2: a band's posts, count and wraps; tubing from a fitting's end.
             if (saved.TryGetComponent(out Motion.ElasticBand band))
                 options.Add(("Edit band", () => Motion.BandEditor.Select(band)));
