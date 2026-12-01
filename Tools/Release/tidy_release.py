@@ -7,6 +7,7 @@ What it does:
 - Puts a "Download" table under the release's notes (the changelog first: link previews show the top): the Windows installer, the Mac zip (from this release, or
   the newest release that has one: bug-fix builds don't always rebuild the Mac app) and a line saying the other files
   are for automatic updates. Rerunning replaces the table (it sits between <!-- downloads --> markers).
+- Puts a line under the title inviting people to the Discord server (help, bug reports, update news).
 - Deletes the portable Windows zip (ProtobotRebuiltV2-win-Portable.zip): nobody downloads it (the installer needs no
   admin rights and keeps itself up to date) and it doubled the list of big files. The update files stay: the app's
   updater reads releases.win.json and the .nupkg packages, and installs from before build 40 read RELEASES.
@@ -25,6 +26,10 @@ SETUP = "ProtobotRebuiltV2-win-Setup.exe"
 MAC = "ProtobotRebuiltV2-mac.zip"
 PORTABLE = "ProtobotRebuiltV2-win-Portable.zip"
 START, END = "<!-- downloads -->", "<!-- /downloads -->"
+# A line under the title: the Discord server for help and update news (the app's LegalDocs.DiscordUrl).
+DISCORD_START, DISCORD_END = "<!-- discord -->", "<!-- /discord -->"
+DISCORD = (DISCORD_START + "\n> **Join the [Protobot Discord](https://discord.gg/Q7dfw9DqXD)** for help, to report bugs, and to hear "
+           "when there's an update.\n" + DISCORD_END)
 
 
 def token():
@@ -91,7 +96,13 @@ def main():
     # Under the notes: the changelog comes first, so link previews (Discord) show what's new, not the table.
     if START in body and END in body:
         body = body[:body.index(START)] + body[body.index(END) + len(END):]
-    body = re.sub(r"\n{3,}", "\n\n", body.replace("\r\n", "\n")).rstrip() + "\n\n" + block + "\n"
+    # The Discord line right under the title (replaced on a rerun).
+    if DISCORD_START in body and DISCORD_END in body:
+        body = body[:body.index(DISCORD_START)] + body[body.index(DISCORD_END) + len(DISCORD_END):]
+    lines = body.replace("\r\n", "\n").split("\n")
+    at = 1 if lines and lines[0].startswith("# ") else 0
+    body = "\n".join(lines[:at] + ["", DISCORD, ""] + lines[at:])
+    body = re.sub(r"\n{3,}", "\n\n", body).rstrip() + "\n\n" + block + "\n"
 
     portable = [a for a in release["assets"] if a["name"] == PORTABLE]
     print(block)
