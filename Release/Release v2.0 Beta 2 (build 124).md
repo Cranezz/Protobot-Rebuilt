@@ -37,4 +37,5 @@
 - The hinge's turn ring takes the drag even with a part behind it.
 - Motors in Hold mode keep their arm where it stopped in Simulate (it sagged onto the robot and wedged, so the motor seemed dead).
 - Long C-channels, angles and U-channels collide by their real shape in Simulate (pieces stuck inside their hollow).
+- **Game pieces act more like real ones**: a robot no longer knocks pins and cups away at twice its speed, they roll to a stop sooner on the foam tiles, and they don't end up stuck inside the robot.
 - A new, softer intro sound.
