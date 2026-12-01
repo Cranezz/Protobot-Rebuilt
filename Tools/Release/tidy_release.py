@@ -4,7 +4,7 @@
     python -I Tools/Release/tidy_release.py N --dry-run  # show what it would do
 
 What it does:
-- Puts a "Download" table at the top of the release's notes: the Windows installer, the Mac zip (from this release, or
+- Puts a "Download" table under the release's notes (the changelog first: link previews show the top): the Windows installer, the Mac zip (from this release, or
   the newest release that has one: bug-fix builds don't always rebuild the Mac app) and a line saying the other files
   are for automatic updates. Rerunning replaces the table (it sits between <!-- downloads --> markers).
 - Deletes the portable Windows zip (ProtobotRebuiltV2-win-Portable.zip): nobody downloads it (the installer needs no
@@ -88,13 +88,10 @@ def main():
 
     block = table(release, mac_asset, mac_build)
     body = release.get("body") or ""
+    # Under the notes: the changelog comes first, so link previews (Discord) show what's new, not the table.
     if START in body and END in body:
-        body = body[:body.index(START)] + block + body[body.index(END) + len(END):]
-    else:
-        # After the notes' title line, so the release still opens with its name.
-        lines = body.split("\n")
-        at = 1 if lines and lines[0].startswith("# ") else 0
-        body = "\n".join(lines[:at] + ["", block, ""] + lines[at:])
+        body = body[:body.index(START)] + body[body.index(END) + len(END):]
+    body = re.sub(r"\n{3,}", "\n\n", body.replace("\r\n", "\n")).rstrip() + "\n\n" + block + "\n"
 
     portable = [a for a in release["assets"] if a["name"] == PORTABLE]
     print(block)
