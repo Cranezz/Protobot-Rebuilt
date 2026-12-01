@@ -103,7 +103,7 @@ namespace Protobot.RobotCode {
 
         private void OnDestroy() {
             if (open == this) open = null;
-            HideBuildChrome(false);
+            HideBuildChrome(Motion.Sandbox.Running);   // V2 (polish): the simulation keeps them away (Code -> Simulate showed the tools over its bar)
         }
 
         public static void Open() {

@@ -2090,3 +2090,16 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   editor only: robot top speed/tilt, each piece's top speed, spin, travel and what kicked it), `cs/t_pinstuck.cs`
   (hold KEYS / let / check: pieces sunk into robot colliders), `cs/t_pindrop.cs`, `drive_watch.sh` (`drive_watch_i.sh`
   with the intake). Demo robot at 57 in/s: pieces leave at <= ~70 in/s from the chassis, 0 sunk.
+
+- Build 125 (the V5 Clawbot, for the VEX Forum post `Release/VEX Forum post/`): the V5 Claw part (VEX's 276-6010 STEP,
+  downloaded with the user's OK into `C:\Dev\PartSources\Claw CAD`; `claw_to_fbx.py` there colors it and leaves out its 12T
+  and motor screws; `Motion/V5 Claw.fbx`, id `VXMOTIONPARTS-V5 Claw`, 254 g by `VexPartImporter.KnownGrams`; catalog
+  Motion > "Claw, hinges & bumpers"; one rigid part: it doesn't open yet). `Editor/ClawbotRig` builds VEX's Clawbot
+  (276-6009-750 instructions, pages in `C:\Dev\PartSources\Clawbot\pages`): 11.8 x 17.8 x 10.8", 8.1 lb, arm 12T -> 84T on a
+  100 rpm motor (hold, U/J), claw I/K, split arcade; `Sample Builds/V5 Clawbot.pbb` (copied into the release folder's
+  Sample Builds by hand). Test `cs/t_clawbot.cs` (then ~45 s for screws to connect). Fixes found building it: `GearTrain.Fill`
+  makes a rotor's bearing parts that are fastened to its locked parts locked too (the arm screwed to its 84T was a jam);
+  VEX traction/omni wheel rubber dark gray (`PartColors`); a game's robot (`SkillsGame.Connected`) also takes parts fastened
+  to nothing that rest against it (`Touching`, 2,000 mesh points: the V5 Battery has no holes and was left behind) and a
+  Brain fastened to nothing goes with what it rests on; the Loaders hint card stays under the HUD's score card
+  (`GameUi.HudBottom`); Code -> Simulate keeps the build tools hidden (`CodePanel.OnDestroy`).

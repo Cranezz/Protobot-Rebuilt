@@ -25,6 +25,11 @@ using Object = UnityEngine.Object;
 // make those. Screws and nuts stay the original's (they carry its Screw/Nut behaviour). Runs a family per editor
 // update; progress in Temp/VexImport.txt.
 public static class VexPartImporter {
+    // V2 (polish): weights from VEX's product pages, by model name.
+    private static readonly System.Collections.Generic.Dictionary<string, float> KnownGrams = new() {
+        { "V5 Claw", 254f },   // Claw Kit v2 (276-6010): 0.56 lb
+    };
+
     private const string ModelsFolder = "Assets/Protobot/Parts/Models/";
     private const string ManifestPath = ModelsFolder + "parts_manifest.json";
     private const string PrefabFolder = "Assets/ProtobotRebuilt/Resources/Part Prefabs/VEX/";
@@ -292,6 +297,9 @@ public static class VexPartImporter {
         partName.name = display;
         Gather(lods[0], model.transform, 1f, out var metreVerts, out var metreTris, out _);
         partName.weightInGrams = Mathf.Round(VolumeCm3(metreVerts, metreTris) * Density(path, materials) * 100f) / 100f;
+        // V2 (polish): VEX's own weight where its model's volume misleads (the claw's mesh is a closed shell round
+        // hollow plastic and counts its screws as solid: 922 g against VEX's 0.56 lb).
+        if (KnownGrams.TryGetValue(Path.GetFileName(path), out var known)) partName.weightInGrams = known;
 
         // Where 8-32 tapped holes are real: electronics (threaded inserts) and pneumatics (mounting nuts, ports).
         // Elsewhere small round holes are pins, rivets or clearance, so they stay Normal.

@@ -324,7 +324,9 @@ namespace Protobot.Interface {
                 Leaf(s, "Inner slide truck (classic)", "LMTK", "Inner Slide Trunk"), Leaf(s, "Outer slide truck (classic)", "LMTK", "Outer Slide Trunk")));
             // V2: one hinge per size (both leaves and the pin: Motion/HingePart), not its three pieces.
             // V2 (the user's ask): just the 5 hole hinge, the whole part (both leaves and the pin), turning on its pin.
-            Add(Group(s, "Hinges & bumpers", "VXHINGES", Vex(s, "VXHINGES", o => o == "5 Hole Hinge (bottom)", o => "Hinge (5 holes)")
+            // V2 (polish): VEX's V5 Claw (Claw Kit v2, 276-6010) with the hinge and bumper.
+            Add(Group(s, "Claw, hinges & bumpers", "VXMOTIONPARTS", Vex(s, "VXMOTIONPARTS", o => o == "V5 Claw")
+                .Concat(Vex(s, "VXHINGES", o => o == "5 Hole Hinge (bottom)", o => "Hinge (5 holes)"))
                 .Append(Leaf(s, "Rubber bumper", "RBMP"))));
         }
 

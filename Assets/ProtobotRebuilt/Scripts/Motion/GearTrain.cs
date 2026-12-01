@@ -208,6 +208,22 @@ namespace Protobot.Motion {
                 else if (turnsIn.Add(part))
                     rotor.bearings.Add((part, info.position));
             }
+            // V2 (polish): a part the shaft turns in that's fastened to what's locked on it, and to none of the other
+            // parts it turns in, turns with the shaft (the Clawbot's arm, screwed to the 84T gear on its pivot shaft:
+            // it counted as the frame and the system was "jammed").
+            // (Everything fastened to the locked parts, through the parts it turns in too: those of them it reaches turn
+            // with it as long as some part it turns in is left over, the frame; when all are reached it's jammed.)
+            if (locked.Count > 0 && turnsIn.Count > 0) {
+                var motorParts = new HashSet<GameObject>(rotor.motors.Select(m => m.gameObject));
+                var group = Dynamics.Fastened(locked, motorParts, o => o.GetComponent<Shaft>() != null, out _);
+                var joining = turnsIn.Where(group.Contains).ToList();
+                if (joining.Count > 0 && joining.Count < turnsIn.Count)
+                    foreach (var part in joining) {
+                        locked.Add(part);
+                        turnsIn.Remove(part);
+                        rotor.bearings.RemoveAll(b => b.part == part);
+                    }
+            }
             var stop = new HashSet<GameObject>(turnsIn);
             foreach (var motor in rotor.motors) stop.Add(motor.gameObject);
             var fastened = Dynamics.Fastened(locked, stop, o => o.GetComponent<Shaft>() != null, out var frame);

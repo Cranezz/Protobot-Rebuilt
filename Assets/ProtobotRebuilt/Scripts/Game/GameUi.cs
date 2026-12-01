@@ -675,6 +675,19 @@ namespace Protobot.Game {
 
         // ------------------------------------------------------------------ the run
 
+        // The HUD's score card's bottom, in screen pixels from the top (0 without one).
+        private static float HudBottom() {
+            var card = hud != null ? hud.Find("Score Card") as RectTransform : null;
+            if (card == null) return 0f;
+            var corners = new Vector3[4];
+            card.GetWorldCorners(corners);
+            var canvas = card.GetComponentInParent<Canvas>();
+            var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            var lowest = float.MaxValue;
+            foreach (var c in corners) lowest = Mathf.Min(lowest, RectTransformUtility.WorldToScreenPoint(cam, c).y);
+            return Screen.height - lowest;
+        }
+
         public static void ShowHud(SkillsGame game) {
             CloseAll();
             var root = Ui.Rect("Game HUD", Interface.Interface.Root).Fill();
@@ -782,7 +795,12 @@ namespace Protobot.Game {
                         var world = game.field.LoaderDrop(i, game.Red);
                         var v = Camera.main.WorldToViewportPoint(world);
                         if (v.z <= 0f || v.z > 220f || v.x < 0.2f || v.x > 0.8f || v.y < 0.15f || v.y > 0.9f) continue;
-                        KeyHint.Card(key, "Loaders", game.LoaderUp ? "Lower them" : "Raise them", Camera.main.WorldToScreenPoint(world + Vector3.up * 4f));
+                        var at = (Vector2)Camera.main.WorldToScreenPoint(world + Vector3.up * 4f);
+                        // V2: never over the timer and score (the card sits above its point: keep its point under them)
+                        var top = hud != null ? Screen.height - HudBottom() - 8f : Screen.height;
+                        var room = 120f * Screen.height / 1080f;   // (the card and its gap above the point)
+                        if (at.y > top - room) at.y = top - room;
+                        KeyHint.Card(key, "Loaders", game.LoaderUp ? "Lower them" : "Raise them", at);
                         break;
                     }
                 }

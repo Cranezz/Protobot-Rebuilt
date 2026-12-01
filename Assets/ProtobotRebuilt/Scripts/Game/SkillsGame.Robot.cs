@@ -95,13 +95,49 @@ namespace Protobot.Game {
             var seen = new HashSet<GameObject> { start };
             var queue = new Queue<GameObject>();
             queue.Enqueue(start);
+            // V2 (Clawbot): a Brain fastened to nothing goes with what it rests on.
+            Physics.SyncTransforms();
+            var hits = new Collider[32];
+            var all = new HashSet<GameObject>(parts.Select(q => q.gameObject));
+            if (!links.TryGetValue(start, out var startLinks) || startLinks.Count == 0) {
+                var under = Touching(start, all, hits);
+                if (under != null && seen.Add(under)) queue.Enqueue(under);
+            }
             while (queue.Count > 0) {
                 var at = queue.Dequeue();
                 if (!links.TryGetValue(at, out var next)) continue;
                 foreach (var n in next)
                     if (n != null && seen.Add(n)) queue.Enqueue(n);
             }
+            // V2 (Clawbot): a part fastened to nothing that rests against the robot plays too, as the sandbox carries it
+            // (Sandbox.LooseRide): the V5 Battery has no holes, so it can't be screwed on and was left behind.
+            foreach (var p in parts) {
+                var go = p.gameObject;
+                if (seen.Contains(go) || (links.TryGetValue(go, out var own) && own.Count > 0)) continue;
+                if (IsGameElement(p.id) || IsFieldPart(p.id) || go.GetComponent<Motion.MotorDrive>() != null) continue;
+                if (Touching(go, seen, hits) != null) seen.Add(go);
+            }
             return seen;
+        }
+
+        // One of `among` that `part`'s surface is within 0.1" of (their own Default-layer colliders, up to 2,000 of its
+        // mesh points), or null.
+        private static GameObject Touching(GameObject part, HashSet<GameObject> among, Collider[] hits) {
+            foreach (var filter in part.GetComponentsInChildren<MeshFilter>()) {
+                var mesh = filter.sharedMesh;
+                if (mesh == null || !mesh.isReadable) continue;
+                var vertices = mesh.vertices;
+                var step = Mathf.Max(1, vertices.Length / 2000);   // (a Brain on two flanges touches at ~1 point in 150)
+                var m = filter.transform.localToWorldMatrix;
+                for (var k = 0; k < vertices.Length; k += step) {
+                    var count = Physics.OverlapSphereNonAlloc(m.MultiplyPoint3x4(vertices[k]), 0.1f, hits, 1, QueryTriggerInteraction.Ignore);
+                    for (var h = 0; h < count; h++) {
+                        var other = hits[h].GetComponentInParent<SavedObject>()?.gameObject;
+                        if (other != null && other != part && among.Contains(other)) return other;
+                    }
+                }
+            }
+            return null;
         }
 
         /// <summary>Hides what doesn't play (put back by RestoreLeftBehind); notes the build's game elements on the robot.</summary>

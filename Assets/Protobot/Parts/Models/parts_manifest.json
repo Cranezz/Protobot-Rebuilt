@@ -13382,6 +13382,17 @@
      ]
     }
    ]
+  },
+  {
+   "path": "Motion/V5 Claw",
+   "size": [
+    0.1208,
+    0.06832,
+    0.18627
+   ],
+   "triangles": 832408,
+   "bodies": 1,
+   "materials": []
   }
  ]
 }

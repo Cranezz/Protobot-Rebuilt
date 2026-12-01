@@ -40,6 +40,11 @@ namespace Protobot.Motion {
                 return Like("SCRW", null, current.Length);
             if (id.StartsWith("VXSLIDEASSEMBLYP") && name.Contains("Slide Member"))
                 return Like("SCRW", null, current.Length);
+            // V2 (polish): VEX's traction and omni wheels' rubber is dark gray (VEX-CAD's light gray rendered nearly white).
+            if (id.StartsWith("VXWHEELS") && (name.Contains("Traction Wheel") || name.Contains("Omni Wheel"))) {
+                var tread = Tinted("Tread Gray", current[0], new Color(0.2f, 0.2f, 0.21f), 0.2f, 0f);
+                return current.Select(m => m != null && (m.name.StartsWith("White") || m.name.StartsWith("Gray Plastic")) ? tread : m).ToArray();
+            }
             if (id.StartsWith("VXPNEUMATICS")) return Pneumatic(name, current);
             if (id.StartsWith("VXADVANCEDGEARS") || id.StartsWith("MCMS-")) return Kit(id, name, current);
             return null;
