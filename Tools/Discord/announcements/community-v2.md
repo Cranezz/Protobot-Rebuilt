@@ -22,7 +22,7 @@ Protobot is a free VEX V5 robot builder. V2 is a full rebuild of Protobot Rebuil
 - A timeline of how the robot was built, with saved versions you can go back to
 
 **Build together**
-- Share a build with a code and work on the same robot live with your teammates
+- Share a build with a code and work on the same robot live with your teammates, seeing where each of them is looking and pointing
 
 Download (it updates itself): https://github.com/Cranezz/Protobot-Rebuilt/releases/latest
 

@@ -132,7 +132,7 @@ namespace Protobot.Interface {
         private Color BackgroundColor => background == 0 ? new Color(0f, 0f, 0f, 0f) : background == 1 ? Color.white : PageStyle.Stage;
 
         private void PicturesPage(RectTransform content) {
-            PageStyle.Heading(content, "Pictures", "The robot, or just some of its parts, from any angle, for your engineering notebook. Saved in Pictures\\Protobot.");
+            PageStyle.Heading(content, "Pictures", "The robot or some of its parts, from any angle. Saved in Pictures\\Protobot.");
             var middle = Ui.Rect("Middle", content);
             var row = Ui.Row(middle, 24f);
             row.childForceExpandHeight = true;
@@ -157,7 +157,7 @@ namespace Protobot.Interface {
             box.gameObject.SetActive(false);
             redraw = Mathf.Max(redraw, 1);
             var hint = picking
-                ? "Click a part to add or remove it · Shift+drag a box round parts to add them all · Esc when done"
+                ? "Click parts to add or remove them · Shift+drag a box to add many"
                 : "Drag to turn · right-drag to pan · scroll to zoom";
             Ui.Text(left, "Hint", hint, 13f, picking ? Theme.Text : PageStyle.Faint, null, TextAlignmentOptions.Center).Size(-1, 20f);
 
@@ -176,15 +176,34 @@ namespace Protobot.Interface {
             });
             Ui.Rect("Gap", options).Size(-1, 4f);
             PageStyle.Label(options, "Parts");
-            PageStyle.Pills(options, new[] { "Whole robot", chosen.Count > 0 ? "Chosen parts (" + chosen.Count + ")" : "Chosen parts" }, chosenOnly ? 1 : 0, i => {
-                chosenOnly = i == 1;
-                if (chosenOnly && chosen.Count == 0) StartPicking();
-                else {
-                    if (!chosenOnly && picking) StopPicking(false);
-                    Apply(true);
-                }
-            });
-            if (chosenOnly) {
+            // V2 (polish): the drivetrain in one click (choosing it part by part was the confusing bit); "Pick parts" for
+            // anything else.
+            PageStyle.Pills(options, new[] { "Whole robot", "Drivetrain", chosenOnly && !drivetrainChosen && chosen.Count > 0 ? "Picked (" + chosen.Count + ")" : "Pick parts" },
+                !chosenOnly ? 0 : drivetrainChosen ? 1 : 2, i => {
+                    if (picking) StopPicking(false);
+                    if (i == 0) {
+                        chosenOnly = false;
+                        Apply(true);
+                    }
+                    else if (i == 1) {
+                        var drive = DrivetrainParts();
+                        if (drive.Count == 0) {
+                            Interface.Say("No drivetrain found: give the drive motors a Left or Right side (Robot > Devices)", false);
+                            return;
+                        }
+                        chosen.Clear();
+                        chosen.UnionWith(drive);
+                        drivetrainChosen = true;
+                        chosenOnly = true;
+                        Apply(true);
+                    }
+                    else {
+                        if (drivetrainChosen) chosen.Clear();
+                        drivetrainChosen = false;
+                        StartPicking();
+                    }
+                });
+            if (chosenOnly && !drivetrainChosen) {
                 var buttons = Ui.Rect("Choose", options);
                 var buttonsRow = Ui.Row(buttons, 6f);
                 buttonsRow.childForceExpandWidth = true;
@@ -193,7 +212,7 @@ namespace Protobot.Interface {
                     var done = Ui.Button(buttons, "Done", "Done choosing", () => StopPicking(), true, 8f, Theme.FontSmall);
                     done.Size(-1, 36f, 1f);
                 }
-                else PageStyle.Soft(buttons, "Choose", "Choose parts…", StartPicking, 36f).Size(-1, 36f, 1f);
+                else PageStyle.Soft(buttons, "Choose", "Change…", StartPicking, 36f).Size(-1, 36f, 1f);
                 PageStyle.Soft(buttons, "Clear", "Clear", () => {
                     chosen.Clear();
                     Apply(false);
@@ -246,6 +265,42 @@ namespace Protobot.Interface {
             if (refit) view.Fit(view.Facing, Aspect);
             Show(section);
             redraw = 2;   // the outlines are put on in Highlights' LateUpdate: they show a frame later
+        }
+
+        private bool drivetrainChosen;
+
+        // The drivetrain: the drive motors (a Left or Right side) and the wheels, and every part inside their box (2"
+        // round it sideways, up to 1" over the motors), so the frame they're on comes too but not what stands above it.
+        private static HashSet<GameObject> DrivetrainParts() {
+            var parts = RobotPicture.Parts().ToList();
+            static bool IsWheel(string id) => id.StartsWith("OMNI") || id.StartsWith("WHEL") || id.StartsWith("TRAC") || id.StartsWith("VXWHEELS");
+            var core = parts.Where(p => {
+                var id = p.GetComponent<SavedObject>()?.id ?? "";
+                return (id.StartsWith("MOTR") && Motion.Controls.Side(p) is "L" or "R") || IsWheel(id);
+            }).ToList();
+            if (!core.Any(p => (p.GetComponent<SavedObject>()?.id ?? "").StartsWith("MOTR"))) return new HashSet<GameObject>();
+            var box = RobotPicture.BoundsOf(core);
+            if (box == null) return new HashSet<GameObject>();
+            var b = box.Value;
+            var motors = RobotPicture.BoundsOf(core.Where(p => (p.GetComponent<SavedObject>()?.id ?? "").StartsWith("MOTR")));
+            var top = Mathf.Max(b.max.y, motors?.max.y ?? b.max.y) + 1f;
+            var min = b.min - new Vector3(2f, 2f, 2f);
+            var max = new Vector3(b.max.x + 2f, top, b.max.z + 2f);
+            var inside = parts.Where(p => {
+                var c = RobotPicture.BoundsOf(new[] { p })?.center ?? p.transform.position;
+                return c.x >= min.x && c.x <= max.x && c.y >= min.y && c.y <= max.y && c.z >= min.z && c.z <= max.z;
+            }).ToList();
+            // Screws, nuts and spacers only where they sit on a chosen part (else they float where a left-out part was).
+            var bodies = inside.Where(p => !AssemblyOrder.IsFastener(p)).Select(p => RobotPicture.BoundsOf(new[] { p })).Where(x => x != null).Select(x => {
+                var e = x.Value;
+                e.Expand(0.3f);
+                return e;
+            }).ToList();
+            return new HashSet<GameObject>(inside.Where(p => {
+                if (!AssemblyOrder.IsFastener(p)) return true;
+                var c = RobotPicture.BoundsOf(new[] { p })?.center ?? p.transform.position;
+                return bodies.Any(b => b.Contains(c));
+            }));
         }
 
         private void StartPicking() {

@@ -21,7 +21,7 @@ namespace Protobot.Game {
         private static PlayPage open;
         public static bool IsOpen => open != null;
 
-        private enum Section { Skills, Programming, Match, Replays }
+        private enum Section { Skills, Programming, Match, Replays, Bots, Library }   // V2 (polish): Bots and Library are "coming soon"
 
         private const string SectionKey = "V2.Play.Section";
 
@@ -121,6 +121,8 @@ namespace Protobot.Game {
             PageStyle.NavButton(nav, "Programming Skills", section == Section.Programming, () => Show(Section.Programming));
             PageStyle.NavButton(nav, "Match Practice", section == Section.Match, () => Show(Section.Match));
             PageStyle.NavButton(nav, "Replays", section == Section.Replays, () => Show(Section.Replays));
+            PageStyle.NavButton(nav, "Play against bots", section == Section.Bots, () => Show(Section.Bots));
+            PageStyle.NavButton(nav, "Robot library", section == Section.Library, () => Show(Section.Library));
             Ui.Rect("Gap", nav).Size(-1, 26f);
             PageStyle.NavButton(nav, "Multiplayer", false, () => { Close(); OnlineWindow.Open(); });
             PageStyle.NavButton(nav, "Events", false, () => { Close(); OnlineWindow.OpenPage(OnlineScreen.Page.Events); });
@@ -129,8 +131,106 @@ namespace Protobot.Game {
             var content = Ui.Rect("Content", card).Fill(32, 28, 32, 28);
             Ui.Column(content, 10f);
             if (section == Section.Replays) ReplaysPage(content);
+            else if (section == Section.Bots) BotsPage(content);
+            else if (section == Section.Library) LibraryPage(content);
             else ModePage(content);
         }
+
+        // ------------------------------------------------------------------ V2 (polish): coming soon
+
+        // A "Coming soon" tag beside a page's heading, then what's planned as short lines.
+        private static void Soon(RectTransform content, string title, string line, string[] planned) {
+            var head = Ui.Rect("Head", content);
+            Ui.Row(head, 12f);
+            head.Size(-1, 38f);
+            Ui.Text(head, "Heading", title, 28f, Color.white, Theme.Medium).Size(-1, 38f);
+            var tag = Ui.Rect("Soon", head);   // (a rounded Image reports 66 px wide: its fill goes inside a plain rect)
+            tag.Size(118f, 26f);
+            var fill = Ui.Image(tag, "Fill", new Color(0.98f, 0.73f, 0.23f, 0.18f), 12f);
+            fill.rectTransform.Fill();
+            var tagText = Ui.Text(tag, "Text", "Coming soon", Theme.FontSmall, Theme.Warning, Theme.Medium, TextAlignmentOptions.Center);
+            tagText.rectTransform.Fill();
+            var sub = Ui.Text(content, "Line", line, Theme.FontBody, PageStyle.Dim);
+            sub.textWrappingMode = TextWrappingModes.Normal;
+            sub.Size(-1, 48f);
+            Ui.Rect("Gap", content).Size(-1, 6f);
+            foreach (var item in planned) {
+                var row = Ui.Image(content, "Planned", OnlineWindow.GlassRow, 8f);
+                Ui.Row(row.rectTransform, 12f, new RectOffset(16, 16, 0, 0));
+                row.Size(-1, 44f);
+                Ui.Image(row.transform, "Dot", Theme.Accent, 4f).rectTransform.Size(8f, 8f);
+                Ui.Text(row.transform, "Text", item, Theme.FontBody, Color.white).Size(-1, 44f, 1f);
+            }
+        }
+
+        private static void BotsPage(RectTransform content) {
+            Soon(content, "Play against bots", "Practise matches against computer-driven robots when nobody else is online.", new[] {
+                "Bot opponents and partners that drive, score and defend",
+                "Easy, medium and hard bots",
+                "Bots built from the robot library's designs",
+            });
+            Ui.Rect("Space", content).gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+        }
+
+        private static void LibraryPage(RectTransform content) {
+            Soon(content, "Robot library", "Ready-made robots to open, drive and learn from, and to play against as bots.", new[] {
+                "Starter robots: drivetrains, intakes, lifts and full competition robots",
+                "Robots shared by teams, picked for the library",
+                "Open one as your own copy to change it",
+            });
+            Ui.Rect("Space", content).gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            var bottom = Ui.Rect("Bottom", content);
+            Ui.Row(bottom, 10f);
+            bottom.Size(-1, 48f);
+            Ui.Text(bottom, "Ask", "Proud of your robot? Send it in to be one of the library's designs.", Theme.FontBody, PageStyle.Dim).Size(-1, 48f, 1f);
+            var send = Ui.Button(bottom, "Request", "Submit my robot", RequestDialog, true, 10f, Theme.FontBody);
+            send.Size(220f, 48f);
+        }
+
+        // The open build sent to the developer with a name and a note (Cloud Code SendReport, kind "robot").
+        private static void RequestDialog() {
+            var builds = FindAnyObjectByType<Builds.BuildsManager>();
+            var data = Builds.SceneBuild.ToBuildData();
+            if (data.parts == null || data.parts.Length == 0) {
+                Interface.Interface.Say("Open your robot first: this build is empty", false);
+                return;
+            }
+            var dialog = Dialog.Open("Submit my robot", new Vector2(560f, 330f));
+            Ui.Column(dialog.Body, 8f);
+            string name = builds != null ? Path.GetFileNameWithoutExtension(builds.GetFileName()) : "", team = "", note = "";
+            TMP_InputField Line(string label, string start, Action<string> set) {
+                var input = Ui.Field(Dialog.Row(dialog.Body, label, 36f, 110f), label, start, v => set(v));
+                input.Size(-1, 34f, 1f);
+                input.onValueChanged.AddListener(v => set(v));
+                return input;
+            }
+            Line("Robot", name, v => name = v);
+            Line("Team", "", v => team = v);
+            Line("About it", "", v => note = v);
+            var words = Ui.Text(dialog.Body, "Note", "The open build is sent with this (its parts, nothing about you). If it's picked, it's shared in the library with your team's name.", Theme.FontSmall, Theme.TextDim);
+            words.textWrappingMode = TextWrappingModes.Normal;
+            words.Size(-1, 40f);
+            Ui.Button(dialog.Footer, "Cancel", "Cancel", dialog.Close, false, 6f).Size(-1, 34f);
+            Ui.Button(dialog.Footer, "Send", "Send", async () => {
+                dialog.Close();
+                var file = Path.Combine(Application.temporaryCachePath, "robot request.pbb");
+                byte[] bytes;
+                try {
+                    Builds.BuildFile.Write(file, data);
+                    bytes = File.ReadAllBytes(file);
+                }
+                catch (Exception e) {
+                    Interface.Interface.Say("Couldn't pack the build: " + e.Message, false);
+                    return;
+                }
+                var content = "**Robot library request**\n**Robot:** " + Clip(name) + "\n**Team:** " + Clip(team) + "\n**About:** " + Clip(note) + "\n**Parts:** " + data.parts.Length;
+                var problem = await Builds.BugReport.Send("robot", content, bytes, "robot.pbb");
+                if (problem == null) Interface.Interface.Announce("Sent: thanks for your robot");
+                else Interface.Interface.Say("Couldn't send it: " + problem, false);
+            }, true, 6f).Size(-1, 34f);
+        }
+
+        private static string Clip(string s) => string.IsNullOrWhiteSpace(s) ? "-" : (s.Length > 200 ? s.Substring(0, 200) : s).Replace("@", "");
 
         // ------------------------------------------------------------------ a mode
 

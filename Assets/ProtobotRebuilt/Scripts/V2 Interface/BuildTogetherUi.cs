@@ -50,7 +50,7 @@ namespace Protobot.Interface {
             fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             Ui.Row(rect, 12f, new RectOffset(14, 8, 6, 6));
-            var title = bt.Loading ? "Joining the shared build…" : "Building together" + (string.IsNullOrEmpty(BuildTogether.Code) ? "" : " · " + BuildTogether.Code);
+            var title = bt.Loading ? "Joining the shared build…" : "Building together";   // V2: the code only in the window, hidden until shown
             Ui.Text(rect, "Title", title, Theme.FontSmall, Theme.Text, Theme.Medium).Size(-1, 26f);
             foreach (var p in bt.people.OrderBy(p => p.seat)) {
                 var person = Ui.Rect("Person", rect);
@@ -88,10 +88,12 @@ namespace Protobot.Interface {
         /// <summary>The Build together window.</summary>
         public static void Open() {
             if (dialog != null) return;
-            dialog = Dialog.Open("Build together", new Vector2(600f, 560f));
+            dialog = Dialog.Open("Build together", new Vector2(600f, 620f));
             dialog.OnClose = () => dialog = null;
             Fill();
         }
+
+        private static bool codeShown;
 
         private static void Fill() {
             if (dialog == null) return;
@@ -108,7 +110,15 @@ namespace Protobot.Interface {
             if (bt == null) {
                 Ui.Text(dialog.Body, "Share", "Share this build", Theme.FontTitle, Theme.Text, Theme.Medium).Size(-1, 26f);
                 Words("You get a code to give your teammates. Anyone with it joins and builds with you: everyone sees every change as it's made. The build stays yours (they get a copy).", 66f, Theme.TextDim);
+                // V2: a warning before sharing (keep a backup, only trusted people).
+                var warn = Ui.Image(dialog.Body, "Warning", new Color(0.98f, 0.73f, 0.23f, 0.12f), 8f);
+                warn.rectTransform.Size(-1, 64f);
+                warn.transform.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                var warnText = Ui.Text(warn.transform, "Text", "Keep a backup: save a copy of your build before sharing (a version is saved for you too). Only give the code to people you trust: anyone with it can change your robot.", Theme.FontSmall, Theme.Warning);
+                warnText.textWrappingMode = TextWrappingModes.Normal;
+                warnText.rectTransform.Fill(12, 8, 12, 8);
                 var share = Ui.Button(dialog.Body, "Start sharing", "Start sharing", async () => {
+                    if (SceneBuild.ToBuildData().parts.Length > 0) Versions.Save("Before sharing");   // a backup to go back to
                     var problem = await BuildTogether.Share();
                     if (problem != null) Interface.Say(problem, false);
                     Fill();
@@ -132,7 +142,10 @@ namespace Protobot.Interface {
                     var code = Ui.Rect("Code", dialog.Body);
                     Ui.Row(code, 10f);
                     code.Size(-1, 44f);
-                    Ui.Text(code, "Value", BuildTogether.Code, 30f, Theme.Text, Theme.Medium).Size(-1, 44f);
+                    // V2: hidden until shown (screen sharing, streams); Copy works either way.
+                    var value = Ui.Text(code, "Value", codeShown ? BuildTogether.Code : "• • • • • •", 30f, Theme.Text, Theme.Medium);
+                    value.Size(-1, 44f);
+                    Ui.Button(code, "Show", codeShown ? "Hide" : "Show", () => { codeShown = !codeShown; Fill(); }, false, 6f).Size(90f, 34f);
                     Ui.Button(code, "Copy", "Copy code", () => GUIUtility.systemCopyBuffer = BuildTogether.Code, false, 6f).Size(120f, 34f);
                 }
                 Ui.Text(dialog.Body, "People", "Here now", Theme.FontSmall, Theme.TextDim).Size(-1, 20f);
@@ -157,10 +170,6 @@ namespace Protobot.Interface {
                     var joinRow = Dialog.Row(dialog.Body, "New people join as", 34f, 230f);
                     Popup.Choice(joinRow, new[] { "Editors", "Viewers" }, BuildTogether.JoinAs == BuildTogether.Role.Viewer ? 1 : 0,
                         i => BuildTogether.JoinAs = i == 1 ? BuildTogether.Role.Viewer : BuildTogether.Role.Editor, 150f);
-                    var limitRow = Dialog.Row(dialog.Body, "Editors delete without asking", 34f, 230f);
-                    var limits = BuildTogether.DeleteLimits;
-                    var labels = limits.Select(n => n == 0 ? "Any number" : "Up to " + n + " parts").ToArray();
-                    Popup.Choice(limitRow, labels, System.Array.IndexOf(limits, bt.DeleteLimit), i => BuildTogether.SetDeleteLimit(limits[i]), 150f);
                 }
                 Words(BuildTogether.IsHost
                     ? "Everyone's changes come into your build. Stopping ends it for everyone; they keep a copy."

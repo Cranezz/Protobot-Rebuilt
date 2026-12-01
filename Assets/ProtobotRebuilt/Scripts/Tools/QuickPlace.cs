@@ -107,8 +107,9 @@ namespace Protobot.Tools {
             // V2: over a free push-in port of a pneumatic fitting: "E  Place tubing" by the mouse, E starts it there.
             var port = HoverPort();
             if (port != null) {
-                Interface.KeyHint.Show(Keybinds.Label("PlaceTubing"), "Place tubing");
-                Ring(Motion.PneumaticTube.PortFrame(port).point);
+                var portPoint = Motion.PneumaticTube.PortFrame(port).point;
+                Interface.KeyHint.Card(Keybinds.Label("PlaceTubing"), "Air port", "Run tubing", Camera.main.WorldToScreenPoint(portPoint));
+                Ring(portPoint);
                 if (Keybinds.Pressed("PlaceTubing")) {
                     Motion.TubeTool.Begin(port);
                     return;
@@ -117,8 +118,12 @@ namespace Protobot.Tools {
             // V2: over a free port of the brain, a motor or a sensor: "E  Place wiring", E runs a cable from it.
             var wirePort = port == null ? HoverWirePort() : null;
             if (wirePort != null) {
-                Interface.KeyHint.Show(Keybinds.Label("PlaceTubing"), (wirePort.kind == Motion.WireKind.Power ? "Place battery cable" : "Place wiring")
-                                                                     + (wirePort.brain && wirePort.kind != Motion.WireKind.Power ? " (" + wirePort.label.Replace("Port ", "port ") + ")" : ""));
+                // V2 (polish): a card above the socket: which port, and what E does.
+                var heading = wirePort.kind == Motion.WireKind.Power ? "Battery port"
+                    : wirePort.brain ? (wirePort.kind == Motion.WireKind.ThreeWire ? "3-wire " : "Smart ") + wirePort.label.Replace("Port ", "port ")
+                    : wirePort.kind == Motion.WireKind.ThreeWire ? "3-wire port" : "Smart port";
+                Interface.KeyHint.Card(Keybinds.Label("PlaceTubing"), heading, wirePort.kind == Motion.WireKind.Power ? "Run the battery cable" : "Start a cable",
+                    Camera.main.WorldToScreenPoint(wirePort.Position));
                 Ring(wirePort.Position);   // which socket it means (the brain's are 0.35" apart)
                 if (Keybinds.Pressed("PlaceTubing")) {
                     Motion.TubeTool.BeginWire(wirePort.kind, wirePort);

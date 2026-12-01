@@ -77,7 +77,7 @@ namespace Protobot.Tools {
                 set(values[next]);
                 Protobot.Interface.ToolOptions.Rebuild();
             };
-            Protobot.Interface.Ui.Tip(choice, label + " step", "Wheel", tip);
+            // (V2, polish: no tooltip: the owner found it in the way)
         }
 
         public void OrientGlobal() {

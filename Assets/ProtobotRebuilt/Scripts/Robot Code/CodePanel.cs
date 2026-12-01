@@ -168,7 +168,7 @@ namespace Protobot.RobotCode {
             var mark = Ui.Text(header, "Mark", "</>", Theme.FontBody, Theme.Accent, Theme.Bold, TextAlignmentOptions.Center);
             mark.Size(30f, 30f);
             var title = Ui.Text(header, "Title", "Robot code", Theme.FontTitle, Theme.Text, Theme.Medium);
-            title.Size(96f, 30f);
+            title.Size(-1, 30f);
             subtitle = Ui.Text(header, "Subtitle", "Python", Theme.FontSmall, Theme.TextDim);
             subtitle.Size(-1, 30f, 1f);
             // V2: Blocks (VEXcode-style blocks that make the Python).
@@ -178,42 +178,34 @@ namespace Protobot.RobotCode {
             blocksButton.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             blocksButton.GetComponent<HorizontalLayoutGroup>().padding.right = 24;
             blocksButton.onClick.AddListener(() => BlocksMenu((RectTransform)blocksButton.transform));
-            Ui.Tip(blocksButton, "Blocks", null, "Program with blocks, as in VEXcode V5 Blocks: drag them from the left, snap them together, Run. They make Python (Show the Python), which you can turn into a text program to go on in Python.");
-            // V2: a project (a PROS / VEXcode folder: several files and path files).
-            var project = Ui.Button(header, "Project", "Project", null, false, 5f, Theme.FontSmall);
-            project.Size(-1, 26f);
-            Popup.Chevron(project.transform);
-            project.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            project.GetComponent<HorizontalLayoutGroup>().padding.right = 24;
-            project.onClick.AddListener(() => ProjectMenu((RectTransform)project.transform));
-            Ui.Tip(project, "Project", null, "Open a PROS or VEXcode project folder (its src files, your headers and its path files go in as one program, a marker line before each file), add path.jerryio path files for LemLib's follow(), or jump to a file of the project.");
             var examples = Ui.Button(header, "Examples", "Examples", null, false, 5f, Theme.FontSmall);
             examples.Size(-1, 26f);
             Popup.Chevron(examples.transform);
             examples.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;   // (placed by hand)
             examples.GetComponent<HorizontalLayoutGroup>().padding.right = 24;
             examples.onClick.AddListener(() => Popup.Open((RectTransform)examples.transform, Examples.All.Select(e => e.name).ToArray(), -1, UseExample));
-            Ui.Tip(examples, "Examples", null, "Starting programs: tank and arcade drive, an autonomous square, gyro turns, pneumatics, sensors, a PID loop. Replaces what's in the editor (Ctrl+Z brings it back).");
-            // V2: the robot's configuration (ports, cartridges, drivetrain measured from the build), as VEXcode writes it.
-            var devices = Ui.Button(header, "Insert devices", "Devices", InsertDevices, false, 5f, Theme.FontSmall);
-            devices.Size(-1, 26f);
-            Ui.Tip(devices, "Insert devices", null, "Writes the robot's configuration at the top of the program: every motor on its port with its cartridge and direction, the drive's motor groups and a drivetrain measured from your build (wheel size, track width, gear ratio), the sensors and pneumatics. Again after you change the robot: it replaces the old block.");
-            // V2 (build 79): plan a path on the field (as path.jerryio) and write it into the program.
-            var paths = Ui.Button(header, "Path planner", "Paths", () => { Commit(); PathPlanner.Open(); }, false, 5f, Theme.FontSmall);
-            paths.Size(-1, 26f);
-            Ui.Tip(paths, "Path planner", null, "Draw the robot's path on the field: waypoints, speeds, a smooth curve. It writes it for LemLib (a path file and follow), EZ-Template or Python's motion module, with set_pose for the start, and shows where the robot really went in the last run.");
-            var external = Ui.Button(header, "Open in VS Code", "VS Code", () => {
-                Commit();
-                CodeStore.OpenExternally();
-            }, false, 5f, Theme.FontSmall);
-            external.Size(-1, 26f);
-            Ui.Tip(external, "Open in your own editor", null, "Opens the program in VS Code (or Notepad) with the APIs for completions and checks: Python's vex and motion stubs, and headers for C++ (PROS, VEXcode C++, LemLib, EZ-Template; VS Code offers its C/C++ extension). Saving there updates it here.");
+            // V2 (polish): the rest in one menu (seven buttons crowded the header and cut its language line off):
+            // the robot's devices, the path planner, VS Code and the project.
+            var more = Ui.Button(header, "More", "More", null, false, 5f, Theme.FontSmall);
+            more.Size(-1, 26f);
+            Popup.Chevron(more.transform);
+            more.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            more.GetComponent<HorizontalLayoutGroup>().padding.right = 24;
+            more.onClick.AddListener(() => {
+                var anchor = (RectTransform)more.transform;
+                Popup.Open(anchor, new[] { "Insert the robot's devices", "Path planner…", "Open in VS Code", "Project…" }, -1, i => {
+                    if (i == 0) InsertDevices();
+                    else if (i == 1) { Commit(); PathPlanner.Open(); }
+                    else if (i == 2) { Commit(); CodeStore.OpenExternally(); }
+                    else ProjectMenu(anchor);
+                });
+            });
             var help = Ui.Button(header, "Help", "?", ShowHelp, false, 5f, Theme.FontTitle);
             help.Size(28f, 26f);
-            Ui.Tip(help, "How robot code works", null, "The API, the ports and the keys.");
+            Ui.Tip(help, "Help");
             var close = Ui.Button(header, "Close", "×", Close, false, 5f, Theme.FontTitle);
             close.Size(28f, 26f);
-            Ui.Tip(close, "Close", null, "Closes the code window (a running program keeps running).");
+
 
             // Run bar.
             var bar = Ui.Rect("Run Bar", body);

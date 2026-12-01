@@ -80,6 +80,14 @@ namespace Protobot.Devices {
             stage.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -46f), new Vector2(836f, 520f));
             pad = Ui.Rect("Pad", stage.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(836f, 520f));
             DrawController();
+            // V2: a work-in-progress banner across the top of the picture (the owner's ask before the big announcement).
+            var wip = Ui.Image(stage.transform, "Work in progress", new Color(0.98f, 0.73f, 0.23f, 0.92f), 8f);
+            wip.raycastTarget = false;
+            wip.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(560f, 34f));
+            var wipText = Ui.Text(wip.transform, "Text", "Work in progress: controller support is still being finished",
+                Theme.FontSmall, new Color(0.12f, 0.1f, 0.05f, 1f), Theme.Medium, TextAlignmentOptions.Center);
+            wipText.rectTransform.Fill(10, 0, 10, 0);
+            wipText.raycastTarget = false;
 
             // The chosen control.
             var side = Ui.Image(body, "Details", Theme.PanelRaised, 10f);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections;
 using System.IO;
 using System.Linq;
@@ -159,6 +160,7 @@ namespace Protobot.Interface {
             if (creditsPanel != null && recentBuilds != null && recentBuilds.activeSelf == creditsPanel.activeInHierarchy) recentBuilds.SetActive(!creditsPanel.activeInHierarchy);
             if (launch == null || Time.unscaledTime < next) return;
             next = Time.unscaledTime + 0.3f;
+            LayOutMenu();
             foreach (var button in launch.GetComponentsInChildren<Button>()) {
                 if (!button.name.StartsWith("IconTextButtonBUILD")) continue;
                 var label = button.GetComponentInChildren<TMP_Text>();
@@ -172,6 +174,87 @@ namespace Protobot.Interface {
                 else button.gameObject.AddComponent<TipSource>().title = path;
             }
         }
+
+        // V2 (polish): the menu's rows evenly spaced in one order (the original's last rows were 20 px apart, the
+        // added ones 25), and their own icons for Watch a replay and Join the Discord (both had the folder's).
+        private static readonly string[] MenuOrder = {
+            "Create New Button", "Open Button", "Play Game Button", "Multiplayer Button", "Replay Button",
+            "Report Bugs Button", "Patch Notes Button", "Discord Button", "Credits",
+        };
+
+        private void LayOutMenu() {
+            Transform list = null;
+            var rows = new List<RectTransform>();
+            foreach (var name in MenuOrder) {
+                var row = launch.GetComponentsInChildren<Button>(true).FirstOrDefault(b => b.name == name && b.transform.parent.name == "Other Options");
+                if (row == null) continue;
+                list = row.transform.parent;
+                rows.Add((RectTransform)row.transform);
+            }
+            if (rows.Count == 0) return;
+            const float Top = -30f, Bottom = -215f;
+            var step = rows.Count > 1 ? (Top - Bottom) / (rows.Count - 1) : 0f;
+            for (var i = 0; i < rows.Count; i++) {
+                var at = new Vector2(rows[i].anchoredPosition.x, Top - i * step);
+                if (rows[i].anchoredPosition != at) rows[i].anchoredPosition = at;
+            }
+            SetIcon(rows.FirstOrDefault(r => r.name == "Replay Button"), ReplaySprite());
+            SetIcon(rows.FirstOrDefault(r => r.name == "Discord Button"), ChatSprite());
+        }
+
+        private static void SetIcon(RectTransform row, Sprite sprite) {
+            if (row == null || !(row.Find("Icon") is Transform icon) || !icon.TryGetComponent(out Image image) || image.sprite == sprite) return;
+            image.sprite = sprite;
+            image.color = Color.white;
+            image.preserveAspect = true;
+        }
+
+        private static Sprite replaySprite, chatSprite;
+
+        // A white 64 px glyph from an inside-distance function (pixels, negative outside), anti-aliased.
+        private static Sprite Glyph(string name, System.Func<Vector2, float> inside) {
+            const int size = 64;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = name };
+            var pixels = new Color32[size * size];
+            for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++)
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(inside(new Vector2(x + 0.5f, y + 0.5f)) + 0.5f) * 255));
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        // Watch a replay: a ring going round (an arrowhead on it) with a play triangle inside.
+        private static Sprite ReplaySprite() => replaySprite != null ? replaySprite : replaySprite = Glyph("Replay icon", p => {
+            var c = new Vector2(32f, 32f);
+            var d = p - c;
+            var ring = 4f - Mathf.Abs(d.magnitude - 25f);
+            var angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+            if (angle > 95f && angle < 140f) ring = -1f;   // the ring's gap, where the arrowhead is
+            Vector2 a = new(c.x - 30f, c.y + 22f), b = new(c.x - 10f, c.y + 34f), e = new(c.x - 14f, c.y + 12f);
+            float Edge(Vector2 u, Vector2 v) => Vector2.Dot(p - u, new Vector2(v.y - u.y, u.x - v.x).normalized);
+            var head = Mathf.Max(Mathf.Min(Edge(a, b), Mathf.Min(Edge(b, e), Edge(e, a))), Mathf.Min(-Edge(a, b), Mathf.Min(-Edge(b, e), -Edge(e, a))));
+            Vector2 t1 = new(26f, 20f), t2 = new(26f, 44f), t3 = new(45f, 32f);
+            float TEdge(Vector2 u, Vector2 v) => Vector2.Dot(p - u, new Vector2(v.y - u.y, u.x - v.x).normalized);
+            var tri = Mathf.Min(TEdge(t1, t2), Mathf.Min(TEdge(t2, t3), TEdge(t3, t1)));
+            tri = Mathf.Max(tri, Mathf.Min(-TEdge(t1, t2), Mathf.Min(-TEdge(t2, t3), -TEdge(t3, t1))));
+            return Mathf.Max(ring, Mathf.Max(head, tri));
+        });
+
+        // Join the Discord: a speech bubble with three dots.
+        private static Sprite ChatSprite() => chatSprite != null ? chatSprite : chatSprite = Glyph("Chat icon", p => {
+            // A rounded rectangle 52 x 36 (corners 10) above a small tail at its bottom left.
+            var q = new Vector2(Mathf.Abs(p.x - 32f), Mathf.Abs(p.y - 36f)) - new Vector2(26f - 10f, 18f - 10f);
+            var box = 10f - (Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f));
+            Vector2 a = new(14f, 20f), b = new(28f, 20f), e = new(12f, 6f);
+            float Edge(Vector2 u, Vector2 v) => Vector2.Dot(p - u, new Vector2(v.y - u.y, u.x - v.x).normalized);
+            var tail = Mathf.Min(Edge(a, b), Mathf.Min(Edge(b, e), Edge(e, a)));
+            tail = Mathf.Max(tail, Mathf.Min(-Edge(a, b), Mathf.Min(-Edge(b, e), -Edge(e, a))));
+            var shape = Mathf.Max(box, tail);
+            // the three dots cut out
+            foreach (var x in new[] { 20f, 32f, 44f }) shape = Mathf.Min(shape, Vector2.Distance(p, new Vector2(x, 36f)) - 4f);
+            return shape;
+        });
 
         private static Sprite play, peopleSprite;
 

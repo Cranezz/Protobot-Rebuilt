@@ -80,15 +80,21 @@ namespace Protobot.Interface {
             // Header: title, count, fold.
             var header = Ui.Rect("Header", panel).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -12f), new Vector2(inner + 2f, 30f));
             // V2 (build 94): two tabs, Parts and Inspect (the robot rules, Builds/Inspection).
-            partsTab = Tab(header, "Parts", 0f, 58f, () => SetTab(0));
-            inspectTab = Tab(header, "Inspect", 70f, 110f, () => SetTab(1));
-            timelineTab = Tab(header, "Timeline", 190f, 96f, () => SetTab(2));   // V2 (build 99)
+            // V2 (polish): one segmented switch (three title-size words looked odd).
+            var switchWidth = inner + 2f - 38f;
+            var tabsBack = Ui.Image(header, "Tabs", Theme.Field, 8f);
+            tabsBack.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(switchWidth, 32f));
+            var segment = (switchWidth - 6f) / 3f;
+            partsTab = Tab(tabsBack.rectTransform, "Parts", 3f, segment, () => SetTab(0));
+            inspectTab = Tab(tabsBack.rectTransform, "Inspect", 3f + segment, segment, () => SetTab(1));
+            timelineTab = Tab(tabsBack.rectTransform, "History", 3f + 2f * segment, segment, () => SetTab(2));   // V2 (build 99)
             countLabel = Ui.Text(header, "Count", "", Theme.FontSmall, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight);
             countLabel.rectTransform.Fill(290, 0, 40, 0);
+            countLabel.transform.localScale = Vector3.zero;   // (no room beside the switch)
             var fold = Ui.Button(header, "Fold", ">", () => SetCollapsed(true), false, 6f, Theme.FontBody);
             ((RectTransform)fold.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
             fold.targetGraphic.color = new Color(1f, 1f, 1f, 0f);
-            Ui.Tip(fold, "Hide parts");
+            ((TMPro.TextMeshProUGUI)fold.GetComponentInChildren<TextMeshProUGUI>()).text = "›";   // a thin chevron
 
             search = Ui.Field(panel, "Search", "", null, Theme.FontBody);
             ((RectTransform)search.transform).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -50f), new Vector2(inner, 34f));
@@ -157,12 +163,24 @@ namespace Protobot.Interface {
             footer.gameObject.SetActive(false);
 
             // The folded tab.
-            var tabButton = Ui.Button(transform, "Parts Tab", "Parts", () => SetCollapsed(false), true, 8f, Theme.FontBody);
+            // V2: a slim handle on the right edge, halfway down (it sat in the top-right corner over the view cube).
+            var tabButton = Ui.Button(transform, "Parts Tab", "", () => SetCollapsed(false), false, 8f, Theme.FontBody);
             tab = (RectTransform)tabButton.transform;
-            tab.anchorMin = tab.anchorMax = new Vector2(1f, 1f);
-            tab.pivot = new Vector2(1f, 1f);
-            tab.sizeDelta = new Vector2(84f, 34f);
-            Ui.Tip(tabButton, "Show parts");
+            tab.anchorMin = tab.anchorMax = new Vector2(1f, 0.5f);
+            tab.pivot = new Vector2(1f, 0.5f);
+            tab.sizeDelta = new Vector2(30f, 112f);
+            foreach (var t in tab.GetComponentsInChildren<TextMeshProUGUI>()) t.gameObject.SetActive(false);
+            ((Image)tabButton.targetGraphic).color = Theme.Panel;
+            var tabEdge = tabButton.targetGraphic.gameObject.AddComponent<Outline>();
+            tabEdge.effectColor = new Color(1f, 1f, 1f, 0.14f);
+            tabEdge.effectDistance = new Vector2(1f, -1f);
+            var chevron = Ui.Text(tab, "Chevron", "‹", 22f, Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
+            chevron.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(30f, 24f));
+            chevron.raycastTarget = false;
+            var tabLabel = Ui.Text(tab, "Label", "Parts", Theme.FontSmall, Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
+            tabLabel.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(80f, 30f));
+            tabLabel.rectTransform.localEulerAngles = new Vector3(0f, 0f, 90f);
+            tabLabel.raycastTarget = false;
 
             inspectArea = Ui.Rect("Inspect", panel);
             inspectArea.anchorMin = Vector2.zero;
@@ -201,14 +219,18 @@ namespace Protobot.Interface {
             Instance.SetTab(1);
         }
 
-        private static TextMeshProUGUI Tab(RectTransform header, string label, float x, float width, System.Action click) {
+        private readonly List<Image> tabBacks = new();
+
+        private TextMeshProUGUI Tab(RectTransform header, string label, float x, float width, System.Action click) {
             var button = Ui.Button(header, label + " Tab", null, click, false, 6f);
             button.transition = Selectable.Transition.None;
             ((Image)button.targetGraphic).color = new Color(1f, 1f, 1f, 0f);
-            ((RectTransform)button.transform).Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(x, 0f), new Vector2(width, 30f));
-            var text = Ui.Text(button.transform, "Label", label, Theme.FontTitle + 2f, Theme.Text, Theme.Medium);
+            tabBacks.Add((Image)button.targetGraphic);
+            ((RectTransform)button.transform).Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(x, 0f), new Vector2(width, 26f));
+            var text = Ui.Text(button.transform, "Label", label, Theme.FontSmall, Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
             text.rectTransform.Fill();
             text.overflowMode = TextOverflowModes.Overflow;
+            text.raycastTarget = false;
             return text;
         }
 
@@ -236,12 +258,16 @@ namespace Protobot.Interface {
 
         private void LateUpdate() {
             if (partsTab == null) return;
-            partsTab.color = tabShown == 0 ? Theme.Text : Theme.TextFaint;
-            timelineTab.color = tabShown == 2 ? Theme.Text : Theme.TextFaint;
+            partsTab.color = tabShown == 0 ? Theme.Text : Theme.TextDim;
+            timelineTab.color = tabShown == 2 ? Theme.Text : Theme.TextDim;
+            for (var i = 0; i < tabBacks.Count; i++) {
+                var on = i == tabShown ? Theme.Hover : new Color(1f, 1f, 1f, 0f);
+                if (tabBacks[i].color != on) tabBacks[i].color = on;
+            }
             var problems = Builds.Inspection.Problems;
             var label = problems > 0 ? "Inspect <color=#F6BE6E>" + problems + "</color>" : "Inspect";
             if (inspectTab.text != label) inspectTab.text = label;
-            inspectTab.color = inspecting ? Theme.Text : Theme.TextFaint;
+            inspectTab.color = inspecting ? Theme.Text : Theme.TextDim;
         }
 
         private void OnDestroy() {
@@ -1011,7 +1037,40 @@ namespace Protobot.Interface {
             }
         }
 
+        // V2 (polish): the family rows' pictures rendered a few at a time after start-up, so the first switch to a
+        // category doesn't stop for its renders (170-1100 ms each before).
+        private List<(CatalogNode node, bool tile)> warmQueue;
+
+        private void WarmIcons() {
+            if (Time.realtimeSinceStartup < 4f || waitingForParts || Motion.Sandbox.Running) return;
+            if (warmQueue == null) {
+                var all = PartsCatalog.Nodes.Where(n => n.customId == null)
+                    .SelectMany(n => new[] { n }.Concat(n.children ?? new List<CatalogNode>())).ToList();
+                // Rows' pictures (a family's first part)...
+                warmQueue = all.Select(n => n.Leaves().FirstOrDefault() ?? n)
+                    .Where(l => l.typeId != null && l.action == null && l.customId == null).Select(l => (l, false)).ToList();
+                // ...and the tiles of the families and kinds left open (and Recent's).
+                warmQueue.AddRange(all.Where(n => n.IsGroup && folded.Any(k => k.StartsWith(n.section + "/") && k.EndsWith("/" + n.name))).SelectMany(n => n.children.Where(c => !c.IsGroup))
+                    .Where(l => l.typeId != null && l.action == null && l.customId == null).Select(l => (l, true)));
+                // Recent first (the panel opens on it).
+                warmQueue.InsertRange(0, RecentNodes(PartsCatalog.Nodes).Where(l => l.typeId != null && l.action == null && l.customId == null).Select(l => (l, true)));
+                warmQueue.Reverse();
+            }
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (warmQueue.Count > 0 && watch.ElapsedMilliseconds < 4) {
+                var (leaf, tile) = warmQueue[^1];
+                warmQueue.RemoveAt(warmQueue.Count - 1);
+                if (tile) {
+                    if (PartsCatalog.ModelIcon(leaf) == null) Thumbnails.ForPart(leaf.typeId, leaf.p1, leaf.p2);
+                    continue;
+                }
+                var sprite = !PartsCatalog.IsVex(leaf.IconType) ? PartsCatalog.Type(leaf.IconType)?.icon : null;
+                if (sprite == null) Thumbnails.IconFor(leaf.typeId, leaf.p1, leaf.p2);
+            }
+        }
+
         private void Update() {
+            if (warmQueue == null || warmQueue.Count > 0) WarmIcons();
             if (waitingForParts || dirty) Refresh();
             // Ctrl+wheel while placing a part with a hole count changes it (the camera doesn't zoom then).
             if (MousePivotCameraInput.ScrollClaimed == null)
@@ -1032,7 +1091,7 @@ namespace Protobot.Interface {
                 panel.offsetMax = new Vector2(-14f, -top);
                 panel.offsetMin = new Vector2(-14f - PanelWidth, 14f);
             }
-            tab.anchoredPosition = new Vector2(-14f, -top);
+            tab.anchoredPosition = new Vector2(-6f, 0f);
             if (cameraOptions != null) {
                 // The panel's width in the original canvas's units.
                 var shift = collapsed ? 0f : (PanelWidth + 14f) * Interface.Root.lossyScale.x / cameraOptions.lossyScale.x;

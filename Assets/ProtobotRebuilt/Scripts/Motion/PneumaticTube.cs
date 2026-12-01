@@ -115,11 +115,25 @@ namespace Protobot.Motion {
                             outer = p + d * Mathf.Clamp(2f * cut, lead, Mathf.Max(lead, Mathf.Min(lead + gained, ahead)));
                         }
                     }
+                    // V2 (polish): the bend toward the next point starts after the plug or fitting, not inside it (the
+                    // rounding cut the corner back into the plug: a cable leaving a motor sideways went through its plug's
+                    // side): a straight point at its back, and the corner pushed out by the bend's own cut-back.
+                    var corner = outer;
+                    if (route.Count > 1 && (gained <= 1e-4f)) {
+                        var toward = i == 0 ? route[1].p : route[i - 1].p;
+                        for (var pass = 0; pass < 2; pass++) {
+                            var turn = Vector3.Angle(d, toward - corner) * Mathf.Deg2Rad;
+                            var cut = Mathf.Clamp(radius, MinBend, MaxBend) * Mathf.Tan(Mathf.Min(turn, 2.6f) / 2f);
+                            corner = outer + d * Mathf.Min(cut, 3f);
+                        }
+                    }
                     if (i == 0) {
                         points.Add(p);
                         points.Add(outer);
+                        if (corner != outer) points.Add(corner);
                     }
                     else {
+                        if (corner != outer) points.Add(corner);
                         points.Add(outer);
                         points.Add(p);
                     }

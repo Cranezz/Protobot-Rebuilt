@@ -26,6 +26,13 @@ namespace Protobot.Custom {
             if (cache.TryGetValue(key, out var texture) && texture != null)
                 return texture;
             texture = null;
+            // V2 (polish): a hinge's picture is the whole hinge (its part is only the bottom leaf).
+            if (Motion.HingePart.Model(typeId + "-" + p1, Layer) is GameObject hinge) {
+                texture = RenderObject(hinge, false, p1);
+                Object.DestroyImmediate(hinge);
+                cache[key] = texture;
+                return texture;
+            }
             var type = Interface.PartsCatalog.Type(typeId);
             if (type != null) {
                 foreach (var data in type.GetComponentsInChildren<PartData>(true)) {
@@ -84,6 +91,7 @@ namespace Protobot.Custom {
             if (generator == null) return null;
             // VEX-CAD parts: their model straight from the family (nothing to make).
             if (generator is ChildPartGenerator && typeId.StartsWith("VX")) {
+                if (Motion.HingePart.Model(typeId + "-" + p1, Layer) is GameObject hinge) return hinge;   // V2 (polish): both leaves
                 foreach (var data in type.GetComponentsInChildren<PartData>(true)) {
                     if (data.param1Value != p1 || !data.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) continue;
                     var go = new GameObject("Thumbnail Part") { layer = Layer };

@@ -123,7 +123,7 @@ namespace Protobot.Online {
             // Earned on this computer, not claimed yet: a guest must make an account (an account gets it once online).
             var waiting = Badges.BetaEarnedHere && !list.Contains(Badges.Beta);
             subtitle.text = string.IsNullOrEmpty(user)
-                ? (waiting ? "Guest · Make an account to claim your badge" : "Guest · Sign in or make an account")
+                ? (waiting ? "Guest · Make an account for your badge" : "Guest · Sign in or make an account")
                 : "Signed in · " + user;
             foreach (Transform child in badges) Destroy(child.gameObject);
             foreach (var id in list.Distinct()) Badges.Chip(badges, id, 18f);

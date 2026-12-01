@@ -237,7 +237,31 @@ namespace Protobot.Interface {
     public class TipSource : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler {
         public string title, shortcut, description;
 
-        public void OnPointerEnter(PointerEventData eventData) => Tooltip.Show(this);
+        // V2 (polish, the owner's ask: fewer tooltips, no paragraphs): a control whose own label already says what its
+        // tooltip would (and has no shortcut to tell) shows none; the rest show their title and key only.
+        public void OnPointerEnter(PointerEventData eventData) {
+            if (string.IsNullOrEmpty(shortcut) && SaysItself()) return;
+            description = null;
+            Tooltip.Show(this);
+        }
+
+        private bool SaysItself() {
+            var mine = Words(title);
+            if (mine.Length == 0) return true;
+            foreach (var text in GetComponentsInChildren<TMPro.TextMeshProUGUI>(false)) {
+                var label = Words(text.text);
+                if (label.Length < 2) continue;
+                if (label == mine || label.Contains(mine) || mine.Contains(label)) return true;
+            }
+            return false;
+        }
+
+        private static string Words(string s) {
+            if (string.IsNullOrEmpty(s)) return "";
+            var b = new System.Text.StringBuilder();
+            foreach (var ch in s.ToLowerInvariant()) if (char.IsLetterOrDigit(ch)) b.Append(ch);
+            return b.ToString();
+        }
         public void OnPointerExit(PointerEventData eventData) => Tooltip.Hide(this);
         private void OnDisable() => Tooltip.Hide(this);
     }

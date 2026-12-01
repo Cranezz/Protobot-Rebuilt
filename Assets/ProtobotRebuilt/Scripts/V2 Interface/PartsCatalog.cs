@@ -194,11 +194,16 @@ namespace Protobot.Interface {
             Add(Group(s, "Washers", "VXSPACERS",
                 Group(s, "Steel", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "Steel Washer"), o => o.Replace(" Steel Washer", ""))),
                 Group(s, "Teflon", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "Teflon Washer"), o => o.Replace(" Teflon Washer", "")))));
-            // V2 (build 114): zip ties, put on by their tool (VEX's 4" and 11").
-            Add(new CatalogNode { section = s, name = "Zip tie", action = "ziptie", iconType = "SPCR",
+            // V2 (polish): zip ties and intake flaps (zip ties with long tails) as one family.
+            Add(Group(s, "Zip ties", "SPCR",
+                new CatalogNode { section = s, name = "Zip tie", action = "ziptie", iconType = "SPCR",
                                   tip = "VEX's zip ties (4\" and 11\", tails cut flush). Click a cable or tubing to tie it to the part under it, or click the things it goes "
                                         + "round (a standoff, screw, shaft, a hole, any edge) and press Enter. Tight ties hold what they press together; loose ones keep "
-                                        + "two things from going further apart." });
+                                        + "two things from going further apart." },
+                new CatalogNode { section = "Hardware", name = "Intake flaps", action = "zipflap", iconType = "SPCR",
+                                  tip = "Zip ties with their tails left long, as teams make roller and chain intakes. Click a shaft, standoff or roller: a flap "
+                                        + "round it, its tail out toward where you clicked. Click a chain or tank tread: a flap on a link every so far apart "
+                                        + "(click it again to take them off). Set the flap's length in the bar." }));
             Add(Group(s, "Shaft collars", "CLMP",
                 Group(s, "Set screw", "CLMP", Leaf(s, "Shaft collar", "CLMP", "Normal", "Normal")),
                 Group(s, "Clamping", "CLMP", Leaf(s, "Clamping shaft collar", "CLMP", "Clamping", "Normal")),
@@ -263,11 +268,6 @@ namespace Protobot.Interface {
                     .Concat(Vex(s, "VXHIGHSTRENGTHSH", o => Contains(o, "Bushing")))));
             Add(Wheels());
             Add(FlexWheels());
-            // V2 (build 115): zip tie intake flaps (the Zip tie tool with its tail left long)
-            Add(new CatalogNode { section = s, name = "Intake flaps", action = "zipflap", iconType = "SPCR",
-                                  tip = "Zip ties with their tails left long, as teams make roller and chain intakes. Click a shaft, standoff or roller: a flap "
-                                        + "round it, its tail out toward where you clicked. Click a chain or tank tread: a flap on a link every so far apart "
-                                        + "(click it again to take them off). Set the flap's length in the bar." });
             Add(Group(s, "Special wheels", "VXWHEELS", Vex(s, "VXWHEELS", o => Contains(o, "Bogie", "Intake Roller", "VersaHub", "VersaHex", "6 Wheel Leg"))));
             Add(Group(s, "Gears", "GEAR",
                 Group(s, "Normal", "GEAR", Sizes(s, "GEAR", "Normal", o => o + " gear")),
@@ -288,11 +288,11 @@ namespace Protobot.Interface {
                 tip = (k.tubing ? "Latex tubing" : "Rubber band") + " " + k.Size + ", " + k.material + " (" + k.source + "). Click the posts it goes round (a standoff, screw, shaft, "
                       + "spacer, a hole or any edge): two clicks make it, Shift+click adds more. It pulls in the simulation as hard as the real one stretched that far." };
             // V2: one rubber band (the user's ask); its size, how many, wraps and stretch are set in its bar.
-            Add(new CatalogNode { section = s, name = "Rubber band", action = "band:V64", iconType = "SPCR",
+            Add(Group(s, "Rubber bands & tubing", "SPCR", new[] { new CatalogNode { section = s, name = "Rubber band", action = "band:V64", iconType = "SPCR",
                                   tip = "A rubber band round two or more posts (a standoff, screw, shaft, spacer, a hole or any edge): two clicks make it, Shift+click "
                                         + "adds more. Its size (#32, #64, #117B), bands side by side and wraps are in the bar; click a band to set how far it's stretched. "
-                                        + "It pulls in the simulation as hard as a real one stretched that far." });
-            foreach (var k in Protobot.Motion.ElasticKind.All.Where(k => k.tubing)) Add(Band(k));
+                                        + "It pulls in the simulation as hard as a real one stretched that far." } }
+                .Concat(Protobot.Motion.ElasticKind.All.Where(k => k.tubing).Select(Band))));
             Add(Group(s, "Lock bars", "LKBR",
                 Group(s, "Normal", "LKBR", Each(s, "LKBR", o => o + " lock bar")),
                 Group(s, "High strength", "VXHIGHSTRENGTHSH", Vex(s, "VXHIGHSTRENGTHSH", o => Contains(o, "Lock Bar")))));
@@ -324,8 +324,8 @@ namespace Protobot.Interface {
                 Leaf(s, "Inner slide truck (classic)", "LMTK", "Inner Slide Trunk"), Leaf(s, "Outer slide truck (classic)", "LMTK", "Outer Slide Trunk")));
             // V2: one hinge per size (both leaves and the pin: Motion/HingePart), not its three pieces.
             // V2 (the user's ask): just the 5 hole hinge, the whole part (both leaves and the pin), turning on its pin.
-            Add(Group(s, "Hinges", "VXHINGES", Vex(s, "VXHINGES", o => o == "5 Hole Hinge (bottom)", o => "Hinge (5 holes)")));
-            Add(Leaf(s, "Rubber bumper", "RBMP"));
+            Add(Group(s, "Hinges & bumpers", "VXHINGES", Vex(s, "VXHINGES", o => o == "5 Hole Hinge (bottom)", o => "Hinge (5 holes)")
+                .Append(Leaf(s, "Rubber bumper", "RBMP"))));
         }
 
         private static CatalogNode Wheels() {
@@ -397,13 +397,12 @@ namespace Protobot.Interface {
                     : Leaf(s, size + " cylinder", "PNMT", size, "Normal", "V5 pneumatic cylinder, " + size + " stroke: right-click it to extend or retract"))));
             Add(Group(s, "Cylinder mounts", "VXPNEUMATICS", Vex(s, "VXPNEUMATICS", o => Contains(o, "Cylinder Mount", "Cylinder Rod Pivot", "Piston Nut"))));
             Add(Group(s, "Reservoirs", "TANK", Leaf(s, "V5 reservoir", "TANK", "V5"), Leaf(s, "Legacy reservoir", "TANK", "Legacy")));
-            Add(Group(s, "Fittings", "VXPNEUMATICS",
+            Add(Group(s, "Tubing & fittings", "VXPNEUMATICS",
+                new CatalogNode { section = s, name = "Tubing (4 mm)", action = "ptube", iconType = "VXPNEUMATICS",
+                                  tip = "V5 pneumatic tubing: start at a fitting's end, click to put points where it runs (through holes, round corners), click the fitting it goes to. Or right-click a fitting > Run tubing from here." },
                 Group(s, "Part fittings", "VXPNEUMATICS", Vex(s, "VXPNEUMATICS", o => Contains(o, "Fitting for"))),
                 Group(s, "Tubing fittings", "VXPNEUMATICS", Vex(s, "VXPNEUMATICS", o => Contains(o, "T Fitting", "Tee Fittings", "Elbow Fitting", "Straight Pneumatic Fitting", "Fitting Plug", "Air Flow Valve Fitting"))),
                 Group(s, "Valves", "VXPNEUMATICS", Vex(s, "VXPNEUMATICS", o => Contains(o, "Schrader Valve", "Hand Valve")))));
-            // V2: tubing, routed from fitting to fitting.
-            Add(new CatalogNode { section = s, name = "Tubing (4 mm)", action = "ptube", iconType = "VXPNEUMATICS",
-                                  tip = "V5 pneumatic tubing: start at a fitting's end, click to put points where it runs (through holes, round corners), click the fitting it goes to. Or right-click a fitting > Run tubing from here." });
             Add(Group(s, "Solenoids and controls", "VXPNEUMATICS",
                 Vex(s, "VXPNEUMATICS", o => Contains(o, "Solenoid", "Manifold", "Regulator", "Flow Meter", "On Off Switch"))));
         }

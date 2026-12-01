@@ -16,7 +16,7 @@ namespace Protobot.RobotCode {
     public sealed class BrainScreenView : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler {
         private RawImage image;
         private Texture2D texture;
-        private RectTransform textLayer, lcdBox;
+        private RectTransform textLayer, lcdBox, idle;
         private TextMeshProUGUI lcd;
         private readonly List<TextMeshProUGUI> pool = new();
         private BrainCanvas shown;
@@ -57,7 +57,25 @@ namespace Protobot.RobotCode {
             textLayer.sizeDelta = new Vector2(BrainCanvas.Width, BrainCanvas.Height);
             textLayer.anchoredPosition = Vector2.zero;
             frame.gameObject.AddComponent<RectMask2D>();
-            Ui.Tip(frame, "The V5 Brain's screen", null, "What the program draws and prints (brain.screen). Click or drag on it to touch the screen.");
+            // V2 (polish): before any program has run, the Brain's idle face (it was a black box that seemed to do
+            // nothing): a status bar and what will show here.
+            idle = Ui.Rect("Idle", frame).Fill();
+            var bar = Ui.Image(idle, "Status bar", new Color(0.13f, 0.15f, 0.19f, 1f), 0f);
+            bar.raycastTarget = false;
+            bar.rectTransform.anchorMin = new Vector2(0f, 1f);
+            bar.rectTransform.anchorMax = new Vector2(1f, 1f);
+            bar.rectTransform.pivot = new Vector2(0.5f, 1f);
+            bar.rectTransform.sizeDelta = new Vector2(0f, 22f);
+            var name = Ui.Text(bar.transform, "Name", "V5 Brain", 12f, new Color(0.85f, 0.87f, 0.9f, 1f), Theme.Medium);
+            name.rectTransform.Fill(8, 0, 60, 0);
+            name.raycastTarget = false;
+            var battery = Ui.Text(bar.transform, "Battery", "100%", 12f, new Color(0.45f, 0.85f, 0.5f, 1f), Theme.Medium, TextAlignmentOptions.MidlineRight);
+            battery.rectTransform.Fill(60, 0, 8, 0);
+            battery.raycastTarget = false;
+            var words = Ui.Text(idle, "Words", "<b>No program running</b>\n<size=75%><color=#9AA3B2>Press Run. What your program draws and prints\nwith brain.screen shows here; click it to touch it.</color></size>",
+                15f, new Color(0.9f, 0.92f, 0.95f, 1f), Theme.Regular, TextAlignmentOptions.Center);
+            words.rectTransform.Fill(10, 22, 10, 0);
+            words.raycastTarget = false;
 
             lcdBox = Ui.Image(root, "Controller Screen", new Color(0.62f, 0.7f, 0.6f, 1f), 6f).rectTransform;
             lcdBox.anchorMin = lcdBox.anchorMax = new Vector2(1f, 0.5f);
@@ -85,6 +103,7 @@ namespace Protobot.RobotCode {
                 shown = canvas;
                 shownVersion = -1;
             }
+            if (idle.gameObject.activeSelf != (shown == null)) idle.gameObject.SetActive(shown == null);
             // (The last program's screen stays up after it ends, as the Brain's does.)
             if (shown != null && shown.Version != shownVersion) Redraw();
             var frame = (RectTransform)image.transform;

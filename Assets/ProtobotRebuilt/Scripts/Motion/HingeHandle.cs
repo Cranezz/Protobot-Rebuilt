@@ -59,7 +59,8 @@ namespace Protobot.Motion {
             hovered = dragging == null && near < 9f;
             var lit = hovered || dragging != null;
             var color = lit ? Theme.AccentHover : Theme.Accent;
-            for (var i = 0; i < Segments; i++) Overlay.Line(points[i], points[i + 1], color, lit ? 3.5f : 2.5f);
+            // V2 (polish): the ring is a handle (it takes the click: a part behind it was selected instead).
+            for (var i = 0; i < Segments; i++) Overlay.Line(points[i], points[i + 1], color, lit ? 3.5f : 2.5f, true, 9f);
             foreach (var k in new[] { 6, 30 }) Overlay.Arrowhead(points[k + 2], points[k], color, 12f, 10f);
             foreach (var k in new[] { 18, 42 }) Overlay.Arrowhead(points[k - 2], points[k], color, 12f, 10f);
 

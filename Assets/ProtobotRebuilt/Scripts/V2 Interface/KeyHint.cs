@@ -9,7 +9,9 @@ namespace Protobot.Interface {
     public class KeyHint : MonoBehaviour {
         private static KeyHint instance;
         private RectTransform panel;
-        private TextMeshProUGUI keyText, words;
+        private TextMeshProUGUI keyText, words, title;
+        private string heading;
+        private bool above;   // the card sits centred above its point (a port), not below-right of the mouse
         private int shownFrame = -1;
         private string key, text;
 
@@ -20,18 +22,29 @@ namespace Protobot.Interface {
         }
 
         private void Build() {
-            panel = Ui.Panel(transform, "Panel", Theme.PanelRaised, 5f).rectTransform;
+            panel = Ui.Panel(transform, "Panel", Theme.Panel, 7f).rectTransform;
             foreach (var g in panel.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
             panel.anchorMin = panel.anchorMax = Vector2.zero;
             panel.pivot = new Vector2(0f, 1f);
             panel.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;   // the fill
-            Ui.Row(panel, 6f, new RectOffset(5, 9, 4, 4));
+            Ui.Row(panel, 6f, new RectOffset(8, 10, 6, 6));
             var fit = panel.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            var cap = Ui.Key(panel, "E");
+            var edge = panel.GetChild(0).gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(1f, 1f, 1f, 0.1f);
+            edge.effectDistance = new Vector2(1f, -1f);
+            // V2 (polish): an optional title over the key and its words (a card above a port: "Port 11" / "E  Start a cable").
+            var column = Ui.Rect("Column", panel);
+            Ui.Column(column, 2f);
+            title = Ui.Text(column, "Title", "", 12f, Theme.TextDim, Theme.Medium);
+            title.overflowMode = TextOverflowModes.Overflow;
+            var line = Ui.Rect("Line", column);
+            Ui.Row(line, 6f);
+            var cap = Ui.Key(line, "E");
             keyText = cap.GetComponentInChildren<TextMeshProUGUI>();
-            words = Ui.Text(panel, "Words", "", Theme.FontSmall, Theme.Text, Theme.Medium);
+            words = Ui.Text(line, "Words", "", Theme.FontSmall, Theme.Text, Theme.Medium);
             words.overflowMode = TextOverflowModes.Overflow;
+            foreach (var g in panel.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
             panel.gameObject.SetActive(false);
         }
 
@@ -42,6 +55,18 @@ namespace Protobot.Interface {
             instance.key = key;
             instance.text = text;
             instance.screenAt = null;
+            instance.heading = null;
+            instance.above = false;
+        }
+
+        /// <summary>V2 (polish): a card centred just above a point on the screen (pixels): a title, then the key and
+        /// what it does (over a port: "Port 11", "E  Start a cable").</summary>
+        public static void Card(string key, string heading, string text, Vector2 screen) {
+            Show(key, text);
+            if (instance == null) return;
+            instance.screenAt = screen;
+            instance.heading = heading;
+            instance.above = true;
         }
 
         /// <summary>V2 (Beta 2): shows the hint this frame at a point on the screen (pixels), e.g. by what it's about.</summary>
@@ -60,6 +85,9 @@ namespace Protobot.Interface {
             }
             if (keyText.text != key) keyText.text = key;
             if (words.text != text) words.text = text;
+            var hasTitle = !string.IsNullOrEmpty(heading);
+            if (title.gameObject.activeSelf != hasTitle) title.gameObject.SetActive(hasTitle);
+            if (hasTitle && title.text != heading) title.text = heading;
             if (!panel.gameObject.activeSelf) panel.gameObject.SetActive(true);
             transform.SetAsLastSibling();
             var canvas = (RectTransform)transform;
@@ -69,8 +97,10 @@ namespace Protobot.Interface {
             var rect = canvas.rect;
             LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
             var size = panel.rect.size;
-            // Below and to the right of the pointer, kept on the screen.
-            var at = p - rect.min + new Vector2(16f, -18f);
+            // Below and to the right of the pointer (a card: centred above its point), kept on the screen.
+            var at = above ? p - rect.min + new Vector2(-size.x / 2f, size.y + 22f) : p - rect.min + new Vector2(16f, -18f);
+            at.x = Mathf.Max(at.x, 4f);
+            at.y = Mathf.Min(at.y, rect.height - 4f);
             at.x = Mathf.Min(at.x, rect.width - size.x - 4f);
             at.y = Mathf.Max(at.y, size.y + 4f);
             panel.anchoredPosition = at;

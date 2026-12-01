@@ -18,6 +18,7 @@ namespace Protobot.Motion {
         private Transform pivot, leaf;
         private float angle = Flat;
         private Vector3 pinPoint;   // part space, on the knuckles' line
+        private float fold = 1f;     // V2 (polish): the way the angle turns the leaf (closing toward the plates' flat faces)
         private Coroutine easing;
 
         public static bool IsHinge(string id) => id != null && id.StartsWith("VXHINGES-") && id.EndsWith("(bottom)");
@@ -27,25 +28,105 @@ namespace Protobot.Motion {
         public Vector3 PinPoint => transform.TransformPoint(pinPoint);
         public Vector3 PinAxis => transform.TransformDirection(Vector3.up).normalized;
 
-        private void Awake() {
-            if (!TryGetComponent(out SavedObject saved) || !IsHinge(saved.id)) { enabled = false; return; }
-            var name = saved.id.Substring("VXHINGES-".Length);
+        // V2 (polish): where the pin and the top leaf go (part space). VEX models both leaves in the same place with
+        // their plates on the same side of the knuckle, so turning the top one 180° about the pin left it a step below
+        // the bottom one ("built backwards"). A real hinge's top leaf is turned over: here it's flipped end over end
+        // about the pin's middle (the leaf is symmetric, so its knuckles still fall between the bottom's), which lays it
+        // flat beside the bottom leaf in the same plane; the angle then swings it about the pin, closing toward the
+        // plates' flat faces.
+        private struct Geometry {
+            public Vector3 pinPoint, leafOffset, pinOffset;
+            public float fold;
+        }
+
+        private static readonly Quaternion Flip = Quaternion.AngleAxis(180f, Vector3.forward);
+
+        // A leaf's knuckle line (x, z): its hole along y (the pin's); null if it has none.
+        private static Vector2? KnuckleOf(Transform leafRoot) {
+            var hole = leafRoot.GetComponentsInChildren<HoleCollider>(true)
+                .Where(h => h.GetComponentsInParent<Transform>(true).All(t => t.name != "Hinge Pivot"))
+                .FirstOrDefault(h => Mathf.Abs(leafRoot.InverseTransformDirection(h.transform.forward).normalized.y) > 0.9f);
+            if (hole == null) return null;
+            var local = leafRoot.InverseTransformPoint(hole.transform.position);
+            return new Vector2(local.x, local.z);
+        }
+
+        // The plate's depth (z) where its face holes are (they go through it along z).
+        private static float? PlateOf(Transform leafRoot) {
+            var holes = leafRoot.GetComponentsInChildren<HoleCollider>(true)
+                .Where(h => h.GetComponentsInParent<Transform>(true).All(t => t.name != "Hinge Pivot"))
+                .Where(h => Mathf.Abs(leafRoot.InverseTransformDirection(h.transform.forward).normalized.z) > 0.9f).ToList();
+            return holes.Count == 0 ? null : holes.Average(h => leafRoot.InverseTransformPoint(h.transform.position).z);
+        }
+
+        private static Geometry Measure(Transform bottomRoot, Mesh bottomMesh, Transform topRoot, Mesh topMesh, Mesh pinMesh) {
+            var k = KnuckleOf(bottomRoot) ?? KnuckleOf(topRoot) ?? new Vector2(bottomMesh.bounds.min.x + 0.125f, bottomMesh.bounds.center.z);
+            var g = new Geometry { pinPoint = new Vector3(k.x, bottomMesh.bounds.center.y, k.y) };
+            // The top leaf where it's modelled (on the bottom one), relative to the pivot; the pivot then flips it.
+            g.leafOffset = new Vector3(0f, bottomMesh.bounds.center.y - topMesh.bounds.center.y, 0f) - g.pinPoint;
+            g.pinOffset = new Vector3(g.pinPoint.x - pinMesh.bounds.center.x, bottomMesh.bounds.center.y - pinMesh.bounds.center.y, g.pinPoint.z - pinMesh.bounds.center.z);
+            // Which way the angle turns it: closed, the top leaf lies under the bottom one on the knuckle's side (the
+            // plates sit on the other side of the pin); swinging toward that side it never passes through the bottom leaf.
+            var plate = PlateOf(bottomRoot) ?? PlateOf(topRoot) ?? bottomMesh.bounds.center.z;
+            var side = Mathf.Sign(plate - k.y);
+            if (side == 0f) side = 1f;
+            var away = Mathf.Sign(bottomMesh.bounds.center.x - k.x);   // the bottom leaf runs this way (x) from the pin
+            // Flat, the top leaf runs the other way (-away); Ry(t) takes (-away, 0, 0) to (-away cos t, 0, away sin t).
+            // At 90° between the leaves t = fold * -90: its z is -away * fold, wanted on the knuckle's side (-side).
+            g.fold = away * side >= 0f ? 1f : -1f;
+            return g;
+        }
+
+        // The family's three models for a hinge part id (bottom leaf, top leaf, pin).
+        private static (PartData bottom, PartData top, PartData pin) Templates(string id) {
+            if (!IsHinge(id)) return default;
+            var name = id.Substring("VXHINGES-".Length);
             var size = name.Substring(0, name.IndexOf(' '));
             var type = PartsManager.GetPartType("VXHINGES");
-            if (type == null) { enabled = false; return; }
+            if (type == null) return default;
             var templates = type.GetComponentsInChildren<PartData>(true);
-            var top = templates.FirstOrDefault(p => p.gameObject.name == size + " Hole Hinge (top)");
-            var pin = templates.FirstOrDefault(p => p.gameObject.name == size + " Hole Hinge Pin");
-            if (top == null || pin == null) { enabled = false; return; }
+            return (templates.FirstOrDefault(p => p.gameObject.name == name),
+                    templates.FirstOrDefault(p => p.gameObject.name == size + " Hole Hinge (top)"),
+                    templates.FirstOrDefault(p => p.gameObject.name == size + " Hole Hinge Pin"));
+        }
 
-            var bottomMesh = GetComponent<MeshFilter>().sharedMesh;
+        /// <summary>V2 (polish): the whole hinge (both leaves and the pin, laid flat) as plain meshes on `layer`, for its
+        /// picture in the parts list (the bottom leaf alone didn't look like a hinge). Null if it isn't one.</summary>
+        public static GameObject Model(string id, int layer) {
+            var (bottom, top, pin) = Templates(id);
+            if (bottom == null || top == null || pin == null) return null;
+            var bottomMesh = bottom.GetComponent<MeshFilter>().sharedMesh;
             var topMesh = top.GetComponent<MeshFilter>().sharedMesh;
             var pinMesh = pin.GetComponent<MeshFilter>().sharedMesh;
-            // The knuckles' line: the top leaf's knuckle holes (along y).
-            var knuckle = top.GetComponentsInChildren<HoleCollider>(true).FirstOrDefault(h => Mathf.Abs((h.transform.localRotation * Vector3.forward).y) > 0.9f);
-            pinPoint = knuckle != null ? new Vector3(knuckle.transform.localPosition.x, bottomMesh.bounds.center.y, knuckle.transform.localPosition.z)
-                                       : new Vector3(bottomMesh.bounds.min.x + 0.125f, bottomMesh.bounds.center.y, bottomMesh.bounds.center.z);
-            var shiftY = bottomMesh.bounds.center.y - topMesh.bounds.center.y;
+            var g = Measure(bottom.transform, bottomMesh, top.transform, topMesh, pinMesh);
+            GameObject Piece(string name, Transform parent, Mesh mesh, Material[] materials, Vector3 position) {
+                var go = new GameObject(name) { layer = layer };
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = position;
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterials = materials;
+                return go;
+            }
+            var root = new GameObject("Hinge Picture") { layer = layer };
+            root.transform.position = new Vector3(0f, -6000f, 0f);
+            Piece("Bottom", root.transform, bottomMesh, bottom.GetComponent<MeshRenderer>().sharedMaterials, Vector3.zero);
+            var turn = new GameObject("Pivot") { layer = layer }.transform;
+            turn.SetParent(root.transform, false);
+            turn.localPosition = g.pinPoint;
+            turn.localRotation = Flip;
+            Piece("Top", turn, topMesh, top.GetComponent<MeshRenderer>().sharedMaterials, g.leafOffset);
+            Piece("Pin", root.transform, pinMesh, pin.GetComponent<MeshRenderer>().sharedMaterials, g.pinOffset);
+            return root;
+        }
+
+        private void Awake() {
+            if (!TryGetComponent(out SavedObject saved) || !IsHinge(saved.id)) { enabled = false; return; }
+            var (_, top, pin) = Templates(saved.id);
+            if (top == null || pin == null) { enabled = false; return; }
+            var bottomMesh = GetComponent<MeshFilter>().sharedMesh;
+            var g = Measure(transform, bottomMesh, top.transform, top.GetComponent<MeshFilter>().sharedMesh, pin.GetComponent<MeshFilter>().sharedMesh);
+            pinPoint = g.pinPoint;
+            fold = g.fold;
 
             // A copy (duplicate) already has its leaf.
             pivot = transform.Find("Hinge Pivot");
@@ -57,13 +138,13 @@ namespace Protobot.Motion {
                 leafObject.name = "Hinge Leaf";
                 foreach (var c in leafObject.GetComponents<Component>())
                     if (c is SavedObject || c is PartData || c is Parts_List.PartName) DestroyImmediate(c);
-                leafObject.transform.localPosition = new Vector3(0f, shiftY, 0f) - pinPoint;
+                leafObject.transform.localPosition = g.leafOffset;
                 leafObject.AddComponent<SelectAs>().target = gameObject;
                 foreach (var hole in leafObject.GetComponentsInChildren<HoleCollider>(true)) hole.Refresh();
                 var pinObject = new GameObject("Hinge Pin") { layer = gameObject.layer };
                 pinObject.transform.SetParent(transform, false);
-                pinObject.transform.localPosition = new Vector3(pinPoint.x - pinMesh.bounds.center.x, bottomMesh.bounds.center.y - pinMesh.bounds.center.y, pinPoint.z - pinMesh.bounds.center.z);
-                pinObject.AddComponent<MeshFilter>().sharedMesh = pinMesh;
+                pinObject.transform.localPosition = g.pinOffset;
+                pinObject.AddComponent<MeshFilter>().sharedMesh = pin.GetComponent<MeshFilter>().sharedMesh;
                 pinObject.AddComponent<MeshRenderer>().sharedMaterials = pin.GetComponent<MeshRenderer>().sharedMaterials;
                 pinObject.AddComponent<SelectAs>().target = gameObject;
             }
@@ -78,7 +159,7 @@ namespace Protobot.Motion {
 
         private void SetInstant(float degrees) {
             angle = Mathf.Clamp(degrees, MinAngle, MaxAngle);
-            if (pivot != null) pivot.localRotation = Quaternion.AngleAxis(angle, Vector3.up);
+            if (pivot != null) pivot.localRotation = Quaternion.AngleAxis(fold * (angle - Flat), Vector3.up) * Flip;
             Dynamics.SetToken(gameObject, "hinge", Mathf.Abs(angle - Flat) < 0.01f ? null : angle.ToString("0.##", CultureInfo.InvariantCulture));
         }
 
@@ -114,7 +195,7 @@ namespace Protobot.Motion {
         public void ManualTo(float degrees) {
             if (manualRiders == null) return;
             var to = Mathf.Clamp(degrees, MinAngle, MaxAngle);
-            var turn = Quaternion.AngleAxis(to - angle, PinAxis);
+            var turn = Quaternion.AngleAxis(fold * (to - angle), PinAxis);
             var point = PinPoint;
             foreach (var rider in manualRiders)
                 if (rider != null) rider.transform.SetPositionAndRotation(point + turn * (rider.transform.position - point), turn * rider.transform.rotation);

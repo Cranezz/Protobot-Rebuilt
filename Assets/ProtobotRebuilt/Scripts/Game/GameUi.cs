@@ -782,7 +782,7 @@ namespace Protobot.Game {
                         var world = game.field.LoaderDrop(i, game.Red);
                         var v = Camera.main.WorldToViewportPoint(world);
                         if (v.z <= 0f || v.z > 220f || v.x < 0.2f || v.x > 0.8f || v.y < 0.15f || v.y > 0.9f) continue;
-                        KeyHint.ShowAt(key, game.LoaderUp ? "Lower the Loaders" : "Raise the Loaders", Camera.main.WorldToScreenPoint(world + Vector3.up * 4f));
+                        KeyHint.Card(key, "Loaders", game.LoaderUp ? "Lower them" : "Raise them", Camera.main.WorldToScreenPoint(world + Vector3.up * 4f));
                         break;
                     }
                 }

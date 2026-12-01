@@ -39,8 +39,10 @@ namespace Protobot.Motion {
         public static PlugSize Plug(WireKind kind, bool inBrain = true) => kind switch {
             // (V2, build 120: plugs fill their sockets: the brain model's openings, mapped along their 45 degree axis, are
             // 0.31" x 0.28"; a motor's or V5 sensor's socket is 0.441" x 0.315")
-            WireKind.Smart => inBrain ? new PlugSize { width = 0.3f, height = 0.25f, length = 0.6f, inside = 0.32f }
-                                      : new PlugSize { width = 0.43f, height = 0.3f, length = 0.66f, inside = 0.44f },
+            // (V2, polish: VEX's Smart Cable plugs are standard 4P4C (VEX Q&A): 7.6 mm x 6.6 mm x 13.3 mm, the same
+            // plug at both ends; in a brain socket it goes 0.32" in, into a motor's or sensor's 0.4")
+            WireKind.Smart => inBrain ? new PlugSize { width = 0.3f, height = 0.26f, length = 0.52f, inside = 0.32f }
+                                      : new PlugSize { width = 0.3f, height = 0.26f, length = 0.52f, inside = 0.4f },
             // (V2, build 118: a 1x4 receptacle housing like a Mini-Fit's, sized to the brain's and battery's headers: four
             // cavities 0.223" apart, their latch ramp beside the row; its square pegs go 0.2" into the cavities and its
             // front sits flush on the header's face, the body standing 0.55" out)
@@ -471,25 +473,40 @@ namespace Protobot.Motion {
             var front = mouth - outward * size.inside;
             var back = mouth + outward * size.Out;
             if (kind == WireKind.Smart) {
-                // The clear 6P4C plug: its body, a narrower step at the back where the cable's jacket is crimped, the
-                // latch on one face (a tab from the tip leaning back), four gold contacts in slots at the tip on the
-                // other face, and the cable's four colored conductors running through it.
-                // (k: the plug's scale, 1 = VEX's real size; the brain model's sockets take a smaller one)
-                var k = size.width / 0.38f;
+                // V2 (polish): a standard clear 4P4C plug (VEX's): the body, a slightly smaller rear where the flat cable
+                // goes in (a strain-relief wedge pressed onto it), the latch lever rising from the tip on one face with
+                // its catch shoulders, and on the other face four gold contact blades 0.04" apart between plastic ribs;
+                // the cable's four colored conductors show through the clear body.
+                var length = size.length;
+                var w = size.width;
                 var h = size.height / 2f;
-                RoundBox(front, back - outward * (0.07f * k), up, size.width, size.height, 0.03f * k, v, n, subs[Body]);
-                RoundBox(back - outward * (0.07f * k), back, up, Mathf.Max(size.width * 0.82f, FlatWidth + 0.02f), size.height * 0.78f, 0.03f * k, v, n, subs[Body]);
-                var latchFrom = front + outward * (0.05f * k) + side * h;
-                var latchTo = back - outward * (0.12f * k) + side * (h + 0.075f * k);
-                RoundBox(latchFrom, latchTo, up, size.width * 0.42f, 0.035f * k, 0.012f * k, v, n, subs[Body]);
-                Box(latchTo - outward * (0.06f * k), latchTo + outward * (0.01f * k), up, size.width * 0.5f, 0.05f * k, v, n, subs[Body]);
+                var step = front + outward * (length * 0.8f);
+                RoundBox(front, step, up, w, size.height, 0.02f, v, n, subs[Body]);
+                RoundBox(step, back, up, w * 0.93f, size.height * 0.86f, 0.025f, v, n, subs[Body]);
+                // the latch: rooted at the tip, rising toward the cable; the catch shoulders near its root
+                var root = front + outward * 0.03f + side * h;
+                var tip = front + outward * (length * 0.66f) + side * (h + 0.075f);
+                RoundBox(root, tip, up, w * 0.42f, 0.03f, 0.01f, v, n, subs[Body]);
+                var shoulder = front + outward * 0.1f + side * (h + 0.012f);
+                Box(shoulder - outward * 0.035f, shoulder + outward * 0.035f, up, w * 0.62f, 0.03f, v, n, subs[Body]);
+                Box(tip - outward * 0.05f, tip + outward * 0.005f, up, w * 0.46f, 0.045f, v, n, subs[Body]);   // the thumb end
+                // the strain-relief wedge on the contact face, pressed onto the cable
+                var wedge = back - outward * 0.14f - side * (h * 0.86f);
+                Box(wedge - outward * 0.06f, wedge + outward * 0.06f, up, w * 0.7f, 0.035f, v, n, subs[Body]);
                 for (var c = 0; c < 4; c++) {
-                    var u = (c - 1.5f) * 0.04f * k;
-                    Box(front + outward * (0.012f * k) - side * (h - 0.035f * k) + up * u, front + outward * (0.16f * k) - side * (h - 0.035f * k) + up * u,
-                        up, 0.016f * k, 0.05f * k, v, n, subs[Gold]);
-                    // the conductors, from the contacts back to the cable
+                    var u = (c - 1.5f) * 0.04f;
+                    // the gold blade in its slot at the tip (its edge just inside the contact face)
+                    Box(front + outward * 0.01f - side * (h - 0.025f) + up * u, front + outward * 0.15f - side * (h - 0.025f) + up * u,
+                        up, 0.012f, 0.045f, v, n, subs[Gold]);
+                    // the conductors, from the blades back to the cable
                     var color = c == 0 ? Cable : c == 1 ? Red : c == 2 ? Green : Yellow;
-                    Box(front + outward * (0.16f * k) + up * u, back - outward * (0.04f * k) + up * u * 1.4f, up, 0.03f * k, 0.028f * k, v, n, subs[color]);
+                    Box(front + outward * 0.15f + up * u, back - outward * 0.03f + up * u * 1.4f, up, 0.026f, 0.026f, v, n, subs[color]);
+                }
+                // the ribs between the blades (and outside the end ones)
+                for (var r = 0; r < 5; r++) {
+                    var u = (r - 2f) * 0.04f;
+                    Box(front + outward * 0.005f - side * (h + 0.004f) + up * u, front + outward * 0.17f - side * (h + 0.004f) + up * u,
+                        up, 0.014f, 0.012f, v, n, subs[Body]);
                 }
             }
             else if (kind == WireKind.Power) {

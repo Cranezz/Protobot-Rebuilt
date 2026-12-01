@@ -60,6 +60,18 @@ namespace Protobot.Interface {
             }
         }
 
+        /// <summary>V2 (polish): opens the playback (or moves it) at the build as it was at `time` (unix seconds): every
+        /// step up to then shown.</summary>
+        public static void OpenAt(long time) {
+            if (open == null) Open();
+            if (open == null) return;
+            var count = 0;
+            for (var i = 0; i < open.steps.Count; i++)
+                if (open.steps[i][0].time <= time) count = i + 1;
+            open.playing = false;
+            open.Show(count, true);
+        }
+
         public static void Close() {
             if (open == null) return;
             Destroy(open.gameObject);

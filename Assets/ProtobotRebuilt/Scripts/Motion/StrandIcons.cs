@@ -15,7 +15,7 @@ namespace Protobot.Motion {
             else if (action == "wire:V5") texture = Cable(false);
             else if (action == "wire:3W" || action == "wire:PW") texture = Cable(true);
             else if (action.StartsWith("band:")) texture = Band(ElasticKind.Of(action.Substring(5)));
-            else if (action == "ziptie" || action == "zipflap") texture = Tie();   // V2 (build 114; 115 flaps)
+            else if (action == "ziptie" || action == "zipflap") texture = Tie(action == "zipflap");   // V2 (build 114; 115 flaps)
             else if (action.StartsWith("string:")) texture = Rope();   // V2 (build 88)
             else return null;
             texture.name = "Icon " + action;
@@ -72,27 +72,42 @@ namespace Protobot.Motion {
             });
         }
 
-        // V2 (build 114): a zip tie round a cable and a bar: the black strap's loop, its square head, the tail cut off.
-        private static Texture2D Tie() {
-            var strap = new Color(0.16f, 0.16f, 0.18f, 1f);
-            var edge = new Color(0.42f, 0.43f, 0.47f, 1f);
-            var bar = new Color(0.72f, 0.74f, 0.78f, 1f);
-            var cable = new Color(0.26f, 0.27f, 0.3f, 1f);
-            Vector2 center = new(64f, 60f);
+        // V2 (polish): a zip tie as it's known: a strap looped into a ring, its square head (the slot in it) at the
+        // bottom and the toothed tail out to the right; a flap's ring is round a gray shaft with a long tail.
+        private static Texture2D Tie(bool flap) {
+            var strap = new Color(0.3f, 0.31f, 0.34f, 1f);   // (lighter than a real black tie: it sits on a dark tile)
+            var edge = new Color(0.82f, 0.83f, 0.86f, 1f);
+            var teeth = new Color(0.48f, 0.49f, 0.53f, 1f);
+            var shaft = new Color(0.72f, 0.74f, 0.78f, 1f);
+            Vector2 center = flap ? new(46f, 66f) : new(54f, 70f);
+            var radius = flap ? 22f : 30f;
+            const float Half = 4.5f;   // half the strap's width
+            Vector2 head = center + new Vector2(0f, -radius - 5f);
+            var tailEnd = flap ? new Vector2(122f, 20f) : new Vector2(116f, 34f);
             return Paint(p => {
                 var c = new Color(0f, 0f, 0f, 0f);
-                // the bar (a channel seen end on) and the cable on it
-                if (p.x > 26f && p.x < 102f && p.y > 30f && p.y < 52f) c = Over(c, bar, 1f);
-                c = Over(c, cable, 15f - Vector2.Distance(p, new Vector2(64f, 70f)) + 0.5f);
-                // the strap: an oval round both, 7 px wide, with a lighter rim
-                var q = new Vector2((p.x - center.x) / 44f, (p.y - center.y) / 33f);
-                var ring = Mathf.Abs(q.magnitude - 1f) * 38f;
-                c = Over(c, edge, 5f - ring + 0.5f);
-                c = Over(c, strap, 3.5f - ring + 0.5f);
-                // the head on top, and the short cut tail
-                if (Mathf.Abs(p.x - 64f) < 11f && p.y > 88f && p.y < 104f) c = Over(c, edge, 1f);
-                if (Mathf.Abs(p.x - 64f) < 9f && p.y > 90f && p.y < 102f) c = Over(c, strap, 1f);
-                if (Mathf.Abs(p.x - 60f) < 4f && p.y >= 102f && p.y < 108f) c = Over(c, strap, 1f);
+                if (flap) {   // the shaft it's round (square, VEX's)
+                    var q = new Vector2(Mathf.Abs(p.x - center.x), Mathf.Abs(p.y - center.y));
+                    var inside = Mathf.Min(13f - q.x, 13f - q.y);
+                    c = Over(c, new Color(0.42f, 0.44f, 0.48f, 1f), inside + 1.5f);
+                    c = Over(c, shaft, inside + 0.5f);
+                }
+                // The ring.
+                var ring = Mathf.Abs(Vector2.Distance(p, center) - radius);
+                c = Over(c, edge, Half + 1.2f - ring + 0.5f);
+                c = Over(c, strap, Half - ring + 0.5f);
+                // The tail: from the head out to the right, with teeth across it.
+                var d = Segment(p, head + new Vector2(8f, 0f), tailEnd);
+                c = Over(c, edge, Half + 1.2f - d + 0.5f);
+                c = Over(c, strap, Half - d + 0.5f);
+                var along = Vector2.Dot(p - head, (tailEnd - head).normalized);
+                if (d < Half - 1f && along > 14f && Mathf.Repeat(along, 6f) < 2f) c = Over(c, teeth, 1f);
+                // The head: a square block with the slot the strap goes through.
+                var h = new Vector2(Mathf.Abs(p.x - head.x), Mathf.Abs(p.y - head.y));
+                var inHead = Mathf.Min(11f - h.x, 9f - h.y);
+                c = Over(c, edge, inHead + 1.7f);
+                c = Over(c, new Color(0.38f, 0.39f, 0.43f, 1f), inHead + 0.5f);
+                if (h.x < 5.5f && h.y < 2.2f) c = Over(c, new Color(0.05f, 0.05f, 0.06f, 1f), 1f);
                 return c;
             });
         }

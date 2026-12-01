@@ -46,7 +46,7 @@ namespace Protobot.Online {
         /// <summary>The choices for how many parts an editor deletes at once without asking (0: no limit).</summary>
         public static readonly int[] DeleteLimits = { 5, 10, 25, 50, 0 };
         public static int DeleteLimitSetting {
-            get => PlayerPrefs.GetInt("V2.BuildTogether.DeleteLimit", 10);
+            get => 10;   // V2: no longer a setting (the owner's ask): editors always ask before deleting more than 10 parts
             set => PlayerPrefs.SetInt("V2.BuildTogether.DeleteLimit", value);
         }
 
@@ -61,6 +61,9 @@ namespace Protobot.Online {
         public static string Code => Current?.session?.Code ?? "";
         /// <summary>Changes when the roster or the state does (the panel redraws).</summary>
         public static event Action Changed;
+        /// <summary>V2 (polish): everyone in the shared build (the roster), for the view of where the others are.</summary>
+        public static IReadOnlyList<Person> People => Current != null ? Current.people : (IReadOnlyList<Person>)Array.Empty<Person>();
+        public static int MySeat => Current != null ? Current.Seat : -1;
 
         [Serializable] public class Person {
             public int seat;
@@ -69,6 +72,11 @@ namespace Protobot.Online {
             public int role;               // Role
             public Color Color => Colors[seat % Colors.Length];
             public Role Role => (Role)role;
+            // V2 (polish): where they look from and point at (presence, not in the roster)
+            [NonSerialized] public Vector3 camera, pointer;
+            [NonSerialized] public Quaternion cameraTurn = Quaternion.identity;
+            [NonSerialized] public bool hasCamera, pointing;
+            [NonSerialized] public float heard;
         }
 
         [Serializable] private class RosterMessage { public Person[] people; public int deleteLimit; }
@@ -76,7 +84,12 @@ namespace Protobot.Online {
         [Serializable] private class DeleteAskMessage { public int seat; public int[] uids; }
         [Serializable] private class HelloMessage { public string name, playerId; }
         [Serializable] private class WelcomeMessage { public int seat, idStart; public string build; }
-        [Serializable] private class PresenceMessage { public int seat, selected; }
+        [Serializable] private class PresenceMessage {
+            public int seat, selected;
+            public Vector3 camera, pointer;   // V2 (polish): the camera's position and the point under the mouse
+            public Quaternion turn;
+            public bool pointing;
+        }
         [Serializable] private class Change { public int uid, seq; public bool gone; public ObjectData part; public string custom; }
         [Serializable] private class ChangeSet { public int seat; public Change[] changes; }
 
@@ -392,6 +405,14 @@ namespace Protobot.Online {
                         var presence = FromJson<PresenceMessage>(data);
                         if (host) ToJoiners(Msg.Presence, data, false);
                         var who = people.FirstOrDefault(p => p.seat == presence.seat);
+                        if (who != null) {
+                            who.camera = presence.camera;
+                            who.cameraTurn = presence.turn;
+                            who.pointer = presence.pointer;
+                            who.pointing = presence.pointing;
+                            who.hasCamera = presence.turn != default;
+                            who.heard = Time.unscaledTime;
+                        }
                         if (who != null && who.selected != presence.selected) {
                             who.selected = presence.selected;
                             ShowPeers();
@@ -770,19 +791,60 @@ namespace Protobot.Online {
 
         // ------------------------------------------------------------------ who's here
 
+        // V2 (polish): sent 10 times a second while the camera or the pointer moves (and once a second anyway): the
+        // selected part, the camera and the point under the mouse, so the others see where each person is.
+        private Vector3 sentCamera, sentPointer;
+        private Quaternion sentTurn;
+        private bool sentPointing;
+        private float sentAt;
+
         private void SendPresence() {
             if (Seat < 0 || Time.unscaledTime < presenceAt) return;
-            presenceAt = Time.unscaledTime + 0.2f;
+            presenceAt = Time.unscaledTime + 0.1f;
             var part = Tools.SelectTool.SelectedPart;
             var selected = part != null && part.TryGetComponent(out SavedObject saved) ? Timeline.IdOf(saved) : 0;
-            if (selected == lastSelected) return;
+            var view = Camera.main;
+            var cameraAt = view != null ? view.transform.position : Vector3.zero;
+            var turn = view != null ? view.transform.rotation : Quaternion.identity;
+            var pointing = PointerPoint(view, out var pointer);
+            var moved = (cameraAt - sentCamera).sqrMagnitude > 0.01f || Quaternion.Angle(turn, sentTurn) > 0.5f
+                        || pointing != sentPointing || (pointing && (pointer - sentPointer).sqrMagnitude > 0.0025f);
+            if (selected == lastSelected && !moved && Time.unscaledTime - sentAt < 1f) return;
+            var selectionChanged = selected != lastSelected;
             lastSelected = selected;
+            sentCamera = cameraAt;
+            sentTurn = turn;
+            sentPointer = pointer;
+            sentPointing = pointing;
+            sentAt = Time.unscaledTime;
             var me = people.FirstOrDefault(p => p.seat == Seat);
             if (me != null) me.selected = selected;
-            var data = Json(new PresenceMessage { seat = Seat, selected = selected });
+            var data = Json(new PresenceMessage { seat = Seat, selected = selected, camera = cameraAt, turn = turn, pointer = pointer, pointing = pointing });
             if (Seat == 0) ToJoiners(Msg.Presence, data, false);
             else Send(NetworkManager.ServerClientId, Msg.Presence, data, false);
-            Changed?.Invoke();
+            if (selectionChanged) Changed?.Invoke();
+        }
+
+        // The point on the build (or the floor) under the mouse; false when it's over the interface or off the view.
+        private static bool PointerPoint(Camera view, out Vector3 point) {
+            point = Vector3.zero;
+            if (view == null || MouseInput.overUI) return false;
+            var mouse = (Vector2)MouseInput.Position;
+            if (mouse.x < 0f || mouse.y < 0f || mouse.x > Screen.width || mouse.y > Screen.height) return false;
+            var ray = view.ScreenPointToRay(mouse);
+            const int skip = (1 << 2) | (1 << 5) | (1 << 8) | (1 << 9) | (1 << 11) | (1 << 12);
+            if (Physics.Raycast(ray, out var hit, 5000f, ~skip, QueryTriggerInteraction.Ignore)) {
+                point = hit.point;
+                return true;
+            }
+            if (Mathf.Abs(ray.direction.y) > 1e-4f) {
+                var t = -ray.origin.y / ray.direction.y;
+                if (t > 0f && t < 5000f) {
+                    point = ray.origin + ray.direction * t;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Everyone else's selected part outlined in their color.</summary>
