@@ -86,9 +86,10 @@ namespace Protobot.Game {
             breakdown = Ui.Rect("Breakdown", panel);
             Ui.Column(breakdown, 3f);
             breakdown.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            // V2 (Beta 2): two rows of two (four in one row ran past the card)
             buttons = Ui.Rect("Buttons", panel);
-            Ui.Row(buttons, 10f, new RectOffset(0, 0, 10, 0), TextAnchor.MiddleCenter);
-            buttons.Size(-1, 50f);
+            Ui.Column(buttons, 8f, new RectOffset(0, 0, 12, 0));
+            buttons.Size(-1, 108f);
             buttons.gameObject.SetActive(false);
             var group = panel.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
@@ -306,23 +307,29 @@ namespace Protobot.Game {
             buttons.gameObject.AddComponent<FadeIn>().delay = delay + 0.2f;
             if (game.online) {   // V2: an online match goes back to its lobby (the host starts the next one)
                 var lobby = Ui.Button(buttons, "Lobby", "Back to the lobby", game.Exit, true, 8f);
-                lobby.Size(200f, 40f);
+                lobby.Size(-1, 42f);
                 Audio.Sounds.Play(Audio.Sounds.Pop, 0.5f);
                 return;
             }
-            var exit = Ui.Button(buttons, "Exit", "Exit game", game.Exit, false, 8f);
-            exit.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-            exit.Size(140f, 40f);
-            var change = Ui.Button(buttons, "Setup", "Change start", game.BackToSetup, false, 8f);
-            change.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-            change.Size(140f, 40f);
+            var top = Ui.Rect("Top", buttons);
+            Ui.Row(top, 8f);
+            top.Size(-1, 42f);
+            var again = Ui.Button(top, "Again", "Run again", game.StartRunNextFrame, true, 8f);
+            again.Size(-1, 42f, 1f);
             if (Replays.Last != null) {   // V2
-                var watch = Ui.Button(buttons, "Replay", "Watch replay", () => ReplayViewer.Open(Replays.Last), false, 8f);
+                var watch = Ui.Button(top, "Replay", "Watch replay", () => ReplayViewer.Open(Replays.Last), false, 8f);
                 watch.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-                watch.Size(150f, 40f);
+                watch.Size(-1, 42f, 1f);
             }
-            var again = Ui.Button(buttons, "Again", "Run again", game.StartRunNextFrame, true, 8f);
-            again.Size(140f, 40f);
+            var bottom = Ui.Rect("Bottom", buttons);
+            Ui.Row(bottom, 8f);
+            bottom.Size(-1, 42f);
+            var change = Ui.Button(bottom, "Setup", "Change start", game.BackToSetup, false, 8f);
+            change.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
+            change.Size(-1, 42f, 1f);
+            var exit = Ui.Button(bottom, "Exit", "Exit game", game.Exit, false, 8f);
+            exit.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
+            exit.Size(-1, 42f, 1f);
             Audio.Sounds.Play(Audio.Sounds.Pop, 0.5f);
         }
 

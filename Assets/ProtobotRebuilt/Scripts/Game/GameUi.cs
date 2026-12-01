@@ -271,55 +271,31 @@ namespace Protobot.Game {
                         : "Click along the wall to move the robot there", Theme.FontSmall - 1f, Theme.TextFaint, null, TextAlignmentOptions.Center);
                 mapHint.Size(-1, 18f);
 
-                // Where along the wall: the spots teams line up on.
-                Dialog.Heading(column, "Spot");
-                var spots = game.Spots();
-                var spotNow = game.SpotNow();
-                var spotRow = Row(column, "Spot", 34f);
-                var index = spots.FindIndex(sp => Mathf.Abs(sp.slide - game.Slide) < 0.05f);
-                var prev = Ui.Button(spotRow, "Previous", "<", () => StepSpot(-1), false, 6f, Theme.FontSmall);
-                prev.Size(34f, 30f);
-                Ui.Tip(prev, "Previous spot", null, "The next spot to the robot's left.");
-                Button pick = null;
-                pick = Ui.Button(spotRow, "Pick", spotNow != null ? Cap(spotNow) : "Between spots: pick one", () => {
-                    if (spots.Count == 0) {
-                        Interface.Interface.Say("No spot on the tiles is legal at this angle: square it to the wall or move it by hand", false);
-                        return;
-                    }
-                    Popup.Open((RectTransform)pick.transform, spots.Select(sp => Cap(sp.what)).ToArray(), index, i => {
-                        game.PushUndo();
-                        game.SetSlide(spots[i].slide);
-                        Audio.Sounds.Play(Audio.Sounds.Tick);
-                    });
-                }, spotNow != null, 6f, Theme.FontSmall);
-                pick.Size(-1, 30f);
-                Popup.Chevron(pick.transform);
-                pick.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-                pick.GetComponent<HorizontalLayoutGroup>().padding.right = 24;
-                Ui.Tip(pick, "Spot", null, "Where along the wall, lined up with the field tiles as teams do (tiles counted from the robot's left): an edge on a tile seam, or centred on a tile. Only legal spots are listed. Dragging the robot snaps to them too (Shift: no snapping).");
-                var next = Ui.Button(spotRow, "Next", ">", () => StepSpot(1), false, 6f, Theme.FontSmall);
-                next.Size(34f, 30f);
-                Ui.Tip(next, "Next spot", null, "The next spot to the robot's right.");
+                // V2 (Beta 2): where along the wall, to 1/8" (the map, dragging the robot, or these), and which way it faces.
+                Dialog.Heading(column, "Position");
+                var posRow = Row(column, "Position", 34f);
+                var less = Ui.Button(posRow, "Less", "−", () => { game.PushUndo(); game.SlideBy(-0.125f); Audio.Sounds.Play(Audio.Sounds.Tick); }, false, 6f, Theme.FontBody);
+                less.Size(34f, 30f);
+                var posField = Ui.Field(posRow, "Along", Inch.Format(Mathf.Round(game.Slide * 8f) / 8f), text => {
+                    var t = text.Trim().TrimEnd('"', ' ').Replace(" in", "");
+                    if (float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || Inch.TryParse(t, out v)) { game.PushUndo(); game.SetSlide(v); }
+                    else Interface.Interface.Say("That isn't a number", false);
+                }, Theme.FontBody);
+                posField.Size(-1, 30f, 1f);
+                var more2 = Ui.Button(posRow, "More", "+", () => { game.PushUndo(); game.SlideBy(0.125f); Audio.Sounds.Play(Audio.Sounds.Tick); }, false, 6f, Theme.FontBody);
+                more2.Size(34f, 30f);
+                var centerButton = Ui.Button(posRow, "Center", "Center", () => { game.PushUndo(); game.SetSlide(0f); Audio.Sounds.Play(Audio.Sounds.Tick); }, false, 6f, Theme.FontSmall);
+                centerButton.Size(70f, 30f);
+                var (nearGap, farGap) = game.CornerGaps();
+                var gapText = Ui.Text(column, "Gaps", "From the middle  ·  corners " + Inch.Format(Mathf.Round(nearGap * 8f) / 8f) + " / " + Inch.Format(Mathf.Round(farGap * 8f) / 8f), Theme.FontSmall - 1f, Theme.TextFaint);
+                gapText.Size(-1, 18f);
 
-                // Which way it faces.
-                Dialog.Heading(column, "Facing");
                 var faceRow = Row(column, "Facing", 32f);
-                foreach (var (label, turn, tip) in new[] {
-                             ("Straight", 0f, "Back to the wall, facing straight into the field"), ("45° left", -45f, "Turned 45° to its left"),
-                             ("45° right", 45f, "Turned 45° to its right"), ("Backwards", 180f, "Front against the wall, back to the field"),
-                         }) {
+                foreach (var (label, turn) in new[] { ("Straight", 0f), ("45° left", -45f), ("45° right", 45f), ("Backwards", 180f) }) {
                     var on = Mathf.Abs(Mathf.DeltaAngle(game.Turn, turn)) < 0.5f;
                     var b = Ui.Button(faceRow, label, label, () => { game.PushUndo(); game.Face(turn); Audio.Sounds.Play(Audio.Sounds.Tick); }, on, 6f, Theme.FontSmall - 1f);
                     b.Size(-1, 28f);
-                    Ui.Tip(b, label, null, tip + ". Then pick a spot again (the robot keeps touching the wall).");
                 }
-                var aimRow = Row(column, "Aim", 32f);
-                var aiming = game.setupTools != null && game.setupTools.mode == SetupTools.Mode.Aim;
-                var aim = Ui.Button(aimRow, "Aim", aiming ? "Click a Goal or a spot…" : "Aim at a Goal…", () => game.setupTools?.SetMode(aiming ? SetupTools.Mode.Move : SetupTools.Mode.Aim), aiming, 6f, Theme.FontSmall);
-                aim.Size(-1, 28f);
-                Ui.Tip(aim, "Aim", "Esc stops", "Click a Goal (or anywhere) on the field: the robot turns its front toward it, staying on its wall: the start for an autonomous that drives straight there.");
-                var angle = Ui.Text(aimRow, "Angle", Mathf.Abs(game.Turn) < 0.05f ? "square" : Mathf.RoundToInt(Mathf.Abs(game.Turn)) + "° " + (game.Turn < 0f ? "left" : "right"), Theme.FontSmall, Theme.TextDim, null, TextAlignmentOptions.MidlineRight);
-                angle.Size(90f, 28f);
 
                 // Legal or not, in one line.
                 var checks = game.Checks();
@@ -333,26 +309,18 @@ namespace Protobot.Game {
                 statusText.overflowMode = TextOverflowModes.Ellipsis;
                 Ui.Tip(statusText, "The start rules", null, string.Join("\n", checks.Select(c => (c.ok ? "✓ " : "✗ ") + c.rule)));
 
-                // The preload.
+                // The preload: placed for you against the robot's front; Move it to put it anywhere touching the robot.
                 Dialog.Heading(column, "Preload");
-                ToolOptions.Switch(column, game.preload ? Cap(SkillsGame.LoadName(game.PreloadColors)) + " touching the robot" : "No preload", game.preload, on => game.SetPreload(on));
+                ToolOptions.Switch(column, game.preload ? Cap(SkillsGame.LoadName(game.PreloadColors)) : "No preload", game.preload, on => game.SetPreload(on));
                 if (game.preload) {
-                    var spotRow2 = Row(column, "Where", 30f);
-                    foreach (SkillsGame.PreloadSpot spot in System.Enum.GetValues(typeof(SkillsGame.PreloadSpot))) {
-                        var b = Ui.Button(spotRow2, spot.ToString(), spot == SkillsGame.PreloadSpot.Top ? "Top" : spot.ToString(), () => game.SetPreloadSpot(spot), game.preloadSpot == spot && game.customPreload == null, 6f, Theme.FontSmall - 1f);
-                        b.Size(-1, 26f);
-                    }
-                    Ui.Tip(spotRow2, "Preload", null, "SG5: one Pin of your Alliance's color, touching your robot (the dashed yellow outline) and nothing else.");
+                    var preRow = Row(column, "Preload", 32f);
                     var placing = game.setupTools != null && game.setupTools.mode == SetupTools.Mode.Preload;
-                    var place = Ui.Button(column, "Place on robot", placing ? "Click the robot…" : game.customPreload != null ? "Placed on the robot: move it" : "Put it somewhere else on the robot…",
-                        () => game.setupTools?.SetMode(placing ? SetupTools.Mode.Move : SetupTools.Mode.Preload), placing || game.customPreload != null, 6f, Theme.FontSmall - 1f);
-                    place.Size(-1, 28f);
-                    Ui.Tip(place, "Place the Preload", null, "Click a face of your robot: the Pin rests on it, touching the robot (lying across it; R stands it up, Q/E turn it). A Pin saved on your robot in the build is used where it is.");
-                }
-                if (game.ElementProblem != null) {
-                    var warn = Ui.Text(column, "Element problem", game.ElementProblem, Theme.FontSmall - 1f, Theme.Warning);
-                    warn.textWrappingMode = TextWrappingModes.Normal;
-                    warn.Size(-1, 44f);
+                    var place = Ui.Button(preRow, "Move", placing ? "Done" : "Move the Preload", () => game.setupTools?.SetMode(placing ? SetupTools.Mode.Move : SetupTools.Mode.Preload), placing, 6f, Theme.FontSmall);
+                    place.Size(-1, 30f);
+                    if (game.customPreload != null) {
+                        var resetPre = Ui.Button(preRow, "Reset", "Reset", () => game.ClearCustomPreload(), false, 6f, Theme.FontSmall);
+                        resetPre.Size(70f, 30f);
+                    }
                 }
 
                 // A match: the autonomous period.
@@ -394,6 +362,9 @@ namespace Protobot.Game {
                     var gaps = Ui.Text(column, "Gaps", "Gap to the corners: " + Inch.Format(toNear) + " (−) · " + Inch.Format(toFar) + " (+)", Theme.FontSmall - 1f, Theme.TextDim);
                     gaps.Size(-1, 20f);
                     NumberRow(column, "Angle", () => game.Turn, game.SetTurn, "°");
+                    var aiming = game.setupTools != null && game.setupTools.mode == SetupTools.Mode.Aim;
+                    var aim = Ui.Button(column, "Aim", aiming ? "Click a Goal or a spot…" : "Aim at a Goal…", () => game.setupTools?.SetMode(aiming ? SetupTools.Mode.Move : SetupTools.Mode.Aim), aiming, 6f, Theme.FontSmall);
+                    aim.Size(-1, 30f);
                     var nudges = Row(column, "Nudge", 32f);
                     foreach (var (label, action) in new (string, System.Action)[] {
                                  ("Slide −", () => { game.PushUndo(); game.SlideBy(-0.25f); }), ("Slide +", () => { game.PushUndo(); game.SlideBy(0.25f); }),
@@ -797,13 +768,24 @@ namespace Protobot.Game {
                 }
                 loaderButton.GetComponentInChildren<TextMeshProUGUI>().text = "Into the " + (game.loader == 0 ? "first" : "second") + (game.Red ? " red" : " blue") + " Loader (click to switch)";
                 var key = Tools.Keybinds.Label("RaiseLoader");   // V2 (build 88): its key
-                raiseButton.GetComponentInChildren<TextMeshProUGUI>().text = (game.LoaderUp ? "Lower the Loader" : "Raise the Loader") + (key != "" ? "  (" + key + ")" : "");
+                raiseButton.GetComponentInChildren<TextMeshProUGUI>().text = (game.LoaderUp ? "Lower the Loaders" : "Raise the Loaders") + (key != "" ? "  (" + key + ")" : "");
             }
 
             private void Update() {
                 if (game == null || clock == null) return;
                 // V2 (build 88): the Loader's key, while the run is on (not while typing).
                 if (game.state == SkillsGame.State.Running && !InputEvents.TextInput.IsTyping && Tools.Keybinds.Pressed("RaiseLoader")) game.ToggleLoader();
+                // V2 (Beta 2): looking toward one of your Loaders (on screen, near the middle) in driver control: its key, by it
+                if (game.state == SkillsGame.State.Running && !game.InAutonomous && game.field != null && Camera.main != null) {
+                    var key = Tools.Keybinds.Label("RaiseLoader");
+                    for (var i = 0; i < 2 && key != ""; i++) {
+                        var world = game.field.LoaderDrop(i, game.Red);
+                        var v = Camera.main.WorldToViewportPoint(world);
+                        if (v.z <= 0f || v.z > 220f || v.x < 0.2f || v.x > 0.8f || v.y < 0.15f || v.y > 0.9f) continue;
+                        KeyHint.ShowAt(key, game.LoaderUp ? "Lower the Loaders" : "Raise the Loaders", Camera.main.WorldToScreenPoint(world + Vector3.up * 4f));
+                        break;
+                    }
+                }
                 // V2: a match shows its period (autonomous counts its own 0:15).
                 clock.text = Clock(game.InAutonomous ? game.timeLeft - SkillsGame.DriverSeconds : game.timeLeft);
                 if (label != null) label.text = game.mode == SkillsGame.Mode.Programming ? "PROGRAM         SCORE" : game.mode == SkillsGame.Mode.Skills ? "TIME            SCORE" : game.InAutonomous ? "AUTONOMOUS        SCORE" : "DRIVER            SCORE";

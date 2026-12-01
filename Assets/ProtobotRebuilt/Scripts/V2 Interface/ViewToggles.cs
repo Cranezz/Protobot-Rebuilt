@@ -11,6 +11,8 @@ namespace Protobot.Interface {
         private readonly List<(Toggle source, Image background, Image icon, RectTransform rect)> buttons = new();
         private RectTransform ortho, focus;
         private int frame;
+        private CanvasGroup options;
+        private GameObject orbitUi;
 
         public static void Create((Toggle source, string tip, string key, string description)[] toggles) {
             var canvas = GameObject.Find("Build Canvas");
@@ -53,6 +55,20 @@ namespace Protobot.Interface {
             if (++frame % 30 == 1) Place();
             // Not on the game's field (its grid stays hidden) or in a replay.
             var shown = !Game.SkillsGame.Active && !Game.ReplayViewer.Active;
+            // V2 (Beta 2): the view cube and its buttons go too in a game or replay (the camera follows the robot there)
+            if (options == null) options = transform.parent.gameObject.GetOrAdd<CanvasGroup>();
+            var alpha = shown ? 1f : 0f;
+            if (options.alpha != alpha) {
+                options.alpha = alpha;
+                options.blocksRaycasts = shown;
+                options.interactable = shown;
+                // the cube itself is a 3D object drawn by its own camera ("Orbit UI", layer 8)
+                if (orbitUi == null) orbitUi = GameObject.Find("Orbit UI");
+                if (orbitUi != null) {
+                    foreach (var r in orbitUi.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = !shown;
+                    foreach (var c in orbitUi.GetComponentsInChildren<Collider>(true)) c.enabled = shown;
+                }
+            }
             foreach (var (source, background, icon, rect) in buttons) {
                 if (rect.gameObject.activeSelf != shown) rect.gameObject.SetActive(shown);
                 if (source == null || !shown) continue;

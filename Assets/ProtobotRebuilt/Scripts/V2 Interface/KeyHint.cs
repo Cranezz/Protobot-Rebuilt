@@ -41,7 +41,16 @@ namespace Protobot.Interface {
             instance.shownFrame = Time.frameCount;
             instance.key = key;
             instance.text = text;
+            instance.screenAt = null;
         }
+
+        /// <summary>V2 (Beta 2): shows the hint this frame at a point on the screen (pixels), e.g. by what it's about.</summary>
+        public static void ShowAt(string key, string text, Vector2 screen) {
+            Show(key, text);
+            if (instance != null) instance.screenAt = screen;
+        }
+
+        private Vector2? screenAt;
 
         private void LateUpdate() {
             var on = shownFrame == Time.frameCount;
@@ -56,7 +65,7 @@ namespace Protobot.Interface {
             var canvas = (RectTransform)transform;
             var c = GetComponentInParent<Canvas>();
             var camera = c != null && c.renderMode != RenderMode.ScreenSpaceOverlay ? c.worldCamera : null;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, (Vector2)MouseInput.Position, camera, out var p);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screenAt ?? (Vector2)MouseInput.Position, camera, out var p);
             var rect = canvas.rect;
             LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
             var size = panel.rect.size;

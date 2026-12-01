@@ -268,7 +268,7 @@ namespace Protobot.Game {
         // 8.6" (top 14.37" -> 22.97", the bottom collar stopping at the bracket's top, 11.85"), so a robot can take the
         // bottom Match Load through the opening under it. Only the black bracket (276-9250-032) stays.
         public const float LoaderLift = 8.6f;
-        public const float LoaderSpeed = 16f;    // in/s: a drive team member lifts it in about half a second
+        public const float LoaderSpeed = 45f;    // in/s: V2 (Beta 2): up in about 0.2 s (it was half a second: players found it slow)
 
         // The tube's plastic is smooth: lifting it doesn't drag the Match Loads inside up or over.
         private static PhysicsMaterial slick;

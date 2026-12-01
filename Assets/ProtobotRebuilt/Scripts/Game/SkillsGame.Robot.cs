@@ -18,9 +18,9 @@ namespace Protobot.Game {
         public readonly List<GameObject> buildElements = new();
 
         /// <summary>Set when the build's game elements break the rules (shown in the setup panel; a run is refused).</summary>
-        public string ElementProblem => elementProblem ?? (buildPinColors != null && buildPinColors != PreloadColors
-            ? $"The Pin on your robot is {LoadName(buildPinColors)}: the Preload is a {LoadName(PreloadColors)} ({(Red ? "red" : "blue")} Alliance). Change it in the build"
-            : null);
+        // V2 (Beta 2): never: game elements saved in the build are simply left out of the game (one Pin on the robot is the
+        // Preload, in the right colors); the player isn't asked to delete them.
+        public string ElementProblem => null;
         private string elementProblem, buildPinColors;
 
         /// <summary>Parts left out because nothing connects them to the Brain.</summary>
@@ -123,11 +123,7 @@ namespace Protobot.Game {
             elementProblem = null;
             buildPinColors = null;
             var pins = buildElements.Where(e => e.GetComponent<SavedObject>().id.StartsWith("OVPN")).ToList();
-            if (buildElements.Count > 1)
-                elementProblem = $"Your build has {buildElements.Count} game elements on the robot: only one Pin (the Preload) may start on it. Delete the others in the build";
-            else if (buildElements.Count == 1 && pins.Count == 0)
-                elementProblem = "Only a Pin can be the Preload (SG5): take the " + Interface.PartLabels.Short(buildElements[0]) + " off the robot in the build";
-            if (pins.Count == 1) {
+            if (pins.Count >= 1) {   // V2 (Beta 2): the first is the Preload; the rest stay out of the game
                 // It's the Preload, where it's placed.
                 customPreload = (BoundsOf(pins[0]).center, PinRotation(pins[0]));
                 buildPinColors = BuildPinColors(pins[0]);
@@ -136,6 +132,33 @@ namespace Protobot.Game {
         }
 
         private List<Bounds> robotBoxes;
+
+        /// <summary>V2 (Beta 2): where the Preload is now (placed by hand, the build's own Pin, or a standard spot).</summary>
+        public (Vector3 position, Quaternion rotation) PreloadPoseNow => PreloadPose();
+
+        /// <summary>V2 (Beta 2): whether the Preload at this pose touches the robot: some point of its surface within 1/8"
+        /// of a robot part's own collider.</summary>
+        public bool PreloadTouching((Vector3 position, Quaternion rotation) pose) {
+            if (preloadGhost == null) return false;
+            preloadGhost.SetPositionAndRotation(pose.position, pose.rotation);
+            var robot = new HashSet<GameObject>(FindObjectsByType<SavedObject>(FindObjectsSortMode.None)
+                .Where(p => p.gameObject.activeInHierarchy && !p.gameObject.IsDeleted() && !leftBehind.Contains(p.gameObject)).Select(p => p.gameObject));
+            var hits = new Collider[16];
+            foreach (var filter in preloadGhost.GetComponentsInChildren<MeshFilter>()) {
+                if (filter.sharedMesh == null || !filter.sharedMesh.isReadable) continue;
+                var vertices = filter.sharedMesh.vertices;
+                var step = Mathf.Max(1, vertices.Length / 400);
+                var m = filter.transform.localToWorldMatrix;
+                for (var i = 0; i < vertices.Length; i += step) {
+                    var count = Physics.OverlapSphereNonAlloc(m.MultiplyPoint3x4(vertices[i]), 0.13f, hits, ~0, QueryTriggerInteraction.Ignore);
+                    for (var k = 0; k < count; k++) {
+                        var owner = hits[k].GetComponentInParent<SavedObject>();
+                        if (owner != null && robot.Contains(owner.gameObject)) return true;
+                    }
+                }
+            }
+            return false;
+        }
 
         /// <summary>V2: the Preload drawn at a pose being tried (null: back where it is).</summary>
         public void ShowPreloadAt((Vector3, Quaternion)? pose) {

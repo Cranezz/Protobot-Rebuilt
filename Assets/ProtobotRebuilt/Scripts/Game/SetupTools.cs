@@ -46,7 +46,7 @@ namespace Protobot.Game {
             Mode.LineUp => !first.Valid ? "Click a face or point on your robot" : "Now click a face on the alignment tool or the field to put it against (or a point to line up with)",
             Mode.Measure => !first.Valid || second.Valid ? "Click a point on the robot, the tool or the field" : "Click a second point",
             Mode.Aim => "Click a Goal or a spot on the field: the robot's front turns to face it (still on its wall)",
-            Mode.Preload => "Click your robot where the Preload goes (it has to touch the robot). R: " + (preloadStanding ? "lay it down" : "stand it up") + ", Q/E: turn it",
+            Mode.Preload => "Drag the arrows to move the Preload, the ring to turn it (R stands it up or lays it down). It has to touch the robot (within 1/8\").",
             _ => "Drag the robot to slide it along the wall, drag the blue ring to turn it" + (game.tool != null ? ". Drag the tool to move it" : ""),
         };
 
@@ -259,34 +259,106 @@ namespace Protobot.Game {
         private bool preloadStanding;
         private float preloadTurn;
         private const float PinRadius = 1.65f, PinHalf = 3.3f;   // (as PreloadPose's standing and lying spots)
+        private int preloadAxis = -1;        // V2 (Beta 2): the arrow (0 X, 1 Y, 2 up) or ring (3) being dragged
+        private Vector2 preloadPress;
+        private (Vector3 position, Quaternion rotation) preloadStart;
 
-        // A real Preload goes anywhere it touches the robot (SG5): click a face of the robot and it rests on it, lying
-        // across it (Q/E turn it about the face) or standing on it (R).
+        // V2 (Beta 2): the Preload moves like a part with the Transform tool: drag an arrow (the field's X, Y and up) to
+        // slide it, 1/8" steps (Shift: free), or the ring round it to turn it (15°, Shift free); R stands it up or lays
+        // it down; a click on the robot puts it against that face. It counts as touching within 1/8" of the robot.
         private void PlacePreload(bool free) {
             var keyboard = Keyboard.current;
-            if (keyboard != null && !TextInput.IsTyping) {
-                if (keyboard.rKey.wasPressedThisFrame) { preloadStanding = !preloadStanding; game.NotifyChanged(); }
-                if (keyboard.qKey.wasPressedThisFrame) preloadTurn -= 15f;
-                if (keyboard.eKey.wasPressedThisFrame) preloadTurn += 15f;
+            var shift = keyboard != null && keyboard.shiftKey.isPressed;
+            var pose = game.PreloadPoseNow;
+            if (keyboard != null && !TextInput.IsTyping && preloadAxis < 0) {
+                if (keyboard.rKey.wasPressedThisFrame) {
+                    preloadStanding = !preloadStanding;
+                    var up = preloadStanding ? Vector3.up : game.field.Direction(game.heading + 90f);
+                    var fwd = preloadStanding ? game.field.Direction(game.heading) : Vector3.up;
+                    game.SetCustomPreload((pose.position, Quaternion.LookRotation(up, fwd)));
+                    Audio.Sounds.Play(Audio.Sounds.Tick);
+                    return;
+                }
+                if (keyboard.qKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame) {
+                    var by = keyboard.qKey.wasPressedThisFrame ? -15f : 15f;
+                    game.SetCustomPreload((pose.position, Quaternion.AngleAxis(by, Vector3.up) * pose.rotation));
+                    Audio.Sounds.Play(Audio.Sounds.Tick);
+                    return;
+                }
             }
-            var hover = free ? PickRobot() : default;
-            Overlay.MouseText(Instructions, Theme.Text);
-            if (!hover.Valid || hover.kind != FeaturePicker.Kind.Face) {
-                game.ShowPreloadAt(null);
+            var center = pose.position;
+            if (!Overlay.ToScreen(center, out var c)) return;
+            var axes = new[] { game.field.Direction(90f), game.field.Direction(0f), Vector3.up };
+            var colors = new[] { new Color(0.95f, 0.3f, 0.3f), new Color(0.3f, 0.6f, 1f), new Color(0.35f, 0.85f, 0.4f) };
+            const float Reach = 5f;   // inches: the arrows' length
+            var tips = new Vector2[3];
+            var mouse = Overlay.Mouse;
+            var hover = -1;
+            for (var k = 0; k < 3; k++) {
+                if (!Overlay.ToScreen(center + axes[k] * Reach, out tips[k])) continue;
+                if (preloadAxis < 0 && free && Overlay.DistanceToSegment(mouse, c, tips[k]) < 9f) hover = k;
+            }
+            var ring = new List<Vector2>();
+            for (var a = 0; a <= 48; a++) {
+                var dir = Quaternion.AngleAxis(a * 7.5f, Vector3.up) * axes[1];
+                if (Overlay.ToScreen(center + dir * (Reach * 0.8f), out var rp)) ring.Add(rp);
+            }
+            if (hover < 0 && preloadAxis < 0 && free && ring.Count > 2 && Overlay.DistanceTo(ring, mouse) < 9f) hover = 3;
+            for (var k = 0; k < 3; k++) {
+                var lit = hover == k || preloadAxis == k;
+                Overlay.Line(c, tips[k], lit ? Color.white : colors[k], lit ? 3.5f : 2.5f, true, 9f);
+                Overlay.Arrowhead(tips[k], c, lit ? Color.white : colors[k]);
+            }
+            var ringLit = hover == 3 || preloadAxis == 3;
+            for (var r = 0; r + 1 < ring.Count; r++) Overlay.Line(ring[r], ring[r + 1], ringLit ? Color.white : new Color(1f, 0.85f, 0.3f, 0.9f), ringLit ? 3f : 2f);
+            var touching = game.PreloadTouching(pose);
+            Overlay.Text(c + new Vector2(0f, -46f), touching ? "Touching the robot" : "Not touching: move it within 1/8\" of the robot", touching ? Theme.Success : Theme.Danger);
+
+            if (preloadAxis < 0) {
+                if (hover >= 0) Overlay.MouseText(hover == 3 ? "Drag to turn" : "Drag to move", Theme.Text);
+                else Overlay.MouseText("Drag an arrow or the ring · R stands it up", Theme.Text);
+                if (!free || !MouseInput.LeftButton.wasPressedThisFrame) return;
+                if (hover >= 0) {
+                    preloadAxis = hover;
+                    preloadPress = mouse;
+                    preloadStart = pose;
+                    game.PushUndo();
+                    return;
+                }
+                // a click on the robot: against that face
+                var picked = PickRobot();
+                if (!picked.Valid || picked.kind != FeaturePicker.Kind.Face) return;
+                var n = picked.normal.normalized;
+                var across = Vector3.ProjectOnPlane(game.field.Direction(game.heading), n);
+                if (across.sqrMagnitude < 1e-4f) across = Vector3.ProjectOnPlane(Vector3.right, n);
+                across = Quaternion.AngleAxis(preloadTurn, n) * across.normalized;
+                game.PushUndo();
+                game.SetCustomPreload(preloadStanding
+                    ? (picked.point + n * (PinHalf + 0.02f), Quaternion.LookRotation(n, across))
+                    : (picked.point + n * (PinRadius + 0.02f), Quaternion.LookRotation(across, n)));
+                Audio.Sounds.Play(Audio.Sounds.Pop);
                 return;
             }
-            var n = hover.normal.normalized;
-            var across = Vector3.ProjectOnPlane(game.field.Direction(game.heading), n);
-            if (across.sqrMagnitude < 1e-4f) across = Vector3.ProjectOnPlane(Vector3.right, n);
-            across = Quaternion.AngleAxis(preloadTurn, n) * across.normalized;
-            var pose = preloadStanding
-                ? (hover.point + n * (PinHalf + 0.02f), Quaternion.LookRotation(n, across))
-                : (hover.point + n * (PinRadius + 0.02f), Quaternion.LookRotation(across, n));
-            game.ShowPreloadAt(pose);
-            if (!MouseInput.LeftButton.wasPressedThisFrame) return;
-            game.SetCustomPreload(pose);
-            Audio.Sounds.Play(Audio.Sounds.Pop);
-            SetMode(Mode.Move);
+            if (!MouseInput.LeftButton.isPressed) {
+                preloadAxis = -1;
+                Audio.Sounds.Play(Audio.Sounds.Tick);
+                return;
+            }
+            if (preloadAxis == 3) {
+                var from = preloadPress - c;
+                var to = mouse - c;
+                var angle = -Vector2.SignedAngle(from, to);
+                if (!shift) angle = Mathf.Round(angle / 15f) * 15f;
+                game.SetCustomPreload((preloadStart.position, Quaternion.AngleAxis(angle, Vector3.up) * preloadStart.rotation));
+                return;
+            }
+            // along the arrow: the mouse's travel along the arrow on screen, in inches
+            if (!Overlay.ToScreen(preloadStart.position, out var s0) || !Overlay.ToScreen(preloadStart.position + axes[preloadAxis] * Reach, out var s1)) return;
+            var screen = s1 - s0;
+            if (screen.sqrMagnitude < 1f) return;
+            var inches = Vector2.Dot(mouse - preloadPress, screen.normalized) / screen.magnitude * Reach;
+            if (!shift) inches = Mathf.Round(inches * 8f) / 8f;
+            game.SetCustomPreload((preloadStart.position + axes[preloadAxis] * inches, preloadStart.rotation));
         }
 
         // ------------------------------------------------------------------ measure

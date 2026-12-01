@@ -509,7 +509,7 @@ namespace Protobot.Game {
             list.Add(("Touching the Field Perimeter", local.Any(p => p.x <= -GameField.Half + 0.1f)));
             list.Add(("Not in a Load Zone", !edges.Any(GameField.InLoadZone)));
             list.Add(("Not touching a Goal", !field.goals.Any(g => Overlaps(corners, g.position, 5.95f))));
-            if (ElementProblem != null) list.Add((ElementProblem, false));   // V2
+            if (preload) list.Add(("Preload touching the robot (within 1/8\")", PreloadTouching(PreloadPose())));   // V2 (Beta 2)
             list.Add(("Clear of the Toggle", !TouchesToggle()));   // V2: the parts themselves
             return list;
         }
@@ -591,6 +591,28 @@ namespace Protobot.Game {
             var center = new Vector3(robotCenter.x, robotFloor, robotCenter.z);
             var standing = Quaternion.LookRotation(Vector3.up, f);
             if (customPreload is (Vector3, Quaternion) placed) return placed;   // V2: the build's own Pin, or placed by hand
+            // V2 (Beta 2): the spot's pose, slid in toward the robot until the Pin touches it (the footprint's box edge
+            // is often clear of the robot at a Pin's height: it was reported "not touching")
+            var spot = SpotPose(center, f, side, standing);
+            var toward = preloadSpot switch { PreloadSpot.Back => f, PreloadSpot.Left => side, PreloadSpot.Right => -side, PreloadSpot.Top => Vector3.down, _ => -f };
+            if (seatedFor.HasValue && (seatedFor.Value.position - spot.Item1).sqrMagnitude < 1e-6f && Quaternion.Angle(seatedFor.Value.rotation, spot.Item2) < 0.01f) return seated;
+            if (preloadGhost == null) return spot;   // (its model isn't out yet: seated next time)
+            seatedFor = (spot.Item1, spot.Item2);
+            seated = spot;
+            var reach = preloadSpot == PreloadSpot.Top ? height : preloadSpot is PreloadSpot.Left or PreloadSpot.Right ? width / 2f : depth / 2f;
+            for (var d = 0f; d <= reach; d += 0.0625f) {
+                var tryPose = (spot.Item1 + toward * d, spot.Item2);
+                if (!PreloadTouching(tryPose)) continue;
+                seated = tryPose;
+                break;
+            }
+            return seated;
+        }
+
+        private (Vector3 position, Quaternion rotation)? seatedFor;
+        private (Vector3, Quaternion) seated;
+
+        private (Vector3, Quaternion) SpotPose(Vector3 center, Vector3 f, Vector3 side, Quaternion standing) {
             return preloadSpot switch {
                 PreloadSpot.Back => (center - f * (depth / 2f + 1.65f) + Vector3.up * 3.3f, standing),
                 PreloadSpot.Left => (center - side * (width / 2f + 1.65f) + Vector3.up * 3.3f, standing),
@@ -906,7 +928,7 @@ namespace Protobot.Game {
         }
 
         /// <summary>V2: whether the chosen Loader is up (a robot can take the bottom Match Load).</summary>
-        public bool LoaderUp => field != null && field.LoaderRaised(loader, Red);
+        public bool LoaderUp => field != null && (field.LoaderRaised(0, Red) || field.LoaderRaised(1, Red));   // V2 (Beta 2): either
 
         /// <summary>V2: raises or lowers this Alliance's chosen Loader (the drive team does it by hand).</summary>
         public void ToggleLoader() {
@@ -916,9 +938,12 @@ namespace Protobot.Game {
                 Interface.Interface.Say("The Loader can only be raised in driver control (SG11)", false);
                 return;
             }
+            // V2 (Beta 2): both of the Alliance's Loaders go up or down together
             var raised = !LoaderUp;
-            field.SetLoaderRaised(loader, Red, raised);
-            onlineLoader?.Invoke(Red, loader, raised);   // V2: online, every computer's field raises it too
+            for (var i = 0; i < 2; i++) {
+                field.SetLoaderRaised(i, Red, raised);
+                onlineLoader?.Invoke(Red, i, raised);   // V2: online, every computer's field raises it too
+            }
             Audio.Sounds.Play(Audio.Sounds.Tick);
             Changed?.Invoke();
         }
@@ -1226,15 +1251,13 @@ namespace Protobot.Game {
             var screen = new List<Vector2>();
             foreach (var p in triangle)
                 if (Overlay.ToScreen(field.ToWorld(p, 0.1f), out var s)) screen.Add(s);
-            if (screen.Count == 3) Overlay.Fan(screen, new Color(zone.r, zone.g, zone.b, 0.12f));
-            for (var i = 0; i < 3; i++) Overlay.Line(field.ToWorld(triangle[i], 0.1f), field.ToWorld(triangle[(i + 1) % 3], 0.1f), new Color(zone.r, zone.g, zone.b, 0.9f), 2.5f);
-            var middle = Vector2.Lerp((triangle[0] + triangle[1]) / 2f, triangle[2], 0.45f);   // toward the tip, clear of the robot
-            if (Overlay.ToScreen(field.ToWorld(middle, 0.1f), out var label))
-                Overlay.Text(label, SkillsRun ? "Start zone (Robot Skills)" : $"Start zone ({QuadrantName(q)} Quadrant)", zone);
+            // V2 (Beta 2): a light outline only (the filled zone and its label covered the field)
+            if (screen.Count == 3) Overlay.Fan(screen, new Color(zone.r, zone.g, zone.b, 0.05f));
+            for (var i = 0; i < 3; i++) Overlay.Line(field.ToWorld(triangle[i], 0.1f), field.ToWorld(triangle[(i + 1) % 3], 0.1f), new Color(zone.r, zone.g, zone.b, 0.6f), 1.5f);
             // A match: the Autonomous Line (corner to corner), dashed.
             if (mode == Mode.Match) Dashed(new Vector2(-GameField.Half, GameField.Half), new Vector2(GameField.Half, -GameField.Half), new Color(1f, 1f, 1f, 0.75f), 0.12f, 2f);
             // Where the Preload may be: touching the robot (a band a Pin wide round its footprint), dashed yellow.
-            if (preload) {
+            if (false) {   // V2 (Beta 2): the Preload has its own handles now (Move the Preload)
                 var band = 3.3f;
                 var grown = Grown(corners, band);
                 for (var i = 0; i < 4; i++) Dashed(grown[i], grown[(i + 1) % 4], new Color(Theme.Warning.r, Theme.Warning.g, Theme.Warning.b, 0.9f), 0.14f, 2f);

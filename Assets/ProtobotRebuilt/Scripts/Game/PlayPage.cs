@@ -49,6 +49,25 @@ namespace Protobot.Game {
             open.portrait = PageStyle.Picture(new Vector3(0.8f, 0.6f, 1f), false, PageStyle.Stage, 1200, 900);
             open.Build();
             ViewHider.Set(open, true);
+            Builds.SceneBuild.OnGenerateBuild += open.BuildOpened;   // V2 (Beta 2)
+        }
+
+        // V2 (Beta 2): another build opened while the page is open: its robot, name and picture (it kept the old one's).
+        private void BuildOpened(Builds.BuildData data) {
+            if (this != null) StartCoroutine(RefreshSoon());
+        }
+
+        private System.Collections.IEnumerator RefreshSoon() {
+            yield return null;
+            yield return null;   // (the parts are placed and their screws seated a frame or two later)
+            if (this == null) yield break;
+            Measure();
+            if (portrait != null) {
+                portrait.Release();
+                Destroy(portrait);
+            }
+            portrait = PageStyle.Picture(new Vector3(0.8f, 0.6f, 1f), false, PageStyle.Stage, 1200, 900);
+            Show(section);
         }
 
         public static void Close() {
@@ -58,6 +77,7 @@ namespace Protobot.Game {
         }
 
         private void OnDestroy() {
+            Builds.SceneBuild.OnGenerateBuild -= BuildOpened;
             ViewHider.Set(this, false);
             if (portrait != null) {
                 portrait.Release();

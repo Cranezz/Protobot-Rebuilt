@@ -30,6 +30,9 @@ namespace Protobot {
         /// <summary>The parts that stack: Override pins and cups.</summary>
         public static bool Stacks(string id) => id != null && (id.StartsWith("OVPN") || id.StartsWith("OVCP"));
 
+        /// <summary>V2 (Beta 2): what a stack can start on: a Goal (its post), as on the field.</summary>
+        public static bool Base(string id) => id != null && (id.StartsWith("OVGL") || id.StartsWith("OVSG") || id.StartsWith("OVTG") || id.StartsWith("OVAG"));
+
         // Both models run along their local up from their origin: the length along it.
         private static float Length(Mesh mesh) => mesh.bounds.max.y;
 
@@ -53,7 +56,7 @@ namespace Protobot {
             }
             if (!Stacks(id) || mesh == null || !mesh.isReadable) return false;
             var target = mouseCast.gameObject.GetComponentInParent<SavedObject>();
-            if (target == null || target.gameObject == self || !Stacks(target.id)) return false;
+            if (target == null || target.gameObject == self || !(Stacks(target.id) || Base(target.id))) return false;
             var current = Placement.Instance != null ? Placement.Instance.FreeTurn : Quaternion.identity;
             return For(mesh, current, target.gameObject, mouseCast.hit.point, self, out displacement);
         }
