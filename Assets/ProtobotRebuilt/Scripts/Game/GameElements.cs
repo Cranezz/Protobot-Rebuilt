@@ -151,10 +151,14 @@ namespace Protobot.Game {
         public static Rigidbody Body(GameObject go, float mass) {
             var rb = go.AddComponent<Rigidbody>();
             rb.mass = mass;
-            rb.linearDamping = 0.05f;
-            rb.angularDamping = 0.1f;
+            // V2 (polish, "physics should act like real life"): pieces knocked by a robot went on at up to twice its
+            // speed (speculative contacts add energy to fast spinning pieces): now swept only against what's fixed,
+            // and rolling on the foam tiles slows them (they rolled 4-5 feet). (A lower push-out speed, 8 in/s, left
+            // pins wedged under a chassis sunk in it: kept at 25.)
+            rb.linearDamping = 0.1f;
+            rb.angularDamping = 0.6f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             rb.solverIterations = 12;
             rb.solverVelocityIterations = 4;
             rb.maxDepenetrationVelocity = 25f;

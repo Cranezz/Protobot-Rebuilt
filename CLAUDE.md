@@ -2084,3 +2084,9 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   (`LaunchRestyle.LayOutMenu`). Parts catalog: Zip ties family (Hardware), Rubber bands & tubing (Motion), Tubing &
   fittings, Hinges & bumpers. Settings > Controller has a work-in-progress banner. Build together: code hidden until
   Show, a backup warning (and a version saved) before sharing, the delete limit fixed at 10.
+  Game pieces (`ElementShapes.Body`, after build 124): `Continuous` collision (not speculative: it gave knocked, spinning
+  pieces energy, up to 2x the robot's speed), angular damping 0.6 / linear 0.1 (rolling on foam), depenetration kept 25
+  (8 left pins wedged under a chassis sunk 0.85" in it). Measure with `cs/t_physwatch.cs` (`Motion/PhysWatchHolder`,
+  editor only: robot top speed/tilt, each piece's top speed, spin, travel and what kicked it), `cs/t_pinstuck.cs`
+  (hold KEYS / let / check: pieces sunk into robot colliders), `cs/t_pindrop.cs`, `drive_watch.sh` (`drive_watch_i.sh`
+  with the intake). Demo robot at 57 in/s: pieces leave at <= ~70 in/s from the chassis, 0 sunk.
