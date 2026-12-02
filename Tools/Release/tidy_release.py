@@ -64,8 +64,11 @@ def table(release, mac_asset, mac_build):
     if mac_asset:
         built = "" if mac_build is None else f" (from build {mac_build})"
         rows.append(f"| **Mac** (test version) | [{MAC}]({mac_asset['browser_download_url']}) ({size(mac_asset)}){built} | "
-                    "Intel and Apple Silicon. Unzip it and open the app; the first time, macOS says it can't check it: "
-                    "click Done, then System Settings > Privacy & Security > **Open Anyway**. "
+                    "Intel and Apple Silicon. Unzip it, move the app to Applications and open it. The app isn't "
+                    "signed by Apple yet, so macOS stops it the first time: if it says it can't check it, click "
+                    "Done, then System Settings > Privacy & Security > **Open Anyway**. If it says the app **is "
+                    "damaged** (Apple Silicon Macs), open Terminal, paste "
+                    "`xattr -cr \"/Applications/Protobot Rebuilt V2.app\"`, press Return and open the app again. "
                     "Macs don't update by themselves. |")
     return "\n".join([START, "## Download", "", *rows, "",
                       "_The other files below (.nupkg, RELEASES, releases.win.json) are what Protobot's automatic updates "
