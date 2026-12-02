@@ -33,6 +33,9 @@ namespace Protobot.Motion {
             public Rigidbody spoolBody;
             public ConfigurableJoint spoolJoint;
             public float wound, total, spoolPhi = float.NaN, spoolRadius;
+            public float drumPull = float.NaN;   // V2 (build 127): DrumPull
+            public float drumTorque;   // V2 (build 128): the string's pull turning its drum (debug)
+            public float drumLoad;     // V2 (build 128): that pull, smoothed
             // V2 (phase 4, releases): an end tied round a pin that slides in a hole of another body (a screw or shaft a
             // piston or motor pulls out): where the loop sits (on that other body), and the pin's length either side.
             public readonly List<(int node, GameObject pin, Rigidbody holder, Vector3 loopLocal, float low, float high)> pins = new();
@@ -350,6 +353,48 @@ namespace Protobot.Motion {
             return path.Valid ? path.tight : float.NaN;
         }
 
+        internal static bool UnderCapOff;
+        internal static bool DrumTorqueOff;   // V2 (build 128): tests compare without the string turning its drum   // (tests: build 126's drum lead)
+
+        // V2 (build 127): the most the motors turning a winch's drum can pull its string with (stall torque through the
+        // gearing over the drum's radius; force units), worked out once.
+        private float DrumPull(SimString st) {
+            if (!float.IsNaN(st.drumPull)) return st.drumPull;
+            st.drumPull = 0f;
+            foreach (var train in trains) {
+                var rotor = train.rotors.FirstOrDefault(r => r.rb == st.spoolBody);
+                if (rotor.rb == null || Mathf.Abs(rotor.k) < 1e-6f) continue;
+                var torque = train.motors.Sum(m => Mathf.Abs(m.k) * m.motor.StallTorque * NewtonMeter) / Mathf.Abs(rotor.k);
+                st.drumPull = torque / Mathf.Max(st.spoolRadius, 0.05f);
+            }
+            return st.drumPull;
+        }
+
+        // V2 (build 128): whether a motor is commanded on the drum's train (a coasting, braking or holding one isn't).
+        // Also counts as driven: braking or holding (a braked V5 motor holds a winch: its brake switching between the
+        // gearbox's hold and full stall under the load chattered and shook a cascade lift apart).
+        private bool DrumDriven(SimString st) {
+            foreach (var train in trains)
+                if (train.rotors.Any(r => r.rb == st.spoolBody))
+                    return train.motors.Any(m => m.motor != null && (Mathf.Abs(m.motor.Command) > 0.001f || !m.motor.Coasting || Controls.Hold(m.motor.gameObject)));
+            return false;
+        }
+
+        // V2 (build 127): winding: whether the motors turning a winch's drum drive it the way that winds its string on;
+        // else whether a ratchet on its train won't let it turn the way that lets the string off.
+        private bool DrumWay(SimString st, Vector3 leaves, Vector3 away, bool winding) {
+            foreach (var train in trains)
+                foreach (var (rb, _, axisLocal, pointLocal, k) in train.rotors) {
+                    if (rb != st.spoolBody) continue;
+                    // the train's turn (+1 / -1) that winds the string on
+                    var spin = rb.transform.TransformDirection(axisLocal) * k;
+                    var winds = Vector3.Dot(Vector3.Cross(spin, leaves - rb.transform.TransformPoint(pointLocal)), away) > 0f ? 1 : -1;
+                    if (winding) return Mathf.Abs(train.drive) > 1e-6f && (int)Mathf.Sign(train.drive) == winds;
+                    return train.blocked != 0 && train.blocked == -winds;
+                }
+            return false;
+        }
+
         private void StringStop(SimString st) {
             if (st.broken || st.line == null) return;
             if (st.pins.Count > 0 && PinOut(st, out var off)) {
@@ -422,6 +467,7 @@ namespace Protobot.Motion {
                     pullSeen = true;
                 }
             }
+            var loadPull = pull;   // V2 (build 127): what the far end pulls with (the drum's own reads nothing while it leads)
             // The drum's rim where the string leaves: turning it to wind moves that point away from the string.
             var spoolWay = Vector3.zero;
             if (st.spoolJoint != null && (leaves - toward).sqrMagnitude > 1e-8f) {
@@ -432,6 +478,28 @@ namespace Protobot.Motion {
                 // feels); a point pressed against a hard stop reads the stop's push on top of it
                 pull = st.spoolJoint.currentForce.magnitude;
             }
+            // V2 (build 128): the string's pull turns the drum to unwind it. The far end hangs on its own wall (a joint
+            // to the frame), so its pull never reached the drum: a winch whose motor coasted held its load as if braked.
+            // Now the drum feels the pull as a torque (the frame the opposite): a coasting motor's gearbox lets the load
+            // down (braked and held motors hold it as before), a ratchet catches it.
+            // Only while its motors coast (or it has none: a ratchet holds it): driven, the walls already
+            // load the motor through the drum's wall, and the torque on top (from the last step's joint forces) fought
+            // the string's walls and threw a cascade lift about (40 lbf spikes). Smoothed for the same reason.
+            var drumLoad = !DrumTorqueOff && !st.sub && st.spoolBody != null && pullSeen && st.slack <= 0.02f && (leaves - toward).sqrMagnitude > 1e-8f
+                           && !DrumDriven(st);
+            // (at most what its motors can hold there: more unwinds it all the same, and the joints' forces spike far
+            // past it when a stage slams into a stop: passed on whole, they tore a cascade lift apart)
+            var holdable = DrumPull(st);
+            st.drumLoad = Mathf.Lerp(st.drumLoad, drumLoad ? Mathf.Min(loadPull, holdable > 0f ? 1.2f * holdable : 20f * 4.448f * Newton) : 0f, 0.1f);
+            if (drumLoad) {
+                var center = st.world[st.spool].center;
+                var axisW = st.world[st.spool].axis.normalized;
+                var torque = Vector3.Project(Vector3.Cross(leaves - center, (toward - leaves).normalized) * st.drumLoad, axisW);
+                st.spoolBody.AddTorque(torque);
+                if (st.frame != null) st.frame.AddTorque(-torque);
+                st.drumTorque = torque.magnitude;
+            }
+            else st.drumTorque = 0f;
             var lbf = pull / (4.448f * Newton);
             if (st.slack > 0.02f) lbf = 0f;   // (a joint's force from the step before the string went slack)
             st.tension = Mathf.Lerp(st.tension, lbf, 0.25f);
@@ -465,14 +533,25 @@ namespace Protobot.Motion {
             // couldn't begin to wind: its motor stalled against the wall, nothing was wound and the stage never moved
             // (a team's cascade stuck at the bottom about one run in three). What it winds is taken up by the others.
             var spoolAhead = 0f;
+            // V2 (build 127): a drum a ratchet won't let unwind isn't pushed back by a stretch (it fought the push at
+            // 100 lbf and shook the load), and while its motors wind it against a load they can pull it keeps its lead
+            // even with the string stretched a little (held by the ratchet, the string stretched 0.03" and the winch
+            // could never start winding again: no lead, its wall behind the drum's rim). Only ratcheted drums: a plain
+            // winch is as before (given to a cascade lift's, lowering it ran the drum free and slammed the stages down).
+            var ratchetHolds = !UnderCapOff && !st.soft && !st.sub && st.spoolJoint != null && st.spoolBody != null && (leaves - toward).sqrMagnitude > 1e-8f
+                               && DrumWay(st, leaves, (leaves - toward).normalized, false);
+            var underCap = ratchetHolds && loadPull < 0.8f * DrumPull(st) && DrumWay(st, leaves, (leaves - toward).normalized, true);
+            var drumFixed = ratchetHolds;
             if (!SpoolAheadOff && !st.sub && st.spoolJoint != null && st.spoolBody != null && (leaves - toward).sqrMagnitude > 1e-8f) {   // (a winch's drum; not a chain run's drive sprocket)
                 var rim = st.spoolBody.GetPointVelocity(leaves) - (st.frame != null ? st.frame.GetPointVelocity(leaves) : Vector3.zero);
                 // (the lead only while the string isn't already stretched: given at a stall it wound on and on into the
                 // stretch, 300-600 lbf in the ropes of a lift at its stop)
-                spoolAhead = Mathf.Max(0f, Vector3.Dot(rim, (leaves - toward).normalized) * Time.fixedDeltaTime) + (!st.soft && st.slack > -SpoolLead ? SpoolLead : 0f);
+                spoolAhead = Mathf.Max(0f, Vector3.Dot(rim, (leaves - toward).normalized) * Time.fixedDeltaTime) + (!st.soft && (st.slack > -SpoolLead || underCap) ? SpoolLead : 0f);
                 coming += spoolAhead;
             }
             var step = (st.slack - coming) / total;   // each moves this far along its way (beyond where it's going) to make the string exactly its length
+            // (build 127: a drum keeping its lead doesn't take a share of a stretch: the moving points take all of it)
+            var stepMoving = drumFixed && step < 0f && total > 1f + 1e-4f ? (st.slack - coming) / (total - 1f) : step;
             // V2 (build 88): a string's pull is the same all along it. A point held much harder than the weakest-held one
             // (stage 2 driven down by its winch against a cascade rope whose carriage needs a pound to follow) is given
             // room along its way, and the others take that up, in proportion to the difference: the walls drift until
@@ -516,7 +595,7 @@ namespace Protobot.Motion {
                 }
             }
             if (spoolWay != Vector3.zero) {
-                var wall = leaves + spoolWay * (spoolAhead + step + give[st.moving.Count]);
+                var wall = leaves + spoolWay * (spoolAhead + (drumFixed ? Mathf.Max(0f, step) : step) + give[st.moving.Count]);
                 var back = wall - spoolWay * StringReach;
                 st.spoolJoint.connectedAnchor = st.frame != null ? st.frame.transform.InverseTransformPoint(back) : back;
                 st.spoolJoint.linearLimit = new SoftJointLimit { limit = StringReach, contactDistance = StringContact };
@@ -526,7 +605,7 @@ namespace Protobot.Motion {
                 if (joint == null || grads[k].sqrMagnitude < 1e-8f) continue;
                 var way = grads[k].normalized;
                 var now = joint.transform.TransformPoint(anchorLocal);
-                var reach = ahead[k] + step + give[k];
+                var reach = ahead[k] + stepMoving + give[k];
                 // V2 (build 111): a string no drum winds pulls at most DriveCap x the strongest winch's pull now (see
                 // DrivePullNow); past that it slips rather than tightening further
                 if (st.soft && st.spoolJoint == null && st.drivePull > 1f && !RopeCapOff)
@@ -537,7 +616,7 @@ namespace Protobot.Motion {
                 joint.linearLimit = new SoftJointLimit { limit = StringReach, contactDistance = StringContact };
             }
             if (DebugStrings) {
-                var d = new System.Text.StringBuilder("ways " + string.Join(",", whole.ways) + " nodes " + string.Join(" ", st.world.Select(w => w.center.ToString("F2"))) + " slack " + st.slack.ToString("F3") + " step " + step.ToString("F4") + " coming " + coming.ToString("F4") + (spoolWay != Vector3.zero ? " spool ahead " + spoolAhead.ToString("F4") + " give " + give[st.moving.Count].ToString("F4") + " f " + (st.spoolJoint.currentForce.magnitude / (4.448f * Newton)).ToString("F1") : ""));
+                var d = new System.Text.StringBuilder("ways " + string.Join(",", whole.ways) + " nodes " + string.Join(" ", st.world.Select(w => w.center.ToString("F2"))) + " slack " + st.slack.ToString("F3") + " step " + step.ToString("F4") + " coming " + coming.ToString("F4") + (spoolWay != Vector3.zero ? " drum torque " + st.drumTorque.ToString("F1") + " driven " + DrumDriven(st) + " holdable " + DrumPull(st).ToString("F0") + " intrain " + trains.Any(t => t.rotors.Any(r => r.rb == st.spoolBody)) + " spool ahead " + spoolAhead.ToString("F4") + " give " + give[st.moving.Count].ToString("F4") + " f " + (st.spoolJoint.currentForce.magnitude / (4.448f * Newton)).ToString("F1") : ""));
                 for (var k = 0; k < st.moving.Count; k++)
                     d.Append(" | n" + st.moving[k].node + " at " + st.world[st.moving[k].node].center.ToString("F2") + " g " + grads[k].ToString("F2") + " ah " + ahead[k].ToString("F4") + " gv " + give[k].ToString("F4") + " f " + (st.moving[k].joint != null ? (st.moving[k].joint.currentForce.magnitude / (4.448f * Newton)).ToString("F1") : "-"));
                 st.dbg = d.ToString();

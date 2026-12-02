@@ -311,6 +311,7 @@ namespace Protobot.Interface {
             new Item { label = "Devices (motors, sensors, pneumatics)…", action = () => Devices.DevicesPanel.Open() },
             new Item { label = "Controller…", action = Devices.ControllerScreen.Open },
             new Item { label = "Mechanism check…", action = MechanismPanel.Open },   // V2 (build 106)
+            new Item { label = "Check for collisions…", action = InterferencePanel.Open },   // V2 (build 128)
             new Item { label = "Robot code…", action = () => Workspace.Switch(Workspace.Kind.Code) },
             new Item { divider = true },
             new Item { label = "Make a chain…", action = () => Motion.ChainTool.Begin() },

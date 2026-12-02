@@ -688,6 +688,220 @@ namespace Protobot.EditorTools {
             return made.GetRange(start, made.Count - start);
         }
     
+        // ------------------------------------------------------------------ V2 (build 128): slip gear, differential
+
+        public static readonly Dictionary<string, GameObject> CoupleParts = new();
+
+        /// <summary>Two 36T gears in mesh on a plate (1.5" apart): the first on a motor with `missing` teeth taken off (a
+        /// slip gear), the second on a shaft turning in the plate (no motor).</summary>
+        public static List<GameObject> SlipRig(Vector3 origin, int missing = 12) {
+            var start = made.Count;
+            CoupleParts.Clear();
+            var up = Vector3.up;
+            const float half = 0.023f;
+            TwoPlates(origin, 3f);
+            for (var i = 0; i < 2; i++) {
+                var hole = origin + new Vector3(i == 0 ? 0f : 1.5f, 0f, 0f);
+                if (i == 0) {
+                    CoupleParts["motor"] = Motor(hole - up * half, up, Vector3.forward);
+                    foreach (var dz in new[] { 0.5f, 1.0f }) Screw(hole + new Vector3(0f, half, dz), up);
+                }
+                // a 4" shaft through both plates, the gear in the middle, collars outside the plates on the free one
+                CoupleParts["shaft " + i] = Shaft(hole + up * 1.4f, up, 5);
+                CoupleParts["gear " + i] = Part("GEAR-Normal-36T", hole + up * 1.5f, Quaternion.LookRotation(up));
+                if (i == 1) {
+                    Stand("CLMP-Normal-Normal", hole + up * (3f + 3f * half + 0.01f));
+                    var below = Stand("CLMP-Normal-Normal", hole);
+                    below.transform.position += up * (hole.y - half - 0.01f - Top(below));
+                }
+            }
+            Physics.SyncTransforms();
+            if (missing > 0 && Tools.GearTeeth.Measure(CoupleParts["gear 0"], out var g)) {
+                var teeth = Enumerable.Range(0, missing).ToList();
+                Tools.GearTeeth.Apply(CoupleParts["gear 0"], g, teeth);
+            }
+            return made.GetRange(start, made.Count - start);
+        }
+
+        // Two 11 x 11 plates `height` apart on four stacked standoffs at (±2.5, ±2.5).
+        private static void TwoPlates(Vector3 origin, float height) {
+            var up = Vector3.up;
+            const float half = 0.023f;
+            CoupleParts["plate"] = Part("PLTE-11-11", origin, Quaternion.LookRotation(up, Vector3.forward));
+            foreach (var (x, z) in new[] { (-2.5f, -2.5f), (2.5f, -2.5f), (-2.5f, 2.5f), (2.5f, 2.5f) }) {
+                var at = origin + new Vector3(x, half, z);
+                Stand("SNDF-" + height.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "in", at);   // (one piece: two stacked aren't fastened)
+                Screw(at - up * 2f * half, -up, "3/8in");
+                Screw(origin + new Vector3(x, height + 3f * half, z), up, "3/8in");
+            }
+            CoupleParts["top"] = Part("PLTE-11-11", origin + up * (height + 2f * half), Quaternion.LookRotation(up, Vector3.forward));
+            // feet (it would stand on its motors and tip over)
+            foreach (var (x, z) in new[] { (-3.5f, -3.5f), (3.5f, -3.5f), (-3.5f, 3.5f), (3.5f, 3.5f) }) {
+                Stand("SNDF-2.00in", origin + new Vector3(x, -half - 2f, z));
+                Screw(origin + new Vector3(x, half, z), up, "3/8in");
+            }
+        }
+
+        /// <summary>A differential standing on a plate (its ring on top), a second plate 4" up on standoffs. Motor "case"
+        /// drives its ring through a 36T; motor "side" under it turns its bottom side gear on a 1 1/2" shaft; a 3" shaft
+        /// from the top side gear goes up through the top plate with a 36T on it ("out").</summary>
+        public static List<GameObject> DiffRig(Vector3 origin) {
+            var start = made.Count;
+            CoupleParts.Clear();
+            var up = Vector3.up;
+            const float half = 0.023f;
+            TwoPlates(origin, 4f);
+            var topY = origin.y + half + 4f;
+            // the differential, its bottom on the plate, its middle over the plate's middle hole
+            var d = Part("VXADVANCEDGEARS-Differential", origin + up * 2f, Quaternion.identity);
+            Physics.SyncTransforms();
+            var b = d.GetComponent<Renderer>().bounds;
+            d.transform.position += new Vector3(origin.x - b.center.x, origin.y + half + 0.02f - b.min.y, origin.z - b.center.z);
+            Physics.SyncTransforms();
+            CoupleParts["diff"] = d;
+            b = d.GetComponent<Renderer>().bounds;
+            var bottom = b.min.y;
+            // the side motor under the plate, its 1 1/2" shaft up into the bottom side gear
+            CoupleParts["sidemotor"] = Motor(origin - up * half, up, Vector3.forward);
+            foreach (var dz in new[] { 0.5f, 1.0f }) Screw(origin + new Vector3(0f, half, dz), up);
+            // (2": from 1" down in the motor to 0.45" over the bottom side gear's middle, short of the top one)
+            CoupleParts["side shaft"] = Shaft(new Vector3(origin.x, bottom + 0.35f + 0.3f - 1f, origin.z), up, 2);
+            // the top side's shaft: from 0.3" under the top side gear up through the top plate
+            var topSide = b.max.y - 0.75f;
+            CoupleParts["out shaft"] = Shaft(new Vector3(origin.x, topSide - 0.1f + 2f, origin.z), up, 4);   // (through the top plate; 0.35" clear of the side shaft)
+            CoupleParts["out"] = Part("GEAR-Normal-36T", new Vector3(origin.x, origin.y + 3f, origin.z), Quaternion.LookRotation(up));
+            // the case motor 1.5" over, a 36T on its shaft at the ring
+            var m = origin + new Vector3(1.5f, 0f, 0f);
+            CoupleParts["casemotor"] = Motor(m - up * half, up, Vector3.forward);
+            foreach (var dz in new[] { 0.5f, 1.0f }) Screw(m + new Vector3(0f, half, dz), up);
+            CoupleParts["case shaft"] = Shaft(m + up * 0.7f, up, 4);
+            var ring = Part("GEAR-Normal-36T", m + up * 1.5f, Quaternion.LookRotation(up));
+            Physics.SyncTransforms();
+            var ringY = b.max.y - 0.14f;
+            ring.transform.position += up * (ringY - ring.GetComponent<Renderer>().bounds.center.y);
+            CoupleParts["ring"] = ring;
+            return made.GetRange(start, made.Count - start);
+        }
+
+        /// <summary>A PTO: Cylinder()'s 50 mm cylinder (rod along +x) carries a 3" shaft through its rod plate, 1" over
+        /// the thread, with collars either side and gear B (36T) 1.5" out; gear A (36T) on a motor's shaft through a fixed
+        /// plate, 1.5" further over (in line to mesh), 2" further along: retracted they're apart, extending slides B into A.
+        /// The cylinder's back plate and the fixed plate are grounded by FinishCoupleRig.</summary>
+        public static List<GameObject> PtoRig(Vector3 origin) {
+            var start = made.Count;
+            CoupleParts.Clear();
+            Cylinder(origin);
+            var cylinder = made.Skip(start).First(p => p.GetComponent<Motion.PneumaticCylinder>() != null);
+            CoupleParts["cylinder"] = cylinder;
+            CoupleParts["back"] = made.Skip(start).First(p => p.GetComponent<SavedObject>().id == "PLTE-5-5");
+            Physics.SyncTransforms();
+            var thread = cylinder.GetComponent<Motion.PneumaticCylinder>().Thread.transform.position;
+            var x = Vector3.right;
+            var plateX = thread.x + 0.12f;
+            var b0 = new Vector3(plateX, thread.y, thread.z + 1f);
+            CoupleParts["shaft b"] = Shaft(b0 + x * 1.3f, x, 3);
+            Stand2("CLMP-Normal-Normal", b0 - x * 0.05f, -x);
+            Stand2("CLMP-Normal-Normal", b0 + x * 0.05f, x);
+            CoupleParts["gear b"] = Part("GEAR-Normal-36T", b0 + x * 1.5f, Quaternion.LookRotation(x));
+            // gear A: 1.5" over in z, 2" further along x (B travels 1.97")
+            var a0 = new Vector3(plateX + 1.5f + 2f, thread.y, thread.z + 2.5f);
+            var fixedX = a0.x + 1f;
+            CoupleParts["fixed"] = Part("PLTE-5-5", new Vector3(fixedX, thread.y, thread.z + 2.5f), Quaternion.LookRotation(x));
+            CoupleParts["motor"] = Motor(new Vector3(fixedX + 0.023f, a0.y, a0.z), -x, Vector3.up);
+            foreach (var dy in new[] { 0.5f, 1.0f }) Screw(new Vector3(fixedX - 0.023f, a0.y + dy, a0.z), -x);
+            CoupleParts["shaft a"] = Shaft(new Vector3(fixedX - 0.3f, a0.y, a0.z), x, 3);
+            CoupleParts["gear a"] = Part("GEAR-Normal-36T", a0, Quaternion.LookRotation(x));
+            return made.GetRange(start, made.Count - start);
+        }
+
+        // A collar on a shaft along `outward` with its face at `face` (it extends that way).
+        private static GameObject Stand2(string id, Vector3 face, Vector3 outward) {
+            var part = Part(id, face, Quaternion.identity);
+            Physics.SyncTransforms();
+            var (_, axis) = Motion.ChainLoop.SprocketFrame(part);
+            part.transform.rotation = Quaternion.FromToRotation(axis, outward) * part.transform.rotation;
+            Physics.SyncTransforms();
+            var b = part.GetComponent<Renderer>().bounds;
+            var (center, _) = Motion.ChainLoop.SprocketFrame(part);
+            var near = Vector3.Dot(b.center - face, outward) - Vector3.Scale(b.extents, new Vector3(Mathf.Abs(outward.x), Mathf.Abs(outward.y), Mathf.Abs(outward.z))).magnitude;
+            part.transform.position += (face - center) - outward * Vector3.Dot(face - center, outward) - outward * near;
+            Physics.SyncTransforms();
+            return part;
+        }
+
+        public static string FinishCoupleRig() {
+            var log = new System.Text.StringBuilder();
+            if (CoupleParts.TryGetValue("plate", out var plate)) Motion.Dynamics.SetToken(plate, "ground", "1");   // (a light frame spun round)
+            foreach (var key in new[] { "back", "fixed" })
+                if (CoupleParts.TryGetValue(key, out var ground)) Motion.Dynamics.SetToken(ground, "ground", "1");
+            foreach (var kv in CoupleParts) {
+                if (!kv.Value.TryGetComponent(out Motion.MotorDrive motor)) continue;
+                motor.SetCartridge(200, false);
+                Motion.Controls.SetName(motor.gameObject, kv.Key);
+                log.AppendLine(kv.Key);
+            }
+            return log.ToString();
+        }
+
+        // ------------------------------------------------------------------ V2 (build 128): mecanum drive
+
+        public static readonly Dictionary<string, GameObject> MecanumParts = new();
+
+        /// <summary>A mecanum drivetrain like <see cref="Drive"/>: rails along z at x = ±5, a motor inside each rail at
+        /// each end (z = ±3) driving a 4" mecanum wheel outside it on a 4" shaft, a plate across the top. The wheels'
+        /// rollers make an X seen from above: front left and back right are VEX's "(left)" wheels unless `swap`.</summary>
+        public static List<GameObject> MecanumDrive(Vector3 origin, bool swap = false, string wheelId = null) {
+            var start = made.Count;
+            MecanumParts.Clear();
+            foreach (var side in new[] { -1f, 1f }) {
+                var outward = Vector3.right * side;
+                var rail = origin + new Vector3(5f * side, 0f, 0f);
+                Part("CCHL-1x2-15", rail, Quaternion.LookRotation(outward, Vector3.up));
+                var inner = 5f - 0.007f;
+                var outer = 5f + 0.0555f;
+                foreach (var end in new[] { -1f, 1f }) {
+                    var z = 3f * end;
+                    var name = (end > 0 ? "front " : "back ") + (side < 0 ? "left" : "right");
+                    var shaftAt = origin + new Vector3(0f, 0.25f, z);
+                    MecanumParts["motor " + name] = Motor(shaftAt + outward * inner, outward, Vector3.back * end);
+                    foreach (var dz in new[] { 0.5f, 1.0f })
+                        Screw(shaftAt + outward * outer + Vector3.back * end * dz, outward);
+                    Shaft(shaftAt + outward * 5.75f, outward, 4);
+                    var leftHanded = (side < 0) == (end > 0);   // front left, back right
+                    if (swap) leftHanded = !leftHanded;
+                    var wheel = Part(wheelId ?? "VXWHEELS-4\" Mecanum Wheel (" + (leftHanded ? "left" : "right") + ")", shaftAt + outward * 6.25f, wheelId != null ? Quaternion.LookRotation(outward) : Quaternion.FromToRotation(Vector3.up, outward));
+                    Physics.SyncTransforms();
+                    var c = wheel.GetComponent<Renderer>().bounds.center;
+                    wheel.transform.position += shaftAt + outward * 6.25f - c;
+                    MecanumParts["wheel " + name] = wheel;
+                }
+                foreach (var z in new[] { -1f, 1f }) {
+                    var at = origin + new Vector3(4.75f * side, 0.47f, z);
+                    Screw(at + Vector3.up * (0.02f + 0.046f), Vector3.up);
+                    Nut(at - Vector3.up * 0.02f, Vector3.up);
+                }
+            }
+            MecanumParts["plate"] = Part("PLTE-20-5", origin + new Vector3(0f, 0.47f + 0.02f + 0.023f, 0f), Quaternion.LookRotation(Vector3.up, Vector3.forward));
+            return made.GetRange(start, made.Count - start);
+        }
+
+        /// <summary>After MecanumDrive's screws connect: sides L/R, the left side reversed (so + drives forward, +z, on
+        /// both), 200 rpm.</summary>
+        public static string FinishMecanumDrive() {
+            var log = new System.Text.StringBuilder();
+            foreach (var kv in MecanumParts) {
+                if (!kv.Key.StartsWith("motor ")) continue;
+                var motor = kv.Value.GetComponent<Motion.MotorDrive>();
+                motor.SetCartridge(200, false);
+                var left = kv.Key.EndsWith("left");
+                Motion.Controls.SetSide(motor.gameObject, left ? "L" : "R");
+                Motion.Controls.SetReversed(motor.gameObject, left);   // (+ drives toward +z, the front)
+                Motion.Controls.SetName(motor.gameObject, kv.Key.Substring(6));
+                log.AppendLine(kv.Key + " side " + Motion.Controls.Side(motor.gameObject));
+            }
+            return log.ToString();
+        }
+
         // ------------------------------------------------------------------ V2: chain tensioners
 
         /// <summary>A flat plate (holes up) whose two end holes are on <paramref name="a"/> and <paramref name="b"/>.</summary>
@@ -965,6 +1179,158 @@ namespace Protobot.EditorTools {
                 Make(0f, (pin, pin.GetComponent<Renderer>().bounds.min.y + 0.4f), (StringParts["A"], postY));
             }
             if (mode == "winch") Make(3f, (StringParts["A"], postY), (StringParts["shaft"], StringParts["shaft"].GetComponent<Renderer>().bounds.max.y - 0.6f));
+            return log.ToString();
+        }
+
+        // ------------------------------------------------------------------ V2 (build 127): standoff winch and screw ratchet
+
+        public static readonly Dictionary<string, GameObject> WinchParts = new();
+
+        /// <summary>A 12" plate on feet; under it a 100 rpm motor whose shaft comes up through the plate's middle into an
+        /// 84T gear with four 1" standoffs screwed into its face round the shaft (a standoff winch); a screw pawl: a 1x3
+        /// plate on a joint screw threaded into a 1" standoff beside the gear, a screw down from its end into the gear's
+        /// teeth (`side` +1 / -1: which way it leans), a #32 band pulling its other end; and a load: a 1x9 plate arm on a
+        /// joint at (-4.5, 3) with a screw post at its tip (-4.5, -1) that a band pulls away from the gear.
+        /// FinishWinchRig ties the string from the winch to the arm's post.</summary>
+        public static List<GameObject> WinchRig(Vector3 origin, int side, bool pawl = true) {
+            var start = made.Count;
+            WinchParts.Clear();
+            var up = Vector3.up;
+            const float half = 0.023f;
+            Vector3 Hole(float x, float z) => origin + new Vector3(x, 0f, z);
+            WinchParts["plate"] = Part("PLTE-25-25", origin, Quaternion.LookRotation(up, Vector3.forward));
+            var p0 = Hole(0f, 0f);
+            WinchParts["motor"] = Motor(p0 - up * half, up, Vector3.forward);
+            foreach (var d in new[] { 0.5f, 1.0f }) Screw(p0 + new Vector3(0f, half, d), up);
+            WinchParts["shaft"] = Shaft(p0 + up * 0.2f, up, 3);
+            var gear = Part("GEAR-Normal-84T", p0 + up * 0.5f, Quaternion.LookRotation(up));
+            WinchParts["gear"] = gear;
+            Physics.SyncTransforms();
+            // the gear's middle on the shaft's line (its model's middle hole)
+            var middle = gear.GetComponentsInChildren<HoleCollider>(true).OrderBy(h => Vector3.ProjectOnPlane(h.transform.position - p0, up).sqrMagnitude).First();
+            gear.transform.position += Vector3.ProjectOnPlane(p0 - middle.transform.position, up);
+            Physics.SyncTransforms();
+            // four 1" standoffs on its top face at 1/2" round the shaft, a screw up from under the gear into each
+            var faceHoles = gear.GetComponentsInChildren<HoleCollider>(true)
+                .Where(h => Mathf.Abs(Vector3.ProjectOnPlane(h.transform.position - p0, up).magnitude - 0.5f) < 0.03f).ToList();
+            var n = 0;
+            foreach (var h in faceHoles) {
+                var depth = h.transform.lossyScale.z / 2f;
+                var top = h.transform.position + up * depth;
+                var bottom = h.transform.position - up * depth;
+                WinchParts["standoff " + n++] = Stand("SNDF-1.00in", top);
+                Screw(bottom, -up, "1/2in");
+            }
+            if (pawl) {
+                // the pawl: its pivot (a 1" standoff on the plate, a joint screw down into it through the arm's middle
+                // hole), its tip 1/2" from it in the teeth (the screw's side 0.06" into them), its tail 1/2" the other way
+                var pivot = Hole(2f, 0.5f * side);
+                var tipR = 84f / 48f + 1f / 24f + 0.082f - 0.06f;
+                var P = new Vector2(pivot.x - p0.x, pivot.z - p0.z);
+                float d = P.magnitude, a = (tipR * tipR - 0.25f + d * d) / (2f * d), hgt = Mathf.Sqrt(Mathf.Max(0f, tipR * tipR - a * a));
+                var basis = P / d;
+                var perp = new Vector2(-basis.y, basis.x);
+                var T2 = basis * a + perp * (hgt * side);
+                var tip = p0 + new Vector3(T2.x, 0f, T2.y);
+                var post = Stand("SNDF-1.00in", pivot + up * half);
+                Screw(pivot - up * half, -up, "3/8in");
+                var armY = Top(post);
+                var tail = pivot + (pivot - tip);
+                var arm = PlateBetween("PLTE-1-3", new Vector3(tip.x, armY, tip.z), new Vector3(tail.x, armY, tail.z));
+                arm.transform.position += up * (armY - arm.GetComponent<Renderer>().bounds.min.y);
+                Physics.SyncTransforms();
+                var armTop = Top(arm);
+                WinchParts["pawl arm"] = arm;
+                WinchParts["pawl pivot"] = Screw(new Vector3(pivot.x, armTop, pivot.z), up, "1/4in");
+                WinchParts["pawl"] = Screw(new Vector3(tip.x, armTop, tip.z), up, "1.25in");
+                Nut(new Vector3(tip.x, armY, tip.z), up);
+                WinchParts["pawl tail"] = Screw(new Vector3(tail.x, armY, tail.z), -up, "1/2in");
+                Nut(new Vector3(tail.x, armTop, tail.z), -up);
+                // its band's post: 1 1/2" from the tail, the way that turns the tip into the teeth
+                var tipWay = new Vector3(-(tip - pivot).z, 0f, (tip - pivot).x).normalized;
+                if (Vector3.Dot(tipWay, p0 - tip) < 0f) tipWay = -tipWay;
+                var q = tail - tipWay * 1.5f;
+                q = new Vector3(Mathf.Round((q.x - origin.x) * 2f) / 2f + origin.x, origin.y, Mathf.Round((q.z - origin.z) * 2f) / 2f + origin.z);
+                WinchParts["pawl band post"] = Stand("SNDF-2.00in", q + up * half);
+                Screw(q - up * half, -up, "3/8in");
+            }
+            // the load: an arm on a joint, a post at its tip the string pulls toward the winch and a band pulls away
+            var a0 = Hole(-4.5f, 3f);
+            var a1 = Hole(-4.5f, -1f);
+            var loadPost = Stand("SNDF-1.00in", a0 + up * half);
+            Screw(a0 - up * half, -up, "3/8in");
+            var loadY = Top(loadPost);
+            var load = PlateBetween("PLTE-1-9", new Vector3(a0.x, loadY, a0.z), new Vector3(a1.x, loadY, a1.z));
+            load.transform.position += up * (loadY - load.GetComponent<Renderer>().bounds.min.y);
+            Physics.SyncTransforms();
+            WinchParts["load"] = load;
+            WinchParts["load pivot"] = Screw(new Vector3(a0.x, Top(load), a0.z), up, "1/4in");
+            WinchParts["load post"] = Screw(new Vector3(a1.x, loadY, a1.z), -up, "1.25in");
+            Nut(new Vector3(a1.x, Top(load), a1.z), -up);
+            var bandAt = Hole(-6f, -1f);
+            WinchParts["load band post"] = Stand("SNDF-2.00in", bandAt + up * half);
+            Screw(bandAt - up * half, -up, "3/8in");
+            foreach (var (x, z) in new[] { (-5.5f, -5.5f), (5.5f, -5.5f), (-5.5f, 5.5f), (5.5f, 5.5f) }) {
+                Stand("SNDF-2.00in", Hole(x, z) - up * (half + 2f));
+                Screw(Hole(x, z) + up * half, up, "3/8in");
+            }
+            return made.GetRange(start, made.Count - start);
+        }
+
+        /// <summary>After WinchRig's screws have connected: joints, the motor (100 rpm, coast, U/J), the bands, and the
+        /// string from the winch (two turns on it) to the load arm's post (tight + `slack`).</summary>
+        public static string FinishWinchRig(float slack, int loadBands = 1) {
+            var log = new System.Text.StringBuilder();
+            foreach (var line in Motion.StringLine.All.ToList()) if (line != null) Object.DestroyImmediate(line.gameObject);
+            foreach (var band in Motion.ElasticBand.All.ToList()) if (band != null) Object.DestroyImmediate(band.gameObject);
+            foreach (var key in new[] { "pawl pivot", "load pivot" })
+                if (WinchParts.TryGetValue(key, out var s)) Motion.Linkage.SetJoint(s, true);
+            var motor = WinchParts["motor"].GetComponent<Motion.MotorDrive>();
+            motor.SetCartridge(100, false);
+            Motion.Controls.SetName(motor.gameObject, "Winch");
+            Motion.Controls.SetForwardKey(motor.gameObject, UnityEngine.InputSystem.Key.U);
+            Motion.Controls.SetReverseKey(motor.gameObject, UnityEngine.InputSystem.Key.J);
+            void Band(GameObject a, GameObject b, int wraps, int count = 1) {
+                Motion.BandPost PostOf(GameObject part) {
+                    var bounds = part.GetComponent<Renderer>().bounds;
+                    var c = new Vector3(bounds.center.x, bounds.max.y - 0.35f, bounds.center.z);
+                    return new Motion.BandPost { part = part, local = part.transform.InverseTransformPoint(c), axisLocal = part.transform.InverseTransformDirection(Vector3.up),
+                                                 radius = part.GetComponent<Screw>() != null ? 0.09f : 0.13f, what = "post" };
+                }
+                var posts = new List<Motion.BandPost> { PostOf(a), PostOf(b) };
+                var generator = PartsManager.GetPartType("BAND").GetComponent<PartGenerator>();
+                generator.param1.value = "V32";
+                var obj = generator.Generate(posts[0].Center, Quaternion.identity);
+                made.Add(obj);
+                obj.GetComponent<Motion.ElasticBand>().Set(posts, count, wraps, 0f, Vector3.up);
+                log.AppendLine("band " + obj.GetComponent<Motion.ElasticBand>().Describe().Replace('\n', ' '));
+            }
+            if (WinchParts.ContainsKey("pawl tail")) Band(WinchParts["pawl tail"], WinchParts["pawl band post"], 2);
+            Band(WinchParts["load post"], WinchParts["load band post"], 2, loadBands);
+            // the string, picked as the string tool picks (a click on a standoff gives the winch)
+            Motion.BandPost PostOn(GameObject part, float y) {
+                var b = part.GetComponent<Renderer>().bounds;
+                var ray = new Ray(new Vector3(b.center.x, y, b.center.z - 6f), Vector3.forward);
+                return Motion.StringUi.PostAt(ray, out var post) ? post : null;
+            }
+            var standoff = WinchParts["standoff 0"];
+            var sb = standoff.GetComponent<Renderer>().bounds;
+            var winch = PostOn(standoff, sb.center.y);
+            var lp = PostOn(WinchParts["load post"], sb.center.y);
+            if (winch == null || lp == null) return log + "no post: winch " + (winch != null) + " load " + (lp != null);
+            log.AppendLine("winch post: " + Motion.StringUi.What(winch, true) + " r " + winch.radius.ToString("F3") + " on " + (winch.part != null ? winch.part.name : "-"));
+            var nodes = new List<Motion.StringNode> { new() { post = lp }, new() { post = winch } };
+            Motion.StringUi.MarkSpools(nodes);
+            log.AppendLine("spool at the winch: " + nodes[1].spool);
+            var kind = Motion.StringKind.Of("VEX");
+            var path = Motion.StringLine.PathOf(nodes, kind, 2f);
+            if (!path.Valid) return log + "path: " + path.problem;
+            var stringType = PartsManager.GetPartType("STRG").GetComponent<PartGenerator>();
+            stringType.param1.value = kind.key;
+            var obj2 = stringType.Generate(nodes[0].post.Center, Quaternion.identity);
+            made.Add(obj2);
+            obj2.GetComponent<Motion.StringLine>().Set(nodes, path.tight + slack, 2f);
+            log.AppendLine("string " + obj2.GetComponent<Motion.StringLine>().Describe().Replace('\n', ' '));
             return log.ToString();
         }
 

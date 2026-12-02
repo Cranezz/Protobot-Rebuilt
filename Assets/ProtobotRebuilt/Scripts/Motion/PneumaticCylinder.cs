@@ -361,6 +361,16 @@ namespace Protobot.Motion {
             if (thread == null) return new List<GameObject>();
             var found = Dynamics.Fastened(new[] { thread.gameObject }, new[] { gameObject }, null, out frame, thread.gameObject);
             found.Remove(thread.gameObject);
+            // V2 (build 128): a shaft it carries takes what's locked on it (a gear a PTO shifts in and out of mesh), and a
+            // shaft turning only in parts it carries goes along (gear and all)
+            var set = new HashSet<GameObject>(found);
+            foreach (var rotor in GearTrain.Current()) {
+                if (rotor.shaft == null || rotor.shaft == gameObject || rotor.shaft.transform.IsChildOf(transform)) continue;
+                var carried = set.Contains(rotor.shaft) || (rotor.bearings.Count > 0 && rotor.motors.Count == 0 && rotor.bearings.All(x => set.Contains(x.part)));
+                if (!carried) continue;
+                foreach (var part in rotor.parts)
+                    if (part != null && part != gameObject && set.Add(part)) found.Add(part);
+            }
             return found.Where(o => o != null && !o.transform.IsChildOf(transform)).ToList();
         }
 

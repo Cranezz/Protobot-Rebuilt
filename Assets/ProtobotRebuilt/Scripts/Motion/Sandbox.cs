@@ -151,6 +151,10 @@ namespace Protobot.Motion {
             public bool held;
             public Quaternion heldRel;
             public float holdAim;
+            // V2 (build 127): a ratchet holding the train (its hinges' drives stand it still), steps since it caught
+            public bool ratchetHeld;
+            public int ratchetSteps;
+            public float drive;   // V2 (build 127): the motors' drive this step (A: + turns the first shaft about its axis)
         }
 
         private class Slide {
@@ -169,6 +173,11 @@ namespace Protobot.Motion {
             public Collider collider;
             public Vector3 axisLocal;
             public float radius;
+            // V2 (build 128): a mecanum wheel: which way its rollers lean (Sandbox.Mecanum), its collider's transform
+            // and its axle in it (0: an omni)
+            public float mecanum;
+            public Transform shape;
+            public Vector3 axleShape;
         }
 
         private readonly List<SimBody> bodies = new();
@@ -534,6 +543,8 @@ namespace Protobot.Motion {
 
         public static void Begin() {
             if (Running) return;
+            if (!Application.isPlaying) return;   // V2 (build 128): a script outside Play left a "Simulation" in the scene
+                                                  // (its bodies scattered over the origin and knocked test rigs over)
             if (InputEvents.TextInput.ShortcutsPaused && RobotOf == null) {   // (an online match closes them itself)
                 Interface.Interface.Say("Close the open window first", false);
                 return;
@@ -579,7 +590,14 @@ namespace Protobot.Motion {
             if (!Game.SkillsGame.Active && !Game.ReplayViewer.Active) SetBuildInterface(true);
             Devices.DevicesPanel.SimulationEnded();
             foreach (var motor in MotorDrive.Live()) motor.Manual = 0f;   // V2
-            foreach (var motor in MotorDrive.Live()) motor.Silence();
+            foreach (var motor in MotorDrive.Live()) {
+                motor.Silence();
+                // V2 (build 128): nothing left driving for the next run's first steps (it moved ~0.5" before the
+                // first Update set the commands again)
+                motor.Command = 0f;
+                motor.Level = 0f;
+                motor.Coasting = false;
+            }
             FlexGrip.Clear();
             RoundWheels.Clear();   // V2 (build 110)
             AirSupply.End();   // V2
@@ -755,7 +773,17 @@ namespace Protobot.Motion {
             foreach (var rotor in rotors) {
                 foreach (var part in rotor.parts) Union(rotor.shaft, part);
                 foreach (var (part, point) in rotor.bearings)
-                    if (!BothOnFrames(rotor, part, rotorShafts)) hinges.Add((rotor.shaft, part, point, rotor.axis, null));
+                    // V2 (build 128): a differential's sides aren't hinged on its case, nor the case on them: the case turns
+                    // in the frame its sides turn in (hinged on two shafts spinning opposite ways, the light case was
+                    // dragged round by them and the free side lost its speed); Couple ties the three
+                    if (Differentials.Is(part) && part != rotor.shaft) continue;
+                    else if (!BothOnFrames(rotor, part, rotorShafts)) hinges.Add((rotor.shaft, part, point, rotor.axis, null));
+                var differential = Differentials.CaseOf(rotor);
+                if (differential != null)
+                    foreach (var side in new[] { differential.sideA, differential.sideB }.Where(x => x != null).Distinct())
+                            foreach (var (part, point) in side.bearings)
+                                if (!Differentials.Is(part) && !rotorShafts.ContainsKey(part))
+                                    hinges.Add((rotor.shaft, part, rotor.start + rotor.axis * Vector3.Dot(point - rotor.start, rotor.axis), rotor.axis, null));
                 foreach (var motor in rotor.motors) hinges.Add((rotor.shaft, motor.gameObject, motor.ShaftPoint, rotor.axis, motor));
             }
             // V2: a part held by nothing but one shaft (a spacer or washer between a bearing and a gear) rides on it.
@@ -769,7 +797,7 @@ namespace Protobot.Motion {
             var screwed = new HashSet<GameObject>(hinges.Where(h => h.motor == null && h.a.GetComponent<Screw>() != null).SelectMany(h => new[] { h.a, h.b }));
             foreach (var rotor in rotors)
                 foreach (var (part, _) in rotor.bearings)
-                    if (onShafts.TryGetValue(part, out var count) && count == 1 && !screwed.Contains(part) && part.GetComponent<MotorDrive>() == null)
+                    if (onShafts.TryGetValue(part, out var count) && count == 1 && !screwed.Contains(part) && part.GetComponent<MotorDrive>() == null && !Differentials.Is(part))
                         Union(rotor.shaft, part);
             LooseRide(parts, rotors, hinges);   // V2 (build 110)
             TieRide();   // V2 (build 114)
@@ -845,9 +873,13 @@ namespace Protobot.Motion {
             MakeTies();   // V2 (build 114)
             MakeFlaps();   // V2 (build 115)
             MakeClaws(clawParts);   // V2 (V5 Claw)
+            FindShifts(rotors, cylinders);   // V2 (build 128): gears a cylinder shifts (a PTO)
             MakeTrains(rotors);
+            GearTrain.NotJoined = null;
+            MakeStrafe(rotors);   // V2 (build 128): mecanum drives
             driven.Clear();   // V2: the bodies a gear train turns (Omnis: a free wheel's grip is worked out apart)
             foreach (var train in trains) foreach (var rotor in train.rotors) driven.Add(rotor.rb);
+            foreach (var c in couplings) foreach (var term in c.terms) driven.Add(term.rb);   // V2 (build 128): a slip gear's wheel isn't a tracking wheel
             // V2 (build 110; Beta 2: drive wheels too): omni wheels are 48-sided on a frictionless tread with the grip added
             // by Omnis, so the floor pushing square to whichever flat they stand on rocked a loaded robot's drive wheels and
             // kept it above HoldStill's speed: the demo robot crept 2.2" and 2.7° in 12 s standing still.
@@ -1080,7 +1112,7 @@ namespace Protobot.Motion {
             return material;
         }
 
-        private enum WheelKind { None, Traction, Omni, Flex }
+        private enum WheelKind { None, Traction, Omni, Flex, Mecanum }
 
         private static readonly Dictionary<(Mesh, Vector3), Mesh> Hulls = new();
         private static Vector3[] directions;
@@ -1170,6 +1202,7 @@ namespace Protobot.Motion {
             var id = saved.id.ToUpperInvariant();
             if (id.StartsWith("OMNI-") || (id.Contains("OMNI") && !id.Contains("LOCKED"))) return WheelKind.Omni;
             if (id.StartsWith("FWHL-") || id.Contains("FLEX")) return WheelKind.Flex;   // V2: soft grip (FlexGrip)
+            if (id.StartsWith("MECN") || id.Contains("MECANUM")) return WheelKind.Mecanum;   // V2 (build 128): rollers at 45°
             if (id.StartsWith("TWHL-") || id.StartsWith("FWHL-") || id.StartsWith("MECN") || id.Contains("WHEEL") || id.Contains("TIRE")) return WheelKind.Traction;
             return WheelKind.None;
         }
@@ -1623,7 +1656,7 @@ namespace Protobot.Motion {
                 }
                 collider.convex = true;
                 collider.contactOffset = 0.02f;
-                collider.sharedMaterial = kind == WheelKind.Omni ? Material(0f) : kind == WheelKind.Traction ? Material(1f)
+                collider.sharedMaterial = kind == WheelKind.Omni || kind == WheelKind.Mecanum ? Material(0f) : kind == WheelKind.Traction ? Material(1f)
                     : kind == WheelKind.Flex ? Material(1.2f) : Material(0.35f);
                 if (kind == WheelKind.Flex) FlexGrip.Register(collider);
                 // V2 (build 88): a game element placed in the build: flex wheels grip it softly, as the game's own pieces.
@@ -1634,6 +1667,11 @@ namespace Protobot.Motion {
                 }
                 body.colliders++;
                 if (kind == WheelKind.Omni) omnis.Add(new Wheel { rb = rb, collider = collider, radius = RimRadius(collider.sharedMesh, WheelAxis(node), shape.transform.lossyScale.x) });
+                if (kind == WheelKind.Mecanum) {   // V2 (build 128)
+                    var lean = RollerLean(filter.sharedMesh, WheelAxis(node));
+                    omnis.Add(new Wheel { rb = rb, collider = collider, radius = RimRadius(collider.sharedMesh, WheelAxis(node), shape.transform.lossyScale.x),
+                                          mecanum = lean == 0f ? 1f : lean, shape = shape.transform, axleShape = WheelAxis(node) });
+                }
             }
 
             rb.mass = Mathf.Max(body.mass, 0.005f);
@@ -1879,14 +1917,20 @@ namespace Protobot.Motion {
         // (fastened to what it turns in) isn't in one.
         private void MakeTrains(List<Rotor> rotors) {
             var done = new HashSet<Rotor>();
+            FindCases(rotors);   // V2 (build 128)
+            var slips = new List<(Gear, Gear, float)>();
+            var differentials = new List<Differential>();
             foreach (var first in rotors) {
                 if (done.Contains(first)) continue;
                 var system = GearTrain.SystemOf(first, rotors);
                 foreach (var rotor in system.rotors) done.Add(rotor);
+                slips.AddRange(system.slips);   // V2 (build 128): tied by Couple
+                differentials.AddRange(system.differentials);
                 foreach (var (chain, rotor, inchesPerRadian) in system.chains)
                     if (bodyOf.TryGetValue(rotor.shaft, out var rotorBody))
                         MakeChain(chain, rotorBody.rb, HingedTo(rotorBody.rb), rotor.axis, system.jammed ? 0f : inchesPerRadian);
-                if (system.jammed || (system.rotors.Count < 2 && first.motors.Count == 0)) continue;
+                // V2 (build 127): a lone shaft with a ratchet on it (a winch, a hang) is a train too: the ratchet holds it
+                if (system.jammed || (system.rotors.Count < 2 && first.motors.Count == 0 && system.blocked == 0)) continue;
                 var train = new Train();
                 var seen = new HashSet<Rigidbody>();
                 foreach (var rotor in system.rotors) {
@@ -1894,7 +1938,7 @@ namespace Protobot.Motion {
                     if (!body.rb.GetComponents<ConfigurableJoint>().Any(j => j.angularXMotion == ConfigurableJointMotion.Free)
                         && !bodies.Any(b => b.rb.GetComponents<ConfigurableJoint>().Any(j => j.connectedBody == body.rb && j.angularXMotion == ConfigurableJointMotion.Free)))
                         continue;   // not hinged to anything: the train can't turn it
-                    train.rotors.Add((body.rb, HingedTo(body.rb), body.rb.transform.InverseTransformDirection(rotor.axis), body.rb.transform.InverseTransformPoint(rotor.start), system.ratio[rotor]));
+                    train.rotors.Add((body.rb, Differentials.CaseOf(rotor) != null || caseBodies.Count > 0 ? FrameOf(body.rb, rotor) : HingedTo(body.rb), body.rb.transform.InverseTransformDirection(rotor.axis), body.rb.transform.InverseTransformPoint(rotor.start), system.ratio[rotor]));
                     // V2: its hinges, for the stopped motors' hold (Hold)
                     foreach (var hinge in body.rb.GetComponents<ConfigurableJoint>())
                         if (hinge.angularXMotion == ConfigurableJointMotion.Free) {
@@ -1933,6 +1977,7 @@ namespace Protobot.Motion {
                 }
                 if (train.rotors.Count > 0) trains.Add(train);
             }
+            MakeCouplings(slips, differentials);   // V2 (build 128)
         }
 
         // V2: a rack, nut or follower slides along its axis on the frame, within its travel (the limit is symmetric
@@ -2191,10 +2236,19 @@ namespace Protobot.Motion {
             }
             var typing = InputEvents.TextInput.IsTyping || InputEvents.TextInput.ShortcutsPaused || !DriveEnabled;
             var (left, right) = DriveEnabled ? DrivePower() : (0f, 0f);
+            // V2 (build 128): a mecanum drive strafes; the three are scaled together so none passes full power
+            var strafing = DriveEnabled && strafe.Count > 0 ? StrafeInput() : 0f;
+            if (strafing != 0f) {
+                var most = Mathf.Max(1f, Mathf.Max(Mathf.Abs(left), Mathf.Abs(right)) + Mathf.Abs(strafing));
+                left /= most;
+                right /= most;
+                strafing /= most;
+            }
             // V2: a robot driven from another computer (an online match) takes its player's controls.
             DriveInput? InputFor(GameObject part) => InputOf?.Invoke(RobotOf?.Invoke(part) ?? 0);
             void Command(MotorDrive motor) {
                 if (RobotCode.RobotProgram.Owns(motor)) return;   // V2: the robot's program drives it
+                motor.Coasting = Controls.Coast(motor.gameObject);   // V2 (build 128): coast mode set on the motor
                 var side = Controls.Side(motor.gameObject);
                 var remote = InputFor(motor.gameObject);
                 float direction;
@@ -2208,8 +2262,8 @@ namespace Protobot.Motion {
                         if (r.held(Controls.ReverseKey(motor.gameObject))) direction -= 1f;
                     }
                 }
-                else if (side == "L") direction = left;
-                else if (side == "R") direction = right;
+                else if (side == "L") direction = left + (strafe.TryGetValue(motor, out var sl) ? sl * strafing : 0f);
+                else if (side == "R") direction = right + (strafe.TryGetValue(motor, out var sr) ? sr * strafing : 0f);
                 else {
                     direction = 0f;
                     if (!typing && Controls.Held(Controls.ForwardKey(motor.gameObject))) direction += 1f;
@@ -2288,8 +2342,10 @@ namespace Protobot.Motion {
         private void Advance() {
             steps++;
             if (!Puppet) RobotCode.RobotProgram.Step(Time.fixedDeltaTime);   // V2 (Phase 9): robot code, before the trains turn
+            if (DebugStrings) PeekCouplings();
             foreach (var train in trains)
                 if (!train.rotors.Any(r => r.rb != null && r.rb.isKinematic)) Turn(train);   // V2: (another computer drives that robot)
+            Couple();   // V2 (build 128): slip gears in mesh, differentials
             groundTwist.Clear();   // V2 (build 96): used by the trains (a wheel in no train keeps nothing)
             RunChains(Time.fixedDeltaTime);
             MoveFlaps();   // V2 (build 115)
@@ -2458,7 +2514,7 @@ namespace Protobot.Motion {
                 var aim = a / b;
                 if (train.blocked != 0 && Mathf.Sign(aim) == train.blocked) aim = 0f;
                 DriveHinges(train, aim, b, most);
-                next = train.blocked != 0 && Mathf.Sign(speed) == train.blocked ? 0f : speed;
+                next = train.blocked != 0 && RatchetOff && Mathf.Sign(speed) == train.blocked ? 0f : speed;
             } else {
                 // (held: its hinges' drives creep it back to where it stopped, solved by the physics with the robot:
                 // setting the rotors' speed here kicked the robot through the motor's rotor inertia)
@@ -2468,7 +2524,8 @@ namespace Protobot.Motion {
             // V2: hold mode (Controls.Hold): not driven, its motors stop the train where it is (up to their stall torque).
             if (hold) next = 0f;
             // V2: a ratchet's pawl: never the way it holds.
-            if (train.blocked != 0 && Mathf.Sign(next) == train.blocked) next = 0f;
+            // (build 127: Ratchet holds it through the hinges; zeroing the speed here fought the motor winding it the free way)
+            if (train.blocked != 0 && RatchetOff && Mathf.Sign(next) == train.blocked) next = 0f;
             // The V5 motor's current limit: no more than its stall torque.
             var torque = (next - speed) * inertia / dt;
             if (Mathf.Abs(torque) > most && most > 0f) next = speed + Mathf.Sign(torque) * most * dt / inertia;
@@ -2493,6 +2550,34 @@ namespace Protobot.Motion {
                 rb.WakeUp();
             }
             foreach (var (motor, k) in train.motors) motor.Level = k * next / FreeSpeed(motor);
+            train.drive = a;
+            if (train.blocked != 0) Ratchet(train, a, speed);
+        }
+
+        // V2 (build 127): a ratchet holds its train the way it blocks as a pawl does (up to this torque at the first
+        // shaft): its hinges' drives stand it still once it starts turning that way, and let go when the motors drive it
+        // the free way. Every 1/8 s it lets go for a step: a load that now pushes the free way (or nothing at all) turns
+        // it on, one still pulling the blocked way is caught again (a step's sag: under 0.001"). Setting the speed to
+        // nothing each step (the old way) let a held load move a little every step: a winch let its load out 0.7 rad
+        // in half a second.
+        internal static float RatchetTorque = 20f * NewtonMeter;
+        internal static bool RatchetOff;   // (tests: the old way)
+        private const int RatchetRecheck = 30;
+
+        private static void Ratchet(Train train, float drive, float speed) {
+            if (RatchetOff) return;
+            var drivenFree = Mathf.Abs(drive) > 1e-6f && Mathf.Sign(drive) == -train.blocked;
+            if (!train.ratchetHeld) {
+                if (drivenFree || Mathf.Sign(speed) != train.blocked || Mathf.Abs(speed) < 1e-4f) return;
+                train.ratchetHeld = true;
+                train.ratchetSteps = 0;
+            }
+            if (drivenFree || ++train.ratchetSteps % RatchetRecheck == 0) {
+                train.ratchetHeld = false;
+                train.holding = -1f;   // (Hold sets the motors' own hold again)
+                return;
+            }
+            Hold(train, RatchetTorque);
         }
 
         // V2 (build 88): a V5 motor's own rotor turns 3600 rpm inside (its cartridge gears it down 36:1, 18:1 or 6:1),
@@ -2628,6 +2713,9 @@ namespace Protobot.Motion {
                 var along = Vector3.Cross(axis, normal);
                 if (along.sqrMagnitude < 1e-6f) continue;
                 along.Normalize();
+                // V2 (build 128): a mecanum wheel grips along its roller (45° to the axle) and rolls free across it
+                var mecanumFree = Vector3.zero;
+                if (wheel.mecanum != 0f && wheel.shape != null) MecanumDirections(wheel, normal, out along, out mecanumFree);
                 var velocity = rb.GetPointVelocity(point) - (other != null ? other.GetPointVelocity(point) : Vector3.zero);
                 var slip = Vector3.Dot(velocity, along);
                 // V2: the slip is taken up against the robot's weight on this wheel (still at most what friction
@@ -2639,7 +2727,7 @@ namespace Protobot.Motion {
                 // (a free wheel rubbing another part of the robot isn't rolling on anything: rolled against it, it was
                 // held still and a tracking wheel stopped counting)
                 if (!driven.Contains(rb) && other != null && other.gameObject.layer == Layer) continue;
-                var free = !driven.Contains(rb) && Roll(rb, wheel.radius, point, axis, along, other, impulse);
+                var free = wheel.mecanum == 0f && !driven.Contains(rb) && Roll(rb, wheel.radius, point, axis, along, other, impulse);
                 var most = 1.0f * impulse;
                 held.TryGetValue(collider, out var hold);
                 holding.TryGetValue(collider, out var next);
@@ -2674,14 +2762,15 @@ namespace Protobot.Motion {
                 }
                 // V2: the rollers' own rolling resistance across the wheel (RollerResistance of the load): without it a
                 // robot on all omnis kept sliding sideways forever after a turn.
-                var across = Vector3.ProjectOnPlane(axis, normal);
+                var across = wheel.mecanum != 0f ? mecanumFree : Vector3.ProjectOnPlane(axis, normal);
+                var resistance = wheel.mecanum != 0f ? MecanumRollerResistance : RollerResistance;
                 if (across.sqrMagnitude < 1e-6f) { holding[collider] = next; continue; }
                 across.Normalize();
                 var drift = Vector3.Dot(velocity, across);
                 // V2: shared between the wheel's contact points like the grip (each point took the whole wheel's
                 // share: four points over-corrected 4x, the sideways speed flipped every step and the clamp turned that
                 // into a slow drift: a robot standing still crept ~0.1"/s).
-                var roll = Mathf.Clamp(-drift * mass + hold.y * share, -RollerResistance * impulse, RollerResistance * impulse);
+                var roll = Mathf.Clamp(-drift * mass + hold.y * share, -resistance * impulse, resistance * impulse);
                 next.y += hold.y * share - drift * mass * HoldGain;
                 if (moving || Mathf.Abs(drift) > StaticSpeed) slidingAcross.Add(collider);
                 holding[collider] = next;

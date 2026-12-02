@@ -29,12 +29,19 @@ namespace Protobot.Motion {
             public readonly List<(Slider slider, List<(Transform t, Vector3 at)> start, float moved, float reach)> sliders = new();
             // V2 (build 88, string phase 3): strings wound on a drum (or shaft) the system turns: which end.
             public readonly List<(StringLine line, Rotor rotor, int end)> winches = new();
+            public bool saidRatchet;   // V2 (build 127): told once that a ratchet holds it
+            // V2 (build 128): other systems it turns some of the time (a slip gear's while its teeth are in mesh) or by a
+            // rule (a differential's sides): each turned by `k` x the turn of `from` while `engaged`.
+            public readonly List<(Run sub, Rotor from, float k, System.Func<bool> engaged)> coupled = new();
         }
 
         /// <summary>V2: starts turning a system by hand or by motor (null and why when it can't). The motor runs and
         /// the hand crank both go through Begin / Apply / End.</summary>
-        public static Run Begin(DriveSystem system, MotorDrive starter, out string refusal) {
+        public static Run Begin(DriveSystem system, MotorDrive starter, out string refusal) => Begin(system, starter, out refusal, new HashSet<Rotor>());
+
+        private static Run Begin(DriveSystem system, MotorDrive starter, out string refusal, HashSet<Rotor> seen) {
             refusal = null;
+            foreach (var rotor in system.rotors) seen.Add(rotor);
             if (system.jammed) {
                 refusal = system.jamReason;
                 return null;
@@ -74,6 +81,22 @@ namespace Protobot.Motion {
                     break;
                 }
             }
+            // V2 (build 128): slip gears: the system on the other side turns along while their teeth are in mesh
+            // (a side that can't turn is left alone: its slip gear just doesn't drive it).
+            var all = CurrentRotors();
+            foreach (var (mine, other, ratio) in system.slips) {
+                if (other.rotor == null || seen.Contains(other.rotor)) continue;
+                var subSystem = GearTrain.SystemOf(other.rotor, all);
+                var sub = subSystem.Motors.Any() ? null : Begin(subSystem, null, out _, seen);   // (a side with its own motor runs on its own)
+                if (sub == null) continue;
+                var (a, b) = (mine, other);
+                run.coupled.Add((sub, mine.rotor, ratio, () => SlipGears.InMesh(a, b)));
+            }
+            Differentials.Couple(run, system, all, seen, (sys, s) => Begin(sys, null, out _, s));
+            foreach (var (sub, _, _, _) in run.coupled) {
+                foreach (var p in sub.parts) if (!run.parts.Contains(p)) run.parts.Add(p);
+                run.before.AddRange(sub.before);
+            }
             return run;
         }
 
@@ -103,6 +126,8 @@ namespace Protobot.Motion {
             }
             degrees *= scale;
             if (Mathf.Abs(degrees) < 1e-6f) return 0f;
+            // V2 (build 128): which coupled systems turn along this step (in mesh where the parts are now)
+            var along = run.coupled.Where(c => c.engaged == null || c.engaged()).ToList();
             var winds = run.winches.Select(w => degrees * WindPerDegree(w.line, w.rotor, w.end, system.ratio[w.rotor], out _)).ToList();
             run.turned += degrees;
             // V2: each part's new pose from where it was before this step (parents set before their children), so a
@@ -148,6 +173,8 @@ namespace Protobot.Motion {
                 line.length -= winds[i];
                 line.Refresh(true);
             }
+            foreach (var (sub, from, k, _) in along)
+                if (system.ratio.TryGetValue(from, out var r)) Apply(sub, degrees * r * k);
             return degrees;
         }
 
@@ -311,7 +338,13 @@ namespace Protobot.Motion {
                 run.speed = Mathf.MoveTowards(run.speed, target, fastest / 0.2f * Time.deltaTime);
                 var degrees = run.speed * 6f * Time.deltaTime;
                 // V2: a rack or nut at the end of its travel, or a ratchet holding, stalls it.
-                if (Mathf.Abs(Apply(run, degrees)) < Mathf.Abs(degrees) * 0.999f) run.speed = 0f;
+                if (Mathf.Abs(Apply(run, degrees)) < Mathf.Abs(degrees) * 0.999f) {
+                    run.speed = 0f;
+                    if (run.system.blocked != 0 && Mathf.Sign(degrees) == run.system.blocked && !run.saidRatchet) {
+                        run.saidRatchet = true;
+                        Interface.Interface.Say("The ratchet won't let it turn this way", false);
+                    }
+                }
                 foreach (var motor in run.system.Motors)
                     motor.Level = run.speed * run.system.MotorRatio(motor) / Mathf.Max(1f, motor.Rpm);
                 if (driving == 0 && Mathf.Abs(run.speed) < 0.001f) {
@@ -327,16 +360,21 @@ namespace Protobot.Motion {
             if (turns < 0.001f) return;
             StateSystem.AddElements(run.before);
             var after = run.parts.Where(o => o != null).Select(o => (IElement)new ObjectElement(o)).ToList();
-            foreach (var (chain, _, _) in run.system.chains)
-                if (chain != null) {
-                    chain.Save();
-                    after.Add(new ChainLoop.PhaseElement(chain));
-                }
-            foreach (var (line, _, _) in run.winches)
-                if (line != null) {
-                    line.Save();
-                    after.Add(new StringLine.StringElement(line));
-                }
+            // V2 (build 128): and the chains and strings of the systems it turned along
+            var runs = new List<Run> { run };
+            for (var i = 0; i < runs.Count; i++) runs.AddRange(runs[i].coupled.Select(c => c.sub));
+            foreach (var r in runs) {
+                foreach (var (chain, _, _) in r.system.chains)
+                    if (chain != null) {
+                        chain.Save();
+                        after.Add(new ChainLoop.PhaseElement(chain));
+                    }
+                foreach (var (line, _, _) in r.winches)
+                    if (line != null) {
+                        line.Save();
+                        after.Add(new StringLine.StringElement(line));
+                    }
+            }
             StateSystem.AddState(new State(after));
         }
     }

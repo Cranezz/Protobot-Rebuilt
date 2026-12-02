@@ -529,7 +529,8 @@ namespace Protobot.Motion {
                     return Vector3.Dot(surface, pivot - tip) > 0f ? 1 : -1;
                 }
             }
-            return 0;
+            // V2 (build 127): a screw on a pivoting arm in any gear's or sprocket's teeth (ScrewPawl)
+            return ScrewPawl.Blocked(rotor);
         }
     }
 }

@@ -2129,3 +2129,98 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     already hold a battery (round its edges and a channel's: "Holds the Battery and C-Channel together").
   - Clawbot rig: battery in two clips under the middle cross-members (4 more bolts), claw motor on the 12T's hole (x -0.75),
     arm pivot on the 4th hole, end 2" up: 17.3", drives 55"/s, turns 124°/s, stands still.
+- Build 127 (a team's asks on Discord: winches that aren't VEX's drum, ratchets on regular gears):
+  - Standoff winch (`Motion/StandoffWinch`): standoffs/screws screwed into a gear's or sprocket's face round its shaft
+    (2+, in its rotor, along the axle at about the same distance out; a screw in line with a standoff counts once) are a
+    drum: `StringUi.PostAt` turns a click on one into a post on the gear (`Convert`: centre on the axle, radius = the ring's
+    outline / 2pi + the post's radius, what "standoff winch"). `StringUi.IsDrum` = a Winch Drum or `StandoffWinch.Winds`
+    (any end on a turning shaft's own line: the ring, the shaft itself, a spacer or collar on it), so `MarkSpools` winds
+    them, and MotorRunner / the sandbox's spool wind them as drums. Reopened: `RoundPartAt` falls back to `HubAt`, and
+    `LateUpdate` re-attaches a spool end once the ring is found. String tool guide row "No drum?".
+  - Screw ratchet (`Motion/ScrewPawl`, from `GearKit.Blocked`): a screw or standoff not on the rotor, along its axle, its
+    side between a gear's or sprocket's tooth roots and tips (`Teeth`: VEX gears 24 DP: r = T/48, +1/24, -0.05; sprockets by
+    pitch) across its face, on a body pinned by a joint along the axle (`Linkage.Analyze` of its group; the pin 0.3"+ off
+    the axle) = a pawl: the teeth moving toward the pin jam it (as the kit's pawl). `banded`: a band on its arm (shown
+    only). Build: MotorRunner refuses that way and says so once per run ("The ratchet won't let it turn this way").
+  - Sandbox ratchets (`Sandbox.Ratchet`): once the train turns the blocked way its hinges hold it (`Hold`, `RatchetTorque`
+    20 N·m at the first shaft, damper 1e7), let go while the motors drive it the free way, and every 30 steps for one step
+    (re-caught if still pulled the blocked way). The old zeroing of the speed each step is only used with `RatchetOff`
+    (it let a held load out 0.7 rad in 0.5 s, and fought a motor winding the free way). A lone shaft with a ratchet makes
+    a train. `Train.drive` = the motors' A this step.
+  - Ratcheted winch drums (`Sandbox.Strings`, only when a ratchet blocks the drum's unwinding: `DrumWay`): the drum isn't
+    pushed back by a stretch (the moving points take it all: `stepMoving`), and while the motors wind it against a load
+    under 80% of what they can pull there (`DrumPull`, the far end's pull) it keeps its lead though stretched (held by the
+    ratchet the string stretched 0.03" and the winch could never start again). Plain winches unchanged (given to the
+    Cascade Lift's, lowering ran the drum free and slammed the stages down: 1,500 lbf). `UnderCapOff` for tests.
+  - Rig `MotionTestRig.WinchRig(origin, side, pawl)` + `FinishWinchRig(slack, loadBands)`: a 100 rpm motor under a 12" plate,
+    84T with four 1" standoffs at 1/2" round the shaft, a 1x3 pawl arm on a joint screw into a 1" standoff with a 1.25"
+    screw down into the teeth and a band on its tail, a 1x9 load arm on a joint the string pulls and a band pulls back.
+    Tests: `Tools/AgentTesting/winch.sh` (`cs/t_winch.cs`: rig/step/finish/info/links/wind/sim/drive/read/ratchetoff/
+    undercapoff), `winch_hold.sh SIDE pawl|nopawl BANDS` (side -1 holds the winding: with the pawl the load stays and a
+    reverse drive does nothing; without it the reverse drive lets it out), `cs/_pawls.cs` (every pawl found).
+    Note: the sandbox's string model holds a stopped winch's load by the load's own wall (no drum torque), so a plain
+    coasting winch doesn't let its load down either; the ratchet shows when the motor drives the other way.
+  - Also: `lift_cycle.sh string` fails about one run in three on build 126's code too (the stages never come down: the
+    known drum deadlock); clear the scene first (`cs/_clearall.cs`): a rig left at the origin threw the lift about.
+
+- Build 128 (missing features teams use, from the VEX Forum and VEX's KB):
+  - Mecanum wheels strafe (`Motion/Sandbox.Mecanum.cs`): MECN / "Mecanum" parts are `WheelKind.Mecanum`, frictionless and
+    in `Omnis()` like omnis with the grip along the roller where it touches (45° to the axle) and roller resistance across
+    it (`MecanumRollerResistance` 0.15); `RollerLean(mesh, axle)` reads the rollers' lean from the model (neighbouring rim
+    points' round-and-along product; VEX's "(left)" +1, "(right)" -1). `MakeStrafe`: each L/R drive motor whose system has
+    mecanum wheels gets +/-1 by the way its wheels push sideways driving forward (right = R wheels' middle - L's, forward =
+    right x up); `StrafeInput()` = split arcade A/D (Axis4), arcade the right stick, tank both sticks' left/right; scaled
+    with the drive so none passes full power. `Controls.HasMecanum()` adds "strafe left / right" to the controls card.
+    Rig `MotionTestRig.MecanumDrive(origin, swap, wheelId)` + `FinishMecanumDrive` (left side reversed: + drives +z),
+    `Sample Builds/Mecanum Drive.pbb`, test `cs/t_mec.cs` (`mec.sh`): forward 14", strafe ~10-11" (80%), turns.
+  - Slip gears (`Motion/SlipGears.cs`): a gear with teeth taken off (the saw's Gear teeth, "tooth:" state) meshes only while
+    both have teeth where they meet (`ToothToward`, `InMesh`). `GearTrain.SystemOf` lists such meshes in
+    `DriveSystem.slips` instead of following them. Build: `MotorRunner.Run.coupled` (sub-runs turned by k x the turn of a
+    rotor while `engaged`; a side with its own motor isn't taken along). Sim: `Sandbox.Couplings.cs`: a velocity constraint
+    sum j_i w_i = 0 solved after the trains turn (`Couple()`), a shaft in a train moved with its whole train (`trainOf`:
+    kicked alone, the train's next step flung the slip wheel on re-meshing); coupled bodies count as `driven` (else
+    FreeRollers servoed an omni slip wheel as a tracking wheel). 6-motor drive with 20 of the front 60T's teeth off
+    (`cs/t_slip6.cs`, `slip6.sh`): in mesh the wheel keeps exact pace with its train, in the gap it coasts.
+  - Differential (`Motion/Differentials.cs`): VEX's (a cage with a 36T spur ring on top, side bevels top and bottom): the
+    case is a rotor of its own (`Rotor.differentials`, its ring a `Gear`, added in `GearTrain.Rotors`), sides = shafts
+    on its axle reaching the side gears (one shaft through both locks it: linked 1:1 in SystemOf); the case is made a
+    bearing of both side shafts (its model has no hole at its base). Build: `Differentials.Couple` (case driven: both sides
+    1x, one held (motors/jammed/grounded) the other 2x; a side driven: case held -> other side -1x, other held -> case
+    0.5x). Sim: coupling 2 s_c w_c - s_A w_A - s_B w_B = 0; `FrameOf` (a shaft's frame is never a case; the case's is its
+    sides'). The case isn't hinged on its side shafts (a light case on two shafts spinning opposite ways was dragged round
+    and the free side lost its speed): it's hinged to the frame parts its sides turn in (Sandbox's hinge loop skips
+    `Differentials.Is` bearings), its line moved onto the sides' line, and the case and its sides don't collide
+    (`IgnoreBetween`: no joint between them any more). Rig `MotionTestRig.DiffRig` (`cs/t_couple.cs` diff / run
+    casemotor|sidemotor DEG / sim / drive / read): case driven, a side held -> the free side at exactly 2x; a side driven,
+    the case held -> the other side -20.93 for +20.94 rad/s.
+  - PTO / pneumatic shifting: a cylinder now carries a shaft it holds with what's locked on it (`PneumaticCylinder.Riders`:
+    gears on a carried shaft, a shaft turning only in carried parts), and GearTrain re-finds meshes after the move, so a
+    gear shifted in or out of mesh joins or leaves the system in the build. Sim: `FindShifts` lists gear pairs whose frames a
+    cylinder moves apart (`GearTrain.NotJoined` while the trains are made) and ties them while their sim positions mesh
+    (axial < 0.2", centres at pitch +-0.1, teeth there); their shafts don't collide. Rig `MotionTestRig.PtoRig` (the
+    cylinder rig with a shaft on its rod plate): in the build and the sim (`c "sim weld back fixed"`: the sandbox ignores
+    "ground", so the test welds the cylinder's plate to gear A's plate before the first step): extended, gear B slides 1.98"
+    into mesh and turns at exactly -1x; retracted it lets go and coasts.
+  - `Sandbox.Begin` refuses outside Play: a script had left a "Simulation" in the open scene (not saved) whose bodies lay
+    scattered round the origin and knocked every test rig there over (the PTO rig's "sag", an uneven differential).
+    `cs/_strays.cs` lists layer-16 bodies, `cs/_killsim.cs` (Edit mode) removes stray Simulation roots without saving.
+  - Interference check (`Builds/Interference.cs`, `V2 Interface/InterferencePanel.cs`, Robot > Check for collisions…):
+    pairs whose boxes overlap, both ways: up to 300 vertices of one inside the other (two rays' crossing counts odd, on a
+    hidden probe MeshCollider, queriesHitBackfaces on), depth = nearest surface along the axes, > 0.03"; left out:
+    GroupManager neighbours, a rotor's parts with each other/its bearings/motors, gears in mesh, screws, nuts, chains,
+    bands, tubes/cables, string, zip ties, game elements. Demo robot: 0 pairs in 70 ms; a C-channel planted through it:
+    7 pairs. Test `cs/t_interfere.cs` ("open" in Temp/interfere.txt opens the dialog), `cs/_plant.cs`.
+  - A coasting winch lets its load down: the far end hangs on its own wall (a joint to the frame), so the string's pull
+    never reached the drum. Now, while the drum's motors coast (or it has none), its drum gets the load's pull (the
+    moving points' least, smoothed, capped at 1.2 x what its motors hold there) as a torque, the frame the opposite
+    (`DrumDriven`, `st.drumLoad`, `DrumTorqueOff` for tests); driven, braked or held as before (applied then it fought
+    the walls: a cascade was torn apart). Motors have a Coast stopping mode (`Controls.Coast/Stopping/SetStopping`, token
+    "coast:1"; the Devices card's Brake/Hold button steps Brake > Hold > Coast; the sandbox sets `MotorDrive.Coasting`).
+    Cascade Lift (string) with its motors coasting: the band raises the lift by back-driving the drum.
+  - `Sandbox.Stop` zeroes the motors' Command/Level/Coasting (the next run's first steps drove with the last commands).
+  - Testing lessons: Playtest `Frames` leaves Play paused: screws then never connect while waiting (rigs fell apart, the
+    demo robot "crept" 15" in a second): unpause (`cs/_paused.cs` with Temp/unpause.txt) and wait ~45 s after building
+    before simulating. Plate rigs need their frame grounded (a light frame spins on the floor) and single-piece standoffs
+    (two stacked aren't fastened). `lift_cycle.sh string` still blows up about one run in three with or without the new
+    drum torque (pre-existing).
+

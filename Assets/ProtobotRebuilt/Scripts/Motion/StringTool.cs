@@ -11,7 +11,8 @@ namespace Protobot.Motion {
     // V2 (build 88): putting string on (Docs/String concept.md). Pick String in the parts list: click where it's tied (a
     // hole, a screw, standoff, shaft, pulley or winch drum, or an edge), then each thing it goes round or through on the
     // way (pulleys, posts, shafts: round the side it bends least; click one again to send it round the other side), then
-    // click the last point again (or press Enter) to tie it off there. Ending on a winch drum winds it on. The string
+    // click the last point again (or press Enter) to tie it off there. Ending on a winch drum (or a ring of standoffs on a gear:
+    // StandoffWinch, build 127) winds it on. The string
     // follows the mouse with its length; a bar sets its kind and slack. Backspace takes the last point back, Esc lets go,
     // then stops. Once it's on, select it to change it where it lies (StringEditor).
     public class StringTool : MonoBehaviour {
@@ -206,6 +207,8 @@ namespace Protobot.Motion {
                 post = null;
                 return false;
             }
+            // V2 (build 127): a standoff or screw in a ring of them on a gear's face: the drum the ring makes (a standoff winch)
+            if (StandoffWinch.Convert(post)) return true;
             // V2 (build 88): a sprocket: round its middle on its pitch circle (where a chain's line runs; a string lies
             // on its teeth about there too)
             var family = post.part != null ? ChainFamily.ForSprocket(post.part) : null;
@@ -250,7 +253,9 @@ namespace Protobot.Motion {
             return id.Contains("Pulley") || id.Contains("Winch Drum");
         }
 
-        public static bool IsDrum(BandPost post) => post.part != null && (post.part.GetComponent<SavedObject>()?.id ?? "").Contains("Winch Drum");
+        // V2 (build 127): also anything on a turning shaft's own line: a ring of standoffs on a gear (StandoffWinch), the
+        // shaft itself, a spacer or collar on it: an end there winds on it.
+        public static bool IsDrum(BandPost post) => post.part != null && ((post.part.GetComponent<SavedObject>()?.id ?? "").Contains("Winch Drum") || StandoffWinch.Winds(post));
 
         // The pulley's or drum's groove: the narrowest place across its width, where the string sits.
         private static void Groove(BandPost post) {
@@ -276,7 +281,7 @@ namespace Protobot.Motion {
         }
 
         public static string What(BandPost post, bool tie) {
-            var name = post.part != null ? PartLabels.Short(post.part) : "point";
+            var name = StandoffWinch.Label(post);
             if (post.hole) return (tie ? "tied through a hole in the " : "through a hole in the ") + name;
             if (!post.HasAxis) return (tie ? "tied to the " : "over the ") + name + (tie ? "" : "'s edge");
             if (tie && IsDrum(post)) return "wound on the " + name;
@@ -325,6 +330,8 @@ namespace Protobot.Motion {
                 ("Tie", "Click where it's tied: a hole, a screw, a standoff, a shaft or an edge. A knot is drawn there."),
                 ("Round", "Click each pulley, post or shaft it goes round (on the side the mouse is on; click it again for the other side), or a hole it goes through."),
                 ("Wind", "End it on a winch drum and it's wound on: a motor or the hand crank turning the drum winds it on or lets it out. One turn of the drum takes up its distance round."),
+                // V2 (build 127)
+                ("No drum?", "Screw two or more standoffs into a gear or sprocket round its shaft and end the string on one of them: it winds round all of them, like a drum. Ending it on the shaft itself winds it on the shaft."),
                 ("Pull", "In Simulate it can't stretch: a tight string stops what it's tied to, and doubled back round a pulley on what moves it pulls twice as hard (block and tackle). Point at it to see its pull; past its rating it breaks."),
                 ("Release", "Tie an end round a pin (a screw, standoff or shaft) that a piston or motor pulls out of its hole: when the pin's end passes the loop, the string lets go."),
                 ("Rules", "Any non-elastic string or rope up to 1/4\" thick is legal (R19d). VEX's rope comes in the Winch and Pulley Kit, 4 ft of it."),

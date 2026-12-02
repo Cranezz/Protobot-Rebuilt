@@ -83,13 +83,15 @@ namespace Protobot.Devices {
             rev.Size(80f, 26f);
             Ui.Tip(rev, "Direction", null, "Reversed: forward turns it the other way (the two sides of a drive face opposite ways).");
             // V2: the brake mode when it isn't driven: Brake slows it, Hold keeps it where it is (arms and lifts).
-            var holding = Controls.Hold(motor.gameObject);
-            var hold = Ui.Button(nameRow, "Hold", holding ? "Hold" : "Brake", () => {
-                Controls.SetHold(motor.gameObject, !Controls.Hold(motor.gameObject));
+            // V2 (build 128): and Coast (a click steps Brake > Hold > Coast)
+            var stopping = Controls.Stopping(motor.gameObject);
+            var hold = Ui.Button(nameRow, "Hold", stopping, () => {
+                var now = Controls.Stopping(motor.gameObject);
+                Controls.SetStopping(motor.gameObject, now == "Brake" ? "Hold" : now == "Hold" ? "Coast" : "Brake");
                 Audio.Sounds.Play(Audio.Sounds.Tick);
-            }, holding, 5f, Theme.FontSmall);
+            }, stopping != "Brake", 5f, Theme.FontSmall);
             hold.Size(64f, 26f);
-            Ui.Tip(hold, "When it stops", null, "Brake: it slows to a stop and can be pushed round. Hold: it stays where it stopped (as the V5 motor's hold mode: for arms and lifts).");
+            Ui.Tip(hold, "When it stops", null, "Click to change. Brake: it slows to a stop and can be pushed round. Hold: it stays where it stopped (for arms and lifts). Coast: it spins on freely and a load can turn it back (a winch lets its load down), as the V5 motor's three stopping modes.");
             var zero = Ui.Button(nameRow, "Zero", "Zero", () => {
                 m.Zero();
                 Audio.Sounds.Play(Audio.Sounds.Tick);

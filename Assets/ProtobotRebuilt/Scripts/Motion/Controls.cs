@@ -40,11 +40,30 @@ namespace Protobot.Motion {
         // V2 (Phase 7): the keys the robot's V5 controller has on those stick axes (Devices.V5Controller).
         public static (string keys, string action)[] DriveLayout(DriveMode mode) {
             static string K(string a, string b) => Devices.V5Controller.KeyLabel(a) + " / " + Devices.V5Controller.KeyLabel(b);
-            return mode switch {
+            var rows = mode switch {
                 DriveMode.Tank => new[] { (K("Axis3+", "Axis3-"), "left side forward / back"), (K("Axis2+", "Axis2-"), "right side forward / back") },
                 DriveMode.Arcade => new[] { (K("Axis3+", "Axis3-"), "drive forward / back"), (K("Axis4-", "Axis4+"), "turn left / right") },
                 _ => new[] { (K("Axis3+", "Axis3-"), "drive forward / back"), (K("Axis1-", "Axis1+"), "turn left / right") },
             };
+            // V2 (build 128): a mecanum drive strafes on the stick left over (Sandbox.StrafeInput)
+            if (!HasMecanum()) return rows;
+            var strafe = mode switch {
+                DriveMode.Tank => (K("Axis4-", "Axis4+"), "strafe left / right"),
+                DriveMode.Arcade => (K("Axis1-", "Axis1+"), "strafe left / right"),
+                _ => (K("Axis4-", "Axis4+"), "strafe left / right"),
+            };
+            return rows.Append(strafe).ToArray();
+        }
+
+        private static bool mecanum;
+        private static long mecanumVersion = -1;
+
+        /// <summary>Whether a drive motor's wheels are mecanum wheels (any mecanum wheel in the build).</summary>
+        public static bool HasMecanum() {
+            if (mecanumVersion == Dynamics.Version) return mecanum;
+            mecanumVersion = Dynamics.Version;
+            mecanum = Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None).Any(s => s.gameObject.activeInHierarchy && Sandbox.IsMecanum(s.gameObject));
+            return mecanum;
         }
 
         public static string DriveHelp(DriveMode mode) => mode switch {
@@ -131,6 +150,18 @@ namespace Protobot.Motion {
         /// lifts stay up), instead of only braking. Token "hold:1".</summary>
         public static bool Hold(GameObject part) => Dynamics.Token(part, "hold") == "1";
         public static void SetHold(GameObject part, bool value) => Dynamics.SetToken(part, "hold", value ? "1" : null);
+        // V2 (build 128): coast when it isn't driven (no brake: only its gearbox drags), as the V5 motor's coast mode:
+        // a coasting winch lets its load back down, a coasting flywheel spins down slowly.
+        public static bool Coast(GameObject part) => Dynamics.Token(part, "coast") == "1";
+        public static void SetCoast(GameObject part, bool value) => Dynamics.SetToken(part, "coast", value ? "1" : null);
+
+        /// <summary>V2 (build 128): what a motor does when it isn't driven: "Coast", "Brake" or "Hold".</summary>
+        public static string Stopping(GameObject part) => Hold(part) ? "Hold" : Coast(part) ? "Coast" : "Brake";
+
+        public static void SetStopping(GameObject part, string mode) {
+            SetHold(part, mode == "Hold");
+            SetCoast(part, mode == "Coast");
+        }
 
         /// <summary>Share of full speed, 0.05 to 1.</summary>
         public static float Speed(GameObject part) =>

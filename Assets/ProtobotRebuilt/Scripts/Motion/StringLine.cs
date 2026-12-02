@@ -470,7 +470,8 @@ namespace Protobot.Motion {
                 bestDistance = across;
                 best = part;
             }
-            return best;
+            // V2 (build 127): on a standoff winch's axle (the gear its standoffs are screwed to)
+            return best != null ? best : StandoffWinch.HubAt(center, axis);
         }
 
         /// <summary>Strings, bands and tubes aren't things a string ties to.</summary>
@@ -492,6 +493,11 @@ namespace Protobot.Motion {
                 for (var i = 0; i < nodes.Count; i++)
                     if (nodes[i].post.part != null && nodes[i].post.part.IsDeleted())
                         nodes[i].post = Attach(nodes[i].post.Center, nodes[i].post.Axis, nodes[i].post.radius, nodes[i].post.hole, null);
+                    // V2 (build 127): a standoff winch reopened before its screws connected was put on whatever was there:
+                    // back onto its gear once the ring is found
+                    else if (nodes[i].spool && !StandoffWinch.Winds(nodes[i].post) && StandoffWinch.HubAt(nodes[i].post.Center, nodes[i].post.Axis) is { } hub)
+                        nodes[i].post = new BandPost { part = hub, local = hub.transform.InverseTransformPoint(nodes[i].post.Center), axisLocal = hub.transform.InverseTransformDirection(nodes[i].post.Axis),
+                                                       radius = nodes[i].post.radius, what = "standoff winch" };
             }
             Refresh(false);
         }

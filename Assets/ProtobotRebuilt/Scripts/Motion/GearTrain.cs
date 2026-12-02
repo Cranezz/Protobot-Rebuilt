@@ -20,6 +20,8 @@ namespace Protobot.Motion {
         public readonly List<MotorDrive> motors = new();
         public readonly List<Gear> gears = new();
         public bool fixedToFrame;       // what's locked on it is also fastened to what it turns in
+        // V2 (build 128): differentials it's the case or a side of
+        public readonly List<Differential> differentials = new();
         public string Name => shaft != null ? Interface.PartLabels.Short(shaft) : "shaft";
     }
 
@@ -46,6 +48,11 @@ namespace Protobot.Motion {
         public readonly List<Slider> sliders = new();
         public bool backdriven;
         public int blocked;
+        // V2 (build 128): meshes with a slip gear (teeth taken off): not part of the system's turn. Each: the gear on a
+        // rotor of this system, the gear it meets, and that gear's turn about its own axis per turn of `mine` about its own.
+        public readonly List<(Gear mine, Gear other, float ratio)> slips = new();
+        // V2 (build 128): differentials: the case (or one side) on a rotor of this system, and the differential's parts.
+        public readonly List<Differential> differentials = new();
 
         public IEnumerable<MotorDrive> Motors => rotors.SelectMany(r => r.motors).Distinct();
 
@@ -116,7 +123,10 @@ namespace Protobot.Motion {
                     rotors.Add(rotor);
                 }
             }
+            // V2 (build 128): each differential's case turns on its own (its ring a spur gear), its sides on the shafts in it
+            var differentials = Differentials.Find(rotors);
             FindGears(rotors);
+            foreach (var d in differentials) rotors.Add(d.caseRotor);
             FindChains();
             return rotors;
         }
@@ -355,6 +365,7 @@ namespace Protobot.Motion {
                         if (other == rotor) continue;
                         foreach (var otherGear in other.gears) {
                             if (!Meshes(gear, otherGear)) continue;
+                            if (Slip(system, gear, otherGear)) continue;   // V2 (build 128): in mesh only part of the turn
                             if (!system.meshes.Any(m => (m.a == otherGear && m.b == gear) || (m.a == gear && m.b == otherGear)))
                                 system.meshes.Add((gear, otherGear));
                             var same = Mathf.Sign(Vector3.Dot(rotor.axis, other.axis));
@@ -386,6 +397,29 @@ namespace Protobot.Motion {
                         continue;
                     }
                     if (backdrive) system.backdriven = true;
+                    system.ratio[other] = ratio;
+                    system.rotors.Add(other);
+                    ExtendBySpurs(system, other, all);
+                }
+            }
+            // V2 (build 128): differentials: one shaft through both sides locks the case to it; otherwise it's listed
+            // (a three-way link: MotorRunner and the sandbox couple its case and sides)
+            for (var i = 0; i < system.rotors.Count; i++) {
+                var rotor = system.rotors[i];
+                foreach (var d in rotor.differentials) {
+                    if (!d.Locked) {
+                        if (!system.differentials.Contains(d)) system.differentials.Add(d);
+                        continue;
+                    }
+                    var other = rotor == d.caseRotor ? d.sideA : d.caseRotor;
+                    var ratio = system.ratio[rotor] * d.Sign(rotor) * d.Sign(other);
+                    if (system.ratio.TryGetValue(other, out var known)) {
+                        if (Mathf.Abs(known - ratio) > 0.01f * Mathf.Abs(known) && !system.jammed) {
+                            system.jammed = true;
+                            system.jamReason = "the gears go round in a loop that can't turn";
+                        }
+                        continue;
+                    }
                     system.ratio[other] = ratio;
                     system.rotors.Add(other);
                     ExtendBySpurs(system, other, all);
@@ -445,6 +479,19 @@ namespace Protobot.Motion {
             return system;
         }
 
+        /// <summary>V2 (build 128): meshes the simulator ties itself (gears a cylinder shifts in and out of mesh: a PTO);
+        /// set only while it makes its trains.</summary>
+        public static HashSet<(GameObject, GameObject)> NotJoined;
+
+        // V2 (build 128): a mesh with a slip gear on either side is listed, not followed.
+        private static bool Slip(DriveSystem system, Gear gear, Gear other) {
+            if (NotJoined != null && (NotJoined.Contains((gear.part, other.part)) || NotJoined.Contains((other.part, gear.part)))) return true;
+            if (!SlipGears.IsSlip(gear.part) && !SlipGears.IsSlip(other.part)) return false;
+            if (!system.slips.Any(sl => sl.mine == gear && sl.other == other))
+                system.slips.Add((gear, other, -(float)gear.teeth / other.teeth * Mathf.Sign(Vector3.Dot(gear.rotor.axis, other.rotor.axis))));
+            return true;
+        }
+
         // V2: spur gears from a rotor reached through a kit link (the main search is done by then).
         private static void ExtendBySpurs(DriveSystem system, Rotor from, List<Rotor> all) {
             var queue = new Queue<Rotor>();
@@ -456,6 +503,7 @@ namespace Protobot.Motion {
                         if (other == rotor) continue;
                         foreach (var otherGear in other.gears) {
                             if (!Meshes(gear, otherGear)) continue;
+                            if (Slip(system, gear, otherGear)) continue;   // V2 (build 128)
                             if (!system.meshes.Any(m => (m.a == otherGear && m.b == gear) || (m.a == gear && m.b == otherGear)))
                                 system.meshes.Add((gear, otherGear));
                             var ratio = -system.ratio[rotor] * gear.teeth / otherGear.teeth * Mathf.Sign(Vector3.Dot(rotor.axis, other.axis));
