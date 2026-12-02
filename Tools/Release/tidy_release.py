@@ -64,7 +64,8 @@ def table(release, mac_asset, mac_build):
     if mac_asset:
         built = "" if mac_build is None else f" (from build {mac_build})"
         rows.append(f"| **Mac** (test version) | [{MAC}]({mac_asset['browser_download_url']}) ({size(mac_asset)}){built} | "
-                    "Intel and Apple Silicon. Unzip it, then right-click the app and choose **Open** the first time. "
+                    "Intel and Apple Silicon. Unzip it and open the app; the first time, macOS says it can't check it: "
+                    "click Done, then System Settings > Privacy & Security > **Open Anyway**. "
                     "Macs don't update by themselves. |")
     return "\n".join([START, "## Download", "", *rows, "",
                       "_The other files below (.nupkg, RELEASES, releases.win.json) are what Protobot's automatic updates "
