@@ -839,8 +839,9 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   .app (Mac Build Support (Mono) installed 2026-11-25; restart Unity after installing a module). It leaves the UGS packages'
   PrivacyInfo.xcprivacy files out (`PluginImporter.SetIncludeInBuildDelegate`: they collide in a Mac build), sets x64 +
   ARM64 by reflection, restores the backend; the active target is left on Mac: switch back (`cs/t_towin.cs`). Output
-  C:/Dev/ProtobotRebuiltV2/Build/Protobot Mac (779 MB .app, ad-hoc signed by Unity; zipped with exec bits by a python
-  zipfile script: 365 MB). Untested on a real Mac; not notarized (first open: right-click > Open, or `xattr -cr`). Released with build 84 as
+  C:/Dev/ProtobotRebuiltV2/Build/Protobot Mac (779 MB .app, ad-hoc signed by Unity; zip it with `python -I Tools/Release/zip_mac.py APP OUT.zip`: entries made
+  on Unix with real modes. A zip made on Windows (create_system 0) loses the executable flags on a Mac: "can't be opened",
+  a player's report on build 124, fixed 2026-12-01 by re-zipping its release asset). Untested on a real Mac; not notarized (first open: right-click > Open, or `xattr -cr`). Released with build 84 as
   `ProtobotRebuiltV2-mac.zip` on the GitHub release (uploaded by the API after `vpk upload`; Macs don't auto-update).
   A Mac build after the Windows one: PlayerPrefs "t_mac_keep" = 1 makes build_mac.cs set EditorPrefs `V2.Build.KeepNumber`
   (`BuildNumberStep` skips one bump: both platforms carry the same number; multiplayer only joins the same build).
