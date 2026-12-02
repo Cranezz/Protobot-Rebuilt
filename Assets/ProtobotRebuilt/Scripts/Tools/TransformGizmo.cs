@@ -97,5 +97,25 @@ namespace Protobot.Tools {
             var local = Quaternion.Inverse(Frame) * delta;
             return Frame * local.Round(step);
         }
+
+        /// <summary>V2 (build 130, Global mode): where the gizmo's point goes when dragged from <paramref name="start"/>
+        /// toward <paramref name="target"/>: each world axis it moves along is rounded onto the world grid of
+        /// <see cref="MoveStep"/> (an axis drag only that axis; a plane drag the axes it changes); the rest stay.</summary>
+        public static Vector3 SnapToGrid(Vector3 target, Vector3 start, Vector3? alongAxis = null) {
+            var step = MoveStep;
+            float Grid(float x) => Mathf.Round(x / step) * step;
+            if (alongAxis.HasValue) {
+                var axis = alongAxis.Value.normalized;
+                var at = Vector3.Dot(start, axis);
+                // (a world axis: its coordinate on the grid; any other direction: steps along it, as before)
+                var worldAxis = Mathf.Abs(Mathf.Abs(axis.x) + Mathf.Abs(axis.y) + Mathf.Abs(axis.z) - 1f) < 1e-3f;
+                var to = worldAxis ? Grid(Vector3.Dot(target, axis)) : at + Grid(Vector3.Dot(target - start, axis));
+                return start + axis * (to - at);
+            }
+            var moved = target - start;
+            return new Vector3(Mathf.Abs(moved.x) > 1e-4f ? Grid(target.x) : start.x,
+                               Mathf.Abs(moved.y) > 1e-4f ? Grid(target.y) : start.y,
+                               Mathf.Abs(moved.z) > 1e-4f ? Grid(target.z) : start.z);
+        }
     }
 }

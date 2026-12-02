@@ -355,7 +355,9 @@ namespace Protobot.Tools {
 
         /// <summary>V2: tilts the plane to this angle from square, about the line it's tilted on now.</summary>
         private void SetTilt(float degrees) {
-            degrees = Mathf.Clamp(degrees, 0f, 89f);
+            // V2 (build 130): 90 = a lengthwise cut (a C-channel split into angles); past 90 or below 0 tilts the other
+            // way (it stopped at 89: a player couldn't make a lengthwise cut)
+            degrees = Mathf.Clamp(degrees, -180f, 180f);
             var baseAxis = Vector3.Dot(normal, measureAxis) < 0f ? -measureAxis : measureAxis;
             var hinge = Vector3.Cross(baseAxis, normal);
             if (hinge.sqrMagnitude < 1e-8f) hinge = u;

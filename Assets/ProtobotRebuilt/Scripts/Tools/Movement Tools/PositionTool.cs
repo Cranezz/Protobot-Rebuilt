@@ -17,6 +17,10 @@ namespace Protobot.Tools {
         // part was when the drag started; moves are snapped from there.
         protected Vector3 gizmoOffset;
         private Vector3 startPosition;
+        // V2 (build 130): the gizmo in Global mode (lined up with the world): moves snap the gizmo's point (the part's
+        // middle, or the selected hole) onto the world grid, not by whole steps from where it started (a part that
+        // started off the grid stayed off it: a player's report)
+        private bool global;
 
         /// <summary>The drag's axis, for snapping along it only (null: snap in the gizmo's frame).</summary>
         protected virtual Vector3? SnapAxis => null;
@@ -27,6 +31,7 @@ namespace Protobot.Tools {
         public override void OnPointerDown() {
             var canvas = GetComponentInParent<MatchObjectLinkTransform>();
             gizmoOffset = canvas != null && canvas.centerOnGroup ? TransformGizmo.Offset : Vector3.zero;
+            global = canvas != null && canvas.centerOnGroup && !canvas.matchRotation;
             startPosition = refObj.transform.position;
             Initialize();
         }
@@ -41,7 +46,8 @@ namespace Protobot.Tools {
             // V2: the original rounded the move on the world axes, so a part dragged along its own (local) axis
             // also jumped sideways; now the move is rounded along the dragged axis, or in the gizmo's frame.
             if (snapping && movementManager.MovingObj != null)
-                pos = startPosition + TransformGizmo.SnapDelta(pos - startPosition, SnapAxis);
+                pos = global ? TransformGizmo.SnapToGrid(pos + gizmoOffset, startPosition + gizmoOffset, SnapAxis) - gizmoOffset
+                             : startPosition + TransformGizmo.SnapDelta(pos - startPosition, SnapAxis);
             movementManager.MoveTo(pos);
             return pos;
         }

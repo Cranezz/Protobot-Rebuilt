@@ -2224,3 +2224,11 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     (two stacked aren't fastened). `lift_cycle.sh string` still blows up about one run in three with or without the new
     drum torque (pre-existing).
 
+
+- Build 130 (2026-12-02, released with builds 127-129; build 129 was packed but its upload was cut off by a power cut:
+  its packages are in Releases/"unpublished 2.0.0-beta.2.129", left out of the feed, so 130's delta is from 126):
+  Build together's window threw at `warn.transform.GetChild(0)` (a plain `Ui.Image` has no child) and showed only an
+  empty yellow box (issue #10); the saw's typed angle goes -180..180 (90 = a lengthwise cut; it stopped at 89, #8);
+  Transform Global mode snaps the gizmo's point onto the world grid (`TransformGizmo.SnapToGrid`, `PositionTool.global`;
+  Local keeps steps from the start, #9). Test `cs/t_fix130.cs` (saw DEG / bt / snap). Release lesson: new sample builds
+  must be copied into the build folder's Sample Builds by hand before `vpk pack` (130 was repacked for them).

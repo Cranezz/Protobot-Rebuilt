@@ -113,7 +113,8 @@ namespace Protobot.Interface {
                 // V2: a warning before sharing (keep a backup, only trusted people).
                 var warn = Ui.Image(dialog.Body, "Warning", new Color(0.98f, 0.73f, 0.23f, 0.12f), 8f);
                 warn.rectTransform.Size(-1, 64f);
-                warn.transform.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                // (V2 build 130: no GetChild(0) here: a plain Ui.Image has no child, and the exception stopped the
+                // window halfway: an empty yellow box, no Start sharing, no Join)
                 var warnText = Ui.Text(warn.transform, "Text", "Keep a backup: save a copy of your build before sharing (a version is saved for you too). Only give the code to people you trust: anyone with it can change your robot.", Theme.FontSmall, Theme.Warning);
                 warnText.textWrappingMode = TextWrappingModes.Normal;
                 warnText.rectTransform.Fill(12, 8, 12, 8);
