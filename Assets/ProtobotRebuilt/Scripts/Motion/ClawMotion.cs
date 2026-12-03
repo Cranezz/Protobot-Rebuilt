@@ -75,15 +75,20 @@ namespace Protobot.Motion {
         // them all), made once per model.
         private static Split SplitOf(Mesh mesh, string[] names) {
             if (splits.TryGetValue(mesh, out var split)) return split;
-            split = new Split { core = Extract(mesh, s => s >= names.Length || string.IsNullOrEmpty(names[s]), mesh.name) };
+            // V2 (build 134): the model's arrays read once (each Extract read them again: 0.36 s the first claw placed)
+            var source = new Source { vertices = mesh.vertices, normals = mesh.normals, triangles = new int[mesh.subMeshCount][] };
+            for (var s = 0; s < mesh.subMeshCount; s++) source.triangles[s] = mesh.GetTriangles(s);
+            split = new Split { core = Extract(source, s => s >= names.Length || string.IsNullOrEmpty(names[s]), mesh.name) };
             foreach (var name in names.Where(n => !string.IsNullOrEmpty(n)).Distinct())
-                split.pieces[name] = Extract(mesh, s => s < names.Length && names[s] == name, mesh.name + " " + name);
+                split.pieces[name] = Extract(source, s => s < names.Length && names[s] == name, mesh.name + " " + name);
             splits[mesh] = split;
             splits[split.core] = split;
             return split;
         }
 
-        private static Mesh Extract(Mesh mesh, System.Func<int, bool> keep, string name) {
+        private class Source { public Vector3[] vertices, normals; public int[][] triangles; }
+
+        private static Mesh Extract(Source mesh, System.Func<int, bool> keep, string name) {
             var vertices = mesh.vertices;
             var normals = mesh.normals;
             var map = new int[vertices.Length];
@@ -91,9 +96,9 @@ namespace Protobot.Motion {
             var newVertices = new List<Vector3>();
             var newNormals = new List<Vector3>();
             var subs = new List<int[]>();
-            for (var s = 0; s < mesh.subMeshCount; s++) {
+            for (var s = 0; s < mesh.triangles.Length; s++) {
                 if (!keep(s)) { subs.Add(System.Array.Empty<int>()); continue; }
-                var triangles = mesh.GetTriangles(s);
+                var triangles = mesh.triangles[s];
                 var mapped = new int[triangles.Length];
                 for (var k = 0; k < triangles.Length; k++) {
                     var v = triangles[k];
@@ -199,6 +204,7 @@ namespace Protobot.Motion {
                         var letter = i == 0 ? "A" : "B";
                         foreach (var piece in new[] { "finger", "sector", "link" }) {
                             if (!split.pieces.TryGetValue(letter + piece, out var m)) continue;
+                            if (m.bounds.SqrDistance(local) > best * best) continue;   // V2 (build 134): too far (each hole searched every vertex: 0.3 s)
                             var d = NearestVertex(m, local);
                             if (d < best) { best = d; owner = piece == "finger" ? i : -1; }
                         }

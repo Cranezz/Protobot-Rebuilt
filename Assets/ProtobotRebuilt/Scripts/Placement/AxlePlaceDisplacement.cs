@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Reflection;
 using Protobot.Transformations;
@@ -78,7 +79,14 @@ namespace Protobot {
                     middle = hole;
                 }
             }
-            if (middle == null || best > 0.2f * 0.2f) return false;
+            // V2 (build 134, the part checker: VEX's 2" mecanum wheel): no hole in the middle, but a hub hole in each face
+            // on one line through it: the axle is that line, its middle where the line passes the part's middle.
+            Vector3? onLine = null;
+            float lineLow = 0f, lineHigh = 0f;
+            if (middle == null || best > 0.2f * 0.2f) {
+                if (!CoaxialHub(part, bounds, out middle, out var lineCenter, out lineLow, out lineHigh)) return false;
+                onLine = lineCenter;
+            }
             var axis = (middle.transform.localRotation * Vector3.forward).normalized;
             var size = bounds.size;
             var thick = Mathf.Abs(axis.x) * size.x + Mathf.Abs(axis.y) * size.y + Mathf.Abs(axis.z) * size.z;
@@ -97,10 +105,14 @@ namespace Protobot {
             // threaded (a standoff). These were refused and fell back to plain hole placing, turned the wrong way.
             var tube = wide <= 0.6f && middle.transform.localScale.z >= thick * 0.85f && middle.holeType != HoleCollider.HoleType.Threaded;
             if ((thick > narrow + 0.01f && !tube) || wide > 6.5f || wide > narrow * 4f) return false;
-            axle.center = middle.transform.localPosition;
+            axle.center = onLine ?? middle.transform.localPosition;
             axle.axis = axis;
             float low = float.MaxValue, high = float.MinValue;
-            if (byHole) {
+            if (byHole && onLine != null) {
+                low = lineLow;
+                high = lineHigh;
+            }
+            else if (byHole) {
                 var depth = middle.transform.localScale.z;
                 low = -depth / 2f;
                 high = depth / 2f;
@@ -119,6 +131,30 @@ namespace Protobot {
             axle.low = low;
             axle.high = high;
             return high > low;
+        }
+
+        // V2: two or more holes on one line through the part's middle (a hub hole in each face, none between): one of
+        // them, where the line passes the middle, and how far the holes reach each way along it from there.
+        private static bool CoaxialHub(GameObject part, Bounds bounds, out HoleCollider hole, out Vector3 center, out float low, out float high) {
+            hole = null;
+            center = default;
+            low = high = 0f;
+            var holes = part.GetComponentsInChildren<HoleCollider>(true).Where(h => h.transform.parent == part.transform).ToList();
+            foreach (var h in holes) {
+                var axis = (h.transform.localRotation * Vector3.forward).normalized;
+                var p = h.transform.localPosition;
+                var c = p + axis * Vector3.Dot(bounds.center - p, axis);
+                if ((c - bounds.center).sqrMagnitude > 0.2f * 0.2f) continue;
+                var line = holes.Where(o => Mathf.Abs(Vector3.Dot((o.transform.localRotation * Vector3.forward).normalized, axis)) > 0.99f
+                                            && Vector3.ProjectOnPlane(o.transform.localPosition - c, axis).magnitude < 0.05f).ToList();
+                if (line.Count < 2) continue;
+                hole = h;
+                center = c;
+                low = line.Min(o => Vector3.Dot(o.transform.localPosition - c, axis) - o.transform.localScale.z / 2f);
+                high = line.Max(o => Vector3.Dot(o.transform.localPosition - c, axis) + o.transform.localScale.z / 2f);
+                return true;
+            }
+            return false;
         }
 
         private static readonly string[] Skip = { "SCRW", "SNDF", "PLSI", "MESI", "SHFT" };
@@ -159,6 +195,8 @@ namespace Protobot {
             var hover = mouseCast.gameObject;
             var current = Placement.Instance != null ? Placement.Instance.transform.rotation : Quaternion.identity;
             var length = axle.high - axle.low;
+            // V2 (build 134): lead screw segments (and worms) snap end to end, the thread running on
+            if (LeadScrewSnap.Stacks(id) && LeadScrewSnap.Snap(template, id, self, mouseCast, current, out displacement)) return true;
 
             if (hover != null && hover.TryGetComponent(out Screw screw)) {
                 var head = screw.transform.position;

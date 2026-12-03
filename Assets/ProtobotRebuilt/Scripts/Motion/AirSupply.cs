@@ -53,6 +53,10 @@ namespace Protobot.Motion {
 
         /// <summary>The build's tanks and regulator (outside the sandbox, for the Devices window).</summary>
         public static (List<GameObject> tanks, GameObject regulator) InBuild() {
+            // V2 (build 134): kept until the build changes (it searched every part, twice a frame while the Devices
+            // window was open: ~10 ms a frame on a 650-part build)
+            if (cachedTanks != null && cachedVersion == Dynamics.Version && cachedChanges == SavedObject.Changes && cachedTanks.All(t => t != null))
+                return (new List<GameObject>(cachedTanks), cachedRegulator);
             var tanks = new List<GameObject>();
             GameObject regulator = null;
             foreach (var saved in Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None)) {
@@ -61,8 +65,17 @@ namespace Protobot.Motion {
                 if (IsTank(go)) tanks.Add(go);
                 else if (regulator == null && IsRegulator(go)) regulator = go;
             }
+            cachedTanks = new List<GameObject>(tanks);
+            cachedRegulator = regulator;
+            cachedVersion = Dynamics.Version;
+            cachedChanges = SavedObject.Changes;
             return (tanks, regulator);
         }
+
+        private static List<GameObject> cachedTanks;
+        private static GameObject cachedRegulator;
+        private static long cachedVersion = -1;
+        private static int cachedChanges = -1;
 
         /// <summary>Air one move of a cylinder takes from the tanks (mL at the pressure it fills to), by the end it fills.</summary>
         public static float ChamberMl(PneumaticCylinder c, bool extend) {

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using Protobot.Custom;
 using UnityEngine;
@@ -12,9 +12,10 @@ namespace Protobot.Motion {
     // - The GPS sensor's camera lens isn't a hole; a standoff retainer's standoff pocket isn't a hole (as on the
     //   hex retainer); a click-on spacer gets its middle hole.
     public static class VexHoleFixes {
+        [System.Serializable]
         private class Fix {
-            public readonly List<int> remove = new();
-            public readonly List<CustomHole> add = new();
+            public List<int> remove = new();
+            public List<CustomHole> add = new();
             public bool pocket;   // V2: a nut retainer's hex pocket (NutPocket)
             public Vector3 pocketFloor, pocketOut;
             public float pocketDepth, pocketAcross;
@@ -22,10 +23,57 @@ namespace Protobot.Motion {
 
         private static readonly Dictionary<string, Fix> cache = new();
 
+        // V2 (build 134, "make sure there is no lag"): working a plan out scans the model with rays: the air tanks took
+        // ~1 s, the cylinders ~0.2 s, the first time each was placed. The plans ship worked out (Resources/Parts/
+        // HoleFixes.json, written by the part checker: Tools > Protobot > Check Every Part) and a built app uses them;
+        // the editor always works them out (so a change here shows), and a player build warns when this file is
+        // newer than the baked one (Editor/BuildNumberStep). Bump PlanVersion when what a plan holds changes.
+        public const int PlanVersion = 1;
+        public static bool UseBaked = !Application.isEditor;
+        [System.Serializable] private class BakedEntry { public string id; public int vertices; public Fix fix; }
+        [System.Serializable] private class BakedFile { public int version; public List<BakedEntry> entries = new(); }
+        private static Dictionary<string, BakedEntry> baked;
+        private static readonly Dictionary<string, int> plannedVertices = new();
+        public const string BakedResource = "Parts/HoleFixes";
+
+        private static bool FromBaked(string id, Mesh mesh, out Fix fix) {
+            fix = null;
+            if (!UseBaked || mesh == null) return false;
+            if (baked == null) {
+                baked = new Dictionary<string, BakedEntry>();
+                var text = Resources.Load<TextAsset>(BakedResource);
+                if (text != null)
+                    try {
+                        var file = JsonUtility.FromJson<BakedFile>(text.text);
+                        if (file != null && file.version == PlanVersion)
+                            foreach (var e in file.entries) baked[e.id] = e;
+                    }
+                    catch (System.Exception e) { Debug.LogWarning("[VexHoleFixes] baked plans unreadable: " + e.Message); }
+            }
+            if (!baked.TryGetValue(id, out var entry) || entry.vertices != mesh.vertexCount || entry.fix == null) return false;
+            fix = entry.fix;
+            foreach (var hole in fix.add)   // (JsonUtility writes a missing outline as an empty one)
+                if (hole.outline != null && hole.outline.Length == 0) hole.outline = null;
+            return true;
+        }
+
+        /// <summary>The plans worked out so far (every part made this session), as the JSON a built app loads.</summary>
+        public static string BakeJson() {
+            var file = new BakedFile { version = PlanVersion };
+            foreach (var pair in cache.OrderBy(p => p.Key, System.StringComparer.Ordinal))
+                if (plannedVertices.TryGetValue(pair.Key, out var vertices))
+                    file.entries.Add(new BakedEntry { id = pair.Key, vertices = vertices, fix = pair.Value });
+            return JsonUtility.ToJson(file);
+        }
+
         public static void Apply(GameObject part, string id) {
             var holes = part.GetComponentsInChildren<HoleCollider>(true).Where(h => h.transform.parent == part.transform).ToList();
             if (!cache.TryGetValue(id, out var fix)) {
-                fix = Plan(part, id, holes);
+                var mesh = part.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
+                if (!FromBaked(id, mesh, out fix)) {
+                    fix = Plan(part, id, holes);
+                    if (mesh != null) plannedVertices[id] = mesh.vertexCount;
+                }
                 cache[id] = fix;
             }
             foreach (var index in fix.remove.OrderByDescending(i => i)) {
@@ -129,7 +177,7 @@ namespace Protobot.Motion {
                     if (Size(holes[i]) > 0.25f) fix.remove.Add(i);
             if (name.Contains("Retainer")) Retainer(name, holes, fix);
             if (MissesHoles(id, name)) AddMissing(mesh, holes, fix);
-            if (name.Contains("Click On Spacer") && holes.Count == 0) {
+            if ((name.Contains("Click On Spacer") || (name.Contains("Click On") && name.Contains("Spacer"))) && holes.Count == 0) {   // V2 (build 134): "Spacer Nylon Click On" too
                 var size = mesh.bounds.size;
                 var thin = size.x <= size.y && size.x <= size.z ? Vector3.right : size.y <= size.z ? Vector3.up : Vector3.forward;
                 fix.add.Add(new CustomHole { center = mesh.bounds.center, axis = thin, size = 0.17f, depth = Vector3.Dot(size, thin) });

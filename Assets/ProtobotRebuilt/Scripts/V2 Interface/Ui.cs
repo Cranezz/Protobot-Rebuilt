@@ -192,6 +192,28 @@ namespace Protobot.Interface {
             return component;
         }
 
+        /// <summary>V2 (build 134): a text that changes every frame (a reading) put in a box of its own with its size,
+        /// so a new value redraws only the text: in a layout group it made the whole window lay itself out again each
+        /// frame (the Devices window with a motor running: ~14 ms a frame). Call after Size.</summary>
+        public static T Steady<T>(this T text) where T : TMP_Text {
+            var t = text.rectTransform;
+            var box = Rect(text.name + " box", t.parent);
+            box.SetSiblingIndex(t.GetSiblingIndex());
+            var own = text.GetComponent<LayoutElement>();
+            var layout = box.gameObject.AddComponent<LayoutElement>();
+            if (own != null) {
+                layout.minWidth = own.minWidth;
+                layout.minHeight = own.minHeight;
+                layout.preferredWidth = own.preferredWidth;
+                layout.preferredHeight = own.preferredHeight;
+                layout.flexibleWidth = own.flexibleWidth;
+                layout.flexibleHeight = own.flexibleHeight;
+            }
+            t.SetParent(box, false);
+            t.Fill();
+            return text;
+        }
+
         /// <summary>Hover tooltip for any element (title, optional shortcut and description).</summary>
         public static void Tip(Component target, string title, string shortcut = null, string description = null) {
             var tip = target.gameObject.GetOrAdd<TipSource>();

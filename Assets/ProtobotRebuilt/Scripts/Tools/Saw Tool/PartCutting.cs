@@ -28,7 +28,8 @@ namespace Protobot.Tools {
         public static bool IsElectronic(GameObject part) {
             if (!part.TryGetComponent(out SavedObject saved) || string.IsNullOrEmpty(saved.id)) return false;
             var id = saved.id;
-            return Devices.V5Brain.KindOf(part) != null || id.StartsWith("BRAN") || id.StartsWith("BATT") || id.StartsWith("VXV5ELECTRONICS-")
+            return Devices.V5Brain.KindOf(part) != null || id.StartsWith("BRAN") || id.StartsWith("BATT") || id.StartsWith("BTRY") || id.StartsWith("RDIO") ||   // V2 (build 134): the battery's id is BTRY
+                   (id.StartsWith("VXV5ELECTRONICS-") && !id.Contains("Battery Clip") && !id.Contains("Brain Mount"))
                    || id.StartsWith("VXSENSORS-") || id.StartsWith("CTRL");
         }
 

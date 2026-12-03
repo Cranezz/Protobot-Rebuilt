@@ -460,7 +460,7 @@ namespace Protobot.Devices {
                 info.Size(-1, 50f, 1f);
                 Ui.Text(info, "Name", c.Label + "  ·  " + c.Size + " stroke", Theme.FontSmall, Theme.Text, Theme.Medium).Size(-1, 22f);
                 var position = Ui.Text(info, "Position", SolenoidDevice.Position(c), Theme.FontSmall, Theme.TextDim);
-                position.Size(-1, 22f);
+                position.Size(-1, 22f).Steady();   // V2 (build 134)
                 var cylinder = c;
                 live.Add(() => position.text = "Position: " + SolenoidDevice.Position(cylinder));
                 MotionUi.KeyChip(line, Controls.CylinderKey(c.gameObject), key => {

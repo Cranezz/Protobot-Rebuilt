@@ -32,6 +32,10 @@ namespace Protobot.Motion {
             if (BatteryClip.IsBattery(id) && part.GetComponent<BatteryHold>() == null) part.AddComponent<BatteryHold>();   // V2: held by battery clips
             if (id.StartsWith("MCMS-")) PartColors.Apply(part, id);   // V2: the original's gear kit in VEX's colors
             if (id.StartsWith("FWHL-") || id.StartsWith("SPCR-") || id.StartsWith("PSPC-")) PartColors.Apply(part, id);   // V2: flex wheels by hardness, gray spacers
+            // V2 (build 134, the part checker): the original's normal sprockets past 10T had no weight; VEX-CAD's same
+            // sprockets' (volume x density, the "Normal 12T" model has 15 teeth).
+            if (id.StartsWith("SPKT-Normal-") && part.TryGetComponent(out Parts_List.PartName sprocketName) && sprocketName.weightInGrams <= 0f)
+                sprocketName.weightInGrams = id.EndsWith("-15T") ? 1.0f : id.EndsWith("-24T") ? 1.7f : id.EndsWith("-40T") ? 5.1f : id.EndsWith("-48T") ? 6.5f : 0f;
         }
 
         // V2: VEX-CAD parts' holes came from the hole scanner, which also found the openings in wheels (between

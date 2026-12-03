@@ -298,9 +298,13 @@ namespace Protobot.Interface {
                     .Concat(Vex(s, "VXADVANCEDGEARS", o => Contains(o, "Bevel Gear") && !Contains(o, "Bracket")))),
                 // V2: the rack goes with the other gears that drive in a straight line (it was among the cams).
                 Group(s, "Racks, worms and lead screws", "MCMS", new[] { Leaf(s, "Rack", "MCMS", "Rack") }
-                    .Concat(Sizes(s, "MCMS", "Worm and Wheel", o => "Worm " + o.ToLowerInvariant()))
-                    .Concat(Sizes(s, "MCMS", "Screw Kit", o => "Lead screw " + o.ToLowerInvariant()))
-                    .Concat(Vex(s, "VXADVANCEDGEARS", o => o == "Lead Screw Segment"))),
+                    // V2 (build 134): plain names ("Worm worm", "Lead screw worm gear" were the kit's option names). The
+                    // kit's "Screw Kit Worm Gear" is VEX's Lead Screw Segment (same model, 0.2" a turn): listed once.
+                    .Concat(Sizes(s, "MCMS", "Worm and Wheel", o => o == "Worm" ? "Worm (0.126\" a turn)" : o == "Gear" ? "Worm wheel" : "Worm " + o.ToLowerInvariant()))
+                    .Concat(Sizes(s, "MCMS", "Screw Kit", o => o == "Worm Gear" ? "Lead screw segment (0.2\" a turn)" : o == "Worm Nut" ? "Lead screw nut"
+                                                             : o == "Bracket" ? "Lead screw bracket" : "Lead screw " + o.ToLowerInvariant()))
+                    // V2 (build 134, the part checker): holds a rack against its 12T gear
+                    .Append(Leaf(s, "Rack gearbox bracket", "VXADVANCEDGEARS", "Rack Gearbox Bracket"))),
                 Group(s, "Cams and cranks", "MCMS", Leaf(s, "Drop off cam", "MCMS", "Drop Off Cam"), Leaf(s, "Cam follower", "MCMS", "Cam Follower"),
                     Leaf(s, "Cam follower mounting bracket", "VXADVANCEDGEARS", "Cam Follower Mounting Bracket"),   // V2: holds the follower
                     Leaf(s, "Hand crank", "MCMS", "Hand Crank")),

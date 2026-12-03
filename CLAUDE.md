@@ -2277,3 +2277,30 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   every family, gear pairs (centres (Ta+Tb)/48" apart), differential, PTO, slip gears, 19 axle stations (every wheel,
   collar, bearing, lock bar, flex wheel), bevels, worm + crank, rack, lead screws, cam, universal joint, claw, hinge,
   every band kind, slides with every truck, winches with ratchets. Copy it into the release folder's Sample Builds by hand.
+
+- Build 134 (2026-12-03, the user's list): part checker and part standards (`Builds/PartStandards`: a `Role` per part
+  (`RoleOf`) with what it must do, `LeftOutReason` = why a part isn't in the parts list; `Builds/PartChecker`: Tools >
+  Protobot > Check Every Part (Play) makes every part of every type and option at (9000,9000,9000), ~26 s, and checks id
+  round trip, model/collider/size/weight/price, lag (> 150 ms to make, > 250k triangles), cutting rules, holes (none,
+  no size, `Open`: rays reach into it, `OnPart`: material round it, doubled), and the role's needs (goes on an axle,
+  teeth counted, screw length, threaded nut/standoff holes, kit radius/lead, MotorDrive, device and port, cylinder);
+  writes `Docs/Part check results.md` (listed problems, unlisted, not supported yet, every part) and `Docs/Part
+  standards.md`; test `cs/t_partcheck.cs` (Temp/partcheck.txt "run [FILTER]" / "state"). Result: 710 parts, 0 problems in
+  listed parts, every unlisted part has a reason. Run it after adding or changing parts.
+  Hole plans ship baked: a full checker run writes `Resources/Parts/HoleFixes.json` (`VexHoleFixes.BakeJson`, entries by
+  id + vertex count, `PlanVersion`); a built app uses them (`UseBaked`, off in the editor): the air tanks took ~1 s to
+  place the first time, cylinders 0.2 s, now ~5 ms (469 plans compared with worked-out ones: identical). A player build
+  warns (BuildNumberStep) when VexHoleFixes.cs is newer than the baked file: rerun the checker before releasing.
+  Fixes it found: the battery (BTRY) and radio can't be cut; battery clips and brain mounts are structure; VEX's 2"
+  mecanum goes on an axle by its two face hub holes (`AxlePlaceDisplacement.CoaxialHub`); "Spacer Nylon Click On" gets
+  its hole; the original's 15-48T normal sprockets weigh VEX-CAD's (were 0 g); the Rack Gearbox Bracket is listed.
+  Cam follower: the bracket's slot's narrow way = slot axis x the mounting holes' axis (the scanner's box had its sides
+  swapped: the follower stood on edge). Motor menu lag: Devices card texts changing in layout groups rebuilt the whole
+  window each frame (`Ui.Steady`: a text in its own box), `AirSupply.InBuild` cached per `Dynamics.Version`, TopBar plastic
+  chip only on change: running a motor with the panel open ~50 ms -> median 10.7 ms. Lead screws: `Placement/
+  LeadScrewSnap` (from AxlePlaceDisplacement): a segment (or worm) held over another, or over the shaft it's on, snaps
+  onto its end turned the same (1.196" apart, thread runs on); `GearKit.Nut` joins any number in a row (test
+  `cs/t_leadsnap.cs`: three in a row, the nut travels 3.01"). The kit's "Screw Kit Worm Gear" is VEX's Lead Screw Segment
+  (same model, 0.2"/turn): listed once as "Lead screw segment"; the worm (0.126"/turn) meshes with the worm wheel. Parts
+  list: opening/closing a family keeps its row where it was (`PartsBrowser.ToggleOpen`). Claw: first one placed 0.42 ->
+  0.19 s (`ClawMotion.FingerHoles` skips pieces whose bounds are too far).

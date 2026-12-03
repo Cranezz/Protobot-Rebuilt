@@ -17,6 +17,12 @@ namespace Protobot.EditorTools {
         public const string KeepKey = "V2.Build.KeepNumber";
 
         public void OnPreprocessBuild(BuildReport report) {
+            // V2 (build 134): the hole plans a built app uses are baked by the part checker; warn when they're older
+            // than the code that makes them (a built app would place parts with the old holes).
+            var code = "Assets/ProtobotRebuilt/Scripts/Motion/VexHoleFixes.cs";
+            var baked = "Assets/ProtobotRebuilt/Resources/Parts/HoleFixes.json";
+            if (!System.IO.File.Exists(baked) || System.IO.File.GetLastWriteTimeUtc(baked) < System.IO.File.GetLastWriteTimeUtc(code))
+                Debug.LogWarning("[Build] Resources/Parts/HoleFixes.json is older than VexHoleFixes.cs: run Tools > Protobot > Check Every Part (in Play) before releasing, or a built app places some parts with the old holes.");
             if (EditorPrefs.GetBool(KeepKey, false)) {
                 EditorPrefs.DeleteKey(KeepKey);
                 Debug.Log("[Build] Build number kept at " + Current());

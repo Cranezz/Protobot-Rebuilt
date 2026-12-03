@@ -337,6 +337,7 @@ namespace Protobot.Interface {
             content.DetachChildren();
             tiles.Clear();
             headings.Clear();
+            rowsByKey.Clear();
 
             var nodes = PartsCatalog.Nodes.Where(Visible).ToList();
             var text = search.text.Trim().ToLowerInvariant();
@@ -471,6 +472,31 @@ namespace Protobot.Interface {
 
         private void SaveFolded() => PlayerPrefs.SetString(FoldedKey, string.Join("|", folded));
 
+        // V2 (build 134, the user: "the parts list shouldn't move at all" when a family opens or closes): the row
+        // clicked stays exactly where it is on screen. Closing one near the end made the list shorter than where it
+        // was scrolled to, so it snapped down: the end gets room enough to stay put (gone at the next refresh).
+        private readonly Dictionary<string, RectTransform> rowsByKey = new();
+
+        private void ToggleOpen(string key) {
+            if (!folded.Remove(key)) folded.Add(key);
+            SaveFolded();
+            var y = content.anchoredPosition.y;
+            var before = rowsByKey.TryGetValue(key, out var was) && was != null ? -was.anchoredPosition.y : float.NaN;
+            Refresh();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            var after = rowsByKey.TryGetValue(key, out var now) && now != null ? -now.anchoredPosition.y : float.NaN;
+            if (!float.IsNaN(before) && !float.IsNaN(after)) y += after - before;
+            y = Mathf.Max(0f, y);
+            var most = content.rect.height - scroll.viewport.rect.height;
+            if (y > most + 0.5f) {
+                Ui.Rect("Room", content).Size(-1, y - most);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            }
+            scroll.StopMovement();
+            content.anchoredPosition = new Vector2(0f, y);
+            Audio.Sounds.Play(Audio.Sounds.Tick);
+        }
+
         // A family: a row with its picture, name and count; click it to open it in place (open ones are remembered).
         private void Family(CatalogNode family) {
             var isOpen = folded.Contains(Key(family));
@@ -499,15 +525,8 @@ namespace Protobot.Interface {
             var nav = button.navigation;
             nav.mode = Navigation.Mode.None;
             button.navigation = nav;
-            button.onClick.AddListener(() => {
-                var key = Key(family);
-                if (!folded.Remove(key)) folded.Add(key);
-                SaveFolded();
-                var y = content.anchoredPosition.y;
-                Refresh();
-                content.anchoredPosition = new Vector2(0f, y);
-                Audio.Sounds.Play(Audio.Sounds.Tick);
-            });
+            rowsByKey[Key(family)] = rect;
+            button.onClick.AddListener(() => ToggleOpen(Key(family)));   // V2 (build 134)
             Ui.Tip(row, family.name, null, family.Count + " parts: click to " + (isOpen ? "close" : "open") + " the family");
             if (!isOpen) return;
             Contents(family, Key(family), 1);
@@ -553,14 +572,8 @@ namespace Protobot.Interface {
             var nav = button.navigation;
             nav.mode = Navigation.Mode.None;
             button.navigation = nav;
-            button.onClick.AddListener(() => {
-                if (!folded.Remove(key)) folded.Add(key);
-                SaveFolded();
-                var y = content.anchoredPosition.y;
-                Refresh();
-                content.anchoredPosition = new Vector2(0f, y);
-                Audio.Sounds.Play(Audio.Sounds.Tick);
-            });
+            rowsByKey[key] = rect;
+            button.onClick.AddListener(() => ToggleOpen(key));   // V2 (build 134)
             Ui.Tip(row, kind.name, null, kind.Count + " parts: click to " + (isOpen ? "close" : "open") + " them");
             if (isOpen) Contents(kind, key, depth + 1);
         }
@@ -591,15 +604,8 @@ namespace Protobot.Interface {
                 var nav = button.navigation;
                 nav.mode = Navigation.Mode.None;
                 button.navigation = nav;
-                button.onClick.AddListener(() => {
-                    var key = Key(family);
-                    if (!folded.Remove(key)) folded.Add(key);
-                    SaveFolded();
-                    var y = content.anchoredPosition.y;
-                    Refresh();
-                    content.anchoredPosition = new Vector2(0f, y);
-                    Audio.Sounds.Play(Audio.Sounds.Tick);
-                });
+                rowsByKey[Key(family)] = rect;
+                button.onClick.AddListener(() => ToggleOpen(Key(family)));   // V2 (build 134)
                 Ui.Tip(row, family.name, null, count + " parts: click to " + (isFolded ? "show" : "fold") + " them");
             }
             return rect;

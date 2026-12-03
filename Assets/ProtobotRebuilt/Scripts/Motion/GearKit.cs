@@ -403,15 +403,22 @@ namespace Protobot.Motion {
                 var screwAxis = screw.transform.TransformDirection(ss.axis).normalized;
                 var flip = Mathf.Sign(Vector3.Dot(screwAxis, rotor.axis));
                 float lo = c + (flip > 0f ? ss.low : -ss.high), hi = c + (flip > 0f ? ss.high : -ss.low);
-                // Lead screw segments butted end to end on one shaft make one long screw.
-                foreach (var more in rotor.parts) {
-                    if (more == screw || Kind(more) != KitKind.LeadScrew) continue;
-                    var ms = Measure(more);
-                    var mc = Vector3.Dot(WorldCenter(more, ms) - rotor.start, rotor.axis);
-                    var half = (ms.high - ms.low) / 2f;
-                    if (mc - half <= hi + 0.05f && mc + half >= lo - 0.05f) {
-                        lo = Mathf.Min(lo, mc - half);
-                        hi = Mathf.Max(hi, mc + half);
+                // Lead screw segments butted end to end on one shaft make one long screw. V2 (build 134): any number in a
+                // row (it took only the ones touching the first segment found, in the order the parts were listed).
+                var joined = new HashSet<GameObject> { screw };
+                for (var grew = true; grew;) {
+                    grew = false;
+                    foreach (var more in rotor.parts) {
+                        if (joined.Contains(more) || Kind(more) != KitKind.LeadScrew) continue;
+                        var ms = Measure(more);
+                        var mc = Vector3.Dot(WorldCenter(more, ms) - rotor.start, rotor.axis);
+                        var half = (ms.high - ms.low) / 2f;
+                        if (mc - half <= hi + 0.05f && mc + half >= lo - 0.05f) {
+                            lo = Mathf.Min(lo, mc - half);
+                            hi = Mathf.Max(hi, mc + half);
+                            joined.Add(more);
+                            grew = true;
+                        }
                     }
                 }
                 if (at < lo - 0.1f || at > hi + 0.1f) continue;

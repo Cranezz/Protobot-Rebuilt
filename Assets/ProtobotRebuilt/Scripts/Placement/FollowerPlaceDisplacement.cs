@@ -38,6 +38,15 @@ namespace Protobot {
             center = t.position;
             axis = t.forward;
             narrow = t.localScale.x <= t.localScale.y ? t.right : t.up;
+            // V2 (build 134): the scanner's box has its sides the wrong way round (its 0.189" side along the plate's
+            // normal), but the bar runs between the two walls under the plate: its narrow way lies in the plate, square
+            // to the slot. The plate's normal is the mounting holes' axis, so the follower's holes and its roller's
+            // pin point the same way as the screws holding the bracket (the cam's shaft goes through that plate).
+            var mount = bracket.GetComponentsInChildren<HoleCollider>(true).FirstOrDefault(h => h != slot && h.transform.parent == bracket.transform);
+            if (mount != null) {
+                var across = Vector3.Cross(axis, mount.transform.forward);
+                if (across.sqrMagnitude > 0.25f) narrow = across.normalized;
+            }
             return true;
         }
 

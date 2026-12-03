@@ -607,7 +607,7 @@ namespace Protobot.Devices {
             if (d is MotorDevice mc && MotorControls.IsControlled(mc.motor) && !Sandbox.Running)
                 name.text = (given ?? "") + "  <color=#5AA2FF><size=78%>keys</size></color>";
             var reading = Ui.Text(row, "Reading", d.Reading, Theme.FontSmall, Theme.TextDim, Theme.Medium, TextAlignmentOptions.MidlineRight);
-            reading.Size(d is MotorDevice ? 42f : d is SolenoidDevice ? 76f : 104f, 30f);
+            reading.Size(d is MotorDevice ? 42f : d is SolenoidDevice ? 76f : 104f, 30f).Steady();   // V2 (build 134)
             live.Add(() => reading.text = d.Reading);
             if (d is MotorDevice motor) ManualButtons(row, motor);
             if (d is SolenoidDevice solenoid) ValveSwitch(row, solenoid);
@@ -711,7 +711,7 @@ namespace Protobot.Devices {
             column.childForceExpandWidth = true;
             Ui.Text(rect, "Label", label, Theme.FontSmall - 2f, Theme.TextDim).Size(-1, 15f);
             var text = Ui.Text(rect, "Value", value(), Theme.FontBody + 1f, Theme.Text, Theme.Medium);
-            text.Size(-1, 24f);
+            text.Size(-1, 24f).Steady();   // V2 (build 134)
             live.Add(() => text.text = value());
             if (tip != null) Ui.Tip(tile, label, null, tip);
             return (tile, text);

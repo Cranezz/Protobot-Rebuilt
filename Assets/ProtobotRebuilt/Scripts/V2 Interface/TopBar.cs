@@ -437,8 +437,14 @@ namespace Protobot.Interface {
             return button;
         }
 
+        private long plasticVersion = -1;
+
         private void UpdatePlastic() {
             if (plastic == null) return;
+            // V2 (build 134): only when the build changed (it searched every part twice a second: a 5 ms hitch)
+            var key = Motion.Dynamics.Version * 4 + (long)Polycarb.SheetUsage.CurrentRules;
+            if (plasticVersion == key) return;
+            plasticVersion = key;
             var pieces = Polycarb.SheetUsage.PiecesInBuild().Count;
             var current = Polycarb.SheetUsage.CurrentRules == Polycarb.SheetUsage.Rules.Current;
             plastic.text = current ? "Plastic " + pieces + "/" + Polycarb.SheetUsage.MaxPieces : "Plastic " + pieces + (pieces == 1 ? " piece" : " pieces");
