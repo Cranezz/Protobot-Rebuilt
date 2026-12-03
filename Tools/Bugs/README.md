@@ -1,7 +1,10 @@
 # Bug inbox and bug-fix routine
 
 Bug reports reach Discord two ways: the app's **Report a bug** (Cloud Code `SendReport.js` posts the report zip to the
-staff channel #app-bug-reports) and posts in the public **#bugs** forum. `bugs.py` turns them into GitHub issues with a
+staff channel #app-bug-reports) and posts in the public **#bugs** forum. The watcher also reads the **#help** forum (a
+question that shows a bug is filed as one; plain how-to questions are left for the owner) and the **#ideas** forum
+(feature requests: filed as "idea" issues, P3, and the thread is told it's been added to the list of features to add;
+the watcher never builds them). `bugs.py` turns them into GitHub issues with a
 priority, and a scheduled task ("Protobot bug fixes", daily) works through them: it files new reports, fixes the most
 urgent bugs, releases a bug-fix build and closes the issues.
 
@@ -11,7 +14,7 @@ Privileged Gateway Intents). The GitHub token is git's own sign-in (`git credent
 ## The watcher (fixes start as soon as a report arrives)
 `watch.py` runs in the background (started at Windows logon by "Protobot bug watcher.lnk" in the Startup folder; log in
 Bug Reports/watch.log). Every minute it asks Discord, without using Claude, whether anything new is in #app-bug-reports
-or the #bugs forum; when there is, it waits 2 minutes (more may come), then runs Claude Code (`claude -p`, unattended,
+or the #bugs, #help or #ideas forums; when there is, it waits 2 minutes (more may come), then runs Claude Code (`claude -p`, unattended,
 bypassPermissions) in stages, each on the cheapest model that does it well (prompts in `prompts/`, `rules.md` first):
 1. **triage** (haiku, medium): files the reports and plans the fixes, choosing a model and effort per bug: haiku/low for
    a one-place fix the stack points at, sonnet/medium for an ordinary bug, sonnet/high when it must be reproduced in

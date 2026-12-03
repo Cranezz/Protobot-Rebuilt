@@ -1,5 +1,6 @@
-"""Protobot's bug inbox: bug reports (the app's Report a bug -> #app-bug-reports, and posts in the #bugs forum) become
-GitHub issues with a priority, and fixed issues are closed with the build that fixed them.
+"""Protobot's bug inbox: bug reports (the app's Report a bug -> #app-bug-reports, and posts in the #bugs and #help forums)
+and feature requests (the #ideas forum) become GitHub issues with a priority, and fixed issues are closed with the build
+that fixed them.
 
 Private data never goes to GitHub: reports (their text, logs, builds, screenshots, who sent them) are saved only on this
 computer in C:/Dev/ProtobotRebuiltV2/Bug Reports. The public issue is a summary written for it (what goes wrong, where,
@@ -139,6 +140,15 @@ def save_report(source, key, when, text, attachments, extra):
     return folder
 
 
+# The Discord forums read for reports, by kind: "bugs" (#bugs), "help" (#help: questions, and bugs found asking), "ideas"
+# (#ideas: feature requests, filed as ideas and never fixed by the watcher).
+FORUM_NAMES = {"bugs": "bugs", "help": "help", "ideas": "ideas"}
+
+
+def FORUMS(s):
+    return [(kind, s["channels"][kind]) for kind in FORUM_NAMES if s["channels"].get(kind)]
+
+
 def fetch():
     st, s = load_state(), server()
     me = D.call("GET", "/users/@me")["id"]
@@ -161,11 +171,14 @@ def fetch():
         if len(page) < 100:
             break
     st["app_after"] = after
-    # The #bugs forum: a post is a report; later messages in it are added to it.
-    forum = s["channels"]["bugs"]
-    threads = [t for t in D.call("GET", f"/guilds/{s['guild']}/threads/active")["threads"] if t.get("parent_id") == forum]
-    threads += D.call("GET", f"/channels/{forum}/threads/archived/public?limit=50").get("threads", [])
-    for t in threads:
+    # The forums: #bugs, #help and #ideas (feature requests). A post is a report; later messages in it are added to it.
+    active = D.call("GET", f"/guilds/{s['guild']}/threads/active")["threads"]
+    threads = []
+    for kind, forum in FORUMS(s):
+        found = [t for t in active if t.get("parent_id") == forum]
+        found += D.call("GET", f"/channels/{forum}/threads/archived/public?limit=50").get("threads", [])
+        threads += [(kind, t) for t in found]
+    for kind, t in threads:
         if t.get("owner_id") == me:
             continue   # the bot's own pinned guide
         tid = t["id"]
@@ -178,7 +191,8 @@ def fetch():
         attachments = [a for m in messages for a in m.get("attachments", [])]
         if seen is None:
             folder = save_report("discord", tid, t.get("thread_metadata", {}).get("create_timestamp") or messages[0]["timestamp"],
-                                 f"Title: {t.get('name', '')}\n\n{text}", attachments, {"thread": tid, "title": t.get("name", "")})
+                                 f"Forum: #{FORUM_NAMES[kind]}\nTitle: {t.get('name', '')}\n\n{text}", attachments,
+                                 {"thread": tid, "title": t.get("name", ""), "forum": kind})
             st["reports"][tid] = folder
             new.append(folder)
         else:
@@ -244,9 +258,12 @@ def issue(folder, priority, title, body_file, idea):
     link(st, made["number"], folder)
     save_state(st)
     set_meta(folder, status="issue", issue=made["number"], priority=priority)
-    words = "idea" if idea else "bug"
-    tell_thread(meta, f"Thanks! This {words} is tracked as {made['html_url']} (priority {priority}: {PRIORITIES[priority][0].split(' ', 2)[2]}). "
-                      "You'll hear here when it's fixed.")
+    if idea:
+        tell_thread(meta, f"Thanks for the idea! It's been added to the list of features to add: {made['html_url']}. "
+                          "You'll hear here when it's in Protobot.")
+    else:
+        tell_thread(meta, f"Thanks! This bug is tracked as {made['html_url']} (priority {priority}: {PRIORITIES[priority][0].split(' ', 2)[2]}). "
+                          "You'll hear here when it's fixed.")
     print("issue", made["number"], made["html_url"])
 
 
@@ -259,7 +276,13 @@ def same(folder, number, body_file):
     save_state(st)
     found = gh("GET", f"/repos/{REPO}/issues/{number}")
     set_meta(folder, status="issue", issue=int(number))
-    tell_thread(meta, f"Thanks! This is already tracked as {found['html_url']}. You'll hear here when it's fixed.")
+    if found.get("state") == "closed":
+        tell_thread(meta, f"Thanks! This was {found['html_url']}, already fixed: update Protobot (Help > Check for updates) and try again.")
+    elif any(l["name"] == "idea" for l in found.get("labels", [])):
+        tell_thread(meta, f"Thanks for the idea! It's already on the list of features to add: {found['html_url']}. "
+                          "You'll hear here when it's in Protobot.")
+    else:
+        tell_thread(meta, f"Thanks! This is already tracked as {found['html_url']}. You'll hear here when it's fixed.")
     print("linked to issue", number)
 
 
@@ -295,7 +318,8 @@ def list_open():
 
 
 def fixed(number, build, note):
-    text = f"Fixed in build {build}." + (f" {note}" if note else "") + " Protobot updates itself (Help > Check for updates)."
+    idea = any(l["name"] == "idea" for l in gh("GET", f"/repos/{REPO}/issues/{number}").get("labels", []))
+    text = f"{'Added' if idea else 'Fixed'} in build {build}." + (f" {note}" if note else "") + " Protobot updates itself (Help > Check for updates)."
     gh("POST", f"/repos/{REPO}/issues/{number}/comments", {"body": text})
     gh("PATCH", f"/repos/{REPO}/issues/{number}", {"state": "closed", "state_reason": "completed"})
     st = load_state()
@@ -304,7 +328,8 @@ def fixed(number, build, note):
             meta = meta_of(folder)
             set_meta(folder, status="fixed", fixed_in=build)
             if meta.get("source") == "discord":
-                tell_thread(meta, f"Fixed in build {build}! Protobot updates itself (Help > Check for updates). Thanks for reporting it.")
+                tell_thread(meta, f"Added in build {build}! Protobot updates itself (Help > Check for updates). Thanks for the idea."
+                            if idea else f"Fixed in build {build}! Protobot updates itself (Help > Check for updates). Thanks for reporting it.")
     print("closed", number)
 
 

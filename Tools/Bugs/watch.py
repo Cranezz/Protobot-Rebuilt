@@ -73,8 +73,8 @@ def pending():
     after = st.get("app_after")
     page = D.call("GET", f"/channels/{s['channels']['app_bugs']}/messages?limit=50" + (f"&after={after}" if after else ""))
     found += [f"app report {m['id']}" for m in page if m["author"].get("id") != me]
-    forum = s["channels"]["bugs"]
-    threads = [t for t in D.call("GET", f"/guilds/{s['guild']}/threads/active")["threads"] if t.get("parent_id") == forum]
+    forums = {s["channels"][k] for k in ("bugs", "help", "ideas") if s["channels"].get(k)}   # (as bugs.py FORUMS)
+    threads = [t for t in D.call("GET", f"/guilds/{s['guild']}/threads/active")["threads"] if t.get("parent_id") in forums]
     for t in threads:
         if t.get("owner_id") == me:
             continue

@@ -4,9 +4,18 @@ YOUR TASK (triage, step 1 of 3): file the new reports and plan the fixes. Don't 
    read message content: answer with an empty plan and say so in "note".
 2. For each NEW folder, read message.txt and the unpacked report (report.md, session.log: the steps before the bug, and
    errors with their stacks; bugs.log, player.log), then as Tools/Bugs/README.md says: `bugs.py same` (a bug already
-   filed: check `bugs.py list` and the issues), `bugs.py issue ... --priority Pn` (a new bug or idea; write the body to
-   a temp file first), or `bugs.py skip` (spam, a question, a test). UPDATED folders: comment on the linked issue if
-   it adds something.
+   filed: check `bugs.py list` and the issues, closed ones too), `bugs.py issue ... --priority Pn` (a new bug or idea;
+   write the body to a temp file first), or `bugs.py skip` (spam, a question, a test). UPDATED folders: comment on the
+   linked issue if it adds something.
+   Discord posts say which forum they came from (meta.json "forum", the first line of message.txt):
+   - "bugs": a bug report (or an idea posted there: file it as one).
+   - "help": a question. When the question shows a bug (something in the app doesn't work as it should), file the bug as
+     usual. A how-to question with nothing broken: `bugs.py skip FOLDER --why "question: left for the owner"` (the owner
+     answers those). A feature request asked there: file it as an idea.
+   - "ideas": a feature request. File it as an idea: `bugs.py issue FOLDER --priority P3 --idea --title "..." --body-file F`
+     (the body: what's wanted and what it's for, in your own words), or `bugs.py same FOLDER N` when that idea is already
+     filed. The script answers the thread that it's been added to the list of features to add. Ideas are never fixed by
+     the watcher: they wait for the owner.
 3. `bugs.py list`. Plan the fixes: every open P0, P1 and P2 bug (never ideas or P3), most urgent first, at most 5. For
    each, look briefly at the code the report points to (the stack, the tool or feature named) and choose who fixes it,
    the cheapest that will do it well:
