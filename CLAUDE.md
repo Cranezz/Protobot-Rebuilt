@@ -2238,3 +2238,17 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   an online match, another Dialog/Popup, the sketcher, the Multiplayer screen, placing, typing or a mouse button is down.
   It was a Notices card after 3 min, once a week. The owner asked for the release notes not to mention it ("Bug fixes").
   Test `cs/t_accountask.cs` (state / ask / make / notnow; `After` set by reflection for the automatic path).
+- Build 132 (2026-12-02, the owner's asks): voice chat. `Online/Voice` joins a channel per tag: `JoinAlliance` (match,
+  "red"/"blue", with the top-left panel) and `JoinBuild` (Build together, "build": everyone in the shared build;
+  `BuildTogether.Start` joins, `Stop` leaves); `Voice.UpdateMic` (push to talk / open mic, run every frame by the HUD)
+  opens/closes the input device and keeps `Level` (the self participant's Vivox AudioEnergy, smoothed; `TestLevel`
+  for tests), `MicOpen`, `Connected`, `Active`, `Toggle` (off <-> last on mode, PlayerPrefs `V2.Voice.LastOn`),
+  `TalkingNow`. `Online/VoiceHud`: the mic button (a `ShapeGraphic` microphone: red slash when off, blue fill from the
+  bottom by level x 1.6 while sending) + a key chip (push to talk key, click = Keyboard shortcuts) + "X is talking";
+  in a match bottom right left of Players/Leave (grows left), in Build together bottom left beside the save
+  indicator. `AutoSave` clears its notice when a game starts (it sat over the match's mic). Tested with two copies:
+  Build together and a match (both on red) put both players in one Vivox channel; this PC's USB mic records digital
+  silence (muted or blocked in Windows: Unity's Microphone peak 0.0000 too), so real speech and the live fill are
+  untested here. Tests `cs/t_voice.cs` (state / open / ptt / off / toggle / level X / shot NAME), `_mic.cs` (records
+  the default mic with Unity's Microphone: peak/rms).
+

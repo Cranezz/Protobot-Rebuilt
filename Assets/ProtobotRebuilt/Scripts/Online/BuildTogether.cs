@@ -225,6 +225,7 @@ namespace Protobot.Online {
             session.Deleted += bt.OnRemoved;
             Timeline.LocalChange += bt.OnLocalChange;
             SceneBuild.OnGenerateBuild += bt.OnBuildOpened;
+            _ = Voice.JoinBuild(session.Id);   // V2 (build 132): voice chat for everyone in the shared build
             return bt;
         }
 
@@ -238,6 +239,7 @@ namespace Protobot.Online {
         }
 
         private void Stop() {
+            if (Current == this) Voice.Leave(true);   // V2 (build 132)
             if (session != null) {
                 session.RemovedFromSession -= OnRemoved;
                 session.Deleted -= OnRemoved;

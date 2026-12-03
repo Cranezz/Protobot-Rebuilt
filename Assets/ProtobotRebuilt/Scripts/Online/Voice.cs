@@ -9,7 +9,9 @@ using UnityEngine;
 using UnityEngine.UI;
 
 namespace Protobot.Online {
-    /// <summary>V2: voice chat in online matches (Vivox): each alliance has its own channel, so you hear only your partner.
+    /// <summary>V2: voice chat in online matches (Vivox): each alliance has its own channel, so you hear only your partner;
+    /// V2 (build 132): and in Build together (one channel for everyone in the shared build), with the mic button
+    /// (`VoiceHud`) at the bottom of the screen.
     /// Push to talk (hold T, Edit > Keyboard shortcuts), open mic, or off; no microphone is needed to play (you still hear
     /// your partner). A small panel top left shows who's in the channel, lights up whoever is talking, and mutes a
     /// player for you alone.</summary>
@@ -23,8 +25,9 @@ namespace Protobot.Online {
             set {
                 if (AgeCheck.Under13) return;   // V2 (COPPA): voice chat stays off under 13
                 PlayerPrefs.SetInt(ModeKey, (int)value);
+                if (value != Mode.Off) PlayerPrefs.SetInt(LastOnKey, (int)value);
                 if (value == Mode.Off) Leave();
-                else if (channel == null && lastSession != null) _ = JoinAlliance(lastSession, lastRed);
+                else if (channel == null && lastSession != null) _ = Join(lastSession, lastTag, false);
                 // V2: teammates see whether this player can hear voice chat (a crossed-out speaker by the name).
                 if (MatchSessions.Current != null) MatchSessions.Set(MatchSessions.VoiceKey, CanHear ? "1" : "0");
             }
@@ -35,18 +38,71 @@ namespace Protobot.Online {
         public static bool CanHear => !AgeCheck.Under13 && Current != Mode.Off;
 
         public static string Problem { get; private set; }
-        private static string channel, lastSession;
-        private static bool lastRed, initialized;
+        private static string channel, lastSession, lastTag;
+        private static bool initialized;
         private static Panel panel;
+        private const string LastOnKey = "V2.Voice.LastOn";
+
+        /// <summary>V2 (build 132): voice chat is set up for this match or shared build (the mic button shows).</summary>
+        public static bool Active => lastSession != null;
+        /// <summary>V2 (build 132): connected to the channel.</summary>
+        public static bool Connected => initialized && channel != null;
+        /// <summary>V2 (build 132): the microphone is sending (push to talk held, or open mic).</summary>
+        public static bool MicOpen { get; private set; }
+        /// <summary>V2 (build 132): this computer's voice level as sent (0-1, smoothed), for the mic button's fill.</summary>
+        public static float Level { get; private set; }
+        internal static float TestLevel = -1f;   // tests: a level to draw (>= 0) while the mic is open
+
+        /// <summary>V2 (build 132): the mic button: off <-> the mode used last (push to talk at first).</summary>
+        public static void Toggle() {
+            if (AgeCheck.Under13) return;
+            Current = Current == Mode.Off ? (Mode)Mathf.Clamp(PlayerPrefs.GetInt(LastOnKey, (int)Mode.PushToTalk), 1, 2) : Mode.Off;
+        }
+
+        /// <summary>V2 (build 132): who else is talking now (names), for the mic button's label.</summary>
+        public static List<string> TalkingNow() =>
+            Others().Where(p => p.SpeechDetected && !p.IsMuted).Select(p => string.IsNullOrEmpty(p.DisplayName) ? "Player" : NameFilter.Shown(p.DisplayName)).ToList();
+
+        /// <summary>V2 (build 132): opens or closes the microphone (push to talk / open mic) and measures its level; run
+        /// every frame by the mic button (it was the top-left panel's, which Build together doesn't have).</summary>
+        internal static void UpdateMic() {
+            if (!Connected || AgeCheck.Under13) {
+                MicOpen = false;
+                Level = 0f;
+                return;
+            }
+            var typing = InputEvents.TextInput.IsTyping;
+            var open = Current == Mode.OpenMic || (Current == Mode.PushToTalk && !typing && Tools.Keybinds.Held("VoiceTalk"));
+            if (open != MicOpen) {
+                MicOpen = open;
+                try {
+                    if (open) VivoxService.Instance.UnmuteInputDevice();
+                    else VivoxService.Instance.MuteInputDevice();
+                }
+                catch (Exception e) { Debug.LogWarning("[Voice] mic: " + e.Message); }
+            }
+            var energy = 0f;
+            if (MicOpen && VivoxService.Instance.ActiveChannels.TryGetValue(channel, out var list))
+                foreach (var p in list)
+                    if (p.IsSelf) energy = (float)p.AudioEnergy;
+            if (TestLevel >= 0f) energy = TestLevel;   // (tests: the fill without a voice)
+            // (rises at once, falls over ~0.3 s, so the fill reads as a level meter)
+            Level = energy > Level ? energy : Mathf.MoveTowards(Level, energy, Time.unscaledDeltaTime * 3f);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Keys() => Tools.Keybinds.Add("VoiceTalk", "Online", "Push to talk (voice chat with your alliance partner)", "T");
+        private static void Keys() => Tools.Keybinds.Add("VoiceTalk", "Online", "Push to talk (voice chat in matches and Build together)", "T");
 
         /// <summary>Joins this match's channel for an alliance (red or blue).</summary>
-        public static async Task JoinAlliance(string sessionId, bool red) {
+        public static Task JoinAlliance(string sessionId, bool red) => Join(sessionId, red ? "red" : "blue", true);
+
+        /// <summary>V2 (build 132): joins a shared build's channel (everyone building together hears everyone).</summary>
+        public static Task JoinBuild(string sessionId) => Join(sessionId, "build", false);
+
+        private static async Task Join(string sessionId, string tag, bool showPanel) {
             lastSession = sessionId;
-            lastRed = red;
-            Show();
+            lastTag = tag;
+            if (showPanel) Show();
             if (AgeCheck.Under13 || Current == Mode.Off || string.IsNullOrEmpty(sessionId)) return;
             if (!await OnlineServices.Start()) {
                 Problem = OnlineServices.Problem;
@@ -60,15 +116,17 @@ namespace Protobot.Online {
                 if (!VivoxService.Instance.IsLoggedIn) await VivoxService.Instance.LoginAsync(new LoginOptions { DisplayName = OnlineServices.Name });
                 var name = new string(sessionId.Where(char.IsLetterOrDigit).ToArray());
                 if (name.Length > 60) name = name.Substring(0, 60);
-                var wanted = "pb" + name + (red ? "red" : "blue");
+                var wanted = "pb" + name + tag;
                 if (channel != null && channel != wanted) await VivoxService.Instance.LeaveChannelAsync(channel);
                 if (channel != wanted) {
                     await VivoxService.Instance.JoinGroupChannelAsync(wanted, ChatCapability.AudioOnly);
                     channel = wanted;
                 }
                 Problem = null;
-                VivoxService.Instance.MuteInputDevice();   // push to talk starts quiet; the panel opens the mic
-                Builds.ActionLog.Write("online", "voice: joined " + (red ? "red" : "blue") + " alliance channel");
+                VivoxService.Instance.MuteInputDevice();   // push to talk starts quiet; UpdateMic opens the mic
+                MicOpen = false;
+                Builds.ActionLog.Write("online", "voice: joined the " + tag + " channel");
+                Debug.Log("[Voice] joined the " + tag + " channel");
             }
             catch (Exception e) {
                 Problem = "Voice chat isn't available: " + OnlineServices.Explain(e);
@@ -80,6 +138,8 @@ namespace Protobot.Online {
         public static async void Leave(bool hide = false) {
             var was = channel;
             channel = null;
+            MicOpen = false;
+            Level = 0f;
             if (hide) {
                 lastSession = null;
                 if (panel != null) UnityEngine.Object.Destroy(panel.gameObject);
@@ -133,7 +193,6 @@ namespace Protobot.Online {
             }
             private TextMeshProUGUI modeLabel, state;
             private string shown;
-            private bool micOpen;
 
             public void Build() {
                 var rect = (RectTransform)transform;
@@ -178,17 +237,9 @@ namespace Protobot.Online {
                     state.text = Problem ?? (Current == Mode.Off ? "Off" : "Connecting…");
                     return;
                 }
-                // The microphone: open while the key is held (push to talk), always (open mic), never (off).
-                var typing = InputEvents.TextInput.IsTyping;
-                var open = Current == Mode.OpenMic || (Current == Mode.PushToTalk && !typing && Tools.Keybinds.Held("VoiceTalk"));
-                if (open != micOpen) {
-                    micOpen = open;
-                    try {
-                        if (open) VivoxService.Instance.UnmuteInputDevice();
-                        else VivoxService.Instance.MuteInputDevice();
-                    }
-                    catch (Exception e) { Debug.LogWarning("[Voice] mic: " + e.Message); }
-                }
+                // (the microphone is opened and closed by Voice.UpdateMic, from the mic button)
+                var micOpen = MicOpen;
+                modeLabel.text = ModeNames[(int)Current];
                 state.text = micOpen ? (Talking() ? "Talking" : "Mic on") : Current == Mode.PushToTalk ? "Hold " + Tools.Keybinds.MainKey("VoiceTalk") + " to talk" : "Mic off";
                 state.color = micOpen ? Theme.Success : Theme.TextFaint;
 

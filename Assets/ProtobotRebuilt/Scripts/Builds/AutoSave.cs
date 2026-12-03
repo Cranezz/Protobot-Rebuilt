@@ -72,7 +72,12 @@ namespace Protobot.Builds {
         private void Update() {
             if (builds == null) return;
             // A game on the field: no saving and no notices over it (the build doesn't change while it's on).
-            if (Game.SkillsGame.Active) return;
+            if (Game.SkillsGame.Active) {
+                // V2 (build 132): a notice left from before the game goes (it sat over the match's voice chat button)
+                if (notice != null) Destroy(notice.gameObject);
+                notice = null;
+                return;
+            }
             var now = Time.unscaledTime;
             var hasFile = builds.buildPath != "";
 
