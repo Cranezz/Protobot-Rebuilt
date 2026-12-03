@@ -83,6 +83,14 @@ const shown = (name) => (allowed(name) ? name : "Player");
 
 // ------------------------------------------------------------------ reading
 
+// V2 (build 135): the "after" token of a page's next link (Cloud Code's JavaScript has no URL class: `new URL` threw
+// as soon as a list ran past one page of 20).
+function AfterOf(next) {
+  if (!next) return undefined;
+  const m = /[?&]after=([^&#]+)/.exec(String(next));
+  return m ? decodeURIComponent(m[1]) : undefined;
+}
+
 async function ReadAll(data, project, id) {
   const all = [];
   let after, pages = 0;
@@ -90,7 +98,7 @@ async function ReadAll(data, project, id) {
     const page = await data.getPrivateCustomItems(project, id, undefined, after);
     for (const r of page.data.results) all.push(r);
     const next = page.data.links && page.data.links.next;
-    after = next ? new URL(next, "https://x").searchParams.get("after") : undefined;
+    after = AfterOf(next);
     pages++;
   } while (after && pages < 200);
   return all;

@@ -6,6 +6,14 @@
 // API) and takes them off both lists. The app then deletes the player itself (Authentication).
 const { DataApi, FilesApi } = require("@unity-services/cloud-save-1.4");
 
+// V2 (build 135): the "after" token of a page's next link (Cloud Code's JavaScript has no URL class: `new URL` threw
+// as soon as a list ran past one page of 20).
+function AfterOf(next) {
+  if (!next) return undefined;
+  const m = /[?&]after=([^&#]+)/.exec(String(next));
+  return m ? decodeURIComponent(m[1]) : undefined;
+}
+
 module.exports = async ({ context, logger }) => {
   const projectId = context.projectId;
   const playerId = context.playerId;
@@ -37,7 +45,7 @@ module.exports = async ({ context, logger }) => {
       const got = await data.getPrivateCustomItems(projectId, "matches", undefined, after);
       for (const r of got.data.results) if (r.key.endsWith("_" + playerId)) mine.push(r.key);
       const next = got.data.links && got.data.links.next;
-      after = next ? new URL(next, "https://x").searchParams.get("after") : undefined;
+      after = AfterOf(next);
       if (!after) break;
     }
     for (const key of mine) await data.deletePrivateCustomItem(key, projectId, "matches");

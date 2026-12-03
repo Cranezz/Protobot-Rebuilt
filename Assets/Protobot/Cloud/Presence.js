@@ -212,16 +212,46 @@ async function News(data, project, now, online, logger, player) {
   return { latest: Number(state.latest || 0), messages: up.map((m) => ({ id: m.id, kind: m.kind, text: m.text })) };
 }
 
-async function Count(data, project, now) {
-  let after, count = 0, pages = 0;
+// V2 (build 135): the "after" token of a page's next link. The count broke on 2026-12-01 when the 21st player made
+// "presence" two pages long (Cloud Save gives 20 items a page): reading the second page failed, so every heartbeat
+// fell back to 1 and the Discord channel stayed on its last number for two days.
+function AfterOf(next) {
+  if (!next) return undefined;
+  const m = /[?&]after=([^&#]+)/.exec(String(next));
+  return m ? decodeURIComponent(m[1]) : undefined;
+}
+
+// Every item of a private custom id, page by page: through the SDK, else Cloud Save's REST API with the service token.
+async function AllItems(data, project, id, token, logger, maxPages) {
+  const items = [];
+  let after, pages = 0;
   do {
-    const page = await data.getPrivateCustomItems(project, "presence", undefined, after);
-    for (const r of page.data.results) if (now - Number(r.value) < ONLINE_WINDOW) count++;
-    const next = page.data.links && page.data.links.next;
-    after = next ? new URL(next, "https://x").searchParams.get("after") : undefined;
+    let page;
+    try { page = (await data.getPrivateCustomItems(project, id, undefined, after)).data; }
+    catch (e) {
+      const url = "https://cloud-save.services.api.unity.com/v1/data/projects/" + project + "/custom/" + encodeURIComponent(id)
+        + "/private/items" + (after ? "?after=" + encodeURIComponent(after) : "");
+      page = (await axios.get(url, { headers: { Authorization: "Bearer " + token }, timeout: 8000 })).data;
+      logger.warning("Presence page " + pages + " of " + id + " by REST (SDK: " + (e.response ? e.response.status : e.message) + ")");
+      try { await data.setPrivateCustomItem(project, "presence-stats", { key: "paging", value: { at: Date.now(), sdk: String(e.response ? e.response.status : e.message).slice(0, 300) } }); } catch (x) { /* only a note */ }
+    }
+    for (const r of page.results || []) items.push(r);
+    after = AfterOf(page.links && page.links.next);
     pages++;
-  } while (after && pages < 50);
+  } while (after && pages < maxPages);
+  return items;
+}
+
+async function Count(data, project, now, token, logger) {
+  let count = 0;
+  for (const r of await AllItems(data, project, "presence", token, logger, 50)) if (now - Number(r.value) < ONLINE_WINDOW) count++;
   return count;
+}
+
+// A failure kept where the developer can read it (presence-stats/"error"), since Cloud Code's own log isn't reachable.
+async function KeepError(data, project, now, where, e) {
+  const message = where + ": " + (e && e.response ? e.response.status + " " + JSON.stringify(e.response.data).slice(0, 300) : (e && e.stack ? e.stack.slice(0, 600) : String(e)));
+  try { await data.setPrivateCustomItem(project, "presence-stats", { key: "error", value: { at: now, message } }); } catch (x) { /* nothing more to do */ }
 }
 
 module.exports = async ({ params, context, logger }) => {
@@ -233,10 +263,10 @@ module.exports = async ({ params, context, logger }) => {
   if (!player) {
     let online = 0;
     try {
-      online = await Count(data, project, now);
+      online = await Count(data, project, now, context.serviceToken, logger);
       await data.setPrivateCustomItem(project, "presence-stats", { key: "count", value: { at: now, online } });
       await data.setPrivateCustomItem(project, "presence-stats", { key: "scheduled", value: { at: now, online } });   // the last hourly run
-    } catch (e) { logger.warning("Presence count: " + e.message); return { online: 0 }; }
+    } catch (e) { logger.warning("Presence count: " + e.message); await KeepError(data, project, now, "hourly count", e); return { online: 0 }; }
     await UpdateDiscord(data, project, online, now, logger);
     await News(data, project, now, online, logger);   // commands sent while nobody was online get their answer
     return { online };
@@ -284,12 +314,12 @@ module.exports = async ({ params, context, logger }) => {
     const c = kept.data.results.find((r) => r.key === "count");
     if (!leaving && c && c.value && now - c.value.at < RECOUNT) online = Math.max(1, c.value.online);
     else {
-      const count = await Count(data, project, now);
+      const count = await Count(data, project, now, context.serviceToken, logger);
       online = leaving ? count : Math.max(1, count);
       counted = true;
       await data.setPrivateCustomItem(project, "presence-stats", { key: "count", value: { at: now, online } });
     }
-  } catch (e) { logger.warning("Presence count: " + e.message); online = leaving ? 0 : 1; }
+  } catch (e) { logger.warning("Presence count: " + e.message); await KeepError(data, project, now, "count", e); online = leaving ? 0 : 1; }
   if (counted) await UpdateDiscord(data, project, online, now, logger);
   if (leaving) return { online };
   const news = await News(data, project, now, online, logger, player);
