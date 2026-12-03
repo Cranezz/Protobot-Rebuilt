@@ -2311,3 +2311,21 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   Presence keeps a count failure in presence-stats/"error" (Cloud Code's log has no admin API here); `cs/_admget.cs`
   (Temp/admget.txt "GET|POST path[|json]", {p}/{e}) reads/writes admin APIs, `cs/_prespages.cs` pages "presence".
   Released as build 134 (v2.0.0-beta.2.134, Windows + Mac) the same day.
+- Build 135 (a team's 6-wheel drive "violently bouncing" in Simulate, Discord; their file: 48T HS gears bolted to 3.25"
+  omnis spinning on 2.5" joint screws with Teflon washers and nylon spacers, and their own custom "Round HS insert" parts
+  in the 48Ts' square holes):
+  - `Sandbox.HingedTo` (a train rotor's frame) takes the heaviest body it's hinged to (`FirstHingeFrame` = the old first
+    hinge, for tests): it took a 5 g washer on the axle screw, the motors spun it to 400 rad/s and threw the robot about.
+  - Spacers and washers (`PartStandards.Role.Spacer`) held only by joint screws ride on the screw's body (as its nut).
+  - `HoleDetector.IsHoleIntersecting`: two coaxial holes of different parts in one place (an insert in a gear) are both
+    taken (`NestedHolesOff` = the old rule, for tests): only the first trigger's was, so on two of its wheels the axle
+    screw held the insert and left the gear and wheel unfastened (not driven). Samples compared both ways
+    (`Tools/AgentTesting/sample_conns.sh`, `cs/_conns.cs`): demo robot, 6-motor drive, Cascade Lift, Odometry identical;
+    Clawbot's claw motor screws now also hold their nuts, V2 Features' collar bracket screw its angle and collar.
+  - Simulate warns when every drive motor has the same side (that team's: all Right, so steering drove it backward).
+  - Their robot (`cs/_merc.cs` sim / stick LX LY / read / stop, `cs/_simtrains.cs` trains and frames, `cs/_lightjoints.cs`,
+    `cs/_hubof.cs`, `cs/_midgears.cs`): 37 bodies -> 25, all 6 wheels driven, still 0.00", 73 in/s straight, tilt <= 0.1°,
+    turns in place at 10 rad/s with its left motors set to Left. 6-motor drive drive_for 24" -> 23.4" either frame rule
+    (the 23.58" on record is older), turn 86-87°; demo robot still 0.001" in 9.6 s.
+  - Testing: the guest "Make a free account" pop-up opens after 10 min of Play and blocks Simulate ("Close the open window
+    first"): `cs/_dialogs.cs` (Temp/closedialogs.txt closes them).

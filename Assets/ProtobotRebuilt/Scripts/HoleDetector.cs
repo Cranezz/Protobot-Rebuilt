@@ -84,12 +84,26 @@ namespace Protobot {
                 // Holes overlap when one's centre is inside the other.
                 foreach (HoleCollider hole in holes) {
                     if (hole == null) continue;  // V2: destroyed with its part (a build opened over this one)
-                    if (Contains(hole.transform, otherHole.transform.position) || Contains(otherHole.transform, hole.transform.position))
+                    if (Contains(hole.transform, otherHole.transform.position) || Contains(otherHole.transform, hole.transform.position)) {
+                        // V2 (build 135): a part sitting in another's hole on the same line (a team's round insert in a
+                        // 48T's square hole) is a hole of its own: the screw goes through both. Only one was taken,
+                        // whichever trigger came first, so a wheel's axle screw held the insert and left the gear and
+                        // wheel unfastened (not driven). Two holes of one part in one place still count once.
+                        if (!NestedHolesOff && Mathf.Abs(Vector3.Dot(hole.transform.forward, otherHole.transform.forward)) > 0.98f && PartOf(hole) != PartOf(otherHole)) continue;
                         return true;
+                    }
                 }
             }
 
             return false;
+        }
+
+        /// <summary>V2 (build 135): tests compare with the old rule (only one of two holes in one place).</summary>
+        public static bool NestedHolesOff;
+
+        private static GameObject PartOf(HoleCollider hole) {
+            var saved = hole.GetComponentInParent<SavedObject>();
+            return saved != null ? saved.gameObject : hole.transform.parent != null ? hole.transform.parent.gameObject : null;
         }
 
         // Whether a point is inside a hole collider's box (its mesh spans -0.5..0.5, scaled by the transform).

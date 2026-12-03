@@ -31,5 +31,5 @@ UnityEngine.PlayerPrefs.SetString("t_code_marks", "");
 Protobot.RobotCode.RobotProgram.Printed += s => { if (s.StartsWith("mark") && rb != null) { marks.Add(s.Trim().Split(' ')[1] + " z=" + rb.position.z.ToString("0.00") + " x=" + rb.position.x.ToString("0.00") + " yaw=" + rb.rotation.eulerAngles.y.ToString("0.0")); UnityEngine.PlayerPrefs.SetString("t_code_marks", string.Join(" | ", marks)); } };
 string err; int line;
 var ok = Protobot.RobotCode.RobotProgram.Start(code, Protobot.RobotCode.RobotProgram.Period.Program, 0, out err, out line);
-return "started " + ok + " " + err + " gain " + gain.GetValue(null) + " friction " + friction.GetValue(null);
+return "started " + ok + " " + err + " gain " + (gain != null ? gain.GetValue(null) : "-") + " friction " + (friction != null ? friction.GetValue(null) : "-");
 

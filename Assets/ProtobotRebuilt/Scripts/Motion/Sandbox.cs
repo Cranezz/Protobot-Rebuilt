@@ -577,6 +577,11 @@ namespace Protobot.Motion {
                                     + (motors > 0 ? ", " + motors + (motors == 1 ? " motor" : " motors") : "")
                                     + (instance.slides.Count > 0 ? ", " + instance.slides.Count + (instance.slides.Count == 1 ? " cylinder" : " cylinders") : "")
                                     + ": drive with W/A/S/D and the arrows, Esc or Stop to build again", true);
+            // V2 (build 135): a team's drive had all four motors set to Right, so steering drove it backward
+            var sides = MotorDrive.Live().Select(m => Controls.Side(m.gameObject)).Where(s => s == "L" || s == "R").ToList();
+            if (sides.Count >= 2 && sides.Distinct().Count() == 1)
+                Interface.Interface.Say("Every drive motor is set to " + (sides[0] == "L" ? "Left" : "Right") + ", so the robot can't turn: set the other side's motors to "
+                                        + (sides[0] == "L" ? "Right" : "Left") + " in Devices", false);
         }
 
         public static void Stop() {
@@ -799,6 +804,19 @@ namespace Protobot.Motion {
                 foreach (var (part, _) in rotor.bearings)
                     if (onShafts.TryGetValue(part, out var count) && count == 1 && !screwed.Contains(part) && part.GetComponent<MotorDrive>() == null && !Differentials.Is(part))
                         Union(rotor.shaft, part);
+            // V2 (build 135, a team's drive "violently bouncing"): a spacer or washer held only by joint screws (a wheel
+            // spinning on a 2.5" screw with washers either side) rides on the screw's body, as its nut does. On its own it
+            // was a 5 g body hinged to both the frame and the wheel, the wheel's train took it for the wheel's frame, and the
+            // motors spun it to the speed limit and threw the robot about.
+            var lone = nodes.GroupBy(Find).Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet();
+            var rotorParts = new HashSet<GameObject>(rotors.SelectMany(r => r.parts));
+            foreach (var part in parts) {
+                if (!lone.Contains(part) || rotorParts.Contains(part) || part.GetComponent<Screw>() != null || part.GetComponent<MotorDrive>() != null
+                    || !part.TryGetComponent(out SavedObject saved) || Builds.PartStandards.RoleOf(saved.id, part) != Builds.PartStandards.Role.Spacer) continue;
+                var on = hinges.Where(h => h.motor == null && (h.a == part || h.b == part)).Select(h => h.a == part ? h.b : h.a).ToList();
+                var screw = on.FirstOrDefault(o => o.GetComponent<Screw>() != null && Linkage.IsJoint(o));
+                if (screw != null && on.All(o => o.GetComponent<Screw>() != null || rotorShafts.ContainsKey(o) || rotorParts.Contains(o))) Union(screw, part);
+            }
             LooseRide(parts, rotors, hinges);   // V2 (build 110)
             TieRide();   // V2 (build 114)
 
@@ -1904,13 +1922,28 @@ namespace Protobot.Motion {
 
         private static Vector3 Perpendicular(Vector3 axis) => Vector3.Cross(axis, Mathf.Abs(Vector3.Dot(axis, Vector3.up)) > 0.9f ? Vector3.right : Vector3.up).normalized;
 
+        // V2 (build 135): of the bodies it's hinged to, the heaviest (the frame): it took the first hinge, which on a team's
+        // drive was a 5 g washer on the wheel's axle screw, so the motors turned the wheel against the washer.
+        internal static bool FirstHingeFrame;   // tests: the old choice (the first hinge)
         private Rigidbody HingedTo(Rigidbody body) {
+            if (FirstHingeFrame) {
+                foreach (var joint in body.GetComponents<ConfigurableJoint>())
+                    if (joint.angularXMotion == ConfigurableJointMotion.Free) return joint.connectedBody;
+                foreach (var other in bodies)
+                    foreach (var joint in other.rb.GetComponents<ConfigurableJoint>())
+                        if (joint.connectedBody == body && joint.angularXMotion == ConfigurableJointMotion.Free) return other.rb;
+                return null;
+            }
+            Rigidbody best = null;
             foreach (var joint in body.GetComponents<ConfigurableJoint>())
-                if (joint.angularXMotion == ConfigurableJointMotion.Free) return joint.connectedBody;
+                if (joint.angularXMotion == ConfigurableJointMotion.Free && joint.connectedBody != null && (best == null || joint.connectedBody.mass > best.mass))
+                    best = joint.connectedBody;
             foreach (var other in bodies)
-                foreach (var joint in other.rb.GetComponents<ConfigurableJoint>())
-                    if (joint.connectedBody == body && joint.angularXMotion == ConfigurableJointMotion.Free) return other.rb;
-            return null;
+                if (other.rb != null)
+                    foreach (var joint in other.rb.GetComponents<ConfigurableJoint>())
+                        if (joint.connectedBody == body && joint.angularXMotion == ConfigurableJointMotion.Free && (best == null || other.rb.mass > best.mass))
+                            best = other.rb;
+            return best;
         }
 
         // Each drive system (shafts geared together, and their motors) is one train; a shaft held still by its frame
