@@ -2252,3 +2252,28 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   untested here. Tests `cs/t_voice.cs` (state / open / ptt / off / toggle / level X / shot NAME), `_mic.cs` (records
   the default mic with Unity's Microphone: peak/rms).
 
+
+- Build 133 (2026-12-03, the user's motion list): `Motion/TurnDrag` (Transform tool: the mouse over a part that turns
+  shows its axle and a turn cursor; press and drag turns it about the axle like SolidWorks/Onshape/Fusion drag-within-mates,
+  with everything geared/chained/screwed to it through `MotorRunner`; hinges' top leaf between its stops, a claw finger
+  opens the claw; snaps to the turn step, Shift free; one undo step; replaced `HingeHandle` and `CrankHandle`'s rings).
+  `Motion/JointAim` (a selected universal joint: a handle off each yoke, drag to aim that end up to 45°; `UniversalJoint
+  .BeginAim/AimTo/EndAim`, `Resync` keeps both ends aimed while it turns; a shaft goes into a yoke only to the hole's inner
+  end: `ShaftPlaceDisplacement`). `Motion/ClawHardware` (a V5 Claw from the parts list gets VEX's pad hardware as separate
+  parts: per pad post an 8-32 x 1" screw, 1/2" + 1/4" black spacers, a thin washer, a hex nut; a #32 `ElasticBand` round each
+  finger's top and bottom spacers; they ride the fingers, `ClawMotion.MoveRiders`); the claw's model no longer carries them
+  (`claw_to_fbx.py`). Hinges: stops where the leaf plates touch (`HingePart` hulls seen down the pin, -10..303° on the
+  5 hole hinge), what's screwed to either leaf moves with it (`Linkage.IsPivotLink`). Cam follower (`FollowerPlaceDisplacement`
+  rewritten: `Seat` puts it through the mounting bracket's slot (`Window`: the deepest hole), roller end on the cam's surface
+  (`GearKit.CamSurface`); `Dynamics` drops the bracket's pocket holes). Differential turned by hand (`Differentials.Couple`
+  `byHand`: motors don't count as held; refuses impossible turns). `PartBend.Subdivide` cuts each triangle once band by band
+  (5 bends: 133 ms / 66k vertices -> 8 ms / 7k). Saw: parts with moving pieces can't be cut (`PartCutting.HasMovingPieces`).
+  Tooltips size to their text in LateUpdate. Parts list re-sorted (`PartsCatalog`: Advanced Gear Kit groups, "String,
+  winches and pulleys", 3-wire sensors with the potentiometers). `GearTrain`: a square hole smaller than the shaft (an HS
+  shaft through a plate) is a bearing, not locked (every HS shaft through a plate was "jammed"); VEX's 6" capped shaft is a
+  rotor (`MeasureCapped`, 1/8"). `Sample Builds/Motion Parts Test.pbb` (`Editor/MotionShowcase`, test `cs/t_showcase.cs`
+  build / finish (after ~50 s unpaused) / save; `cs/_motioncover.cs` = every Motion-section catalog part present (133/133),
+  `cs/_showcheck.cs` and `cs/_showrun.cs` = each named motor's system and a 90° run there and back (46 motors)): chains of
+  every family, gear pairs (centres (Ta+Tb)/48" apart), differential, PTO, slip gears, 19 axle stations (every wheel,
+  collar, bearing, lock bar, flex wheel), bevels, worm + crank, rack, lead screws, cam, universal joint, claw, hinge,
+  every band kind, slides with every truck, winches with ratchets. Copy it into the release folder's Sample Builds by hand.

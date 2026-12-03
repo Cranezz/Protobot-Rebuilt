@@ -24,15 +24,60 @@ namespace Protobot {
         public static bool IsBracket(GameObject part) =>
             part != null && part.TryGetComponent(out SavedObject saved) && saved.id != null && saved.id.Contains("Cam Follower Mounting Bracket");
 
-        /// <summary>The bracket's window: its biggest hole (centre, axis, world).</summary>
-        public static bool Window(GameObject bracket, out Vector3 center, out Vector3 axis) {
-            center = axis = Vector3.zero;
-            var window = bracket.GetComponentsInChildren<HoleCollider>(true).Where(h => h.transform.parent == bracket.transform)
-                                .OrderByDescending(h => h.transform.localScale.x * h.transform.localScale.y).FirstOrDefault();
-            if (window == null || Mathf.Min(window.transform.localScale.x, window.transform.localScale.y) < 0.4f) return false;
-            center = window.transform.position;
-            axis = window.transform.forward;
+        /// <summary>The bracket's guide: the slot under its plate the follower's bar slides along (its deepest hole:
+        /// centre, the way along it, and its narrow side, world). V2: it took the biggest hole, one of the four shallow
+        /// pockets on top, so the follower stood up through the plate.</summary>
+        public static bool Window(GameObject bracket, out Vector3 center, out Vector3 axis) => Window(bracket, out center, out axis, out _);
+
+        public static bool Window(GameObject bracket, out Vector3 center, out Vector3 axis, out Vector3 narrow) {
+            center = axis = narrow = Vector3.zero;
+            var slot = bracket.GetComponentsInChildren<HoleCollider>(true).Where(h => h.transform.parent == bracket.transform)
+                              .OrderByDescending(h => h.transform.localScale.z).FirstOrDefault();
+            if (slot == null || slot.transform.localScale.z < 0.6f) return false;
+            var t = slot.transform;
+            center = t.position;
+            axis = t.forward;
+            narrow = t.localScale.x <= t.localScale.y ? t.right : t.up;
             return true;
+        }
+
+        // The follower's bar (its own space): the long axis, the narrow way across it, the middle of its cross-section
+        // (measured on the middle of the bar, not the roller end) and how far the bar runs each way along it.
+        private class Bar { public Vector3 along, narrow, middle; public float from, to, roller; }   // roller: +1 its roller is at `to`, -1 at `from`
+        private static readonly Dictionary<Mesh, Bar> bars = new();
+
+        private static Bar BarOf(Mesh mesh) {
+            if (bars.TryGetValue(mesh, out var known)) return known;
+            var b = mesh.bounds;
+            var size = b.size;
+            var a = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+            int c1 = (a + 1) % 3, c2 = (a + 2) % 3;
+            Vector3 lo = Vector3.one * 1e9f, hi = Vector3.one * -1e9f;
+            var vertices = mesh.isReadable ? mesh.vertices : new Vector3[0];
+            foreach (var v in vertices) {
+                if (Mathf.Abs(v[a] - b.center[a]) > size[a] * 0.2f) continue;
+                lo = Vector3.Min(lo, v);
+                hi = Vector3.Max(hi, v);
+            }
+            if (lo.x > hi.x) { lo = b.min; hi = b.max; }
+            var mid = (lo + hi) / 2f;
+            mid[a] = b.center[a];
+            var bar = new Bar {
+                along = Vector3.zero, narrow = Vector3.zero, middle = mid,
+                from = b.min[a], to = b.max[a],
+            };
+            bar.along[a] = 1f;
+            bar.narrow[(hi[c1] - lo[c1]) <= (hi[c2] - lo[c2]) ? c1 : c2] = 1f;
+            // The roller end: the end with more of the mesh wider than the bar (the other has only a thin foot).
+            int atTo = 0, atFrom = 0;
+            foreach (var v in vertices) {
+                var wide = v[c1] < lo[c1] - 0.03f || v[c1] > hi[c1] + 0.03f || v[c2] < lo[c2] - 0.03f || v[c2] > hi[c2] + 0.03f;
+                if (!wide) continue;
+                if (v[a] > b.center[a]) atTo++; else atFrom++;
+            }
+            bar.roller = atTo >= atFrom ? 1f : -1f;
+            bars[mesh] = bar;
+            return bar;
         }
 
         public override bool TryGetDisplacement(PlacementData placementData, out Displacement displacement) {
@@ -53,18 +98,54 @@ namespace Protobot {
             if (Motion.GearKit.Kind(id) != Motion.KitKind.Follower || mesh == null) return false;
             var hovered = mouseCast.gameObject.GetComponentInParent<SavedObject>();
             var bracket = hovered != null ? hovered.gameObject : null;
-            if (!IsBracket(bracket) || bracket == self || !Window(bracket, out var center, out var axis)) return false;
-            var b = mesh.bounds;
-            var size = b.size;
-            var longLocal = size.x >= size.y && size.x >= size.z ? Vector3.right : size.y >= size.z ? Vector3.up : Vector3.forward;
-            var half = Vector3.Dot(size, longLocal) / 2f;
+            if (!IsBracket(bracket) || bracket == self) return false;
             var current = Placement.Instance != null ? Placement.Instance.transform.rotation : Quaternion.identity;
-            var longNow = current * longLocal;
-            if (Vector3.Dot(longNow, axis) < 0f) axis = -axis;
-            var rotation = Quaternion.FromToRotation(longNow, axis) * current;
-            var along = Mathf.Clamp(Vector3.Dot(mouseCast.hit.point - center, axis), -half + 0.3f, half - 0.3f);
-            var position = center + axis * along - rotation * b.center;
+            if (!Seat(mesh, bracket, current, mouseCast.hit.point, out var position, out var rotation)) return false;
             displacement = new Displacement(position, rotation);
+            return true;
+        }
+
+        /// <summary>Where a follower (its mesh, held turned `current`) goes in a bracket's slot, nearest `point` along it.</summary>
+        public static bool Seat(Mesh mesh, GameObject bracket, Quaternion current, Vector3 point, out Vector3 position, out Quaternion rotation) {
+            position = Vector3.zero;
+            rotation = Quaternion.identity;
+            if (mesh == null || !Window(bracket, out var center, out var axis, out var narrow)) return false;
+            var bar = BarOf(mesh);
+            // V2: the bar along the slot (keeping which end leads, as it's held), its narrow side across the slot's
+            // narrow side, and of the two ways that leaves, the one nearer how it's turned now.
+            // The roller toward a cam the slot points at (within 5"), else the end it leads with as it's held.
+            var toward = Vector3.Dot(current * bar.along * bar.roller, axis) >= 0f ? axis : -axis;
+            var nearest = 5f;
+            GameObject camPart = null;
+            foreach (var saved in Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None)) {
+                if (Motion.GearKit.Kind(saved.gameObject) != Motion.KitKind.Cam || saved.gameObject.IsDeleted()) continue;
+                var r = saved.GetComponent<Renderer>();
+                if (r == null) continue;
+                var off = r.bounds.center - center;
+                var d = off.magnitude;
+                if (d < nearest && Vector3.ProjectOnPlane(off, axis).magnitude < 1.5f) { nearest = d; camPart = saved.gameObject; toward = Vector3.Dot(off, axis) >= 0f ? axis : -axis; }
+            }
+            axis = toward * bar.roller;   // the way the bar's +along goes
+            var best = -2f;
+            foreach (var sign in new[] { 1f, -1f }) {
+                var r = Quaternion.LookRotation(axis, Vector3.Cross(axis, narrow * sign)) *
+                        Quaternion.Inverse(Quaternion.LookRotation(bar.along, Vector3.Cross(bar.along, bar.narrow)));
+                var score = Vector3.Dot(r * Vector3.Cross(bar.along, bar.narrow), current * Vector3.Cross(bar.along, bar.narrow));
+                if (score > best) { best = score; rotation = r; }
+            }
+            // Slides with the mouse, kept in the slot: the bracket (1.5" long) stays on the bar between its two ends.
+            var slotHalf = 0.75f;
+            var fromMiddle = Vector3.Dot(bar.middle, bar.along);
+            // (the roller end, ~0.6" wide of the slot, and the thin foot at the other end don't go through it)
+            var lowest = bar.from - fromMiddle + slotHalf + (bar.roller < 0f ? 0.6f : 0.2f);
+            var highest = bar.to - fromMiddle - slotHalf - (bar.roller > 0f ? 0.6f : 0.2f);
+            var along = Vector3.Dot(point - center, axis);
+            // On a cam: the roller rests on it (the cam then moves it from there as it turns).
+            var rollerEnd = (bar.roller > 0f ? bar.to : bar.from) - fromMiddle;   // along the bar from its middle
+            if (camPart != null && Motion.GearKit.CamSurface(camPart, center, -toward, out var contact))
+                along = Vector3.Dot(contact - center, axis) - rollerEnd;
+            along = Mathf.Clamp(along, -highest, -lowest);
+            position = center + axis * along - rotation * bar.middle;
             return true;
         }
     }

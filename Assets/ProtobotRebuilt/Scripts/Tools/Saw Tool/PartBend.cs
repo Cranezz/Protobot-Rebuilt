@@ -114,7 +114,25 @@ namespace Protobot.Tools {
 
         /// <summary>A bent copy of the straight mesh (vertices in the mesh's own units: the part's scale is taken out
         /// again after bending in inches).</summary>
-        public static Mesh Bent(Mesh straight, Vector3 scale, IList<Bend> bends) {
+        public static Mesh Bent(Mesh straight, Vector3 scale, IList<Bend> bends) => Bent(straight, scale, bends, 0, true);
+
+        // V2 (the user: bending got laggy with several bends): the straight mesh cut at the first `fixedCount` bends' slices
+        // (the bends already made) is kept, so a preview only cuts it again at the bend being dragged.
+        private static Mesh cutFor;
+        private static string cutKey;
+        private static Mesh cutMesh;
+
+        private static List<float> Cuts(IEnumerable<Bend> bends, float low) {
+            var cuts = new List<float>();
+            foreach (var bend in bends) {
+                var arc = bend.radius * Mathf.Abs(bend.angle) * Mathf.Deg2Rad;
+                var n = Mathf.Max(8, Mathf.CeilToInt(Mathf.Abs(bend.angle) / 4f));
+                for (var k = 0; k <= n; k++) cuts.Add(low + bend.start + arc * k / n);
+            }
+            return cuts;
+        }
+
+        public static Mesh Bent(Mesh straight, Vector3 scale, IList<Bend> bends, int fixedCount, bool tangents) {
             var b = straight.bounds;
             var size = Vector3.Scale(b.size, Abs(scale));
             var axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
@@ -122,13 +140,19 @@ namespace Protobot.Tools {
             var low = middle[axis] - size[axis] / 2f;
 
             // Slices across each bend (about every 4°, at least 8), so the curve is smooth.
-            var cuts = new List<float>();
-            foreach (var bend in bends) {
-                var arc = bend.radius * Mathf.Abs(bend.angle) * Mathf.Deg2Rad;
-                var n = Mathf.Max(8, Mathf.CeilToInt(Mathf.Abs(bend.angle) / 4f));
-                for (var k = 0; k <= n; k++) cuts.Add(low + bend.start + arc * k / n);
+            Mesh mesh;
+            fixedCount = Mathf.Clamp(fixedCount, 0, bends.Count);
+            if (fixedCount > 0) {
+                var key = scale.ToString("F5") + "|" + string.Join(";", bends.Take(fixedCount).Select(Entry));
+                if (cutFor != straight || cutKey != key || cutMesh == null) {
+                    if (cutMesh != null) Object.Destroy(cutMesh);
+                    cutMesh = Subdivide(straight, scale, axis, Cuts(bends.Take(fixedCount), low));
+                    cutFor = straight;
+                    cutKey = key;
+                }
+                mesh = Subdivide(cutMesh, scale, axis, Cuts(bends.Skip(fixedCount), low));
             }
-            var mesh = Subdivide(straight, scale, axis, cuts);
+            else mesh = Subdivide(straight, scale, axis, Cuts(bends, low));
 
             var vertices = mesh.vertices;
             var normals = mesh.normals;
@@ -174,7 +198,7 @@ namespace Protobot.Tools {
             mesh.vertices = vertices;
             mesh.normals = normals;
             mesh.RecalculateBounds();
-            mesh.RecalculateTangents();
+            if (tangents) mesh.RecalculateTangents();
             mesh.name = straight.name + " (bent)";
             return mesh;
         }
@@ -204,45 +228,65 @@ namespace Protobot.Tools {
                 if (hasUv) uvs.Add(Vector2.Lerp(uvs[a], uvs[b], t));
                 return edgeCache[key] = verts.Count - 1;
             }
-            foreach (var cut in cuts.Distinct().OrderBy(c => c)) {
-                for (var m = 0; m < subs.Count; m++) {
-                    var tris = subs[m];
-                    var result = new List<int>(tris.Count + 64);
-                    for (var t = 0; t + 2 < tris.Count; t += 3) {
-                        int a = tris[t], b = tris[t + 1], c = tris[t + 2];
-                        float da = S(a) - cut, db = S(b) - cut, dc = S(c) - cut;
-                        const float Eps = 1e-5f;
-                        bool pa = da > Eps, pb = db > Eps, pc = dc > Eps, na = da < -Eps, nb = db < -Eps, nc = dc < -Eps;
-                        var crosses = (pa || pb || pc) && (na || nb || nc);
-                        if (!crosses) {
-                            result.Add(a); result.Add(b); result.Add(c);
-                            continue;
-                        }
-                        // Rotate so that 'a' is alone on its side (or on the plane).
-                        int[] v = { a, b, c };
-                        float[] d = { da, db, dc };
-                        int lone = -1;
-                        for (var k = 0; k < 3; k++) {
-                            var s1 = Mathf.Sign(d[(k + 1) % 3]);
-                            var s2 = Mathf.Sign(d[(k + 2) % 3]);
-                            if (Mathf.Abs(d[k]) > Eps && Mathf.Sign(d[k]) != s1 && Mathf.Sign(d[k]) != s2) { lone = k; break; }
-                        }
-                        if (lone < 0) {
-                            // One corner on the plane, the other two either side: split in two.
-                            var on = 0;
-                            for (var k = 0; k < 3; k++) if (Mathf.Abs(d[k]) <= Eps) on = k;
-                            int x0 = v[on], x1 = v[(on + 1) % 3], x2 = v[(on + 2) % 3];
-                            var mid = Mid(x1, x2, cut);
-                            result.AddRange(new[] { x0, x1, mid, x0, mid, x2 });
-                            continue;
-                        }
-                        int p0 = v[lone], p1 = v[(lone + 1) % 3], p2 = v[(lone + 2) % 3];
-                        var m1 = Mid(p0, p1, cut);
-                        var m2 = Mid(p0, p2, cut);
-                        result.AddRange(new[] { p0, m1, m2, m1, p1, p2, m1, p2, m2 });
+            // V2 (the user: several bends got laggy): each triangle is cut into its bands between the cuts in one pass.
+            // Cutting at one plane after another split a long triangle into pieces that each crossed the next plane, so
+            // the triangles grew with every cut (66k vertices and 130 ms a frame with five bends). Every new corner lies
+            // on one of the triangle's own edges at a cut, so it's shared with the triangle across that edge.
+            var sorted = cuts.Distinct().OrderBy(c => c).ToArray();
+            const float Eps = 1e-5f;
+            var lower = new List<(int i, int ea, int eb)>(8);
+            var upper = new List<(int i, int ea, int eb)>(8);
+            var poly = new List<(int i, int ea, int eb)>(8);
+            for (var m = 0; m < subs.Count; m++) {
+                var tris = subs[m];
+                var result = new List<int>(tris.Count + 64);
+                for (var t = 0; t + 2 < tris.Count; t += 3) {
+                    int a = tris[t], b = tris[t + 1], c = tris[t + 2];
+                    float sa = S(a), sb = S(b), sc = S(c);
+                    var lo = Mathf.Min(sa, Mathf.Min(sb, sc));
+                    var hi = Mathf.Max(sa, Mathf.Max(sb, sc));
+                    var first = System.Array.BinarySearch(sorted, lo + Eps);
+                    if (first < 0) first = ~first;
+                    if (first >= sorted.Length || sorted[first] >= hi - Eps) {
+                        result.Add(a); result.Add(b); result.Add(c);
+                        continue;
                     }
-                    subs[m] = result;
+                    poly.Clear();
+                    poly.Add((a, a, a)); poly.Add((b, b, b)); poly.Add((c, c, c));
+                    // The original edge two polygon corners both lie on (each corner: a triangle corner, or a point on one edge).
+                    (int, int) EdgeOf((int i, int ea, int eb) u, (int i, int ea, int eb) v) {
+                        foreach (var (x, y) in new[] { (a, b), (b, c), (c, a) }) {
+                            bool On((int i, int ea, int eb) w) => w.ea == w.eb ? (w.i == x || w.i == y) : ((w.ea == x && w.eb == y) || (w.ea == y && w.eb == x));
+                            if (On(u) && On(v)) return (x, y);
+                        }
+                        return (-1, -1);
+                    }
+                    for (var k = first; k < sorted.Length && sorted[k] < hi - Eps; k++) {
+                        var cut = sorted[k];
+                        lower.Clear();
+                        upper.Clear();
+                        for (var j = 0; j < poly.Count; j++) {
+                            var u = poly[j];
+                            var v = poly[(j + 1) % poly.Count];
+                            float du = S(u.i) - cut, dv = S(v.i) - cut;
+                            if (du <= Eps) lower.Add(u);
+                            if (du >= -Eps) upper.Add(u);
+                            if ((du < -Eps && dv > Eps) || (du > Eps && dv < -Eps)) {
+                                var (x, y) = EdgeOf(u, v);
+                                var mid = x >= 0 ? Mid(x, y, cut) : Mid(u.i, v.i, cut);
+                                var w = x >= 0 ? (mid, Mathf.Min(x, y), Mathf.Max(x, y)) : (mid, mid, mid);
+                                lower.Add(w);
+                                upper.Add(w);
+                            }
+                        }
+                        for (var j = 1; j + 1 < lower.Count; j++) { result.Add(lower[0].i); result.Add(lower[j].i); result.Add(lower[j + 1].i); }
+                        poly.Clear();
+                        poly.AddRange(upper);
+                        if (poly.Count < 3) break;
+                    }
+                    for (var j = 1; j + 1 < poly.Count; j++) { result.Add(poly[0].i); result.Add(poly[j].i); result.Add(poly[j + 1].i); }
                 }
+                subs[m] = result;
             }
             var mesh = new Mesh { indexFormat = verts.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
             mesh.SetVertices(verts);
@@ -286,14 +330,17 @@ namespace Protobot.Tools {
         public static string Entry(Bend b) => Prefix + string.Join(",", new[] { b.start, b.angle, b.toward, b.radius }.Select(x => x.ToString("0.####", CultureInfo.InvariantCulture)));
 
         /// <summary>Shows the part with these bends (its saved bends are not changed): the preview while bending.</summary>
-        public static void Show(GameObject part, IList<Bend> bends) {
+        public static void Show(GameObject part, IList<Bend> bends) => Show(part, bends, false);
+
+        /// <summary>V2: a preview (dragging) keeps the old collider and skips tangents (cheap); the last Show cooks it.</summary>
+        public static void Show(GameObject part, IList<Bend> bends, bool preview) {
             var filter = part.GetComponent<MeshFilter>();
             if (!straightMeshes.ContainsKey(part) || straightMeshes[part] == null) straightMeshes[part] = filter.sharedMesh;
             var straight = straightMeshes[part];
             var old = filter.sharedMesh;
-            var mesh = bends.Count == 0 ? straight : Bent(straight, part.transform.localScale, bends);
+            var mesh = bends.Count == 0 ? straight : Bent(straight, part.transform.localScale, bends, preview ? bends.Count - 1 : 0, !preview);
             filter.sharedMesh = mesh;
-            if (part.TryGetComponent(out MeshCollider collider)) {
+            if (!preview && part.TryGetComponent(out MeshCollider collider)) {
                 collider.sharedMesh = null;
                 collider.sharedMesh = mesh;
             }

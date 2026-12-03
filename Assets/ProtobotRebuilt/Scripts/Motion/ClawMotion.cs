@@ -169,6 +169,10 @@ namespace Protobot.Motion {
                 enabled = false;
                 return;
             }
+            // V2: the holes in a finger (its pad posts) go with it, so what's screwed into them rides on it (MoveRiders) and
+            // is part of its body in the simulation. A hole belongs to the piece whose mesh is nearest its middle.
+            PadHoles();
+            FingerHoles(split);
             // How far it closes: until the pads meet.
             closed = 0f;
             for (var t = -0.25f; t > -40f; t -= 0.25f) {
@@ -180,8 +184,92 @@ namespace Protobot.Motion {
             SetInstant(0f, false);
         }
 
+        private static readonly Dictionary<(Mesh, Vector3), int> holeOwners = new();
+
+        private void FingerHoles(Split split) {
+            var mesh = GetComponent<MeshFilter>().sharedMesh;
+            foreach (var hole in GetComponentsInChildren<HoleCollider>(true)) {
+                if (hole.transform.parent != transform) continue;   // (a copy's are already on its fingers)
+                var local = hole.transform.localPosition;
+                var key = (mesh, new Vector3(Mathf.Round(local.x * 1000f), Mathf.Round(local.y * 1000f), Mathf.Round(local.z * 1000f)));
+                if (!holeOwners.TryGetValue(key, out var owner)) {
+                    owner = -1;
+                    var best = 0.06f;   // inches: the hole must be on (in) the piece
+                    for (var i = 0; i < sides.Length; i++) {
+                        var letter = i == 0 ? "A" : "B";
+                        foreach (var piece in new[] { "finger", "sector", "link" }) {
+                            if (!split.pieces.TryGetValue(letter + piece, out var m)) continue;
+                            var d = NearestVertex(m, local);
+                            if (d < best) { best = d; owner = piece == "finger" ? i : -1; }
+                        }
+                    }
+                    if (owner >= 0 && NearestVertex(split.core, local) < best * 0.5f) owner = -1;   // (on the body just as much)
+                    holeOwners[key] = owner;
+                }
+                if (owner < 0) continue;
+                var finger = sides[owner].finger;
+                hole.transform.SetParent(finger, true);
+                if (hole.holeData != null) hole.holeData.part = finger.gameObject;
+            }
+        }
+
+        // V2: the pad posts (where VEX's kit screws the pad hardware and the bands go: ClawHardware) are 8-32 holes through
+        // each finger's top and bottom plates (the scanner found none there: hex pockets); any hole it put there on the
+        // body goes.
+        public static readonly Vector2[] PadPosts = { new(15.7f, 24.7f), new(17.5f, 100.9f) };
+        // mm from the middle plane: the plate between the washer's recess (11.0) and the nut's pocket (9.5); a deeper hole
+        // held the washer's and nut's own holes inside it and the screw's detector took it for the same hole.
+        private const float PlateMiddle = 10.25f, PlateThick = 1.5f;
+
+        private void PadHoles() {
+            foreach (var hole in GetComponentsInChildren<HoleCollider>(true).Where(h => h.transform.parent == transform).ToList()) {
+                var local = hole.transform.localPosition;
+                if (sides.Any(d => PadPosts.Any(p => Flat(local - Point(d.sign, p)).magnitude < 0.12f))) {
+                    hole.transform.SetParent(null);
+                    Destroy(hole.gameObject);
+                }
+            }
+            foreach (var d in sides) {
+                if (d.finger.Find("Pad Hole") != null) continue;   // (a copy has them)
+                var add = new List<Custom.CustomHole>();
+                foreach (var post in PadPosts)
+                    foreach (var y in new[] { PlateMiddle, -PlateMiddle }) {
+                        var c = Point(d.sign, post);
+                        c.y = y * Mm;
+                        add.Add(new Custom.CustomHole { center = c, axis = Vector3.up, size = 0.17f, depth = PlateThick * Mm });
+                    }
+                var before = new HashSet<HoleCollider>(GetComponentsInChildren<HoleCollider>(true));
+                Custom.CustomParts.AddHoles(gameObject, add);
+                foreach (var hole in GetComponentsInChildren<HoleCollider>(true).Where(h => !before.Contains(h)).ToList()) {
+                    hole.name = "Pad Hole";
+                    hole.transform.SetParent(d.finger, true);
+                    if (hole.holeData != null) hole.holeData.part = d.finger.gameObject;
+                }
+            }
+        }
+
+        private static readonly Dictionary<Mesh, Vector3[]> vertexCache = new();
+
+        // The distance from a point to the nearest vertex of a mesh in a ring round it (holes are ringed by vertices).
+        private static float NearestVertex(Mesh mesh, Vector3 point) {
+            if (!vertexCache.TryGetValue(mesh, out var v)) vertexCache[mesh] = v = mesh.vertices;
+            var best = float.MaxValue;
+            for (var i = 0; i < v.Length; i++) {
+                var d = (v[i] - point).sqrMagnitude;
+                if (d < best) best = d;
+            }
+            return Mathf.Sqrt(best);
+        }
+
         private void Start() {
             if (!enabled) return;
+            // V2: the fingers are pieces of the part to whatever is screwed into them (their holes' part), so moving the
+            // claw moves it, and what's screwed to the fingers is fastened to the claw.
+            foreach (var finger in Fingers) {
+                GroupManager.Link(gameObject, finger.gameObject);
+                foreach (var hole in finger.GetComponentsInChildren<HoleCollider>(true))
+                    if (hole.holeData != null) hole.holeData.part = finger.gameObject;
+            }
             var token = Dynamics.Token(gameObject, "claw");
             if (token != null && float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var a)) SetInstant(a);
         }
@@ -251,8 +339,43 @@ namespace Protobot.Motion {
             poses.Clear();
             if (!PoseAt(t, poses)) return;
             opening = t;
+            var before = sides.Select(d => d.finger.localToWorldMatrix).ToArray();
             foreach (var (piece, pose) in poses) piece.SetLocalPositionAndRotation(pose.position, pose.rotation);
+            MoveRiders(before);
             if (save) Dynamics.SetToken(gameObject, "claw", Mathf.Abs(t) < 0.01f ? null : t.ToString("0.##", CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>V2: the parts screwed into a finger (its pad screws, their spacers, washers and nuts, and what they hold),
+        /// not reaching anything fastened to the claw's body (that would move the robot).</summary>
+        public List<GameObject> Riders(Transform finger) {
+            var result = new List<GameObject>();
+            var onBody = new HashSet<GameObject>(GroupManager.Neighbours(gameObject));
+            var seen = new HashSet<GameObject> { gameObject };
+            foreach (var f in Fingers) seen.Add(f.gameObject);
+            var queue = new Queue<GameObject>(GroupManager.Neighbours(finger.gameObject));
+            while (queue.Count > 0 && result.Count < 60) {
+                var part = queue.Dequeue();
+                if (part == null || !seen.Add(part) || part.GetComponent<SavedObject>() == null || part.IsDeleted()) continue;
+                if (onBody.Contains(part) && !Fingers.Any(f => GroupManager.Neighbours(part).Contains(f.gameObject))) continue;
+                result.Add(part);
+                foreach (var next in GroupManager.Neighbours(part)) queue.Enqueue(next);
+            }
+            return result;
+        }
+
+        private void MoveRiders(Matrix4x4[] before) {
+            if (Sandbox.Running) return;
+            var done = new HashSet<GameObject>();
+            for (var i = 0; i < sides.Length; i++) {
+                var after = sides[i].finger.localToWorldMatrix;
+                var delta = after * before[i].inverse;
+                if ((delta.GetColumn(3) - new Vector4(0f, 0f, 0f, 1f)).sqrMagnitude < 1e-12f && Quaternion.Angle(delta.rotation, Quaternion.identity) < 1e-4f) continue;
+                foreach (var rider in Riders(sides[i].finger)) {
+                    if (!done.Add(rider)) continue;
+                    var t = rider.transform;
+                    t.SetPositionAndRotation(delta.MultiplyPoint3x4(t.position), delta.rotation * t.rotation);
+                }
+            }
         }
 
         /// <summary>The pads' gap in inches at an opening.</summary>
@@ -334,6 +457,33 @@ namespace Protobot.Motion {
         }
 
         public bool IsOpen => opening > (closed + MostOpen) / 2f;
+
+        /// <summary>V2: which side a moving piece (finger, sector, link) is on; -1 if none.</summary>
+        public int SideOf(Transform piece) {
+            if (piece == null) return -1;
+            for (var i = 0; i < sides.Length; i++) {
+                var s = sides[i];
+                if (s == null) continue;
+                if ((s.finger != null && piece.IsChildOf(s.finger)) || (s.sector != null && piece.IsChildOf(s.sector)) || (s.link != null && piece.IsChildOf(s.link))) return i;
+            }
+            return -1;
+        }
+
+        private float manualStart;
+
+        /// <summary>V2: opening it by hand (TurnDrag: a finger dragged): one undo step from BeginManual to EndManual.</summary>
+        public void BeginManual() => manualStart = opening;
+
+        public void EndManual() {
+            if (Mathf.Abs(opening - manualStart) < 0.01f) return;
+            StateSystem.AddElements(new List<IElement> { new ClawElement(this, manualStart) });
+            StateSystem.AddState(new State(new List<IElement> { new ClawElement(this, opening) }));
+        }
+
+        private void OnDestroy() {
+            foreach (var finger in Fingers)
+                if (finger != null) GroupManager.Remove(finger.gameObject);
+        }
 
         private class ClawElement : IElement {
             private readonly ClawMotion claw;

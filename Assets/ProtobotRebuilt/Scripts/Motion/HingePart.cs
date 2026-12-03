@@ -14,6 +14,10 @@ namespace Protobot.Motion {
     // Saved as "hinge:<degrees>". In the simulation the leaves turn freely about the pin within those limits.
     public class HingePart : MonoBehaviour {
         public const float MinAngle = 0f, MaxAngle = 270f, Flat = 180f;
+        /// <summary>V2: how far it really turns each way: until one leaf's plate touches the other's (measured from
+        /// the models: `Stops`); 0 to 270 when that can't be measured.</summary>
+        public float Min { get; private set; } = MinAngle;
+        public float Max { get; private set; } = MaxAngle;
 
         private Transform pivot, leaf;
         private float angle = Flat;
@@ -24,6 +28,8 @@ namespace Protobot.Motion {
         public static bool IsHinge(string id) => id != null && id.StartsWith("VXHINGES-") && id.EndsWith("(bottom)");
 
         public Transform Leaf => leaf;
+        /// <summary>V2: +1 or -1: the way the angle turns the leaf about PinAxis.</summary>
+        public float Fold => fold;
         public float Angle => angle;
         public Vector3 PinPoint => transform.TransformPoint(pinPoint);
         public Vector3 PinAxis => transform.TransformDirection(Vector3.up).normalized;
@@ -127,6 +133,9 @@ namespace Protobot.Motion {
             var g = Measure(transform, bottomMesh, top.transform, top.GetComponent<MeshFilter>().sharedMesh, pin.GetComponent<MeshFilter>().sharedMesh);
             pinPoint = g.pinPoint;
             fold = g.fold;
+            var topMesh = top.GetComponent<MeshFilter>().sharedMesh;
+            if (!StopsOf.TryGetValue((bottomMesh, topMesh), out var stops)) StopsOf[(bottomMesh, topMesh)] = stops = Stops(bottomMesh, topMesh, g);
+            (Min, Max) = stops;
 
             // A copy (duplicate) already has its leaf.
             pivot = transform.Find("Hinge Pivot");
@@ -149,7 +158,14 @@ namespace Protobot.Motion {
                 pinObject.AddComponent<SelectAs>().target = gameObject;
             }
             leaf = pivot.Find("Hinge Leaf");
+            // V2: what's screwed to the top leaf is fastened to the leaf object; linked to the hinge so moving either
+            // side moves the whole thing (Linkage.Fastens treats the link as the joint it is)
+            if (leaf != null) GroupManager.Link(gameObject, leaf.gameObject);
             SetInstant(Flat);
+        }
+
+        private void OnDestroy() {
+            if (leaf != null) GroupManager.Remove(leaf.gameObject);
         }
 
         private void Start() {
@@ -157,8 +173,80 @@ namespace Protobot.Motion {
             if (token != null && float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var a)) SetInstant(a);
         }
 
+        // ------------------------------------------------------------------ where the leaves touch
+
+        private static readonly Dictionary<(Mesh, Mesh), (float, float)> StopsOf = new();
+
+        // V2 (the user's ask: open a little more each way, until the metal touches): the two leaves seen down the pin
+        // (x, z), each its plate's outline (what's farther from the pin than the knuckle: the knuckles interleave along
+        // the pin, so they never meet); the top leaf turned until its outline overlaps the bottom's, both ways from flat.
+        private static (float, float) Stops(Mesh bottom, Mesh top, Geometry g) {
+            if (bottom == null || top == null || !bottom.isReadable || !top.isReadable) return (MinAngle, MaxAngle);
+            var pin = new Vector2(g.pinPoint.x, g.pinPoint.z);
+            var knuckle = Mathf.Min(g.pinPoint.z - bottom.bounds.min.z, bottom.bounds.max.z - g.pinPoint.z);
+            var cut = knuckle + 0.02f;
+            var a = Hull(bottom.vertices.Select(v => new Vector2(v.x, v.z) - pin).Where(q => q.magnitude > cut));
+            var b = Hull(top.vertices.Select(v => {
+                var q = Flip * (g.leafOffset + v);
+                return new Vector2(q.x, q.z);
+            }).Where(q => q.magnitude > cut));
+            if (a.Count < 3 || b.Count < 3) return (MinAngle, MaxAngle);
+            bool Hits(float degrees) {
+                var t = g.fold * (degrees - Flat) * Mathf.Deg2Rad;
+                float c = Mathf.Cos(t), sn = Mathf.Sin(t);
+                // (Unity's turn about +y: x' = x cos + z sin, z' = -x sin + z cos)
+                var turned = b.Select(q => new Vector2(q.x * c + q.y * sn, -q.x * sn + q.y * c)).ToList();
+                return Overlap(a, turned) > 0.004f;
+            }
+            if (Hits(Flat)) return (MinAngle, MaxAngle);
+            float Find(float way) {
+                float free = Flat, step = 1f;
+                while (Mathf.Abs(free - Flat) < 200f && !Hits(free + way * step)) free += way * step;
+                for (var i = 0; i < 6; i++) {
+                    step /= 2f;
+                    if (!Hits(free + way * step)) free += way * step;
+                }
+                return free;
+            }
+            return (Mathf.Round(Find(-1f) * 10f) / 10f, Mathf.Round(Find(1f) * 10f) / 10f);
+        }
+
+        private static List<Vector2> Hull(IEnumerable<Vector2> points) {
+            var list = points.Select(p => new Vector2(Mathf.Round(p.x * 2000f) / 2000f, Mathf.Round(p.y * 2000f) / 2000f)).Distinct().OrderBy(p => p.x).ThenBy(p => p.y).ToList();
+            if (list.Count < 3) return list;
+            float Cross(Vector2 o, Vector2 p, Vector2 q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+            var hull = new List<Vector2>();
+            foreach (var pass in new[] { list, Enumerable.Reverse(list).ToList() }) {
+                var start = hull.Count;
+                foreach (var p in pass) {
+                    while (hull.Count >= start + 2 && Cross(hull[hull.Count - 2], hull[hull.Count - 1], p) <= 0f) hull.RemoveAt(hull.Count - 1);
+                    hull.Add(p);
+                }
+                hull.RemoveAt(hull.Count - 1);
+            }
+            return hull;
+        }
+
+        // How deep two convex outlines overlap (0 when apart: separating axes).
+        private static float Overlap(List<Vector2> a, List<Vector2> b) {
+            var least = float.MaxValue;
+            foreach (var poly in new[] { a, b })
+                for (var i = 0; i < poly.Count; i++) {
+                    var e = poly[(i + 1) % poly.Count] - poly[i];
+                    if (e.sqrMagnitude < 1e-8f) continue;   // (near-duplicate corners: no axis, it read as apart)
+                    var n = new Vector2(-e.y, e.x).normalized;
+                    float minA = float.MaxValue, maxA = float.MinValue, minB = float.MaxValue, maxB = float.MinValue;
+                    foreach (var p in a) { var d = Vector2.Dot(p, n); minA = Mathf.Min(minA, d); maxA = Mathf.Max(maxA, d); }
+                    foreach (var p in b) { var d = Vector2.Dot(p, n); minB = Mathf.Min(minB, d); maxB = Mathf.Max(maxB, d); }
+                    var o = Mathf.Min(maxA - minB, maxB - minA);
+                    if (o <= 0f) return 0f;
+                    least = Mathf.Min(least, o);
+                }
+            return least;
+        }
+
         private void SetInstant(float degrees) {
-            angle = Mathf.Clamp(degrees, MinAngle, MaxAngle);
+            angle = Mathf.Clamp(degrees, Min, Max);
             if (pivot != null) pivot.localRotation = Quaternion.AngleAxis(fold * (angle - Flat), Vector3.up) * Flip;
             Dynamics.SetToken(gameObject, "hinge", Mathf.Abs(angle - Flat) < 0.01f ? null : angle.ToString("0.##", CultureInfo.InvariantCulture));
         }
@@ -194,7 +282,7 @@ namespace Protobot.Motion {
 
         public void ManualTo(float degrees) {
             if (manualRiders == null) return;
-            var to = Mathf.Clamp(degrees, MinAngle, MaxAngle);
+            var to = Mathf.Clamp(degrees, Min, Max);
             var turn = Quaternion.AngleAxis(fold * (to - angle), PinAxis);
             var point = PinPoint;
             foreach (var rider in manualRiders)
@@ -226,8 +314,9 @@ namespace Protobot.Motion {
             if (hinge == null || !hinge.BeginManual()) return;
             var dialog = Dialog.Open("Hinge angle", new Vector2(460f, 200f));
             Ui.Column(dialog.Body, 8f);   // V2: the body lays its rows out (they overlapped)
-            Dialog.Heading(dialog.Body, "Between the leaves (0° shut, 180° flat, 270° most)");
-            MotionUi.Slider(dialog.Body, hinge.angle / MaxAngle, 0f, 5f / MaxAngle, f => (f * MaxAngle).ToString("0", CultureInfo.InvariantCulture) + "°", f => hinge.ManualTo(f * MaxAngle));
+            Dialog.Heading(dialog.Body, "Between the leaves (180° flat; " + hinge.Min.ToString("0", CultureInfo.InvariantCulture) + "° to " + hinge.Max.ToString("0", CultureInfo.InvariantCulture) + "°, where the leaves touch)");
+            var span = hinge.Max - hinge.Min;
+            MotionUi.Slider(dialog.Body, (hinge.angle - hinge.Min) / span, 0f, 5f / span, f => (hinge.Min + f * span).ToString("0", CultureInfo.InvariantCulture) + "°", f => hinge.ManualTo(hinge.Min + f * span));
             dialog.OnClose += () => {
                 hinge.EndManual();
                 Interface.Interface.Say("Hinge at " + hinge.angle.ToString("0", CultureInfo.InvariantCulture) + "°");

@@ -21,6 +21,20 @@ namespace Protobot {
             if (currentHoleActive) {
                 refMotor = currentHoleFace.hole.part.GetComponent<Motor>();
                 displacement = new Displacement(currentHoleFace.position, currentHoleFace.LookRotation);
+                // V2 (the user's ask: a shaft only goes into a universal joint's yoke as far as the end of its hole, not
+                // on through the metal): its end at the hole's inner end (toward the cross), the shaft out of the yoke.
+                var joint = currentHoleFace.hole.part != null ? currentHoleFace.hole.part.GetComponentInParent<Motion.UniversalJoint>() : null;
+                if (joint != null) {
+                    var hole = currentHoleFace.hole;
+                    var axis = hole.forward.normalized;
+                    var a = hole.position + axis * (hole.depth / 2f);
+                    var b = hole.position - axis * (hole.depth / 2f);
+                    var inner = (a - joint.Cross).sqrMagnitude < (b - joint.Cross).sqrMagnitude ? a : b;
+                    var outward = (hole.position - inner).normalized;
+                    var (length, _) = GetShaftInfo(placementData);
+                    displacement = new Displacement(inner + outward * (length / 2f), Quaternion.LookRotation(outward, hole.rotation * Vector3.up));
+                    return true;
+                }
             }
 
             if (mouseCast.overObj && mouseCast.gameObject.TryGetComponent(out Motor motor))

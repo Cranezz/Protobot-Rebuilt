@@ -42,7 +42,7 @@ namespace Protobot.Motion {
             var type = PartsManager.GetPartType(id);
             if (type == null || type.group == PartType.PartGroup.Structure) return;
             if (id.Contains("Hex Retainer")) return;
-            var followerBracket = id.Contains("Cam Follower Mounting Bracket");   // V2: its window holds the follower   // V2: VexHoleFixes.Retainer sorts it (the hex pocket is a nut seat)
+            // V2: the Cam Follower Mounting Bracket keeps only its middle slot (the follower slides in it); VexHoleFixes.Retainer sorts retainers (the hex pocket is a nut seat)
             var holes = part.GetComponentsInChildren<HoleCollider>(true).Where(h => h.transform.parent == part.transform).ToList();
             if (holes.Count == 0) return;
             HoleCollider middle = null;
@@ -57,7 +57,7 @@ namespace Protobot.Motion {
                 var wide = Mathf.Max(scale.x, scale.y);
                 var narrow = Mathf.Min(scale.x, scale.y);
                 var odd = hole.holeData != null && hole.holeData.outline != null;
-                if (followerBracket && narrow > 0.4f) continue;
+                // V2: the bracket's guide is its middle slot (kept above); the four shallow pockets on top aren't holes.
                 if (wide > 0.3f || wide - narrow > 0.03f || odd) {
                     hole.transform.SetParent(null);
                     Object.DestroyImmediate(hole.gameObject);

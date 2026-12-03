@@ -140,6 +140,10 @@ namespace Protobot.Interface {
         private static CatalogNode Family(string section, string name, string typeId, Func<string, bool> filter = null) =>
             Group(section, name, typeId, Each(section, typeId, o => o, filter));
 
+        private static IEnumerable<CatalogNode> RoboSource(string s, Func<Protobot.Motion.RoboSourceSpacers.Kind, bool> filter) =>
+            Protobot.Motion.RoboSourceSpacers.All.Where(filter).Select(k => Leaf(s, k.name, "RSSP", k.key, null,
+                "RoboSource " + k.name + ": " + k.material + ", " + Inch.Format(k.od) + " across, for #8 screws and VEX shafts."));
+
         private static void Add(CatalogNode node) {
             if (node != null) nodes.Add(node);
         }
@@ -179,6 +183,12 @@ namespace Protobot.Interface {
             // wrong 11/32" copy (kept only so builds that used it still open).
             Add(Group(s, "Nuts", "NUT", Each(s, "NUT", o => o == "Low Profile" ? "Low profile nylock nut (1/4\" hex)" : o + " nut", o => o != "Low Profile Nylock")));
             Add(Group(s, "Standoffs", "SNDF", Each(s, "SNDF", o => Pretty(o) + " standoff")));
+            // V2: couplers and the rubber link (threaded studs) in one family; a lone leaf showed under a bare heading.
+            Add(Group(s, "Couplers & rubber link", "VXHARDWARE",
+                Group(s, "Coupler", "VXHARDWARE", Vex(s, "VXHARDWARE", o => o == "Coupler")),
+                Group(s, "Hex couplers", "VXHARDWARE", Vex(s, "VXHARDWARE", o => Contains(o, "Hex Coupler"))),
+                Group(s, "Star couplers", "VXHARDWARE", Vex(s, "VXHARDWARE", o => Contains(o, "Star Coupler"))),
+                Group(s, "Rubber link", "VXHARDWARE", Vex(s, "VXHARDWARE", o => o == "Rubber Link"))));
             Add(Group(s, "Spacers", "SPCR",
                 Group(s, "Nylon (3/8\" OD)", "SPCR", Sizes(s, "SPCR", "Nylon", o => Pretty(o) + " nylon spacer")
                     .Concat(Vex(s, "VXSPACERS", o => Contains(o, "3/8\" OD") && Contains(o, "Nylon") && Contains(o, "7/8\"", "1.00\""), o => o.Replace(" (3/8\" OD)", "")))),
@@ -186,14 +196,20 @@ namespace Protobot.Interface {
                 Group(s, "Nylon (5/16\" OD)", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "5/16\" OD") && !o.Contains("Black") && !o.Contains("White"), o => o.Replace(" (5/16\" OD)", ""))),
                 Group(s, "Nylon (1/2\" OD)", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "1/2\" OD") && Contains(o, "Nylon") && !o.Contains("Black") && !o.Contains("White"), o => o.Replace(" (1/2\" OD)", ""))),
                 Group(s, "High strength", "SPCR", Sizes(s, "SPCR", "High Strength", o => Pretty(o) + " HS spacer")),
-                // V2: RoboSource's thin nylon washers, 1/4" OD spacers and fender washer (Motion/RoboSourceSpacers).
-                Group(s, "RoboSource", "RSSP", Protobot.Motion.RoboSourceSpacers.All.Select(k => Leaf(s, k.name, "RSSP", k.key, null,
-                    "RoboSource " + k.name + ": " + k.material + ", " + Inch.Format(k.od) + " across, for #8 screws and VEX shafts."))),
+                // V2: RoboSource's 1/4" OD black spacers (Motion/RoboSourceSpacers); its washers are with the washers.
+                Group(s, "Black (1/4\" OD)", "RSSP", RoboSource(s, k => k.key.StartsWith("B"))),
                 Group(s, "Plastic", "SPCR", Sizes(s, "SPCR", "Plastic", o => Pretty(o) + " plastic spacer")),
                 Group(s, "Click-on", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "Click On")))));
             Add(Group(s, "Washers", "VXSPACERS",
                 Group(s, "Steel", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "Steel Washer"), o => o.Replace(" Steel Washer", ""))),
-                Group(s, "Teflon", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "Teflon Washer"), o => o.Replace(" Teflon Washer", "")))));
+                Group(s, "Teflon", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "Teflon Washer"), o => o.Replace(" Teflon Washer", ""))),
+                Group(s, "Nylon", "RSSP", RoboSource(s, k => k.key.StartsWith("W"))),
+                Group(s, "Fender", "RSSP", RoboSource(s, k => k.key == "F"))));
+            Add(Group(s, "Retainers", "HexNR",
+                Group(s, "Nut retainers", "HexNR", new[] { Leaf(s, "Nut retainer", "HexNR", "Nut Retainer") }
+                    .Concat(Vex(s, "VXSTRUCTUREPARTS", o => Contains(o, "Hex Nut Retainer")))),
+                Group(s, "Standoff retainers", "VXSTRUCTUREPARTS", Vex(s, "VXSTRUCTUREPARTS", o => Contains(o, "Standoff Retainer"))),
+                Group(s, "Bearing retainers", "HexNR", new[] { Leaf(s, "Bearing retainer", "HexNR", "Bearing Retainer"), Leaf(s, "Square retainer", "HexNR", "Square Retainer") })));
             // V2 (polish): zip ties and intake flaps (zip ties with long tails) as one family.
             Add(Group(s, "Zip ties", "SPCR",
                 new CatalogNode { section = s, name = "Zip tie", action = "ziptie", iconType = "SPCR",
@@ -204,24 +220,6 @@ namespace Protobot.Interface {
                                   tip = "Zip ties with their tails left long, as teams make roller and chain intakes. Click a shaft, standoff or roller: a flap "
                                         + "round it, its tail out toward where you clicked. Click a chain or tank tread: a flap on a link every so far apart "
                                         + "(click it again to take them off). Set the flap's length in the bar." }));
-            Add(Group(s, "Shaft collars", "CLMP",
-                Group(s, "Set screw", "CLMP", Leaf(s, "Shaft collar", "CLMP", "Normal", "Normal")),
-                Group(s, "Clamping", "CLMP", Leaf(s, "Clamping shaft collar", "CLMP", "Clamping", "Normal")),
-                Group(s, "High strength", "CLMP", Leaf(s, "HS clamping shaft collar", "CLMP", "Clamping", "High Strength")),
-                Group(s, "Low profile", "CLMP", Leaf(s, "Low profile HS clamping shaft collar", "CLMP", "Clamping", "Low Profile HS")),
-                Group(s, "Rubber", "VXSHAFTPARTS", Vex(s, "VXSHAFTPARTS", o => Contains(o, "Rubber Shaft Collar")))));
-            Add(Group(s, "Retainers", "HexNR",
-                Group(s, "Nut retainers", "HexNR", new[] { Leaf(s, "Nut retainer", "HexNR", "Nut Retainer") }
-                    .Concat(Vex(s, "VXSTRUCTUREPARTS", o => Contains(o, "Hex Nut Retainer")))),
-                Group(s, "Standoff retainers", "VXSTRUCTUREPARTS", Vex(s, "VXSTRUCTUREPARTS", o => Contains(o, "Standoff Retainer"))),
-                Group(s, "Bearing retainers", "HexNR", new[] { Leaf(s, "Bearing retainer", "HexNR", "Bearing Retainer"), Leaf(s, "Square retainer", "HexNR", "Square Retainer") }
-                    .Concat(Vex(s, "VXMOTIONPARTS", o => Contains(o, "1 Post Bearing Flat"))))));
-            // V2: couplers and the rubber link (threaded studs) in one family; a lone leaf showed under a bare heading.
-            Add(Group(s, "Couplers & rubber link", "VXHARDWARE",
-                Group(s, "Coupler", "VXHARDWARE", Vex(s, "VXHARDWARE", o => o == "Coupler")),
-                Group(s, "Hex couplers", "VXHARDWARE", Vex(s, "VXHARDWARE", o => Contains(o, "Hex Coupler"))),
-                Group(s, "Star couplers", "VXHARDWARE", Vex(s, "VXHARDWARE", o => Contains(o, "Star Coupler"))),
-                Group(s, "Rubber link", "VXHARDWARE", Vex(s, "VXHARDWARE", o => o == "Rubber Link"))));
         }
 
         private static void Structure() {
@@ -241,10 +239,10 @@ namespace Protobot.Interface {
             Add(Group(s, "Gussets", "GSET", Options1("GSET").Select(p1 =>
                 Group(s, p1 == "Pack" ? "Others" : p1 == "Coupler" ? "Couplers" : p1.Replace(" Degree", "°"), "GSET",
                     Sizes(s, "GSET", p1, o => p1 == "Coupler" || p1 == "Pack" ? o + (p1 == "Coupler" ? " coupler" : " gusset") : p1.Replace(" Degree", "°") + " " + o.ToLowerInvariant())))));
-            Add(Group(s, "Brackets", "VXBRACKETS",
-                Vex(s, "VXBRACKETS", o => o != "Rack Gearbox Bracket")
-                    .Concat(new[] { Leaf(s, "Linear slide bracket", "LMTK", "Linear Slide Bracket") })
-                    .Concat(Vex(s, "VXADVANCEDGEARS", o => Contains(o, "Cam Follower Mounting Bracket")))));
+            Add(Group(s, "Brackets", "VXBRACKETS", Vex(s, "VXBRACKETS", o => o != "Rack Gearbox Bracket")));
+            // V2 (the user's ask: a common-sense parts list): the hinge and the rubber bumper are structure, as VEX sells them.
+            Add(Group(s, "Hinges & bumpers", "VXHINGES", Vex(s, "VXHINGES", o => o == "5 Hole Hinge (bottom)", o => "Hinge (5 holes)")
+                .Append(Leaf(s, "Rubber bumper", "RBMP"))));
             Add(Group(s, "License plates", "VXMISCELLANEOUS", Vex(s, "VXMISCELLANEOUS", o => Contains(o, "License"))));
         }
 
@@ -260,15 +258,26 @@ namespace Protobot.Interface {
             Add(Group(s, "Shafts", "SHFT",
                 Leaf(s, "Shaft", "SHFT", "Normal"), Leaf(s, "High strength shaft", "SHFT", "High Strength"),
                 Leaf(s, "6\" capped shaft", "VXSHAFTPARTS", "6\" Capped Shaft")));
+            // V2 (common-sense order): what goes on a shaft next to the shafts.
+            Add(Group(s, "Shaft collars", "CLMP",
+                Group(s, "Set screw", "CLMP", Leaf(s, "Shaft collar", "CLMP", "Normal", "Normal")),
+                Group(s, "Clamping", "CLMP", Leaf(s, "Clamping shaft collar", "CLMP", "Clamping", "Normal")),
+                Group(s, "High strength", "CLMP", Leaf(s, "HS clamping shaft collar", "CLMP", "Clamping", "High Strength")),
+                Group(s, "Low profile", "CLMP", Leaf(s, "Low profile HS clamping shaft collar", "CLMP", "Clamping", "Low Profile HS")),
+                Group(s, "Rubber", "VXSHAFTPARTS", Vex(s, "VXSHAFTPARTS", o => Contains(o, "Rubber Shaft Collar")))));
+            Add(Group(s, "Lock bars", "LKBR",
+                Group(s, "Normal", "LKBR", Each(s, "LKBR", o => o + " lock bar")),
+                Group(s, "High strength", "VXHIGHSTRENGTHSH", Vex(s, "VXHIGHSTRENGTHSH", o => Contains(o, "Lock Bar")))));
             Add(Group(s, "Bearings", "BRNG",
-                Group(s, "Flat bearings", "BRNG", Each(s, "BRNG", o => o + " bearing flat")),
-                Group(s, "Block bearings", "BLCK", Each(s, "BLCK", o => o + " block bearing"))));
-            Add(Group(s, "Ball bearings", "VXBALLBEARINGS",
-                Vex(s, "VXBALLBEARINGS", o => !Contains(o, "Set Screw", "Collar"))
-                    .Concat(Vex(s, "VXHIGHSTRENGTHSH", o => Contains(o, "Bushing")))));
+                Group(s, "Flat bearings", "BRNG", Each(s, "BRNG", o => o + " bearing flat").Concat(Vex(s, "VXMOTIONPARTS", o => Contains(o, "1 Post Bearing Flat")))),
+                Group(s, "Block bearings", "BLCK", Each(s, "BLCK", o => o + " block bearing")),
+                Group(s, "Ball bearings & bushings", "VXBALLBEARINGS",
+                    Vex(s, "VXBALLBEARINGS", o => !Contains(o, "Set Screw", "Collar"))
+                        .Concat(Vex(s, "VXHIGHSTRENGTHSH", o => Contains(o, "Bushing"))))));
             Add(Wheels());
             Add(FlexWheels());
-            Add(Group(s, "Special wheels", "VXWHEELS", Vex(s, "VXWHEELS", o => Contains(o, "Bogie", "Intake Roller", "VersaHub", "VersaHex", "6 Wheel Leg"))));
+            Add(Group(s, "Special wheels", "VXWHEELS", Vex(s, "VXWHEELS", o => Contains(o, "Bogie", "Intake Roller", "VersaHub", "VersaHex", "6 Wheel Leg"))
+                .Concat(Vex(s, "VXMOTIONPARTS", o => o == "V5 Flywheel Weight"))));
             Add(Group(s, "Gears", "GEAR",
                 Group(s, "Normal", "GEAR", Sizes(s, "GEAR", "Normal", o => o + " gear")),
                 Group(s, "High strength", "GEAR", Sizes(s, "GEAR", "High Strength", o => o + " HS gear")),
@@ -282,6 +291,28 @@ namespace Protobot.Interface {
                 Group(s, "Tank tread drive", "VXSPROCKETS", Vex(s, "VXSPROCKETS", o => Contains(o, "9P"))),
                 new CatalogNode { section = s, name = "Make a chain", action = "chain", iconType = "VXCHAIN9P",
                                   tip = "Make a chain or tank tread: click the sprockets it goes round, in order; click one again to wrap it from the other side." }));
+            // The Advanced Gear Kit as VEX sells it, by kind; the original's mechanisms (with their behaviour) where
+            // VEX-CAD has the same part.
+            Add(Group(s, "Advanced Gear Kit", "MCMS",
+                Group(s, "Bevel gears", "MCMS", Sizes(s, "MCMS", "Bevel Gear", o => o + " bevel gear")
+                    .Concat(Vex(s, "VXADVANCEDGEARS", o => Contains(o, "Bevel Gear") && !Contains(o, "Bracket")))),
+                // V2: the rack goes with the other gears that drive in a straight line (it was among the cams).
+                Group(s, "Racks, worms and lead screws", "MCMS", new[] { Leaf(s, "Rack", "MCMS", "Rack") }
+                    .Concat(Sizes(s, "MCMS", "Worm and Wheel", o => "Worm " + o.ToLowerInvariant()))
+                    .Concat(Sizes(s, "MCMS", "Screw Kit", o => "Lead screw " + o.ToLowerInvariant()))
+                    .Concat(Vex(s, "VXADVANCEDGEARS", o => o == "Lead Screw Segment"))),
+                Group(s, "Cams and cranks", "MCMS", Leaf(s, "Drop off cam", "MCMS", "Drop Off Cam"), Leaf(s, "Cam follower", "MCMS", "Cam Follower"),
+                    Leaf(s, "Cam follower mounting bracket", "VXADVANCEDGEARS", "Cam Follower Mounting Bracket"),   // V2: holds the follower
+                    Leaf(s, "Hand crank", "MCMS", "Hand Crank")),
+                Group(s, "Differential and joints", "VXADVANCEDGEARS", Vex(s, "VXADVANCEDGEARS", o => Contains(o, "Differential", "Universal Joint")))));
+            // V2 (build 88): string, with VEX's Winch and Pulley Kit (276-1546: winch drum, ratchet, pawl, pulleys) as VEX
+            // sells it.
+            Add(Group(s, "String, winches and pulleys", "VXMOTIONPARTS",
+                new[] { new CatalogNode { section = s, name = "String", action = "string:VEX", iconType = "VXMOTIONPARTS",
+                                          tip = "String or rope: click where it's tied, each pulley, post or hole it goes round or through, then the last point "
+                                                + "again (or Enter) to tie it off. Ending on a winch drum winds it on. Its kind and slack are in the bar." } }
+                    .Concat(Vex(s, "VXMOTIONPARTS", o => o == "Pulley"))
+                    .Concat(Vex(s, "VXADVANCEDGEARS", o => Contains(o, "Winch Drum", "Winch Pawl", "Ratchet")))));
             // V2: rubber bands and latex tubing (loops round two or more posts), by who sells them.
             CatalogNode Band(Protobot.Motion.ElasticKind k) => new() {
                 section = s, name = k.tubing ? k.name : k.shortName, action = "band:" + k.key, iconType = "SPCR",
@@ -293,41 +324,17 @@ namespace Protobot.Interface {
                                         + "adds more. Its size (#32, #64, #117B), bands side by side and wraps are in the bar; click a band to set how far it's stretched. "
                                         + "It pulls in the simulation as hard as a real one stretched that far." } }
                 .Concat(Protobot.Motion.ElasticKind.All.Where(k => k.tubing).Select(Band))));
-            Add(Group(s, "Lock bars", "LKBR",
-                Group(s, "Normal", "LKBR", Each(s, "LKBR", o => o + " lock bar")),
-                Group(s, "High strength", "VXHIGHSTRENGTHSH", Vex(s, "VXHIGHSTRENGTHSH", o => Contains(o, "Lock Bar")))));
-            // The Advanced Gear Kit as VEX sells it, by kind; the original's mechanisms (with their behaviour) where
-            // VEX-CAD has the same part.
-            Add(Group(s, "Advanced Gear Kit", "MCMS",
-                Group(s, "Bevel gears", "MCMS", Sizes(s, "MCMS", "Bevel Gear", o => o + " bevel gear")
-                    .Concat(Vex(s, "VXADVANCEDGEARS", o => Contains(o, "Bevel Gear") && !Contains(o, "Bracket")))),
-                Group(s, "Worm and lead screw", "MCMS", Sizes(s, "MCMS", "Worm and Wheel", o => "Worm " + o.ToLowerInvariant())
-                    .Concat(Sizes(s, "MCMS", "Screw Kit", o => "Lead screw " + o.ToLowerInvariant()))
-                    .Concat(Vex(s, "VXADVANCEDGEARS", o => o == "Lead Screw Segment"))),
-                Group(s, "Cams and cranks", "MCMS", Leaf(s, "Cam follower", "MCMS", "Cam Follower"), Leaf(s, "Drop off cam", "MCMS", "Drop Off Cam"),
-                    Leaf(s, "Hand crank", "MCMS", "Hand Crank"), Leaf(s, "Rack", "MCMS", "Rack"),
-                    Leaf(s, "Cam follower mounting bracket", "VXADVANCEDGEARS", "Cam Follower Mounting Bracket")),   // V2: holds the follower
-                Group(s, "Differential and joints", "VXADVANCEDGEARS", Vex(s, "VXADVANCEDGEARS", o => Contains(o, "Differential", "Universal Joint")))));
-            // V2 (build 88): string, with VEX's Winch and Pulley Kit (276-1546: winch drum, ratchet, pawl, pulleys) as VEX
-            // sells it.
-            Add(Group(s, "String and pulleys", "VXMOTIONPARTS",
-                new[] { new CatalogNode { section = s, name = "String", action = "string:VEX", iconType = "VXMOTIONPARTS",
-                                          tip = "String or rope: click where it's tied, each pulley, post or hole it goes round or through, then the last point "
-                                                + "again (or Enter) to tie it off. Ending on a winch drum winds it on. Its kind and slack are in the bar." } }
-                    .Concat(Vex(s, "VXMOTIONPARTS", o => o == "Pulley"))
-                    .Concat(Vex(s, "VXADVANCEDGEARS", o => Contains(o, "Winch Drum", "Winch Pawl", "Ratchet")))));
             // V2: VEX's linear slide (the truck seats in a slide member and slides along it: Motion/SlideTruck), then
             // the original's slide pieces.
             Add(Group(s, "Linear motion", "LMTK",
                 Leaf(s, "Outer slide member", "VXSLIDEASSEMBLYP", "Outer Slide Member"), Leaf(s, "Inner slide member", "VXSLIDEASSEMBLYP", "Inner Slide Member"),
                 Leaf(s, "Slide truck", "VXSLIDEASSEMBLYP", "Inner Acetal Slide Truck"),
-                Leaf(s, "Inner slide truck (classic)", "LMTK", "Inner Slide Trunk"), Leaf(s, "Outer slide truck (classic)", "LMTK", "Outer Slide Trunk")));
+                Leaf(s, "Inner slide truck (classic)", "LMTK", "Inner Slide Trunk"), Leaf(s, "Outer slide truck (classic)", "LMTK", "Outer Slide Trunk"),
+                Leaf(s, "Linear slide bracket", "LMTK", "Linear Slide Bracket")));
             // V2: one hinge per size (both leaves and the pin: Motion/HingePart), not its three pieces.
             // V2 (the user's ask): just the 5 hole hinge, the whole part (both leaves and the pin), turning on its pin.
             // V2 (polish): VEX's V5 Claw (Claw Kit v2, 276-6010) with the hinge and bumper.
-            Add(Group(s, "Claw, hinges & bumpers", "VXMOTIONPARTS", Vex(s, "VXMOTIONPARTS", o => o == "V5 Claw")
-                .Concat(Vex(s, "VXHINGES", o => o == "5 Hole Hinge (bottom)", o => "Hinge (5 holes)"))
-                .Append(Leaf(s, "Rubber bumper", "RBMP"))));
+            Add(Group(s, "Claw", "VXMOTIONPARTS", Vex(s, "VXMOTIONPARTS", o => o == "V5 Claw")));
         }
 
         private static CatalogNode Wheels() {
@@ -355,12 +362,29 @@ namespace Protobot.Interface {
                     Group(s, "With adapters", "FWHL", Sizes(s, "FWHL", "With Adapters", o => Pretty(o) + " flex wheel")),
                     Group(s, "No adapters", "FWHL", Sizes(s, "FWHL", "No Adapters", o => Pretty(o) + " flex wheel")),
                 }.Concat(sizes.Select(size => Group(s, size + " by hardness", "VXWHEELS",
-                    Vex(s, "VXWHEELS", o => o.StartsWith(size + " Flex") && o.EndsWith(Widest(size)), o => o.Replace(", " + Widest(size), " (full width)")))))
-                 .Append(Group(s, "Flywheel weight", "VXMOTIONPARTS", Vex(s, "VXMOTIONPARTS", o => o == "V5 Flywheel Weight"))));
+                    Vex(s, "VXWHEELS", o => o.StartsWith(size + " Flex") && o.EndsWith(Widest(size)), o => o.Replace(", " + Widest(size), " (full width)"))))));
         }
 
         private static void Electronics() {
             const string s = "Electronics";
+            Add(Group(s, "Motors", "MOTR", Each(s, "MOTR", o => o + " motor")));
+            Add(Group(s, "Brain", "BRAN", new[] { Leaf(s, "Brain", "BRAN") }.Concat(Vex(s, "VXV5ELECTRONICS", o => Contains(o, "Brain Mount")))));
+            Add(Group(s, "Battery", "BTRY", Leaf(s, "Battery", "BTRY"), Leaf(s, "Battery clip", "BTCL")));
+            Add(Leaf(s, "Radio", "RDIO"));
+            Add(Group(s, "Sensors", "SNSR",
+                // V2: potentiometers plug into 3-wire ports, so they're with the 3-wire sensors.
+                Group(s, "V5 sensors", "SNSR", Options1("SNSR").Where(o => o != "Potentiometer" && Options2("SNSR", o).Contains("V5")).Select(o => Leaf(s, o + " sensor", "SNSR", o, "V5"))
+                    .Concat(Vex(s, "VXSENSORS", o => Contains(o, "GPS Sensor", "AI Vision Sensor")))), // V2: AI Vision
+                Group(s, "3-wire sensors", "VXSENSORS",
+                    Options1("SNSR").Where(o => o == "Potentiometer" && Options2("SNSR", o).Contains("V5")).Select(o => Leaf(s, "Potentiometer", "SNSR", o, "V5"))
+                    .Concat(Vex(s, "VXSENSORS", o => Contains(o, "Potentiometer V2")))
+                    .Concat(Options1("SNSR").Where(o => Options2("SNSR", o).Contains("Cortex")).Select(o => Leaf(s, o + " sensor (3-wire)", "SNSR", o, "Cortex")))
+                        .Concat(Vex(s, "VXSENSORS", o => Contains(o, "Accelerometer", "Light Sensor", "Line Tracker V2", "Line Sensor Mounting Bar", "Optical Shaft Encoder",
+                            "Ultrasonic", "Yaw Rate"))))));
+            Add(Group(s, "Switches", "SWCH",
+                Group(s, "Bumper switches", "SWCH", Leaf(s, "Bumper switch (V5)", "SWCH", "Bumper", "V5"), Leaf(s, "Bumper switch (3-wire)", "SWCH", "Bumper", "Cortex")),
+                Group(s, "Limit switches", "SWCH", Leaf(s, "Limit switch", "SWCH", "Limit", "Cortex"))));
+            Add(Group(s, "3-wire expander", "VXSENSORS", Vex(s, "VXSENSORS", o => Contains(o, "3 Wire Expander"))));
             // V2: cables, routed from port to port.
             // (build 73: V5 Smart Cables were taken out; build 116: back, remade from VEX's pictures, with VEX's lengths and
             // the battery cable.)
@@ -371,22 +395,6 @@ namespace Protobot.Interface {
                                   tip = "The V5 battery to the brain's battery port (beside port 21). VEX makes them 180, 300 and 500 mm long: nothing longer, so the battery has to be within reach." },
                 new CatalogNode { section = s, name = "3-wire cable", action = "wire:3W", iconType = "MOTR",
                                   tip = "A brain 3-wire port (A-H) to a sensor, switch or solenoid: click a port, put points where it runs, click where it goes." }));
-            Add(Group(s, "Motors", "MOTR", Each(s, "MOTR", o => o + " motor")));
-            Add(Group(s, "Brain", "BRAN", new[] { Leaf(s, "Brain", "BRAN") }.Concat(Vex(s, "VXV5ELECTRONICS", o => Contains(o, "Brain Mount")))));
-            Add(Leaf(s, "Battery", "BTRY"));
-            Add(Leaf(s, "Radio", "RDIO"));
-            Add(Leaf(s, "Battery clip", "BTCL"));
-            Add(Group(s, "Sensors", "SNSR",
-                Group(s, "V5 sensors", "SNSR", Options1("SNSR").Where(o => Options2("SNSR", o).Contains("V5")).Select(o => Leaf(s, o + " sensor", "SNSR", o, "V5"))
-                    .Concat(Vex(s, "VXSENSORS", o => Contains(o, "GPS Sensor", "AI Vision Sensor", "Potentiometer V2")))), // V2: AI Vision
-                Group(s, "3-wire (legacy) sensors", "VXSENSORS",
-                    Options1("SNSR").Where(o => Options2("SNSR", o).Contains("Cortex")).Select(o => Leaf(s, o + " sensor (3-wire)", "SNSR", o, "Cortex"))
-                        .Concat(Vex(s, "VXSENSORS", o => Contains(o, "Accelerometer", "Light Sensor", "Line Tracker V2", "Line Sensor Mounting Bar", "Optical Shaft Encoder",
-                            "Ultrasonic", "Yaw Rate"))))));
-            Add(Group(s, "Switches", "SWCH",
-                Group(s, "Bumper switches", "SWCH", Leaf(s, "Bumper switch (V5)", "SWCH", "Bumper", "V5"), Leaf(s, "Bumper switch (3-wire)", "SWCH", "Bumper", "Cortex")),
-                Group(s, "Limit switches", "SWCH", Leaf(s, "Limit switch", "SWCH", "Limit", "Cortex"))));
-            Add(Group(s, "3-wire expander", "VXSENSORS", Vex(s, "VXSENSORS", o => Contains(o, "3 Wire Expander"))));
         }
 
         private static void Pneumatics() {
@@ -399,14 +407,14 @@ namespace Protobot.Interface {
                     : Leaf(s, size + " cylinder", "PNMT", size, "Normal", "V5 pneumatic cylinder, " + size + " stroke: right-click it to extend or retract"))));
             Add(Group(s, "Cylinder mounts", "VXPNEUMATICS", Vex(s, "VXPNEUMATICS", o => Contains(o, "Cylinder Mount", "Cylinder Rod Pivot", "Piston Nut"))));
             Add(Group(s, "Reservoirs", "TANK", Leaf(s, "V5 reservoir", "TANK", "V5"), Leaf(s, "Legacy reservoir", "TANK", "Legacy")));
+            Add(Group(s, "Solenoids and controls", "VXPNEUMATICS",
+                Vex(s, "VXPNEUMATICS", o => Contains(o, "Solenoid", "Manifold", "Regulator", "Flow Meter", "On Off Switch"))));
             Add(Group(s, "Tubing & fittings", "VXPNEUMATICS",
                 new CatalogNode { section = s, name = "Tubing (4 mm)", action = "ptube", iconType = "VXPNEUMATICS",
                                   tip = "V5 pneumatic tubing: start at a fitting's end, click to put points where it runs (through holes, round corners), click the fitting it goes to. Or right-click a fitting > Run tubing from here." },
                 Group(s, "Part fittings", "VXPNEUMATICS", Vex(s, "VXPNEUMATICS", o => Contains(o, "Fitting for"))),
                 Group(s, "Tubing fittings", "VXPNEUMATICS", Vex(s, "VXPNEUMATICS", o => Contains(o, "T Fitting", "Tee Fittings", "Elbow Fitting", "Straight Pneumatic Fitting", "Fitting Plug", "Air Flow Valve Fitting"))),
                 Group(s, "Valves", "VXPNEUMATICS", Vex(s, "VXPNEUMATICS", o => Contains(o, "Schrader Valve", "Hand Valve")))));
-            Add(Group(s, "Solenoids and controls", "VXPNEUMATICS",
-                Vex(s, "VXPNEUMATICS", o => Contains(o, "Solenoid", "Manifold", "Regulator", "Flow Meter", "On Off Switch"))));
         }
 
         private static void Field() {
@@ -422,7 +430,7 @@ namespace Protobot.Interface {
             Add(Group(s, "High Stakes (2024-25)", "FELD",
                 Group(s, "Game elements", "RING", Each(s, "RING", o => o + " ring")),
                 Group(s, "Field parts", "FELD", Each(s, "FELD", o => o + " field").Append(Leaf(s, "Stake", "SAKE")))));
-            Add(Group(s, "Spin Up (2022-23)", "DISC", Leaf(s, "Disc", "DISC")));
+            Add(Group(s, "Spin Up (2022-23)", "DISC", Leaf(s, "Spin Up disc (2022-23)", "DISC")));   // V2: a lone group shows as its part: say what game
         }
 
         private static void Custom() {

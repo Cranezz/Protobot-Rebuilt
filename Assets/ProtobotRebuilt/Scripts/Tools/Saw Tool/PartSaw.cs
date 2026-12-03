@@ -221,7 +221,8 @@ namespace Protobot.Tools {
             if (clicked == null)
                 return;
             if (!PartCutting.IsCuttable(clicked)) {
-                feedback.Show(PartCutting.IsElectronic(clicked) ? "Motors and electronics can't be cut (VEX's rules don't allow modifying them)" : "This part can't be cut", FeedbackDisplay.DisplayType.alert);   // V2
+                feedback.Show(PartCutting.IsElectronic(clicked) ? "Motors and electronics can't be cut (VEX's rules don't allow modifying them)"
+                    : PartCutting.HasMovingPieces(clicked) ? "Parts with moving pieces (claws, hinges, joints, cylinders) can't be cut" : "This part can't be cut", FeedbackDisplay.DisplayType.alert);   // V2
                 return;
             }
             if (clicked.transform.parent != null && clicked.transform.parent.GetComponent<Pivot>() != null) {

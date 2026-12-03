@@ -14,7 +14,7 @@ namespace Protobot.Motion {
     public class UniversalJoint : MonoBehaviour {
         public const float MaxBend = 45f;
         private Transform pivot, yoke;
-        private float bend, toward;
+        private float bend, toward, twist;   // V2: twist = the far yoke's turn about its own axis
         private Vector3 crossPoint;
 
         public Transform Yoke => yoke;
@@ -54,7 +54,13 @@ namespace Protobot.Motion {
             yoke.gameObject.AddComponent<SelectAs>().target = gameObject;
         }
 
+        private void OnDestroy() {
+            if (yoke != null) GroupManager.Remove(yoke.gameObject);
+        }
+
         private void Start() {
+            // V2: linked to the part so moving it carries what's in the far yoke (a joint for turning: Linkage.IsPivotLink)
+            if (yoke != null) GroupManager.Link(gameObject, yoke.gameObject);
             // The far shaft hole goes with the far yoke (holes are added after Awake: VexHoleFixes).
             if (yoke != null)
                 foreach (var hole in GetComponentsInChildren<HoleCollider>(true))
@@ -65,8 +71,12 @@ namespace Protobot.Motion {
             var token = Dynamics.Token(gameObject, "uj");
             if (token != null) {
                 var v = token.Split(',');
-                if (v.Length == 2 && float.TryParse(v[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var a)
-                    && float.TryParse(v[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var t)) SetInstant(a, t);
+                if (v.Length >= 2 && float.TryParse(v[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var a)
+                    && float.TryParse(v[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var t)) {
+                    var w = 0f;
+                    if (v.Length >= 3) float.TryParse(v[2], NumberStyles.Float, CultureInfo.InvariantCulture, out w);
+                    SetInstant(a, t, w);
+                }
             }
         }
 
@@ -120,15 +130,56 @@ namespace Protobot.Motion {
             return (Piece(near, " (near)"), Piece(far, " (far)"), cross);
         }
 
-        private void SetInstant(float angle, float direction) {
-            bend = Mathf.Clamp(angle, 0f, MaxBend);
-            toward = ((direction % 360f) + 360f) % 360f;
+        private void SetInstant(float angle, float direction) => SetInstant(angle, direction, twist);
+
+        private static Vector3 AxisFor(float toward) {
             var a = toward * Mathf.Deg2Rad;
             // Turning about an axis across the joint tips the far yoke toward its perpendicular.
-            var axis = new Vector3(Mathf.Sin(a), 0f, -Mathf.Cos(a));
-            if (pivot != null) pivot.localRotation = Quaternion.AngleAxis(bend, axis);
-            Dynamics.SetToken(gameObject, "uj", bend < 0.01f ? null : bend.ToString("0.#", CultureInfo.InvariantCulture) + "," + toward.ToString("0", CultureInfo.InvariantCulture));
+            return new Vector3(Mathf.Sin(a), 0f, -Mathf.Cos(a));
         }
+
+        private void SetInstant(float angle, float direction, float yokeTwist) {
+            bend = Mathf.Clamp(angle, 0f, MaxBend);
+            toward = ((direction % 360f) + 360f) % 360f;
+            twist = Mathf.Repeat(yokeTwist + 180f, 360f) - 180f;
+            if (pivot != null) pivot.localRotation = Quaternion.AngleAxis(bend, AxisFor(toward));
+            if (yoke != null) {
+                var turn = Quaternion.AngleAxis(twist, Vector3.up);
+                yoke.localRotation = turn;
+                yoke.localPosition = turn * -crossPoint;
+            }
+            Save();
+        }
+
+        private void Save() =>
+            Dynamics.SetToken(gameObject, "uj", bend < 0.01f && Mathf.Abs(twist) < 0.05f ? null
+                : bend.ToString("0.##", CultureInfo.InvariantCulture) + "," + toward.ToString("0.#", CultureInfo.InvariantCulture)
+                  + (Mathf.Abs(twist) < 0.05f ? "" : "," + twist.ToString("0.#", CultureInfo.InvariantCulture)));
+
+        /// <summary>V2: after its yokes were turned on their shafts (MotorRunner turns the near yoke with the near shaft
+        /// and sets the far yoke where the far shaft puts it): the cross's bend, its direction and the far yoke's twist
+        /// read back from where the two yokes are, so each end keeps pointing where it was aimed and reopens the same.
+        /// The far yoke stays exactly where it is.</summary>
+        public void Resync(bool save) {
+            if (yoke == null || pivot == null) return;
+            var yokeRotation = yoke.rotation;
+            var yokePosition = yoke.position;
+            var inverse = Quaternion.Inverse(transform.rotation);
+            var far = inverse * (yokeRotation * Vector3.up);   // the far yoke's axis in the part's space
+            var b = Vector3.Angle(Vector3.up, far);
+            var a = b < 0.01f ? toward : Mathf.Atan2(far.z, far.x) * Mathf.Rad2Deg;
+            var p = Quaternion.AngleAxis(b, AxisFor(a));
+            var local = Quaternion.Inverse(p) * inverse * yokeRotation;   // a turn about up
+            var w = Vector3.SignedAngle(Vector3.forward, Vector3.ProjectOnPlane(local * Vector3.forward, Vector3.up), Vector3.up);
+            bend = b;
+            toward = ((a % 360f) + 360f) % 360f;
+            twist = w;
+            pivot.localRotation = p;
+            yoke.SetPositionAndRotation(yokePosition, yokeRotation);
+            if (save) Save();
+        }
+
+        public IElement Element() => new BendElement(this, bend, toward, twist);
 
         // ------------------------------------------------------------------ bending it by hand
 
@@ -149,7 +200,7 @@ namespace Protobot.Motion {
                     foreach (var part in rotor.parts) found.Add(part);
             riders = found.Where(o => o != null && o.GetComponent<SavedObject>() != null && !o.transform.IsChildOf(transform)).Distinct().ToList();
             before = riders.Select(r => (IElement)new ObjectElement(r)).ToList();
-            before.Add(new BendElement(this, bend, toward));
+            before.Add(Element());
             startBend = bend;
             startToward = toward;
             return true;
@@ -169,17 +220,93 @@ namespace Protobot.Motion {
             if (Mathf.Abs(bend - startBend) > 0.01f || Mathf.Abs(toward - startToward) > 0.01f) {
                 StateSystem.AddElements(before);
                 var after = riders.Select(r => (IElement)new ObjectElement(r)).ToList();
-                after.Add(new BendElement(this, bend, toward));
+                after.Add(Element());
                 StateSystem.AddState(new State(after));
             }
             riders = null;
         }
 
+        // ------------------------------------------------------------------ aiming an end (JointAim's handles)
+
+        /// <summary>Where each end points from the cross (world): near = the part's own yoke, far = the far yoke.</summary>
+        public Vector3 NearOut => -transform.up;
+        public Vector3 FarOut => yoke != null ? yoke.rotation * Vector3.up : transform.up;
+
+        private bool aimFar;
+        private List<GameObject> aimMoving;
+        private List<IElement> aimBefore;
+
+        /// <summary>V2 (the user's ask: point each end where it should go, and it stays there while turning): starts
+        /// aiming one end; false (and says why) when that end can't move.</summary>
+        public bool BeginAim(bool far) {
+            if (yoke == null) return false;
+            var start = far ? yoke.gameObject : gameObject;
+            var other = far ? gameObject : yoke.gameObject;
+            var found = Dynamics.Fastened(new[] { start }, new[] { other }, null, out var frame);
+            if (frame) {
+                Interface.Interface.Say("Can't aim it: what's on that end is also fastened to the other end", false);
+                Audio.Sounds.Play(Audio.Sounds.Error);
+                return false;
+            }
+            foreach (var rotor in GearTrain.Rotors())
+                if (rotor.parts.Contains(start)) {
+                    if (rotor.bearings.Count > 0 || rotor.motors.Count > 0) {
+                        Interface.Interface.Say("Can't aim that end: its shaft turns in bearings (aim the other end)", false);
+                        Audio.Sounds.Play(Audio.Sounds.Error);
+                        return false;
+                    }
+                    foreach (var part in rotor.parts) found.Add(part);
+                }
+            found.Remove(other);
+            aimFar = far;
+            aimMoving = found.Where(o => o != null && (o == gameObject || o == yoke.gameObject || (o.GetComponent<SavedObject>() != null && !o.transform.IsChildOf(transform)))).Distinct().ToList();
+            if (!far && !aimMoving.Contains(gameObject)) aimMoving.Add(gameObject);
+            aimBefore = aimMoving.Select(o => (IElement)new ObjectElement(o)).ToList();
+            aimBefore.Add(Element());
+            return true;
+        }
+
+        /// <summary>Turns the end being aimed toward `direction` (world), at most MaxBend from the other end's line.</summary>
+        public void AimTo(Vector3 direction) {
+            if (aimMoving == null || direction.sqrMagnitude < 1e-8f) return;
+            direction.Normalize();
+            var c = Cross;
+            if (aimFar) {
+                // bend = the far axis from the part's up
+                var want = Vector3.RotateTowards(transform.up, direction, MaxBend * Mathf.Deg2Rad, 0f);
+                var q = Quaternion.FromToRotation(FarOut, want);
+                foreach (var o in aimMoving)
+                    if (o != null && o != gameObject) o.transform.SetPositionAndRotation(c + q * (o.transform.position - c), q * o.transform.rotation);
+            }
+            else {
+                // the near end points down the part (-up); its up stays within MaxBend of the far axis
+                var far = FarOut;
+                var up = Vector3.RotateTowards(far, -direction, MaxBend * Mathf.Deg2Rad, 0f);
+                var q = Quaternion.FromToRotation(transform.up, up);
+                var yokePosition = yoke.position;
+                var yokeRotation = yoke.rotation;
+                foreach (var o in aimMoving)
+                    if (o != null && o != yoke.gameObject) o.transform.SetPositionAndRotation(c + q * (o.transform.position - c), q * o.transform.rotation);
+                yoke.SetPositionAndRotation(yokePosition, yokeRotation);
+            }
+            Resync(false);
+        }
+
+        public void EndAim() {
+            if (aimMoving == null) return;
+            Resync(true);
+            StateSystem.AddElements(aimBefore);
+            var after = aimMoving.Where(o => o != null).Select(o => (IElement)new ObjectElement(o)).ToList();
+            after.Add(Element());
+            StateSystem.AddState(new State(after));
+            aimMoving = null;
+        }
+
         private class BendElement : IElement {
             private readonly UniversalJoint joint;
-            private readonly float bend, toward;
-            public BendElement(UniversalJoint joint, float bend, float toward) { this.joint = joint; this.bend = bend; this.toward = toward; }
-            public void Load() { if (joint != null) joint.SetInstant(bend, toward); }
+            private readonly float bend, toward, twist;
+            public BendElement(UniversalJoint joint, float bend, float toward, float twist) { this.joint = joint; this.bend = bend; this.toward = toward; this.twist = twist; }
+            public void Load() { if (joint != null) joint.SetInstant(bend, toward, twist); }
         }
 
         public static void Edit(UniversalJoint joint) {

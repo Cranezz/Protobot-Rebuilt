@@ -107,14 +107,17 @@ namespace Protobot.Motion {
         public static Differential CaseOf(Rotor rotor) => rotor?.differentials.FirstOrDefault(d => d.caseRotor == rotor);
 
         // A system that could hold still: it has motors (stopped ones hold), can't turn, or has a grounded part.
-        private static bool Held(DriveSystem system) =>
-            system == null || system.Motors.Any() || system.jammed || system.backdriven
+        // V2: a motor holds its system when a motor drives the run; turned by hand, motors in the build turn along.
+        private static bool Held(DriveSystem system, bool byHand) =>
+            system == null || (!byHand && system.Motors.Any()) || system.jammed || system.backdriven
             || system.rotors.SelectMany(r => r.parts).Any(p => p != null && Linkage.IsGrounded(p));
 
         /// <summary>MotorRunner: the systems a run turns through differentials, each with its turn per turn of the rotor
         /// of this system that's in the differential.</summary>
-        public static void Couple(MotorRunner.Run run, DriveSystem system, List<Rotor> all, HashSet<Rotor> seen,
-                                  System.Func<DriveSystem, HashSet<Rotor>, MotorRunner.Run> begin) {
+        /// <returns>why it can't turn (a side turned with the case and the other side both held), else null</returns>
+        public static string Couple(MotorRunner.Run run, DriveSystem system, List<Rotor> all, HashSet<Rotor> seen,
+                                    System.Func<DriveSystem, HashSet<Rotor>, MotorRunner.Run> begin) {
+            var byHand = run.starter == null;
             foreach (var d in system.differentials) {
                 if (d.Locked) continue;   // (one shaft through both sides: the case turns with it, in the system)
                 var rotors = new[] { d.caseRotor, d.sideA, d.sideB };
@@ -126,17 +129,17 @@ namespace Protobot.Motion {
                 float k(Rotor r, float u) => u * d.Sign(r) * d.Sign(mine);   // r's own turn per own turn of `mine`
                 var turns = new Dictionary<Rotor, float>();
                 if (mine == d.caseRotor) {
-                    var heldA = d.sideA == null || !systems.ContainsKey(d.sideA) || Held(systems[d.sideA]);
-                    var heldB = d.sideB == null || !systems.ContainsKey(d.sideB) || Held(systems[d.sideB]);
-                    if (heldA && heldB) continue;
+                    var heldA = d.sideA == null || !systems.ContainsKey(d.sideA) || Held(systems[d.sideA], byHand);
+                    var heldB = d.sideB == null || !systems.ContainsKey(d.sideB) || Held(systems[d.sideB], byHand);
+                    if (heldA && heldB) return "both of the differential's sides are held";
                     if (!heldA) turns[d.sideA] = heldB ? 2f : 1f;
                     if (!heldB) turns[d.sideB] = heldA ? 2f : 1f;
                 }
                 else {
                     var other = mine == d.sideA ? d.sideB : d.sideA;
-                    var caseHeld = !systems.ContainsKey(d.caseRotor) || Held(systems[d.caseRotor]);
-                    var otherHeld = other == null || !systems.ContainsKey(other) || Held(systems[other]);
-                    if (caseHeld && otherHeld) continue;
+                    var caseHeld = !systems.ContainsKey(d.caseRotor) || Held(systems[d.caseRotor], byHand);
+                    var otherHeld = other == null || !systems.ContainsKey(other) || Held(systems[other], byHand);
+                    if (caseHeld && otherHeld) return "the differential's case and other side are both held";
                     if (otherHeld) turns[d.caseRotor] = 0.5f;
                     else turns[other] = -1f;   // (the case held, or both free: the case stays, the other side turns back)
                 }
@@ -146,6 +149,7 @@ namespace Protobot.Motion {
                     if (sub != null) run.coupled.Add((sub, mine, k(rotor, u), null));
                 }
             }
+            return null;
         }
     }
 }

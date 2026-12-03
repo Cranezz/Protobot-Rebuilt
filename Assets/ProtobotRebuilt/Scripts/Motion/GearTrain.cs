@@ -110,6 +110,13 @@ namespace Protobot.Motion {
                     Fill(rotor, holes, motors);
                     rotors.Add(rotor);
                 }
+            // V2 (build 133): VEX's 6" capped shaft is a 1/8" shaft too (its model isn't the original's scaled shaft,
+            // so it has no Shaft component): a rotor along its length.
+            foreach (var saved in Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None))
+                if (saved.id != null && saved.id.Contains("Capped Shaft") && !saved.gameObject.IsDeleted() && MeasureCapped(saved.gameObject, out var capped)) {
+                    Fill(capped, holes, motors);
+                    rotors.Add(capped);
+                }
             // A wheel, gear or sprocket spinning on a screw (Linkage.SpinsOn: a screw joint, as teams build drive
             // wheels and idlers) is a rotor of its own: it and what's screwed to it turn about the screw, which stays
             // with the frame.
@@ -143,6 +150,22 @@ namespace Protobot.Motion {
                 shaft = shaft.gameObject, start = a, axis = (b - a).normalized, low = 0f, high = (b - a).magnitude,
                 width = Mathf.Min(t.TransformVector(Vector3.right * bounds.size.x).magnitude, t.TransformVector(Vector3.up * bounds.size.y).magnitude)
             };
+            return true;
+        }
+
+        // V2 (build 133): a capped shaft along its mesh's longest side, through the middle of its other two.
+        private static bool MeasureCapped(GameObject part, out Rotor rotor) {
+            rotor = null;
+            if (!part.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) return false;
+            var bounds = filter.sharedMesh.bounds;
+            var size = bounds.size;
+            var along = size.x >= size.y && size.x >= size.z ? Vector3.right : size.y >= size.z ? Vector3.up : Vector3.forward;
+            var half = Vector3.Scale(along, bounds.extents);
+            var t = part.transform;
+            var a = t.TransformPoint(bounds.center - half);
+            var b = t.TransformPoint(bounds.center + half);
+            if ((b - a).sqrMagnitude < 1e-6f) return false;
+            rotor = new Rotor { shaft = part, start = a, axis = (b - a).normalized, low = 0f, high = (b - a).magnitude, width = 0.125f };
             return true;
         }
 
@@ -210,7 +233,10 @@ namespace Protobot.Motion {
                 var size = Mathf.Max(hole.transform.lossyScale.x, hole.transform.lossyScale.y);
                 var isSquare = hole.TryGetComponent(out MeshCollider mesh) && square != null && mesh.sharedMesh == square;
                 // Wheels, gears and sprockets with a bigger hole than the shaft are held on it by an insert.
-                if (hole.holeType == HoleCollider.HoleType.Clamp || (isSquare && size <= rotor.width + 0.035f) || TurnsWithShaft(part)) {
+                // V2 (build 133): a square hole smaller than the shaft (a 1/4" HS shaft through a plate's 0.182" hole)
+                // has been drilled out round for it: the shaft turns in it. It was taken as locked: every HS shaft
+                // through a plate locked the plate on and the system was "jammed".
+                if (hole.holeType == HoleCollider.HoleType.Clamp || (isSquare && size <= rotor.width + 0.035f && size >= rotor.width - 0.03f) || TurnsWithShaft(part)) {
                     locked.Add(part);
                     turnsIn.Remove(part);
                     rotor.bearings.RemoveAll(b => b.part == part);

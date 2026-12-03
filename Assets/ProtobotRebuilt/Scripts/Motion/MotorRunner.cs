@@ -33,6 +33,8 @@ namespace Protobot.Motion {
             // V2 (build 128): other systems it turns some of the time (a slip gear's while its teeth are in mesh) or by a
             // rule (a differential's sides): each turned by `k` x the turn of `from` while `engaged`.
             public readonly List<(Run sub, Rotor from, float k, System.Func<bool> engaged)> coupled = new();
+            // V2: universal joints it turns: each end keeps pointing where it was aimed (UniversalJoint.Resync)
+            public readonly List<UniversalJoint> joints = new();
         }
 
         /// <summary>V2: starts turning a system by hand or by motor (null and why when it can't). The motor runs and
@@ -67,6 +69,10 @@ namespace Protobot.Motion {
                              .Concat(system.sliders.SelectMany(sl => sl.parts)).Where(p => p != null).Distinct().ToList();
             run.parts = moved;
             run.before = moved.Select(p => (IElement)new ObjectElement(p)).ToList();
+            foreach (var joint in moved.Select(p => p.GetComponentInParent<UniversalJoint>()).Where(j => j != null && j.enabled).Distinct()) {
+                run.joints.Add(joint);
+                run.before.Add(joint.Element());
+            }
             foreach (var (chain, _, _) in system.chains) run.before.Add(new ChainLoop.PhaseElement(chain));
             // V2 (build 88): winches: a string with an end wound on a part that turns winds on or off as it turns.
             foreach (var line in StringLine.All) {
@@ -92,7 +98,8 @@ namespace Protobot.Motion {
                 var (a, b) = (mine, other);
                 run.coupled.Add((sub, mine.rotor, ratio, () => SlipGears.InMesh(a, b)));
             }
-            Differentials.Couple(run, system, all, seen, (sys, s) => Begin(sys, null, out _, s));
+            refusal = Differentials.Couple(run, system, all, seen, (sys, s) => Begin(sys, null, out _, s));
+            if (refusal != null) return null;
             foreach (var (sub, _, _, _) in run.coupled) {
                 foreach (var p in sub.parts) if (!run.parts.Contains(p)) run.parts.Add(p);
                 run.before.AddRange(sub.before);
@@ -150,6 +157,7 @@ namespace Protobot.Motion {
             }
             foreach (var (t, position, rotation, _) in moves.OrderBy(m => m.depth))
                 if (t != null) t.SetPositionAndRotation(position, rotation);
+            foreach (var joint in run.joints) if (joint != null) joint.Resync(false);
             foreach (var (chain, rotor, inchesPerRadian) in system.chains)
                 if (chain != null) chain.Advance(degrees * system.ratio[rotor] * Mathf.Deg2Rad * inchesPerRadian);
             foreach (var (rotor, leader, body, pin) in run.hanging) {
@@ -360,6 +368,11 @@ namespace Protobot.Motion {
             if (turns < 0.001f) return;
             StateSystem.AddElements(run.before);
             var after = run.parts.Where(o => o != null).Select(o => (IElement)new ObjectElement(o)).ToList();
+            foreach (var joint in run.joints)
+                if (joint != null) {
+                    joint.Resync(true);
+                    after.Add(joint.Element());
+                }
             // V2 (build 128): and the chains and strings of the systems it turned along
             var runs = new List<Run> { run };
             for (var i = 0; i < runs.Count; i++) runs.AddRange(runs[i].coupled.Select(c => c.sub));

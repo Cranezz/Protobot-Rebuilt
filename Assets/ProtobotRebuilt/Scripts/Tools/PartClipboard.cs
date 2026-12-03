@@ -25,6 +25,8 @@ namespace Protobot.Tools {
         private static Quaternion copiedTurn = Quaternion.identity;
         private static Mesh groupMesh;     // the group in the anchor's frame (the placing ghost)
         private static bool pasting;
+        /// <summary>V2: a paste is placing (a pasted claw brings its copied hardware, not new: ClawHardware).</summary>
+        public static bool Pasting => pasting;
 
         public static bool HasCopy => !string.IsNullOrEmpty(anchor.id);
         /// <summary>How many parts the last copy holds (the part and what's screwed to it).</summary>

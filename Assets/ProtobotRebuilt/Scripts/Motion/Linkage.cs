@@ -34,11 +34,18 @@ namespace Protobot.Motion {
             return null;
         }
 
+        /// <summary>V2: a part and the piece of it that turns on a pin (a hinge's top leaf, a universal joint's far
+        /// yoke): linked in GroupManager so the whole thing moves together, but a joint for everything that turns.</summary>
+        public static bool IsPivotLink(GameObject part, GameObject piece) =>
+            (part.TryGetComponent(out HingePart hinge) && hinge.Leaf != null && hinge.Leaf.gameObject == piece)
+            || (part.TryGetComponent(out UniversalJoint uj) && uj.Yoke != null && uj.Yoke.gameObject == piece);
+
         /// <summary>Whether fastening goes from <paramref name="a"/> to its neighbour <paramref name="b"/> (not across a joint).</summary>
         public static bool Fastens(GameObject a, GameObject b) {
             // A chain doesn't fasten its sprockets together: it turns them.
             if (a.GetComponent<ChainLoop>() != null || b.GetComponent<ChainLoop>() != null) return false;
             if (SpinsOn(a, b) || SpinsOn(b, a)) return false;
+            if (IsPivotLink(a, b) || IsPivotLink(b, a)) return false;   // V2: a hinge's leaf, a universal joint's far yoke
             if (IsJoint(a)) return Threaded(a).Contains(b) || HeadPart(a) == b;
             if (IsJoint(b)) return Threaded(b).Contains(a) || HeadPart(b) == a;
             return true;

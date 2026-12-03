@@ -490,6 +490,25 @@ namespace Protobot.Motion {
             return copy;
         }
 
+        /// <summary>V2: where a follower's line (through `linePoint`, going `outward` from the cam) meets a cam now, for
+        /// a roller of the gear kit's size (world). False when the line misses the cam.</summary>
+        public static bool CamSurface(GameObject cam, Vector3 linePoint, Vector3 outward, out Vector3 contact) {
+            contact = Vector3.zero;
+            var profile = Kind(cam) == KitKind.Cam ? Profile(cam) : null;
+            if (profile == null) return false;
+            var cs = Measure(cam);
+            var camCenter = WorldCenter(cam, cs);
+            var camAxis = cam.transform.TransformDirection(cs.axis).normalized;
+            outward = Vector3.ProjectOnPlane(outward, camAxis).normalized;
+            var onAxis = camCenter + camAxis * Vector3.Dot(linePoint - camCenter, camAxis);
+            var side = Vector3.ProjectOnPlane(Vector3.ProjectOnPlane(linePoint - onAxis, camAxis), outward);
+            var lateral = Vector3.Dot(side, Vector3.Cross(camAxis, outward).normalized);
+            var reach = profile.Reach(outward, lateral, 0.15f);
+            if (reach <= 0f) return false;
+            contact = onAxis + side + outward * reach;
+            return true;
+        }
+
         /// <summary>Where a follower's line meets its cam now (inches out from the cam's axis).</summary>
         public static float CamReach(Slider s) => s.cam != null && s.cam.cam != null ? s.cam.Reach(s.axis, s.lateral, s.tip) : 0f;
 

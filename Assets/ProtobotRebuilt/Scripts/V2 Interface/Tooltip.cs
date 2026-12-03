@@ -26,7 +26,8 @@ namespace Protobot.Interface {
             panel.Place(Vector2.zero, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(240f, 60f));
             panel.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;  // the fill
             Ui.Column(panel, 3f, new RectOffset(10, 10, 8, 8));
-            panel.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            // V2: sized from its text in LateUpdate (a ContentSizeFitter read the rounded sprite's 66 px as the least
+            // height, and the width was a fixed 240: "Bend" sat in a big empty box)
 
             var header = Ui.Rect("Header", panel);
             Ui.Row(header, 8f);
@@ -70,8 +71,11 @@ namespace Protobot.Interface {
                 return;
 
             title.text = source.title;
-            foreach (Transform child in keyHolder)
+            for (var i = keyHolder.childCount - 1; i >= 0; i--) {
+                var child = keyHolder.GetChild(i);
+                child.SetParent(null, false);
                 Destroy(child.gameObject);
+            }
             if (!string.IsNullOrEmpty(source.shortcut))
                 Ui.Key(keyHolder, source.shortcut);
             description.text = source.description ?? "";
@@ -81,6 +85,15 @@ namespace Protobot.Interface {
 
             // Below the element when it's in the top bar, else beside it (to its right, or its left when there's
             // no room); kept on the screen.
+            LayoutRebuilder.ForceRebuildLayoutImmediate(keyHolder);
+            var keysWidth = keyHolder.childCount > 0 ? LayoutUtility.GetPreferredWidth(keyHolder) + 8f : 0f;
+            var width = Mathf.Clamp(title.GetPreferredValues(title.text).x + keysWidth + 22f, 48f, 320f);
+            var height = 16f + 20f;
+            if (description.gameObject.activeSelf) {
+                width = Mathf.Max(width, Mathf.Min(description.GetPreferredValues(description.text).x + 22f, 300f));
+                height += 3f + description.GetPreferredValues(description.text, width - 20f, 0f).y;
+            }
+            panel.sizeDelta = new Vector2(width, height);
             LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
             var target = (RectTransform)source.transform;
             var corners = new Vector3[4];

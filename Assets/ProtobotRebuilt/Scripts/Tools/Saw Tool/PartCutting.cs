@@ -18,6 +18,7 @@ namespace Protobot.Tools {
             if (!part.TryGetComponent(out SavedObject saved) || string.IsNullOrEmpty(saved.id))
                 return false;
             if (IsElectronic(part)) return false;   // V2
+            if (HasMovingPieces(part)) return false;   // V2
             var filter = part.GetComponent<MeshFilter>();
             return filter != null && filter.sharedMesh != null && filter.sharedMesh.isReadable;
         }
@@ -30,6 +31,13 @@ namespace Protobot.Tools {
             return Devices.V5Brain.KindOf(part) != null || id.StartsWith("BRAN") || id.StartsWith("BATT") || id.StartsWith("VXV5ELECTRONICS-")
                    || id.StartsWith("VXSENSORS-") || id.StartsWith("CTRL");
         }
+
+        /// <summary>V2 (the user found cutting a claw made copies of its pieces and cut nothing): parts made of pieces that
+        /// move (the claw's fingers, a hinge's leaf, a universal joint's yoke, a cylinder's rod) can't be cut: the cut
+        /// mesh would be the part's core alone and the pieces copied with each half.</summary>
+        public static bool HasMovingPieces(GameObject part) =>
+            part.GetComponent<Motion.ClawMotion>() != null || part.GetComponent<Motion.HingePart>() != null
+            || part.GetComponent<Motion.UniversalJoint>() != null || part.GetComponent<Motion.PneumaticCylinder>() != null;
 
         /// <summary>
         /// Keeps the side of the part the normal points to (part space). False, and nothing changed, if nothing

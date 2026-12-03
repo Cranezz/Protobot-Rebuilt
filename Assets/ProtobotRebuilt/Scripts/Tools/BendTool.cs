@@ -107,6 +107,7 @@ namespace Protobot.Tools {
                 PartBend.Show(part, PartBend.SavedBends(part));
             }
             plan = null;
+            previewWanted = false;
             Motion.Highlights.Clear(HighlightOwner);
             var had = part != null;
             part = null;
@@ -117,7 +118,20 @@ namespace Protobot.Tools {
         }
 
         // The preview: the part bent as set, and the side that moves (with what's fastened to it) moved to match.
-        private void Preview() {
+        // V2 (bending got laggy with several bends): a preview asked for is made once, at the end of the frame (a drag
+        // asked several times a frame), without cooking the collider; the bend applied or left gets a full Show.
+        private bool previewWanted;
+        private PartBend.Plan highlighted;
+
+        private void Preview() => previewWanted = true;
+
+        private void LateUpdate() {
+            if (!previewWanted) return;
+            previewWanted = false;
+            PreviewNow();
+        }
+
+        private void PreviewNow() {
             if (part == null) return;
             var saved = PartBend.SavedBends(part);
             var bends = new List<PartBend.Bend>(saved);
@@ -128,8 +142,11 @@ namespace Protobot.Tools {
             }
             PartBend.Pause(plan);
             PartBend.Pose(plan, saved, bends);
-            PartBend.Show(part, bends);
-            Motion.Highlights.Set(HighlightOwner, plan.movers, MovingColor, true);
+            PartBend.Show(part, bends, Mathf.Abs(angle) > 0.01f);
+            if (highlighted != plan) {
+                highlighted = plan;
+                Motion.Highlights.Set(HighlightOwner, plan.movers, MovingColor, true);
+            }
         }
 
         private void Apply() {
