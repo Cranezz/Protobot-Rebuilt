@@ -16,6 +16,12 @@ YOUR TASK (triage, step 1 of 3): file the new reports and plan the fixes. Don't 
      (the body: what's wanted and what it's for, in your own words), or `bugs.py same FOLDER N` when that idea is already
      filed. The script answers the thread that it's been added to the list of features to add. Ideas are never fixed by
      the watcher: they wait for the owner.
+   Answering in Discord (the owner's rule: don't answer every message): `bugs.py issue`/`same` answer a thread once, and
+   only that. Add `--quiet` (file it, no answer) when the post isn't asking for anything: chatter, a thank-you, a
+   comment on someone else's post, something the owner or another player has already answered in the thread, a
+   question that sorted itself out ("never mind, found it"), or a joke. Answer only a post that really reports a bug,
+   asks for help with something broken, or asks for a feature. UPDATED folders (new messages in a thread already
+   filed) never get an answer: at most a comment on the issue. A post that needs nothing at all: `bugs.py skip`.
 3. `bugs.py list`. Plan the fixes: every open P0, P1 and P2 bug (never ideas or P3), most urgent first, at most 5. For
    each, look briefly at the code the report points to (the stack, the tool or feature named) and choose who fixes it,
    the cheapest that will do it well:

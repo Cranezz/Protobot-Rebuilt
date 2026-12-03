@@ -4,7 +4,9 @@ Bug reports reach Discord two ways: the app's **Report a bug** (Cloud Code `Send
 staff channel #app-bug-reports) and posts in the public **#bugs** forum. The watcher also reads the **#help** forum (a
 question that shows a bug is filed as one; plain how-to questions are left for the owner) and the **#ideas** forum
 (feature requests: filed as "idea" issues, P3, and the thread is told it's been added to the list of features to add;
-the watcher never builds them). `bugs.py` turns them into GitHub issues with a
+the watcher never builds them). It answers a thread only when the post asks for something (a bug, help with something
+broken, a feature), once per thread; chatter, thanks and questions already answered are filed quietly (`--quiet`) or
+skipped. `bugs.py` turns them into GitHub issues with a
 priority, and a scheduled task ("Protobot bug fixes", daily) works through them: it files new reports, fixes the most
 urgent bugs, releases a bug-fix build and closes the issues.
 

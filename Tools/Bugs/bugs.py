@@ -12,6 +12,7 @@ which version), never the player's name, id, own words or files.
                                               opens the issue, links it to the report, tells the forum thread
   python -I Tools/Bugs/bugs.py same FOLDER ISSUE --body-file FILE
                                               a report of a known issue: adds a comment to it and links it
+  (issue/same answer the thread once (never twice in one thread); --quiet files it without answering at all)
   python -I Tools/Bugs/bugs.py skip FOLDER --why "..."      not a bug (spam, a question): marked done, no issue
   python -I Tools/Bugs/bugs.py list           open bugs and ideas, most urgent first (P0 oldest first)
   python -I Tools/Bugs/bugs.py fixed ISSUE --build N [--note "..."]
@@ -225,8 +226,26 @@ def set_meta(folder, **changes):
     json.dump(m, open(os.path.join(folder, "meta.json"), "w", encoding="utf-8"), indent=1)
 
 
-def tell_thread(meta, text):
+QUIET = False   # --quiet: file it without answering the thread (set by main)
+
+
+def bot_already_answered(thread):
+    """Whether Proto Bot has already posted in this thread (it answers a thread once; the fixed note is the exception)."""
+    try:
+        me = D.call("GET", "/users/@me")["id"]
+        return any(m["author"].get("id") == me for m in D.call("GET", f"/channels/{thread}/messages?limit=100"))
+    except Exception:
+        return False
+
+
+def tell_thread(meta, text, final=False):
+    if QUIET and not final:
+        print("(quiet: no answer in the thread)")
+        return
     if meta.get("source") == "discord" and meta.get("thread"):
+        if not final and bot_already_answered(meta["thread"]):
+            print("(already answered in that thread: no second answer)")
+            return
         try:
             D.call("POST", f"/channels/{meta['thread']}/messages", {"content": text, "allowed_mentions": {"parse": []}})
         except Exception as e:  # a closed/locked thread: the issue still stands
@@ -329,7 +348,8 @@ def fixed(number, build, note):
             set_meta(folder, status="fixed", fixed_in=build)
             if meta.get("source") == "discord":
                 tell_thread(meta, f"Added in build {build}! Protobot updates itself (Help > Check for updates). Thanks for the idea."
-                            if idea else f"Fixed in build {build}! Protobot updates itself (Help > Check for updates). Thanks for reporting it.")
+                            if idea else f"Fixed in build {build}! Protobot updates itself (Help > Check for updates). Thanks for reporting it.",
+                            final=True)
     print("closed", number)
 
 
@@ -339,6 +359,8 @@ def main():
         sys.exit(__doc__)
     opt = lambda name, default=None: a[a.index(name) + 1] if name in a else default
     cmd = a[0]
+    global QUIET
+    QUIET = "--quiet" in a
     if cmd == "fetch":
         fetch()
     elif cmd == "labels":
