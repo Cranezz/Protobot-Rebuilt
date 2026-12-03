@@ -2232,3 +2232,9 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   Transform Global mode snaps the gizmo's point onto the world grid (`TransformGizmo.SnapToGrid`, `PositionTool.global`;
   Local keeps steps from the start, #9). Test `cs/t_fix130.cs` (saw DEG / bt / snap). Release lesson: new sample builds
   must be copied into the build folder's Sample Builds by hand before `vpk pack` (130 was repacked for them).
+- Build 131 (2026-12-02, the owner's ask: most players were guests): `Online/AccountAsk` is a pop-up (a `Dialog`: "Make a
+  free account", Not now / Make an account -> `OnlineLaunch.CloseLaunchWindow` + `OnlineWindow.OpenProfile`) after 10
+  minutes of focused use (`After` 600 s), on every launch, once per launch, for guests only; it waits while a game runs,
+  an online match, another Dialog/Popup, the sketcher, the Multiplayer screen, placing, typing or a mouse button is down.
+  It was a Notices card after 3 min, once a week. The owner asked for the release notes not to mention it ("Bug fixes").
+  Test `cs/t_accountask.cs` (state / ask / make / notnow; `After` set by reflection for the automatic path).

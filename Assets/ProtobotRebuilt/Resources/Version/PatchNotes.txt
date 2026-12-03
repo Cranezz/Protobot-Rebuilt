@@ -1,3 +1,9 @@
+# Protobot Rebuilt V2, v2.0 Beta 2 (build 131)
+
+**Bug fixes.**
+
+- Small fixes and improvements.
+
 # Protobot Rebuilt V2, v2.0 Beta 2 (build 130)
 
 **Mechanisms teams asked for: standoff winches, ratchets, mecanum strafing, slip gears, differentials, pneumatic shifting, and a collision check. Plus fixes for Build together, the saw and Global snapping.**
