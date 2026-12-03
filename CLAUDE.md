@@ -2304,3 +2304,10 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   (same model, 0.2"/turn): listed once as "Lead screw segment"; the worm (0.126"/turn) meshes with the worm wheel. Parts
   list: opening/closing a family keeps its row where it was (`PartsBrowser.ToggleOpen`). Claw: first one placed 0.42 ->
   0.19 s (`ClawMotion.FingerHoles` skips pieces whose bounds are too far).
+
+- Cloud Code (2026-12-03): its JavaScript has no `URL` class: `new URL(next...)` threw as soon as a private custom list
+  passed one page (20 items), which froze the Discord "Players online" channel and #player-stats from 2026-12-01 (the
+  21st player). Read a next link's token with `AfterOf` (a regex; Presence.js, DiscordStats.js, DeleteMyData.js).
+  Presence keeps a count failure in presence-stats/"error" (Cloud Code's log has no admin API here); `cs/_admget.cs`
+  (Temp/admget.txt "GET|POST path[|json]", {p}/{e}) reads/writes admin APIs, `cs/_prespages.cs` pages "presence".
+  Released as build 134 (v2.0.0-beta.2.134, Windows + Mac) the same day.

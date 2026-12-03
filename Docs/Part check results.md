@@ -1,20 +1,20 @@
 # Part check results
 
-Made by `PartChecker` (Tools > Protobot > Check Every Part) on 2026-12-03 02:22, build 133. What each kind of part must do: `Docs/Part standards.md`.
+Made by `PartChecker` (Tools > Protobot > Check Every Part) on 2026-12-03 07:49, build 134. What each kind of part must do: `Docs/Part standards.md`.
 
 | | |
 |---|---|
 | Parts checked | 710 (672 made and measured) |
-| Pass | 528 |
-| Warnings only | 93 |
+| Pass | 536 |
+| Warnings only | 85 |
 | Problems in listed parts | 0 |
 | Problems in parts not listed | 89 (only old builds or other parts' pieces use them) |
 | Not supported yet | 3 |
 | Not in the parts list (no reason) | 0 |
 | Left out on purpose | 359 |
 | No price | 187 listed parts |
-| Slowest to make | TANK-V5 1018 ms, VXPNEUMATICS-V5 Pneumatic Air Reservoir 827 ms, VXPNEUMATICS-Legacy Pneumatic Air Reservoir 707 ms |
-| Check took | 26 s |
+| Slowest to make | BSPT 14 ms, VXANGLESTOCK-3x3 Steel Angle (35) 10 ms, VXMOTIONPARTS-V5 Claw 8 ms |
+| Check took | 1 s |
 
 ## Problems in parts not in the list
 
@@ -124,7 +124,6 @@ Players can't place these (each has its reason in Every part below); old builds 
 
 | Part | Role | Warning |
 |---|---|---|
-| ANGL-3x3-5 | Structure | slow to make: 363 ms |
 | BSPT | Structure | 532 holes (a lot to check each frame a screw is near) |
 | VXHIGHSTRENGTHSH-24" HS Shaft | Shaft | doesn't act as a shaft (parts won't join on it) |
 | VXSHAFTPARTS-12" Shaft | Shaft | doesn't act as a shaft (parts won't join on it) |
@@ -207,14 +206,6 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXSENSORS-V5 Bumper Switch | Sensor | not a device: no readings in the Devices window or robot code |
 | VXSENSORS-Yaw Rate Gyroscope Sensor | Sensor | no port found for its cable (plugs into the spot clicked) |
 | VXV5ELECTRONICS-V5 3 Wire Expander | Sensor | no port found for its cable (plugs into the spot clicked) |
-| PNMT-25mm-Normal | Pneumatic | slow to make: 192 ms |
-| PNMT-50mm-Normal | Pneumatic | slow to make: 188 ms |
-| PNMT-75mm-Normal | Pneumatic | slow to make: 231 ms |
-| TANK-Legacy | Pneumatic | slow to make: 702 ms |
-| TANK-V5 | Pneumatic | slow to make: 1018 ms |
-| VXPNEUMATICS-Legacy Pneumatic Air Reservoir | Pneumatic | slow to make: 707 ms |
-| VXPNEUMATICS-V5 Pneumatic Air Reservoir | Pneumatic | slow to make: 827 ms |
-| VXMOTIONPARTS-V5 Claw | Moving | slow to make: 428 ms |
 | VXMOTIONPARTS-V5 Claw | Moving | a heavy model: 359,780 triangles |
 | OVFL-Match | GameElement | a heavy model: 324,116 triangles |
 | OVGL-Tall | GameElement | a heavy model: 264,458 triangles |
@@ -229,21 +220,21 @@ Players can't place these (each has its reason in Every part below); old builds 
 
 | Part | Result | In the list | Holes | Triangles | Weight | Made in |
 |---|---|---|---|---|---|---|
-| ANGL-1x1-5 | pass | yes | 10 | 1,405 | 6.5 g | 29 ms |
-| ANGL-2x2-5 | pass | yes | 28 | 3,670 | 10 g | 147 ms |
-| ANGL-3x3-5 | warning | yes | 46 | 5,987 | 33.5 g | 363 ms |
+| ANGL-1x1-5 | pass | yes | 10 | 1,405 | 6.5 g | 1 ms |
+| ANGL-2x2-5 | pass | yes | 28 | 3,670 | 10 g | 1 ms |
+| ANGL-3x3-5 | pass | yes | 46 | 5,987 | 33.5 g | 2 ms |
 | BRNG-Collar Retainer | pass | yes | 3 | 2,626 | 1 g | 0 ms |
-| BSPT | warning | yes | 532 | 11,148 | 635 g | 16 ms |
+| BSPT | warning | yes | 532 | 11,148 | 635 g | 14 ms |
 | BTCL | pass | yes | 5 | 10,844 | 3 g | 0 ms |
-| CCHL-1x2-5 | pass | yes | 24 | 3,272 | 10.4 g | 5 ms |
-| CCHL-1x3-5 | pass | yes | 25 | 3,398 | 15.3 g | 5 ms |
-| CCHL-1x5-5 | pass | yes | 35 | 4,583 | 19.2 g | 7 ms |
-| GSET-30 Degree-Bent | pass | yes | 16 | 1,780 | 4.5 g | 1 ms |
+| CCHL-1x2-5 | pass | yes | 24 | 3,272 | 10.4 g | 1 ms |
+| CCHL-1x3-5 | pass | yes | 25 | 3,398 | 15.3 g | 1 ms |
+| CCHL-1x5-5 | pass | yes | 35 | 4,583 | 19.2 g | 2 ms |
+| GSET-30 Degree-Bent | pass | yes | 16 | 1,780 | 4.5 g | 0 ms |
 | GSET-30 Degree-Flat | pass | yes | 5 | 640 | 4.5 g | 0 ms |
-| GSET-45 Degree-Bent | pass | yes | 16 | 1,780 | 4.5 g | 1 ms |
+| GSET-45 Degree-Bent | pass | yes | 16 | 1,780 | 4.5 g | 0 ms |
 | GSET-45 Degree-Flat | pass | yes | 5 | 640 | 4.5 g | 0 ms |
 | GSET-45 Degree-Plate | pass | yes | 5 | 432 | 4.5 g | 0 ms |
-| GSET-60 Degree-Bent | pass | yes | 16 | 1,780 | 4.5 g | 1 ms |
+| GSET-60 Degree-Bent | pass | yes | 16 | 1,780 | 4.5 g | 0 ms |
 | GSET-60 Degree-Flat | pass | yes | 5 | 640 | 4.5 g | 0 ms |
 | GSET-90 Degree-Angle | pass | yes | 4 | 436 | 4.5 g | 0 ms |
 | GSET-90 Degree-Bent | pass | yes | 12 | 1,396 | 4.5 g | 0 ms |
@@ -252,58 +243,58 @@ Players can't place these (each has its reason in Every part below); old builds 
 | GSET-Coupler-Angle | pass | yes | 22 | 2,276 | 7.3 g | 1 ms |
 | GSET-Coupler-Angle Corner | pass | yes | 43 | 4,488 | 14.5 g | 1 ms |
 | GSET-Coupler-Channel | pass | yes | 11 | 1,224 | 8.2 g | 0 ms |
-| GSET-Pack-Angle | pass | yes | 2 | 292 | 5 g | 23 ms |
-| GSET-Pack-Pivot | pass | yes | 5 | 592 | 5 g | 14 ms |
+| GSET-Pack-Angle | pass | yes | 2 | 292 | 5 g | 0 ms |
+| GSET-Pack-Pivot | pass | yes | 5 | 592 | 5 g | 1 ms |
 | GSET-Pack-Plus | pass | yes | 5 | 576 | 3 g | 0 ms |
 | LMTK-Linear Slide Bracket | pass | yes | 32 | 2,276 | 49.9 g | 1 ms |
 | MCMS-Screw Kit-Bracket | pass | yes | 12 | 18,030 | 10 g | 0 ms |
-| PLTE-5-5 | pass | yes | 25 | 1,200 | 13.3 g | 4 ms |
+| PLTE-5-5 | pass | yes | 25 | 1,200 | 13.3 g | 1 ms |
 | RAIL-Rail-24 | pass | yes | 24 | 2,868 | 22.6 g | 1 ms |
 | RAILS-2x25 | pass | yes | 103 | 16,512 | 84.8 g | 3 ms |
 | RAILS-2x35 | pass | yes | 143 | 23,072 | 117 g | 4 ms |
-| UCHL-2x2-20 | pass | yes | 177 | 22,172 | 68 g | 8 ms |
-| VXADVANCEDGEARS-Bevel Gearbox Bracket | pass | left out: the same as VXBRACKETS-Bevel Gearbox Bracket (listed) | 37 | 4,592 | 52.6 g | 2 ms |
+| UCHL-2x2-20 | pass | yes | 177 | 22,172 | 68 g | 7 ms |
+| VXADVANCEDGEARS-Bevel Gearbox Bracket | pass | left out: the same as VXBRACKETS-Bevel Gearbox Bracket (listed) | 37 | 4,592 | 52.6 g | 1 ms |
 | VXADVANCEDGEARS-Cam Follower Mounting Bracket | pass | yes | 5 | 11,740 | 6.3 g | 1 ms |
 | VXADVANCEDGEARS-Lead Screw Bracket | pass | left out: the same as MCMS-Screw Kit-Bracket (listed) | 14 | 67,069 | 9.1 g | 1 ms |
-| VXADVANCEDGEARS-Rack Gearbox Bracket | pass | yes | 40 | 4,844 | 50.7 g | 2 ms |
-| VXADVANCEDGEARS-Winch Bracket | pass | left out: the same as VXBRACKETS-Winch Bracket (listed) | 105 | 2,248 | 89.1 g | 4 ms |
+| VXADVANCEDGEARS-Rack Gearbox Bracket | pass | yes | 40 | 4,844 | 50.7 g | 1 ms |
+| VXADVANCEDGEARS-Winch Bracket | pass | left out: the same as VXBRACKETS-Winch Bracket (listed) | 105 | 2,248 | 89.1 g | 3 ms |
 | VXADVANCEDGEARS-Worm Gearbox Bracket | pass | left out: the same as VXBRACKETS-Worm Gearbox Bracket (listed) | 61 | 4,016 | 66.1 g | 2 ms |
-| VXANGLESTOCK-1x1 Aluminum Angle (35) | pass | left out: full-length stock the channels are cut from | 70 | 9,692 | 37.2 g | 8 ms |
-| VXANGLESTOCK-2x2 Aluminum Angle (35) | pass | left out: full-length stock the channels are cut from | 208 | 25,700 | 79.1 g | 12 ms |
-| VXANGLESTOCK-2x2 Steel Angle (35) | pass | left out: full-length stock the channels are cut from | 208 | 25,412 | 171.3 g | 12 ms |
-| VXANGLESTOCK-3x3 Steel Angle (35) | pass | left out: full-length stock the channels are cut from | 346 | 41,468 | 249.6 g | 20 ms |
-| VXBRACKETS-Bevel Gearbox Bracket | pass | yes | 37 | 4,592 | 52.6 g | 2 ms |
-| VXBRACKETS-Rack Gearbox Bracket | pass | left out: the same as VXADVANCEDGEARS-Rack Gearbox Bracket (listed) | 40 | 4,844 | 50.7 g | 3 ms |
-| VXBRACKETS-Rack Gearbox Bracket V2 | pass | yes | 32 | 3,916 | 7.9 g | 2 ms |
-| VXBRACKETS-Swerve Bracket | pass | yes | 31 | 1,444 | 82.9 g | 2 ms |
-| VXBRACKETS-Winch Bracket | pass | yes | 105 | 2,248 | 89.1 g | 4 ms |
-| VXBRACKETS-Worm Gearbox Bracket | pass | yes | 61 | 4,016 | 66.1 g | 4 ms |
-| VXCCHANNELSTOCK-1x2x1 Aluminum C Channel (35) | pass | left out: full-length stock the channels are cut from | 174 | 22,748 | 77.7 g | 10 ms |
-| VXCCHANNELSTOCK-1x2x1 Steel C Channel (35) | pass | left out: full-length stock the channels are cut from | 174 | 22,408 | 170.4 g | 11 ms |
-| VXCCHANNELSTOCK-1x3x1 Aluminum C Channel (35) | pass | left out: full-length stock the channels are cut from | 175 | 22,864 | 101.8 g | 11 ms |
-| VXCCHANNELSTOCK-1x5x1 Aluminum C Channel (35) | pass | left out: full-length stock the channels are cut from | 245 | 30,984 | 143.9 g | 14 ms |
-| VXCCHANNELSTOCK-1x5x1 Steel C Channel (35) | pass | left out: full-length stock the channels are cut from | 245 | 30,692 | 314.6 g | 14 ms |
-| VXCCHANNELSTOCK-2x2x2 Aluminum C Channel (20) | pass | left out: full-length stock the channels are cut from | 177 | 22,172 | 68.5 g | 11 ms |
-| VXCHASSISRAILS-2x1 Aluminum Chassis Rail (25) | pass | yes | 97 | 11,688 | 40.4 g | 7 ms |
-| VXCHASSISRAILS-2x1 Steel Chassis Rail (16) | pass | yes | 61 | 7,512 | 54.8 g | 4 ms |
-| VXCHASSISRAILS-2x1 Steel Chassis Rail (25) | pass | yes | 97 | 11,688 | 84.6 g | 6 ms |
-| VXCHASSISRAILS-2x1 Steel Chassis Rail (35) | pass | yes | 137 | 16,328 | 117.6 g | 9 ms |
-| VXCHASSISRAILS-3x2 Steel Chassis Rail (35) | pass | yes | 243 | 28,856 | 208.3 g | 17 ms |
-| VXGUSSETSVEX-30 Degree Bent | pass | left out: the same as GSET-30 Degree-Bent (listed) | 24 | 2,044 | 6.7 g | 45 ms |
-| VXGUSSETSVEX-45 Degree Bent | pass | left out: the same as GSET-45 Degree-Bent (listed) | 32 | 2,040 | 6.4 g | 50 ms |
-| VXGUSSETSVEX-45 Degree Flat | pass | left out: the same as GSET-45 Degree-Flat (listed) | 5 | 768 | 2.7 g | 1 ms |
-| VXGUSSETSVEX-45 Degree Gusset (old) | pass | left out: the same as GSET-45 Degree-Plate (listed) | 5 | 764 | 5.8 g | 1 ms |
-| VXGUSSETSVEX-60 Degree Bent | pass | left out: the same as GSET-60 Degree-Bent (listed) | 24 | 2,052 | 6.1 g | 45 ms |
-| VXGUSSETSVEX-60 Degree Flat | pass | left out: the same as GSET-60 Degree-Flat (listed) | 5 | 772 | 2.7 g | 1 ms |
+| VXANGLESTOCK-1x1 Aluminum Angle (35) | pass | left out: full-length stock the channels are cut from | 70 | 9,692 | 37.2 g | 2 ms |
+| VXANGLESTOCK-2x2 Aluminum Angle (35) | pass | left out: full-length stock the channels are cut from | 208 | 25,700 | 79.1 g | 5 ms |
+| VXANGLESTOCK-2x2 Steel Angle (35) | pass | left out: full-length stock the channels are cut from | 208 | 25,412 | 171.3 g | 6 ms |
+| VXANGLESTOCK-3x3 Steel Angle (35) | pass | left out: full-length stock the channels are cut from | 346 | 41,468 | 249.6 g | 10 ms |
+| VXBRACKETS-Bevel Gearbox Bracket | pass | yes | 37 | 4,592 | 52.6 g | 1 ms |
+| VXBRACKETS-Rack Gearbox Bracket | pass | left out: the same as VXADVANCEDGEARS-Rack Gearbox Bracket (listed) | 40 | 4,844 | 50.7 g | 1 ms |
+| VXBRACKETS-Rack Gearbox Bracket V2 | pass | yes | 32 | 3,916 | 7.9 g | 1 ms |
+| VXBRACKETS-Swerve Bracket | pass | yes | 31 | 1,444 | 82.9 g | 1 ms |
+| VXBRACKETS-Winch Bracket | pass | yes | 105 | 2,248 | 89.1 g | 3 ms |
+| VXBRACKETS-Worm Gearbox Bracket | pass | yes | 61 | 4,016 | 66.1 g | 2 ms |
+| VXCCHANNELSTOCK-1x2x1 Aluminum C Channel (35) | pass | left out: full-length stock the channels are cut from | 174 | 22,748 | 77.7 g | 5 ms |
+| VXCCHANNELSTOCK-1x2x1 Steel C Channel (35) | pass | left out: full-length stock the channels are cut from | 174 | 22,408 | 170.4 g | 5 ms |
+| VXCCHANNELSTOCK-1x3x1 Aluminum C Channel (35) | pass | left out: full-length stock the channels are cut from | 175 | 22,864 | 101.8 g | 5 ms |
+| VXCCHANNELSTOCK-1x5x1 Aluminum C Channel (35) | pass | left out: full-length stock the channels are cut from | 245 | 30,984 | 143.9 g | 7 ms |
+| VXCCHANNELSTOCK-1x5x1 Steel C Channel (35) | pass | left out: full-length stock the channels are cut from | 245 | 30,692 | 314.6 g | 7 ms |
+| VXCCHANNELSTOCK-2x2x2 Aluminum C Channel (20) | pass | left out: full-length stock the channels are cut from | 177 | 22,172 | 68.5 g | 5 ms |
+| VXCHASSISRAILS-2x1 Aluminum Chassis Rail (25) | pass | yes | 97 | 11,688 | 40.4 g | 3 ms |
+| VXCHASSISRAILS-2x1 Steel Chassis Rail (16) | pass | yes | 61 | 7,512 | 54.8 g | 2 ms |
+| VXCHASSISRAILS-2x1 Steel Chassis Rail (25) | pass | yes | 97 | 11,688 | 84.6 g | 3 ms |
+| VXCHASSISRAILS-2x1 Steel Chassis Rail (35) | pass | yes | 137 | 16,328 | 117.6 g | 4 ms |
+| VXCHASSISRAILS-3x2 Steel Chassis Rail (35) | pass | yes | 243 | 28,856 | 208.3 g | 7 ms |
+| VXGUSSETSVEX-30 Degree Bent | pass | left out: the same as GSET-30 Degree-Bent (listed) | 24 | 2,044 | 6.7 g | 1 ms |
+| VXGUSSETSVEX-45 Degree Bent | pass | left out: the same as GSET-45 Degree-Bent (listed) | 32 | 2,040 | 6.4 g | 2 ms |
+| VXGUSSETSVEX-45 Degree Flat | pass | left out: the same as GSET-45 Degree-Flat (listed) | 5 | 768 | 2.7 g | 0 ms |
+| VXGUSSETSVEX-45 Degree Gusset (old) | pass | left out: the same as GSET-45 Degree-Plate (listed) | 5 | 764 | 5.8 g | 0 ms |
+| VXGUSSETSVEX-60 Degree Bent | pass | left out: the same as GSET-60 Degree-Bent (listed) | 24 | 2,052 | 6.1 g | 1 ms |
+| VXGUSSETSVEX-60 Degree Flat | pass | left out: the same as GSET-60 Degree-Flat (listed) | 5 | 772 | 2.7 g | 0 ms |
 | VXGUSSETSVEX-90 Degree Angle | pass | left out: the same as GSET-90 Degree-Angle (listed) | 4 | 844 | 3.1 g | 0 ms |
-| VXGUSSETSVEX-90 Degree Bent | pass | left out: the same as GSET-90 Degree-Bent (listed) | 12 | 1,608 | 5.9 g | 31 ms |
-| VXGUSSETSVEX-90 Degree Flat | pass | left out: the same as GSET-90 Degree-Flat (listed) | 7 | 1,036 | 3.7 g | 1 ms |
+| VXGUSSETSVEX-90 Degree Bent | pass | left out: the same as GSET-90 Degree-Bent (listed) | 12 | 1,608 | 5.9 g | 1 ms |
+| VXGUSSETSVEX-90 Degree Flat | pass | left out: the same as GSET-90 Degree-Flat (listed) | 7 | 1,036 | 3.7 g | 0 ms |
 | VXGUSSETSVEX-90 Degree Plate | pass | left out: the same as GSET-90 Degree-Flat (listed) | 7 | 1,108 | 3.7 g | 0 ms |
-| VXGUSSETSVEX-Angle Corner | pass | left out: the original's angle corner (GSET) is listed | 43 | 5,300 | 15.2 g | 3 ms |
-| VXGUSSETSVEX-Angle Coupler | pass | left out: the same as GSET-Coupler-Angle (listed) | 22 | 2,648 | 8 g | 2 ms |
-| VXGUSSETSVEX-Angle Gusset | pass | left out: the same as GSET-Pack-Angle (listed) | 2 | 332 | 6.6 g | 23 ms |
-| VXGUSSETSVEX-C Channel Coupler | pass | left out: the same as GSET-Coupler-Channel (listed) | 11 | 1,512 | 8.4 g | 1 ms |
-| VXGUSSETSVEX-Pivot Gusset | pass | left out: the same as GSET-Pack-Pivot (listed) | 5 | 1,004 | 5.3 g | 15 ms |
+| VXGUSSETSVEX-Angle Corner | pass | left out: the original's angle corner (GSET) is listed | 43 | 5,300 | 15.2 g | 1 ms |
+| VXGUSSETSVEX-Angle Coupler | pass | left out: the same as GSET-Coupler-Angle (listed) | 22 | 2,648 | 8 g | 1 ms |
+| VXGUSSETSVEX-Angle Gusset | pass | left out: the same as GSET-Pack-Angle (listed) | 2 | 332 | 6.6 g | 0 ms |
+| VXGUSSETSVEX-C Channel Coupler | pass | left out: the same as GSET-Coupler-Channel (listed) | 11 | 1,512 | 8.4 g | 0 ms |
+| VXGUSSETSVEX-Pivot Gusset | pass | left out: the same as GSET-Pack-Pivot (listed) | 5 | 1,004 | 5.3 g | 1 ms |
 | VXGUSSETSVEX-Plus Gusset | pass | left out: the same as GSET-Pack-Plus (listed) | 5 | 656 | 3.8 g | 0 ms |
 | VXHARDWARE-0.29" Shoulder Screw (0.09" shoulder), threads shown | problem | left out: a "threads shown" copy of a part listed | 0 | 6,904 | 1.2 g | 0 ms |
 | VXHARDWARE-0.29" Star Screw | problem | left out: VEX's screw model: the original's screws (Hardware > Screws) carry the screw behaviour | 0 | 2,574 | 1.3 g | 0 ms |
@@ -370,24 +361,24 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXHARDWARE-7/8" Star Screw, threads shown | problem | left out: a "threads shown" copy of a part listed | 0 | 18,850 | 2.4 g | 0 ms |
 | VXHARDWARE-Rubber Link bent | problem | left out: the bent copy: the Bend tool bends the rubber link | 0 | 10,264 | 1.4 g | 0 ms |
 | VXHARDWARE-VEX IQ Pin | problem | left out: a VEX IQ part | 0 | 1,960 | 0.2 g | 0 ms |
-| VXMISCELLANEOUS-Blue License Plate | pass | yes | 8 | 40,292 | 18.5 g | 2 ms |
-| VXMISCELLANEOUS-Red License Plate | pass | yes | 8 | 40,292 | 18.5 g | 1 ms |
-| VXMOTIONPARTS-1 Post Bearing Flat Hex Retainer | pass | yes | 2 | 9,910 | 1.1 g | 1 ms |
+| VXMISCELLANEOUS-Blue License Plate | pass | yes | 8 | 40,292 | 18.5 g | 0 ms |
+| VXMISCELLANEOUS-Red License Plate | pass | yes | 8 | 40,292 | 18.5 g | 0 ms |
+| VXMOTIONPARTS-1 Post Bearing Flat Hex Retainer | pass | yes | 2 | 9,910 | 1.1 g | 0 ms |
 | VXMOTIONPARTS-1 Post Bearing Flat Standoff Retainer | pass | yes | 2 | 9,376 | 1.1 g | 0 ms |
-| VXMOTIONPARTS-Shaft Collar Retainer with Bearing Flat | pass | left out: the same as BRNG-Collar Retainer (listed) | 6 | 18,396 | 1.7 g | 0 ms |
-| VXPLATESTOCK-Aluminum Plate (5x25) | pass | left out: full-length stock the channels are cut from | 221 | 17,120 | 69.5 g | 13 ms |
-| VXPLATESTOCK-Steel Plate (5x25) | pass | left out: full-length stock the channels are cut from | 221 | 17,120 | 151.5 g | 13 ms |
-| VXSEGMENTEDANGLE-1x1 Segmented Angle (25) | pass | left out: the 35 hole one is listed and the saw cuts it | 50 | 4,308 | 77.2 g | 3 ms |
-| VXSEGMENTEDANGLE-1x1 Segmented Angle (35) | pass | yes | 70 | 6,030 | 108 g | 4 ms |
-| VXSLOTTEDANGLE-Slotted Angle | pass | yes | 37 | 5,000 | 89.8 g | 3 ms |
-| VXSLOTTEDANGLE-Slotted Angle, Inverse | pass | yes | 37 | 4,984 | 89.8 g | 3 ms |
+| VXMOTIONPARTS-Shaft Collar Retainer with Bearing Flat | pass | left out: the same as BRNG-Collar Retainer (listed) | 6 | 18,396 | 1.7 g | 1 ms |
+| VXPLATESTOCK-Aluminum Plate (5x25) | pass | left out: full-length stock the channels are cut from | 221 | 17,120 | 69.5 g | 6 ms |
+| VXPLATESTOCK-Steel Plate (5x25) | pass | left out: full-length stock the channels are cut from | 221 | 17,120 | 151.5 g | 6 ms |
+| VXSEGMENTEDANGLE-1x1 Segmented Angle (25) | pass | left out: the 35 hole one is listed and the saw cuts it | 50 | 4,308 | 77.2 g | 1 ms |
+| VXSEGMENTEDANGLE-1x1 Segmented Angle (35) | pass | yes | 70 | 6,030 | 108 g | 2 ms |
+| VXSLOTTEDANGLE-Slotted Angle | pass | yes | 37 | 5,000 | 89.8 g | 1 ms |
+| VXSLOTTEDANGLE-Slotted Angle, Inverse | pass | yes | 37 | 4,984 | 89.8 g | 1 ms |
 | VXSTRUCTUREPARTS-1 Post Hex Nut Retainer | pass | yes | 1 | 7,101 | 0.7 g | 0 ms |
 | VXSTRUCTUREPARTS-1 Post Standoff Retainer | pass | yes | 1 | 7,878 | 0.6 g | 0 ms |
 | VXSTRUCTUREPARTS-4 Post Hex Nut Retainer | pass | yes | 1 | 13,252 | 1.2 g | 0 ms |
 | VXSTRUCTUREPARTS-4 Post Standoff Retainer | pass | yes | 1 | 12,035 | 1.2 g | 0 ms |
-| VXV5ELECTRONICS-Battery Clip | pass | left out: the same as BTCL (listed) | 3 | 12,354 | 3.9 g | 22 ms |
-| VXV5ELECTRONICS-Brain Mount (long) | pass | yes | 5 | 23,584 | 6.3 g | 31 ms |
-| VXV5ELECTRONICS-Brain Mount (short) | pass | yes | 3 | 18,192 | 3.6 g | 16 ms |
+| VXV5ELECTRONICS-Battery Clip | pass | left out: the same as BTCL (listed) | 3 | 12,354 | 3.9 g | 0 ms |
+| VXV5ELECTRONICS-Brain Mount (long) | pass | yes | 5 | 23,584 | 6.3 g | 0 ms |
+| VXV5ELECTRONICS-Brain Mount (short) | pass | yes | 3 | 18,192 | 3.6 g | 0 ms |
 
 ### Screws and threaded fasteners (28)
 
@@ -398,7 +389,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | SCRW-1.25in | pass | yes | 0 | 1,848 | 1.4 g | 0 ms |
 | SCRW-1.50in | pass | yes | 0 | 1,842 | 1.6 g | 0 ms |
 | SCRW-1.75in | pass | yes | 0 | 1,848 | 1.8 g | 0 ms |
-| SCRW-1/2in | pass | yes | 0 | 1,836 | 0.7 g | 1 ms |
+| SCRW-1/2in | pass | yes | 0 | 1,836 | 0.7 g | 0 ms |
 | SCRW-1/4in | pass | yes | 0 | 2,016 | 0.5 g | 0 ms |
 | SCRW-2.00in | pass | yes | 0 | 1,842 | 2 g | 0 ms |
 | SCRW-2.25in | pass | yes | 0 | 1,842 | 2.2 g | 0 ms |
@@ -407,20 +398,20 @@ Players can't place these (each has its reason in Every part below); old builds 
 | SCRW-3/8in | pass | yes | 0 | 1,842 | 0.6 g | 0 ms |
 | SCRW-5/8in | pass | yes | 0 | 1,848 | 0.8 g | 0 ms |
 | SCRW-7/8in | pass | yes | 0 | 1,842 | 1 g | 0 ms |
-| VXHARDWARE-0.29" Shoulder Screw (0.09" shoulder) | pass | yes | 0 | 2,684 | 1.4 g | 2 ms |
+| VXHARDWARE-0.29" Shoulder Screw (0.09" shoulder) | pass | yes | 0 | 2,684 | 1.4 g | 0 ms |
 | VXHARDWARE-1.00" Hex Coupler | pass | yes | 0 | 17,072 | 0.3 g | 0 ms |
-| VXHARDWARE-1.00" Shoulder Screw (0.12" shoulder) | pass | yes | 0 | 2,354 | 3.3 g | 1 ms |
+| VXHARDWARE-1.00" Shoulder Screw (0.12" shoulder) | pass | yes | 0 | 2,354 | 3.3 g | 0 ms |
 | VXHARDWARE-1.00" Star Coupler | pass | yes | 0 | 17,694 | 0.3 g | 0 ms |
-| VXHARDWARE-1.50" Shoulder Screw (0.18" shoulder) | pass | yes | 0 | 1,982 | 4.7 g | 1 ms |
+| VXHARDWARE-1.50" Shoulder Screw (0.18" shoulder) | pass | yes | 0 | 1,982 | 4.7 g | 0 ms |
 | VXHARDWARE-1/2" Hex Coupler | pass | yes | 0 | 8,886 | 0.2 g | 0 ms |
-| VXHARDWARE-1/2" Shoulder Screw (0.04" shoulder) | pass | yes | 0 | 2,684 | 1.9 g | 2 ms |
-| VXHARDWARE-1/2" Shoulder Screw (0.18" shoulder) | pass | yes | 0 | 2,684 | 2 g | 2 ms |
+| VXHARDWARE-1/2" Shoulder Screw (0.04" shoulder) | pass | yes | 0 | 2,684 | 1.9 g | 0 ms |
+| VXHARDWARE-1/2" Shoulder Screw (0.18" shoulder) | pass | yes | 0 | 2,684 | 2 g | 0 ms |
 | VXHARDWARE-1/2" Star Coupler | pass | yes | 0 | 9,506 | 0.2 g | 0 ms |
-| VXHARDWARE-2.00" Shoulder Screw (0.04" shoulder) | pass | yes | 0 | 1,806 | 5.9 g | 1 ms |
-| VXHARDWARE-2.50" Shoulder Screw (0.04" shoulder) | pass | yes | 0 | 1,806 | 7.3 g | 1 ms |
-| VXHARDWARE-3/8" Shoulder Screw (0.12" shoulder) | pass | yes | 0 | 2,684 | 1.6 g | 1 ms |
-| VXHARDWARE-Coupler | pass | yes | 0 | 9,506 | 0.2 g | 1 ms |
-| VXHARDWARE-Rubber Link | pass | yes | 0 | 9,318 | 1.4 g | 5 ms |
+| VXHARDWARE-2.00" Shoulder Screw (0.04" shoulder) | pass | yes | 0 | 1,806 | 5.9 g | 0 ms |
+| VXHARDWARE-2.50" Shoulder Screw (0.04" shoulder) | pass | yes | 0 | 1,806 | 7.3 g | 0 ms |
+| VXHARDWARE-3/8" Shoulder Screw (0.12" shoulder) | pass | yes | 0 | 2,684 | 1.6 g | 0 ms |
+| VXHARDWARE-Coupler | pass | yes | 0 | 9,506 | 0.2 g | 0 ms |
+| VXHARDWARE-Rubber Link | pass | yes | 0 | 9,318 | 1.4 g | 0 ms |
 
 ### Nuts and nut retainers (8)
 
@@ -494,7 +485,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXSPACERS-4.6mm Plastic Spacer | pass | left out: the same as SPCR-Plastic-4.6mm (listed) | 1 | 2,460 | 0.2 g | 0 ms |
 | VXSPACERS-7/8" Nylon Spacer (3/8" OD) | pass | yes | 1 | 524 | 1.4 g | 0 ms |
 | VXSPACERS-7/8" Nylon Spacer (5/16" OD) | pass | yes | 1 | 524 | 1.4 g | 0 ms |
-| VXSPACERS-8mm Plastic Spacer | pass | left out: the same as SPCR-Plastic-8mm (listed) | 1 | 2,460 | 0.4 g | 1 ms |
+| VXSPACERS-8mm Plastic Spacer | pass | left out: the same as SPCR-Plastic-8mm (listed) | 1 | 2,460 | 0.4 g | 0 ms |
 | VXSPACERS-Nylon Spacer (1/2" OD) | pass | left out: the same as SPCR-Nylon-1/8in (listed) | 1 | 576 | 0.4 g | 0 ms |
 | VXSPACERS-Nylon Spacer (3/8" OD) | pass | left out: the same as VXSPACERS-1/8" Nylon Spacer (5/16" OD) (listed) | 1 | 528 | 0.2 g | 0 ms |
 | VXSPACERS-Nylon Spacer (5/16" OD) | pass | left out: the same as VXSPACERS-1/8" Nylon Spacer (5/16" OD) (listed) | 1 | 528 | 0.2 g | 0 ms |
@@ -583,7 +574,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXSHAFTPARTS-Block Bearing | pass | left out: the same as BLCK-Normal (listed) | 3 | 2,664 | 1.7 g | 0 ms |
 | VXSHAFTPARTS-Low Profile Bearing Flat | pass | left out: the same as BRNG-Low Profile (listed) | 5 | 8,300 | 1.4 g | 0 ms |
 | VXSHAFTPARTS-Metal Lock Bar | pass | left out: the same as LKBR-Metal (listed) | 5 | 440 | 0.5 g | 0 ms |
-| VXSHAFTPARTS-Plastic Lock Bar | pass | left out: the same as LKBR-Plastic (listed) | 3 | 8,126 | 1 g | 1 ms |
+| VXSHAFTPARTS-Plastic Lock Bar | pass | left out: the same as LKBR-Plastic (listed) | 3 | 8,126 | 1 g | 0 ms |
 | VXSHAFTPARTS-Rubber Shaft Collar | pass | yes | 1 | 1,576 | 0.4 g | 0 ms |
 | VXSHAFTPARTS-Shaft Collar (hex screw) | problem | left out: the original's shaft collar is listed | 2 | 3,642 | 4.9 g | 0 ms |
 | VXSHAFTPARTS-Shaft Collar (hex screw, threads shown) | problem | left out: a "threads shown" copy of a part listed | 2 | 11,108 | 4.8 g | 0 ms |
@@ -612,7 +603,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | GEAR-High Strength v2-84T | pass | yes | 29 | 30,133 | 51 g | 1 ms |
 | GEAR-High Strength-12T | pass | yes | 1 | 792 | 8 g | 0 ms |
 | GEAR-High Strength-36T | pass | yes | 5 | 4,256 | 11 g | 0 ms |
-| GEAR-High Strength-60T | pass | yes | 13 | 8,332 | 24 g | 1 ms |
+| GEAR-High Strength-60T | pass | yes | 13 | 8,332 | 24 g | 0 ms |
 | GEAR-High Strength-84T | pass | yes | 25 | 138,620 | 31 g | 1 ms |
 | GEAR-Normal-12T | pass | yes | 1 | 1,884 | 0.6 g | 0 ms |
 | GEAR-Normal-36T | pass | yes | 1 | 4,796 | 5 g | 0 ms |
@@ -624,7 +615,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | OMNI-V1-4.00in | pass | yes | 1 | 60,011 | 100 g | 0 ms |
 | OMNI-V2-2.00in | pass | yes | 1 | 14,094 | 90 g | 0 ms |
 | OMNI-V2-2.75in | pass | yes | 9 | 89,862 | 70 g | 0 ms |
-| OMNI-V2-3.25in | pass | yes | 13 | 15,184 | 60 g | 1 ms |
+| OMNI-V2-3.25in | pass | yes | 13 | 15,184 | 60 g | 0 ms |
 | OMNI-V2-4.00in | pass | yes | 21 | 19,262 | 105 g | 1 ms |
 | SPKT-High Strength-12T | pass | yes | 1 | 7,667 | 7 g | 0 ms |
 | SPKT-High Strength-18T | pass | yes | 5 | 16,134 | 13 g | 0 ms |
@@ -643,13 +634,13 @@ Players can't place these (each has its reason in Every part below); old builds 
 | TWHL-V2-2.75in | pass | yes | 9 | 16,688 | 44 g | 0 ms |
 | TWHL-V2-3.25in | pass | yes | 21 | 21,034 | 58 g | 1 ms |
 | TWHL-V2-4.00in | pass | yes | 29 | 25,910 | 74 g | 1 ms |
-| VXGEARS-HS 12T Gear | pass | left out: the same as GEAR-High Strength-12T (listed) | 1 | 5,094 | 8.1 g | 7 ms |
-| VXGEARS-HS 24T Gear | pass | left out: the same as GEAR-High Strength v2-24T (listed) | 1 | 3,380 | 45.8 g | 13 ms |
-| VXGEARS-HS 36T Gear | pass | left out: the same as GEAR-High Strength-36T (listed) | 5 | 57,786 | 10.9 g | 33 ms |
-| VXGEARS-HS 48T Gear | pass | left out: the same as GEAR-High Strength v2-48T (listed) | 9 | 77,734 | 16.1 g | 56 ms |
-| VXGEARS-HS 60T Gear | pass | left out: the same as GEAR-High Strength-60T (listed) | 13 | 102,660 | 22.4 g | 64 ms |
-| VXGEARS-HS 72T Gear | pass | left out: the same as GEAR-High Strength v2-72T (listed) | 21 | 145,456 | 30.9 g | 90 ms |
-| VXGEARS-HS 84T Gear | pass | left out: the same as GEAR-Normal-84T (listed) | 29 | 171,542 | 39.3 g | 126 ms |
+| VXGEARS-HS 12T Gear | pass | left out: the same as GEAR-High Strength-12T (listed) | 1 | 5,094 | 8.1 g | 0 ms |
+| VXGEARS-HS 24T Gear | pass | left out: the same as GEAR-High Strength v2-24T (listed) | 1 | 3,380 | 45.8 g | 0 ms |
+| VXGEARS-HS 36T Gear | pass | left out: the same as GEAR-High Strength-36T (listed) | 5 | 57,786 | 10.9 g | 1 ms |
+| VXGEARS-HS 48T Gear | pass | left out: the same as GEAR-High Strength v2-48T (listed) | 9 | 77,734 | 16.1 g | 1 ms |
+| VXGEARS-HS 60T Gear | pass | left out: the same as GEAR-High Strength-60T (listed) | 13 | 102,660 | 22.4 g | 2 ms |
+| VXGEARS-HS 72T Gear | pass | left out: the same as GEAR-High Strength v2-72T (listed) | 21 | 145,456 | 30.9 g | 1 ms |
+| VXGEARS-HS 84T Gear | pass | left out: the same as GEAR-Normal-84T (listed) | 29 | 171,542 | 39.3 g | 2 ms |
 | VXGEARS-Normal 12T Gear | pass | left out: the same as VXGEARS-Normal 12T Steel Gear (listed) | 1 | 4,309 | 1 g | 1 ms |
 | VXGEARS-Normal 12T Steel Gear | pass | yes | 1 | 3,196 | 6.2 g | 0 ms |
 | VXGEARS-Normal 36T Gear | pass | left out: the same as GEAR-Normal-36T (listed) | 1 | 10,796 | 4.7 g | 0 ms |
@@ -657,11 +648,11 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXGEARS-Normal 84T Gear | pass | left out: the same as GEAR-Normal-84T (listed) | 21 | 21,595 | 23.5 g | 2 ms |
 | VXMOTIONPARTS-Pulley | pass | yes | 2 | 32,497 | 2.5 g | 0 ms |
 | VXMOTIONPARTS-V5 Flywheel Weight | warning | yes | 24 | 3,064 | 111.3 g | 1 ms |
-| VXSPROCKETS-6P 16T Sprocket | pass | yes | 1 | 127,818 | 3.9 g | 24 ms |
-| VXSPROCKETS-6P 24T Sprocket | pass | yes | 5 | 181,025 | 7.5 g | 46 ms |
-| VXSPROCKETS-6P 32T Sprocket | pass | yes | 9 | 246,945 | 11.8 g | 71 ms |
-| VXSPROCKETS-6P 40T Sprocket | warning | yes | 21 | 323,094 | 17.6 g | 101 ms |
-| VXSPROCKETS-6P 8T Sprocket | pass | yes | 1 | 3,456 | 1.5 g | 10 ms |
+| VXSPROCKETS-6P 16T Sprocket | pass | yes | 1 | 127,818 | 3.9 g | 0 ms |
+| VXSPROCKETS-6P 24T Sprocket | pass | yes | 5 | 181,025 | 7.5 g | 0 ms |
+| VXSPROCKETS-6P 32T Sprocket | pass | yes | 9 | 246,945 | 11.8 g | 1 ms |
+| VXSPROCKETS-6P 40T Sprocket | warning | yes | 21 | 323,094 | 17.6 g | 1 ms |
+| VXSPROCKETS-6P 8T Sprocket | pass | yes | 1 | 3,456 | 1.5 g | 0 ms |
 | VXSPROCKETS-9P 15T Drive Wheel | pass | yes | 1 | 50,874 | 15.5 g | 0 ms |
 | VXSPROCKETS-HS 12T Sprocket | pass | left out: the same as SPKT-High Strength-12T (listed) | 1 | 36,413 | 6.3 g | 0 ms |
 | VXSPROCKETS-HS 18T Sprocket | pass | left out: the same as SPKT-High Strength-18T (listed) | 5 | 74,615 | 11.6 g | 0 ms |
@@ -687,8 +678,8 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXWHEELS-1.625" Flex Wheel, 60A, 1/8" wide | pass | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 1 | 1,644 | 3.1 g | 1 ms |
 | VXWHEELS-1.625" Flex Wheel, 60A, 3/8" wide | pass | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 1 | 1,644 | 9.4 g | 1 ms |
 | VXWHEELS-1/4" VersaHex Adapter | pass | yes | 1 | 1,256 | 1.2 g | 0 ms |
-| VXWHEELS-1/8" VersaHex Adapter | pass | yes | 1 | 1,264 | 0.9 g | 0 ms |
-| VXWHEELS-2" Anti Static Omni Wheel | pass | left out: the same model as the wheel listed | 2 | 87,526 | 129.4 g | 1 ms |
+| VXWHEELS-1/8" VersaHex Adapter | pass | yes | 1 | 1,264 | 0.9 g | 1 ms |
+| VXWHEELS-2" Anti Static Omni Wheel | pass | left out: the same model as the wheel listed | 2 | 87,526 | 129.4 g | 0 ms |
 | VXWHEELS-2" Flex Wheel | pass | left out: the same as VXWHEELS-2" Flex Wheel, 30A, 1/2" wide (listed) | 1 | 1,572 | 15.7 g | 1 ms |
 | VXWHEELS-2" Flex Wheel, 30A, 1/2" wide | pass | yes | 1 | 1,572 | 15.7 g | 1 ms |
 | VXWHEELS-2" Flex Wheel, 30A, 1/4" wide | pass | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 1 | 1,572 | 7.9 g | 1 ms |
@@ -702,13 +693,13 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXWHEELS-2" Flex Wheel, 60A, 1/4" wide | pass | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 1 | 1,572 | 7.9 g | 1 ms |
 | VXWHEELS-2" Flex Wheel, 60A, 1/8" wide | pass | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 1 | 1,572 | 3.9 g | 1 ms |
 | VXWHEELS-2" Flex Wheel, 60A, 3/8" wide | pass | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 1 | 1,572 | 11.8 g | 1 ms |
-| VXWHEELS-2" Mecanum Wheel (left) | warning | yes | 2 | 268,094 | 282.6 g | 1 ms |
+| VXWHEELS-2" Mecanum Wheel (left) | warning | yes | 2 | 268,094 | 282.6 g | 0 ms |
 | VXWHEELS-2" Mecanum Wheel (right) | warning | yes | 2 | 266,679 | 282.6 g | 0 ms |
 | VXWHEELS-2.75" Anti Static Omni Wheel | warning | left out: the same model as the wheel listed | 17 | 331,694 | 278.5 g | 2 ms |
 | VXWHEELS-2.75" Anti Static Traction Wheel | pass | left out: the same model as the wheel listed | 17 | 147,955 | 46.1 g | 1 ms |
 | VXWHEELS-2.75" Omni Wheel | pass | left out: the original's wheel of that size is listed | 2 | 193,928 | 60 g | 0 ms |
-| VXWHEELS-2.75" Omni Wheel (old) | pass | left out: the original's wheel of that size is listed | 1 | 121,987 | 35.1 g | 92 ms |
-| VXWHEELS-2.75" Traction Wheel | pass | left out: the original's wheel of that size is listed | 1 | 113,750 | 51.4 g | 1 ms |
+| VXWHEELS-2.75" Omni Wheel (old) | pass | left out: the original's wheel of that size is listed | 1 | 121,987 | 35.1 g | 0 ms |
+| VXWHEELS-2.75" Traction Wheel | pass | left out: the original's wheel of that size is listed | 1 | 113,750 | 51.4 g | 0 ms |
 | VXWHEELS-3" Flex Wheel | warning | left out: the same as VXWHEELS-3" Flex Wheel, 30A, 1.00" wide (listed) | 6 | 3,908 | 75.4 g | 1 ms |
 | VXWHEELS-3" Flex Wheel, 30A, 1.00" wide | warning | yes | 6 | 3,908 | 75.4 g | 1 ms |
 | VXWHEELS-3" Flex Wheel, 30A, 1/2" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,292 | 37.7 g | 1 ms |
@@ -725,7 +716,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXWHEELS-3" Flex Wheel, 60A, 1.00" wide | warning | yes | 6 | 3,908 | 75.4 g | 1 ms |
 | VXWHEELS-3" Flex Wheel, 60A, 1/2" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,292 | 37.7 g | 1 ms |
 | VXWHEELS-3" Flex Wheel, 60A, 1/4" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,340 | 18.8 g | 1 ms |
-| VXWHEELS-3" Flex Wheel, 60A, 1/8" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,340 | 9.4 g | 2 ms |
+| VXWHEELS-3" Flex Wheel, 60A, 1/8" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,340 | 9.4 g | 1 ms |
 | VXWHEELS-3" Flex Wheel, 60A, 3/4" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,616 | 56.5 g | 1 ms |
 | VXWHEELS-3" Flex Wheel, 60A, 3/8" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,292 | 28.3 g | 1 ms |
 | VXWHEELS-3.25" Anti Static Omni Wheel | pass | left out: the same model as the wheel listed | 21 | 55,098 | 368.6 g | 2 ms |
@@ -734,7 +725,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXWHEELS-3.25" Traction Wheel | pass | left out: the original's wheel of that size is listed | 9 | 113,784 | 51.4 g | 1 ms |
 | VXWHEELS-4" Anti Static Omni Wheel | pass | left out: the same model as the wheel listed | 29 | 60,110 | 504.2 g | 3 ms |
 | VXWHEELS-4" Anti Static Traction Wheel | warning | left out: the same model as the wheel listed | 37 | 261,318 | 79.4 g | 3 ms |
-| VXWHEELS-4" Flex Wheel | warning | left out: the same as VXWHEELS-4" Flex Wheel, 30A, 1.00" wide (listed) | 6 | 3,256 | 117.5 g | 2 ms |
+| VXWHEELS-4" Flex Wheel | warning | left out: the same as VXWHEELS-4" Flex Wheel, 30A, 1.00" wide (listed) | 6 | 3,256 | 117.5 g | 1 ms |
 | VXWHEELS-4" Flex Wheel, 30A, 1.00" wide | warning | yes | 6 | 3,256 | 117.5 g | 1 ms |
 | VXWHEELS-4" Flex Wheel, 30A, 1/2" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,256 | 58.8 g | 1 ms |
 | VXWHEELS-4" Flex Wheel, 30A, 1/4" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,260 | 29.4 g | 1 ms |
@@ -747,7 +738,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXWHEELS-4" Flex Wheel, 40A, 1/8" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,260 | 14.7 g | 1 ms |
 | VXWHEELS-4" Flex Wheel, 40A, 3/4" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,256 | 88.1 g | 1 ms |
 | VXWHEELS-4" Flex Wheel, 40A, 3/8" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,260 | 44.1 g | 1 ms |
-| VXWHEELS-4" Flex Wheel, 60A, 1.00" wide | warning | yes | 6 | 3,256 | 117.5 g | 2 ms |
+| VXWHEELS-4" Flex Wheel, 60A, 1.00" wide | warning | yes | 6 | 3,256 | 117.5 g | 1 ms |
 | VXWHEELS-4" Flex Wheel, 60A, 1/2" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,256 | 58.8 g | 1 ms |
 | VXWHEELS-4" Flex Wheel, 60A, 1/4" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,260 | 29.4 g | 1 ms |
 | VXWHEELS-4" Flex Wheel, 60A, 1/8" wide | warning | left out: a narrower flex wheel: the full-width one is listed and the saw cuts it | 6 | 3,260 | 14.7 g | 1 ms |
@@ -762,7 +753,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 | VXWHEELS-4" Traction Wheel (169) | warning | left out: the original's wheel of that size is listed | 21 | 296,747 | 90.1 g | 1 ms |
 | VXWHEELS-5" Traction Wheel | pass | left out: the original's wheel of that size is listed | 1 | 162,338 | 173.6 g | 0 ms |
 | VXWHEELS-6 Wheel Leg | pass | yes | 9 | 22,373 | 37.8 g | 1 ms |
-| VXWHEELS-Bogie Wheel Double | warning | yes | 4 | 120,112 | 32.8 g | 2 ms |
+| VXWHEELS-Bogie Wheel Double | warning | yes | 4 | 120,112 | 32.8 g | 1 ms |
 | VXWHEELS-Bogie Wheel Single | warning | yes | 4 | 63,990 | 16.7 g | 1 ms |
 | VXWHEELS-Intake Roller | pass | yes | 1 | 860 | 7.8 g | 0 ms |
 | VXWHEELS-VersaHub | pass | yes | 13 | 34,302 | 11.1 g | 1 ms |
@@ -773,7 +764,7 @@ Players can't place these (each has its reason in Every part below); old builds 
 |---|---|---|---|---|---|---|
 | MCMS-Bevel Gear-16T | pass | yes | 1 | 17,612 | 2 g | 0 ms |
 | MCMS-Bevel Gear-32T | pass | yes | 1 | 18,532 | 3 g | 0 ms |
-| MCMS-Cam Follower | pass | yes | 9 | 12,458 | 9 g | 1 ms |
+| MCMS-Cam Follower | pass | yes | 9 | 12,458 | 9 g | 0 ms |
 | MCMS-Drop Off Cam | pass | yes | 17 | 11,394 | 19 g | 1 ms |
 | MCMS-Hand Crank | pass | yes | 1 | 4,346 | 3 g | 0 ms |
 | MCMS-Rack | pass | yes | 2 | 3,050 | 12 g | 0 ms |
@@ -781,26 +772,26 @@ Players can't place these (each has its reason in Every part below); old builds 
 | MCMS-Screw Kit-Worm Nut | pass | yes | 5 | 9,052 | 6 g | 0 ms |
 | MCMS-Worm and Wheel-Gear | pass | yes | 1 | 2,392 | 3 g | 0 ms |
 | MCMS-Worm and Wheel-Worm | pass | yes | 1 | 4,384 | 4 g | 0 ms |
-| VXADVANCEDGEARS-12T Bevel Gear | pass | yes | 1 | 19,048 | 1.2 g | 8 ms |
-| VXADVANCEDGEARS-24T Bevel Gear | pass | yes | 1 | 15,822 | 1.9 g | 1 ms |
+| VXADVANCEDGEARS-12T Bevel Gear | pass | yes | 1 | 19,048 | 1.2 g | 1 ms |
+| VXADVANCEDGEARS-24T Bevel Gear | pass | yes | 1 | 15,822 | 1.9 g | 0 ms |
 | VXADVANCEDGEARS-36T Bevel Gear | pass | yes | 1 | 13,382 | 2.6 g | 1 ms |
-| VXADVANCEDGEARS-36T Worm Wheel | pass | left out: the same as MCMS-Worm and Wheel-Gear (listed) | 1 | 6,826 | 2.4 g | 1 ms |
+| VXADVANCEDGEARS-36T Worm Wheel | pass | left out: the same as MCMS-Worm and Wheel-Gear (listed) | 1 | 6,826 | 2.4 g | 0 ms |
 | VXADVANCEDGEARS-Cam Follower | pass | left out: the same as MCMS-Cam Follower (listed) | 10 | 40,663 | 9.6 g | 1 ms |
-| VXADVANCEDGEARS-Drop Off Cam | pass | left out: the same as MCMS-Drop Off Cam (listed) | 18 | 29,725 | 15.2 g | 89 ms |
-| VXADVANCEDGEARS-Hand Crank | pass | left out: the same as MCMS-Hand Crank (listed) | 4 | 13,541 | 3.3 g | 1 ms |
+| VXADVANCEDGEARS-Drop Off Cam | pass | left out: the same as MCMS-Drop Off Cam (listed) | 18 | 29,725 | 15.2 g | 1 ms |
+| VXADVANCEDGEARS-Hand Crank | pass | left out: the same as MCMS-Hand Crank (listed) | 4 | 13,541 | 3.3 g | 0 ms |
 | VXADVANCEDGEARS-Lead Screw Nut | pass | left out: the same as MCMS-Screw Kit-Worm Nut (listed) | 4 | 27,298 | 5.1 g | 0 ms |
 | VXADVANCEDGEARS-Lead Screw Segment | pass | left out: the same as MCMS-Screw Kit-Worm Gear (listed) | 1 | 30,434 | 3.5 g | 0 ms |
-| VXADVANCEDGEARS-Rack Gear | pass | left out: the gear kit's rack (MCMS) is listed | 3 | 33,864 | 5.3 g | 1 ms |
-| VXADVANCEDGEARS-Ratchet Gear | pass | yes | 5 | 7,320 | 5 g | 24 ms |
-| VXADVANCEDGEARS-Winch Drum | pass | yes | 10 | 22,146 | 10.3 g | 45 ms |
-| VXADVANCEDGEARS-Winch Pawl | pass | yes | 1 | 1,196 | 1.1 g | 1 ms |
+| VXADVANCEDGEARS-Rack Gear | pass | left out: the gear kit's rack (MCMS) is listed | 3 | 33,864 | 5.3 g | 0 ms |
+| VXADVANCEDGEARS-Ratchet Gear | pass | yes | 5 | 7,320 | 5 g | 1 ms |
+| VXADVANCEDGEARS-Winch Drum | pass | yes | 10 | 22,146 | 10.3 g | 1 ms |
+| VXADVANCEDGEARS-Winch Pawl | pass | yes | 1 | 1,196 | 1.1 g | 0 ms |
 | VXADVANCEDGEARS-Worm Gear | pass | left out: the same as MCMS-Worm and Wheel-Worm (listed) | 1 | 21,695 | 2.5 g | 0 ms |
 
 ### Motors (5)
 
 | Part | Result | In the list | Holes | Triangles | Weight | Made in |
 |---|---|---|---|---|---|---|
-| MOTR-11W | pass | yes | 3 | 12,878 | 155 g | 1 ms |
+| MOTR-11W | pass | yes | 3 | 12,878 | 155 g | 0 ms |
 | MOTR-5.5W | pass | yes | 3 | 1,621 | 90.7 g | 0 ms |
 | VXV5ELECTRONICS-11W Motor | problem | left out: the same as MOTR-11W (listed) | 2 | 69,190 | 58.3 g | 0 ms |
 | VXV5ELECTRONICS-11W Motor (simple) | problem | left out: the same as MOTR-11W (listed) | 0 | 4,386 | 170.8 g | 0 ms |
@@ -821,39 +812,39 @@ Players can't place these (each has its reason in Every part below); old builds 
 | SNSR-Rotation-Cortex | warning | yes | 4 | 13,112 | 30 g | 0 ms |
 | SNSR-Rotation-V5 | pass | yes | 2 | 4,753 | 22.6 g | 0 ms |
 | SNSR-Vision-V5 | pass | yes | 2 | 101,262 | 46 g | 0 ms |
-| SWCH-Bumper-Cortex | warning | yes | 2 | 3,396 | 18 g | 39 ms |
-| SWCH-Bumper-V5 | warning | yes | 2 | 9,665 | 18 g | 34 ms |
-| SWCH-Limit-Cortex | warning | yes | 1 | 3,357 | 13.6 g | 39 ms |
+| SWCH-Bumper-Cortex | warning | yes | 2 | 3,396 | 18 g | 0 ms |
+| SWCH-Bumper-V5 | warning | yes | 2 | 9,665 | 18 g | 0 ms |
+| SWCH-Limit-Cortex | warning | yes | 1 | 3,357 | 13.6 g | 0 ms |
 | VXSENSORS-AI Vision Sensor | pass | yes | 2 | 85,296 | 18.9 g | 1 ms |
-| VXSENSORS-Analog Accelerometer | warning | yes | 2 | 1,012 | 4.8 g | 15 ms |
-| VXSENSORS-Cortex Bumper Switch | warning | left out: the original's 3-wire sensor is listed | 8 | 30,199 | 13.4 g | 41 ms |
-| VXSENSORS-Distance Sensor | pass | left out: the same as SNSR-Distance-V5 (listed) | 2 | 42,667 | 10.9 g | 30 ms |
-| VXSENSORS-GPS Sensor | pass | yes | 2 | 29,910 | 18.3 g | 1 ms |
-| VXSENSORS-Inertial Sensor | pass | left out: the same as SNSR-Inertial-V5 (listed) | 1 | 8,614 | 17.2 g | 20 ms |
-| VXSENSORS-Light Sensor | warning | yes | 1 | 16,764 | 6.2 g | 23 ms |
-| VXSENSORS-Limit Switch | warning | left out: the same as SWCH-Limit-Cortex (listed) | 1 | 6,872 | 46.6 g | 36 ms |
-| VXSENSORS-Line Sensor Mounting Bar | warning | yes | 5 | 700 | 37.2 g | 33 ms |
-| VXSENSORS-Line Tracker | warning | left out: the original's 3-wire sensor is listed | 1 | 18,149 | 7.4 g | 24 ms |
-| VXSENSORS-Line Tracker V2 | warning | yes | 1 | 10,743 | 6.6 g | 18 ms |
-| VXSENSORS-Optical Sensor | pass | left out: the same as SNSR-Optical-V5 (listed) | 2 | 44,569 | 11.1 g | 29 ms |
-| VXSENSORS-Optical Shaft Encoder | warning | yes | 4 | 39,146 | 23 g | 64 ms |
-| VXSENSORS-Potentiometer | warning | left out: the original's 3-wire sensor is listed | 3 | 18,244 | 6.5 g | 24 ms |
-| VXSENSORS-Potentiometer V2 | warning | yes | 3 | 27,873 | 8.1 g | 23 ms |
-| VXSENSORS-Rotation Sensor | pass | left out: the same as SNSR-Rotation-V5 (listed) | 2 | 10,553 | 38.8 g | 28 ms |
-| VXSENSORS-Ultrasonic Range Finder | warning | yes | 2 | 25,614 | 19.8 g | 50 ms |
-| VXSENSORS-V5 3 Wire Expander | pass | yes | 1 | 23,244 | 55.8 g | 39 ms |
-| VXSENSORS-V5 Bumper Switch | problem | left out: the same as SWCH-Bumper-V5 (listed) | 4 | 78,732 | 11.8 g | 63 ms |
+| VXSENSORS-Analog Accelerometer | warning | yes | 2 | 1,012 | 4.8 g | 0 ms |
+| VXSENSORS-Cortex Bumper Switch | warning | left out: the original's 3-wire sensor is listed | 8 | 30,199 | 13.4 g | 1 ms |
+| VXSENSORS-Distance Sensor | pass | left out: the same as SNSR-Distance-V5 (listed) | 2 | 42,667 | 10.9 g | 1 ms |
+| VXSENSORS-GPS Sensor | pass | yes | 2 | 29,910 | 18.3 g | 0 ms |
+| VXSENSORS-Inertial Sensor | pass | left out: the same as SNSR-Inertial-V5 (listed) | 1 | 8,614 | 17.2 g | 0 ms |
+| VXSENSORS-Light Sensor | warning | yes | 1 | 16,764 | 6.2 g | 1 ms |
+| VXSENSORS-Limit Switch | warning | left out: the same as SWCH-Limit-Cortex (listed) | 1 | 6,872 | 46.6 g | 0 ms |
+| VXSENSORS-Line Sensor Mounting Bar | warning | yes | 5 | 700 | 37.2 g | 1 ms |
+| VXSENSORS-Line Tracker | warning | left out: the original's 3-wire sensor is listed | 1 | 18,149 | 7.4 g | 1 ms |
+| VXSENSORS-Line Tracker V2 | warning | yes | 1 | 10,743 | 6.6 g | 1 ms |
+| VXSENSORS-Optical Sensor | pass | left out: the same as SNSR-Optical-V5 (listed) | 2 | 44,569 | 11.1 g | 1 ms |
+| VXSENSORS-Optical Shaft Encoder | warning | yes | 4 | 39,146 | 23 g | 1 ms |
+| VXSENSORS-Potentiometer | warning | left out: the original's 3-wire sensor is listed | 3 | 18,244 | 6.5 g | 0 ms |
+| VXSENSORS-Potentiometer V2 | warning | yes | 3 | 27,873 | 8.1 g | 1 ms |
+| VXSENSORS-Rotation Sensor | pass | left out: the same as SNSR-Rotation-V5 (listed) | 2 | 10,553 | 38.8 g | 1 ms |
+| VXSENSORS-Ultrasonic Range Finder | warning | yes | 2 | 25,614 | 19.8 g | 1 ms |
+| VXSENSORS-V5 3 Wire Expander | pass | yes | 1 | 23,244 | 55.8 g | 0 ms |
+| VXSENSORS-V5 Bumper Switch | problem | left out: the same as SWCH-Bumper-V5 (listed) | 4 | 78,732 | 11.8 g | 1 ms |
 | VXSENSORS-Vision Sensor | pass | left out: the same as SNSR-Vision-V5 (listed) | 2 | 67,615 | 40.3 g | 1 ms |
-| VXSENSORS-Yaw Rate Gyroscope Sensor | warning | yes | 2 | 868 | 4.4 g | 16 ms |
-| VXV5ELECTRONICS-V5 3 Wire Expander | warning | left out: the same as VXSENSORS-V5 3 Wire Expander (listed) | 1 | 22,624 | 55.8 g | 39 ms |
+| VXSENSORS-Yaw Rate Gyroscope Sensor | warning | yes | 2 | 868 | 4.4 g | 0 ms |
+| VXV5ELECTRONICS-V5 3 Wire Expander | warning | left out: the same as VXSENSORS-V5 3 Wire Expander (listed) | 1 | 22,624 | 55.8 g | 1 ms |
 
 ### Brain, battery, radio, controller and other electronics (8)
 
 | Part | Result | In the list | Holes | Triangles | Weight | Made in |
 |---|---|---|---|---|---|---|
 | BRAN | pass | yes | 4 | 54,883 | 285 g | 0 ms |
-| BTRY | pass | yes | 0 | 22,704 | 350 g | 1 ms |
-| VXV5ELECTRONICS-Battery | pass | left out: the original's Brain, Battery and Radio are listed | 3 | 12,059 | 424.6 g | 1 ms |
+| BTRY | pass | yes | 0 | 22,704 | 350 g | 0 ms |
+| VXV5ELECTRONICS-Battery | pass | left out: the original's Brain, Battery and Radio are listed | 3 | 12,059 | 424.6 g | 0 ms |
 | VXV5ELECTRONICS-Battery (simple) | pass | left out: the original's Brain, Battery and Radio are listed | 0 | 464 | 322.1 g | 0 ms |
 | VXV5ELECTRONICS-Brain | problem | left out: the original's Brain, Battery and Radio are listed | 37 | 138,901 | 299.2 g | 2 ms |
 | VXV5ELECTRONICS-Brain (simple) | pass | left out: the original's Brain, Battery and Radio are listed | 6 | 6,660 | 664.6 g | 0 ms |
@@ -864,48 +855,48 @@ Players can't place these (each has its reason in Every part below); old builds 
 
 | Part | Result | In the list | Holes | Triangles | Weight | Made in |
 |---|---|---|---|---|---|---|
-| PNMT-25mm-Extended | pass | left out: the same as PNMT-25mm-Normal (listed) | 3 | 21,124 | 42 g | 80 ms |
-| PNMT-25mm-Normal | warning | yes | 3 | 21,124 | 42 g | 192 ms |
-| PNMT-50mm-Extended | pass | left out: the same as PNMT-50mm-Normal (listed) | 3 | 21,143 | 47 g | 96 ms |
-| PNMT-50mm-Normal | warning | yes | 3 | 21,143 | 47 g | 188 ms |
-| PNMT-75mm-Extended | pass | left out: the same as PNMT-75mm-Normal (listed) | 3 | 21,302 | 54 g | 120 ms |
-| PNMT-75mm-Normal | warning | yes | 3 | 21,302 | 54 g | 231 ms |
-| PNMT-Legacy Double Acting-Normal | pass | yes | 2 | 1,420 | 45 g | 125 ms |
-| PNMT-Legacy Single Acting-Normal | pass | yes | 1 | 848 | 50 g | 139 ms |
-| TANK-Legacy | warning | yes | 2 | 3,500 | 247 g | 702 ms |
-| TANK-V5 | warning | yes | 1 | 25,712 | 321 g | 1018 ms |
-| VXPNEUMATICS-25mm Piston (body) | pass | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 4 | 1,052 | 68.8 g | 1 ms |
+| PNMT-25mm-Extended | pass | left out: the same as PNMT-25mm-Normal (listed) | 3 | 21,124 | 42 g | 0 ms |
+| PNMT-25mm-Normal | pass | yes | 3 | 21,124 | 42 g | 0 ms |
+| PNMT-50mm-Extended | pass | left out: the same as PNMT-50mm-Normal (listed) | 3 | 21,143 | 47 g | 0 ms |
+| PNMT-50mm-Normal | pass | yes | 3 | 21,143 | 47 g | 0 ms |
+| PNMT-75mm-Extended | pass | left out: the same as PNMT-75mm-Normal (listed) | 3 | 21,302 | 54 g | 0 ms |
+| PNMT-75mm-Normal | pass | yes | 3 | 21,302 | 54 g | 0 ms |
+| PNMT-Legacy Double Acting-Normal | pass | yes | 2 | 1,420 | 45 g | 1 ms |
+| PNMT-Legacy Single Acting-Normal | pass | yes | 1 | 848 | 50 g | 0 ms |
+| TANK-Legacy | pass | yes | 2 | 3,500 | 247 g | 0 ms |
+| TANK-V5 | pass | yes | 1 | 25,712 | 321 g | 0 ms |
+| VXPNEUMATICS-25mm Piston (body) | pass | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 4 | 1,052 | 68.8 g | 0 ms |
 | VXPNEUMATICS-25mm Piston (rod) | problem | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 0 | 308 | 2.9 g | 0 ms |
 | VXPNEUMATICS-50mm Piston (body) | pass | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 4 | 968 | 86.7 g | 0 ms |
 | VXPNEUMATICS-50mm Piston (rod) | problem | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 0 | 188 | 3.7 g | 0 ms |
 | VXPNEUMATICS-75mm Piston (body) | pass | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 4 | 913 | 105.9 g | 0 ms |
 | VXPNEUMATICS-75mm Piston (rod) | problem | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 0 | 188 | 4.6 g | 0 ms |
-| VXPNEUMATICS-Air Flow Valve Fitting | pass | yes | 1 | 28,378 | 2.6 g | 60 ms |
-| VXPNEUMATICS-Cylinder Mount | pass | yes | 3 | 804 | 5.2 g | 2 ms |
+| VXPNEUMATICS-Air Flow Valve Fitting | pass | yes | 1 | 28,378 | 2.6 g | 0 ms |
+| VXPNEUMATICS-Cylinder Mount | pass | yes | 3 | 804 | 5.2 g | 1 ms |
 | VXPNEUMATICS-Cylinder Rod Pivot | pass | yes | 4 | 1,020 | 6.1 g | 0 ms |
-| VXPNEUMATICS-Elbow Fitting | pass | yes | 1 | 24,715 | 3.2 g | 51 ms |
-| VXPNEUMATICS-Fitting for Cylinders | pass | yes | 0 | 3,836 | 4.6 g | 2 ms |
-| VXPNEUMATICS-Fitting for Reservoir | pass | yes | 0 | 3,838 | 1.8 g | 2 ms |
-| VXPNEUMATICS-Fitting for Valves | pass | yes | 0 | 3,866 | 3.6 g | 2 ms |
+| VXPNEUMATICS-Elbow Fitting | pass | yes | 1 | 24,715 | 3.2 g | 0 ms |
+| VXPNEUMATICS-Fitting for Cylinders | pass | yes | 0 | 3,836 | 4.6 g | 0 ms |
+| VXPNEUMATICS-Fitting for Reservoir | pass | yes | 0 | 3,838 | 1.8 g | 0 ms |
+| VXPNEUMATICS-Fitting for Valves | pass | yes | 0 | 3,866 | 3.6 g | 0 ms |
 | VXPNEUMATICS-Flow Meter | pass | yes | 1 | 5,238 | 17.2 g | 0 ms |
 | VXPNEUMATICS-Legacy Double Acting Piston (body) | pass | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 5 | 1,420 | 60.2 g | 0 ms |
 | VXPNEUMATICS-Legacy Double Acting Piston (rod) | problem | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 0 | 590 | 1.9 g | 0 ms |
-| VXPNEUMATICS-Legacy Pneumatic Air Reservoir | warning | left out: the same as TANK-Legacy (listed) | 2 | 2,310 | 1662.4 g | 707 ms |
+| VXPNEUMATICS-Legacy Pneumatic Air Reservoir | pass | left out: the same as TANK-Legacy (listed) | 2 | 2,310 | 1662.4 g | 0 ms |
 | VXPNEUMATICS-Legacy Single Acting Piston (body) | pass | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 4 | 848 | 82.6 g | 0 ms |
 | VXPNEUMATICS-Legacy Single Acting Piston (rod) | problem | left out: the cylinders (Pneumatics > Cylinders) are listed, with their moving rods | 0 | 532 | 2 g | 0 ms |
-| VXPNEUMATICS-Manifold Assembly | pass | yes | 6 | 5,180 | 21.3 g | 1 ms |
+| VXPNEUMATICS-Manifold Assembly | pass | yes | 6 | 5,180 | 21.3 g | 0 ms |
 | VXPNEUMATICS-On Off Switch | pass | yes | 4 | 11,163 | 13.4 g | 0 ms |
 | VXPNEUMATICS-Piston Nut | pass | yes | 1 | 1,436 | 1 g | 0 ms |
-| VXPNEUMATICS-Pneumatic Fitting Plug | pass | yes | 0 | 650 | 0.4 g | 1 ms |
-| VXPNEUMATICS-Pneumatic Hand Valve | pass | yes | 6 | 3,488 | 13 g | 13 ms |
+| VXPNEUMATICS-Pneumatic Fitting Plug | pass | yes | 0 | 650 | 0.4 g | 0 ms |
+| VXPNEUMATICS-Pneumatic Hand Valve | pass | yes | 6 | 3,488 | 13 g | 1 ms |
 | VXPNEUMATICS-Pressure Regulator | pass | yes | 2 | 10,000 | 39.3 g | 0 ms |
 | VXPNEUMATICS-Schrader Valve | pass | yes | 1 | 10,487 | 1.4 g | 0 ms |
 | VXPNEUMATICS-Solenoid   Double Acting | pass | yes | 7 | 6,659 | 84.2 g | 1 ms |
 | VXPNEUMATICS-Solenoid   Single Acting | pass | yes | 5 | 3,810 | 13.7 g | 1 ms |
-| VXPNEUMATICS-Straight Pneumatic Fitting | pass | yes | 1 | 13,433 | 1.3 g | 22 ms |
+| VXPNEUMATICS-Straight Pneumatic Fitting | pass | yes | 1 | 13,433 | 1.3 g | 0 ms |
 | VXPNEUMATICS-T Fitting | pass | yes | 4 | 7,428 | 4 g | 0 ms |
-| VXPNEUMATICS-Tee Fittings | pass | yes | 5 | 24,033 | 4 g | 106 ms |
-| VXPNEUMATICS-V5 Pneumatic Air Reservoir | warning | left out: the V5 tank (TANK-V5) is listed | 2 | 1,590 | 843.3 g | 827 ms |
+| VXPNEUMATICS-Tee Fittings | pass | yes | 5 | 24,033 | 4 g | 1 ms |
+| VXPNEUMATICS-V5 Pneumatic Air Reservoir | pass | left out: the V5 tank (TANK-V5) is listed | 2 | 1,590 | 843.3 g | 0 ms |
 
 ### Hinges, joints, slides, claws and bumpers (21)
 
@@ -913,22 +904,22 @@ Players can't place these (each has its reason in Every part below); old builds 
 |---|---|---|---|---|---|---|
 | LMTK-Inner Slide Trunk | pass | yes | 4 | 3,148 | 9.1 g | 0 ms |
 | LMTK-Outer Slide Trunk | pass | yes | 4 | 5,768 | 9.1 g | 0 ms |
-| VXADVANCEDGEARS-Universal Joint | pass | yes | 2 | 12,922 | 1.8 g | 21 ms |
+| VXADVANCEDGEARS-Universal Joint | pass | yes | 2 | 12,922 | 1.8 g | 0 ms |
 | VXHARDWARE-Rubber Bumper Smooth | problem | left out: the original's rubber bumper (RBMP) is listed | 0 | 4,456 | 24.7 g | 0 ms |
 | VXHARDWARE-Rubber Bumper Threaded | problem | left out: the original's rubber bumper (RBMP) is listed | 0 | 11,762 | 25.1 g | 0 ms |
-| VXHINGES-2 Hole Hinge (bottom) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 2 | 396 | 6.3 g | 11 ms |
+| VXHINGES-2 Hole Hinge (bottom) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 2 | 396 | 6.3 g | 1 ms |
 | VXHINGES-2 Hole Hinge (top) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 4 | 696 | 4.8 g | 0 ms |
 | VXHINGES-2 Hole Hinge Pin | problem | left out: part of the hinge (the hinge turns on its own pin) | 0 | 172 | 1.6 g | 0 ms |
-| VXHINGES-3 Hole Hinge (bottom) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 3 | 392 | 7.9 g | 2 ms |
+| VXHINGES-3 Hole Hinge (bottom) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 3 | 392 | 7.9 g | 1 ms |
 | VXHINGES-3 Hole Hinge (top) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 5 | 656 | 8.8 g | 0 ms |
 | VXHINGES-3 Hole Hinge Pin | problem | left out: part of the hinge (the hinge turns on its own pin) | 0 | 140 | 2.4 g | 0 ms |
-| VXHINGES-4 Hole Hinge (bottom) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 4 | 644 | 11.6 g | 2 ms |
+| VXHINGES-4 Hole Hinge (bottom) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 4 | 644 | 11.6 g | 1 ms |
 | VXHINGES-4 Hole Hinge (top) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 6 | 706 | 10.7 g | 0 ms |
 | VXHINGES-4 Hole Hinge Pin | problem | left out: part of the hinge (the hinge turns on its own pin) | 0 | 124 | 3.1 g | 0 ms |
-| VXHINGES-5 Hole Hinge (bottom) | pass | yes | 5 | 768 | 14.2 g | 2 ms |
+| VXHINGES-5 Hole Hinge (bottom) | pass | yes | 5 | 768 | 14.2 g | 1 ms |
 | VXHINGES-5 Hole Hinge (top) | pass | left out: only the 5 hole hinge is listed (one hinge part, both leaves and the pin) | 5 | 848 | 13.6 g | 0 ms |
 | VXHINGES-5 Hole Hinge Pin | problem | left out: part of the hinge (the hinge turns on its own pin) | 0 | 108 | 3.9 g | 0 ms |
-| VXMOTIONPARTS-V5 Claw | warning | yes | 95 | 359,780 | 254 g | 428 ms |
+| VXMOTIONPARTS-V5 Claw | warning | yes | 95 | 359,780 | 254 g | 8 ms |
 | VXSLIDEASSEMBLYP-Inner Acetal Slide Truck | pass | yes | 4 | 26,162 | 4.1 g | 0 ms |
 | VXSLIDEASSEMBLYP-Inner Slide Member | pass | yes | 24 | 3,084 | 89.7 g | 1 ms |
 | VXSLIDEASSEMBLYP-Outer Slide Member | pass | yes | 24 | 2,988 | 99.3 g | 1 ms |
