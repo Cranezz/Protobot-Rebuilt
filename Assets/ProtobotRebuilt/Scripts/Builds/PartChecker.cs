@@ -49,7 +49,7 @@ namespace Protobot.Builds {
 
         // ------------------------------------------------------------------ what to make
 
-        private static List<(string id, string family)> Everything(string filter) {
+        internal static List<(string id, string family)> Everything(string filter) {   // V2: also CadImport.PartSignatures
             var list = new List<(string, string)>();
             foreach (var type in PartsManager.partTypes.Where(t => t != null).GroupBy(t => t.id).Select(g => g.First())) {
                 var generator = type.GetComponent<PartGenerator>();
@@ -90,7 +90,7 @@ namespace Protobot.Builds {
         }
 
         // Whether the parts list offers it (a list entry without sizes stands for every size of its type).
-        private static System.Func<string, bool> Listed() {
+        internal static System.Func<string, bool> Listed() {   // V2: also CadImport.PartSignatures
             var leaves = PartsCatalog.Nodes.SelectMany(n => n.Leaves()).Where(l => l.typeId != null).ToList();
             var exact = new HashSet<string>();
             var any1 = new HashSet<string>();

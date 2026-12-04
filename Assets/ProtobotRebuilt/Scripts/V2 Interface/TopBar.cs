@@ -268,6 +268,7 @@ namespace Protobot.Interface {
             } },
             new Item { divider = true },
             new Item { label = "Import part…", action = Custom.ImportDialog.Choose },
+            new Item { label = "Import robot from CAD…", action = CadImport.CadImporter.Choose },   // V2: CAD import
             new Item { label = "Custom parts library…", action = Custom.LibraryDialog.Open },
             new Item { divider = true },
             new Item { label = "Save picture…", action = Builds.PictureSaver.Open },   // V2

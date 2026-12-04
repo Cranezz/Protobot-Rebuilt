@@ -2329,3 +2329,24 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     (the 23.58" on record is older), turn 86-87°; demo robot still 0.001" in 9.6 s.
   - Testing: the guest "Make a free account" pop-up opens after 10 min of Play and blocks Simulate ("Close the open window
     first"): `cs/_dialogs.cs` (Temp/closedialogs.txt closes them).
+
+- CAD import (build 136, `Docs/CAD import concept.md`; the owner's ask: move a robot from Fusion/Onshape/Inventor mid-build):
+  File > Import robot from CAD… (`CAD Import/CadImporter`: glTF/GLB, 3MF, OBJ with one group per body (`ModelImport`
+  keeps OBJ groups and 3MF objects apart); STEP only through `Tools/CAD/step_to_bodies.py` outside the app). Parts are
+  recognized by shape, not name or library (`Recognizer` + `ShapeSignature`: volume, area, principal box, gyration
+  against `Resources/Parts/Signatures.json`, baked by Tools > Protobot > Bake Part Shapes in Play; sized families by
+  length; coarse turn search then point fit; bodies rewound to positive volume (the axis swap mirrors them)); a body
+  the model only partly covers = the part cut by `PartCutting` at the planes found (cuts kept); else a custom part from
+  its mesh. Motors by name hint, face-squared, then `Fastening.AimSocket`/`SettleOnHoles`. Up axis button, live
+  progress (`Recognizer.Steps`). Mates (`CAD Import/Fastening`, the files carry none): coaxial touching screw holes
+  make lines; fewest screws per pair (two lines not in line); one line = a joint screw only with a bearing on it
+  (single plain screws are rigid: base pivots made the DR4B explode); a bearing's line reaches across a 1.25" gap
+  (spacers left out: `QuickPlace.FastenAt(..., until)`); mechanisms: parts locked on shafts (+ pieces bolted to them,
+  the shaft counts as a line) and what they reach without the shafts' frame move; moving structure crossing at an angle
+  along a shaft axis = a four-bar corner (one joint screw on the bar's middle line; square crossings line up 5 holes
+  and jammed the gears); a moving bar held by nothing pivots where its end meets the frame (`FreeEnds`). Team file
+  (Fusion DR4B, 75 bodies): 67 VEX parts in ~37 s, exact parallelograms, the arms swing +55/-56° together in Simulate.
+  Tests: `Tools/AgentTesting/cadrun.sh [-c] CMD` (`cs/t_cad.cs` recognize PATH [Y] / place / cuttest / window),
+  `cadwin.sh PATH`, `cadlift.sh [-c]` (DR4B import + pivots + sim; `cs/_cadlift.cs`, `_cadpiv.cs`, `_cadrotors.cs`).
+  Not yet: STEP in the app, the CAD programs' own mates (Fusion add-in / Onshape API), spacers in pivot gaps, drilled
+  parts, four-bars in the mechanism check. An Onshape zip of per-part STEPs can't be assembled: export the assembly.

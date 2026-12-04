@@ -23,6 +23,16 @@ namespace Protobot.Custom {
             public bool unitKnown;
             public bool zUp;
             public string error;
+            // V2 (CAD import): the parts of a file that names them (glTF nodes), each a run of `triangles`
+            public readonly List<Body> bodies = new();
+        }
+
+        /// <summary>V2: one named piece of a model file: triangles [start, start + count) of the result's list
+        /// (indices into `triangles`, counted in ints / 3), its node path ("Assembly/Sub/Part") and color.</summary>
+        public class Body {
+            public string name;
+            public int start, count;
+            public Color? color;
         }
 
         public static readonly string[] Extensions = { "stl", "obj", "3mf", "glb", "gltf", "ply", "off" };
@@ -168,8 +178,23 @@ namespace Protobot.Custom {
             }
             result.vertices.AddRange(positions);
             var face = new List<int>();
+            // V2 (CAD import): "o"/"g" lines name the parts (Fusion's OBJ export keeps one per body).
+            string group = null;
+            var groupStart = 0;
+            void EndGroup() {
+                var made = result.triangles.Count / 3 - groupStart;
+                if (made > 0 && group != null) result.bodies.Add(new Body { name = group, start = groupStart, count = made });
+                groupStart = result.triangles.Count / 3;
+            }
             foreach (var raw in lines) {
                 var line = raw.Trim();
+                if (line.StartsWith("o ") || line.StartsWith("g ")) {
+                    var named = line.Substring(2).Trim();
+                    if (named.Length == 0 || named == group) continue;
+                    EndGroup();
+                    group = named;
+                    continue;
+                }
                 if (!line.StartsWith("f ")) continue;
                 face.Clear();
                 var p = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
@@ -183,6 +208,9 @@ namespace Protobot.Custom {
                     result.triangles.Add(face[i + 1]);
                 }
             }
+            EndGroup();
+            // One group (or none) isn't a file of separate parts.
+            if (result.bodies.Count < 2) result.bodies.Clear();
         }
 
         // ------------------------------------------------------------------ OFF
@@ -359,12 +387,17 @@ namespace Protobot.Custom {
             foreach (var item in items)
                 if (objects.TryGetValue(item.GetAttribute("objectid"), out var obj))
                     AddObject(obj, Transform3mf(item.GetAttribute("transform")), objects, result, scale, 0);
+            if (result.bodies.Count < 2) result.bodies.Clear();
         }
 
-        private static void AddObject(XmlElement obj, Matrix4x4 matrix, Dictionary<string, XmlElement> objects, Result result, float scale, int depth) {
+        private static void AddObject(XmlElement obj, Matrix4x4 matrix, Dictionary<string, XmlElement> objects, Result result, float scale, int depth, string path = null) {
             if (depth > 8) return;
+            // V2 (CAD import): each object's mesh is a part, named by the objects it's inside.
+            var own = obj.GetAttribute("name");
+            var name = string.IsNullOrEmpty(own) ? path ?? "object " + obj.GetAttribute("id") : path == null ? own : path + "/" + own;
             foreach (XmlElement mesh in obj.GetElementsByTagName("mesh")) {
                 if (mesh.ParentNode != obj) continue;
+                var first = result.triangles.Count / 3;
                 var start = result.vertices.Count;
                 foreach (XmlElement vertex in mesh.GetElementsByTagName("vertex")) {
                     var p = new Vector3(F(vertex.GetAttribute("x")), F(vertex.GetAttribute("y")), F(vertex.GetAttribute("z")));
@@ -375,10 +408,12 @@ namespace Protobot.Custom {
                     result.triangles.Add(start + int.Parse(triangle.GetAttribute("v2")));
                     result.triangles.Add(start + int.Parse(triangle.GetAttribute("v3")));
                 }
+                var made = result.triangles.Count / 3 - first;
+                if (made > 0) result.bodies.Add(new Body { name = name, start = first, count = made });
             }
             foreach (XmlElement component in obj.GetElementsByTagName("component"))
                 if (objects.TryGetValue(component.GetAttribute("objectid"), out var child))
-                    AddObject(child, matrix * Transform3mf(component.GetAttribute("transform")), objects, result, scale, depth + 1);
+                    AddObject(child, matrix * Transform3mf(component.GetAttribute("transform")), objects, result, scale, depth + 1, name);
         }
 
         // "m00 m01 m02 m10 m11 m12 m20 m21 m22 m30 m31 m32" (row vectors).
@@ -436,8 +471,22 @@ namespace Protobot.Custom {
             result.unitKnown = true;
             result.unit = Unit.Meters;
 
-            void AddMesh(int meshIndex, Matrix4x4 matrix) {
+            var materials = List(root, "materials").Cast<Dictionary<string, object>>().ToList();
+            Color? ColorOf(Dictionary<string, object> primitive) {
+                if (!primitive.TryGetValue("material", out var mi)) return null;
+                var index = Convert.ToInt32(mi);
+                if (index < 0 || index >= materials.Count) return null;
+                if (materials[index].TryGetValue("pbrMetallicRoughness", out var pbr) && pbr is Dictionary<string, object> p
+                    && p.TryGetValue("baseColorFactor", out var f) && f is List<object> c && c.Count >= 3)
+                    return new Color(Convert.ToSingle(c[0]), Convert.ToSingle(c[1]), Convert.ToSingle(c[2]));
+                return null;
+            }
+
+            void AddMesh(int meshIndex, Matrix4x4 matrix, string name) {
+                var first = result.triangles.Count / 3;
+                Color? color = null;
                 foreach (Dictionary<string, object> primitive in List(meshes[meshIndex], "primitives")) {
+                    color ??= ColorOf(primitive);
                     var mode = primitive.TryGetValue("mode", out var m) ? Convert.ToInt32(m) : 4;
                     if (mode != 4) continue;
                     var attributes = (Dictionary<string, object>)primitive["attributes"];
@@ -454,24 +503,28 @@ namespace Protobot.Custom {
                     else
                         for (var i = 0; i < count; i++) result.triangles.Add(start + i);
                 }
+                var made = result.triangles.Count / 3 - first;
+                if (made > 0) result.bodies.Add(new Body { name = name, start = first, count = made, color = color });
             }
 
-            void AddNode(int index, Matrix4x4 parent, int depth) {
+            void AddNode(int index, Matrix4x4 parent, int depth, string path) {
                 if (depth > 32) return;
                 var node = nodes[index];
                 var matrix = parent * NodeMatrix(node);
-                if (node.TryGetValue("mesh", out var mesh)) AddMesh(Convert.ToInt32(mesh), matrix);
+                var own = node.TryGetValue("name", out var n) && n is string text && text.Length > 0 ? text : null;
+                var name = own == null ? path : path == null || own.StartsWith(path) ? own : path + "/" + own;
+                if (node.TryGetValue("mesh", out var mesh)) AddMesh(Convert.ToInt32(mesh), matrix, name ?? "part " + index);
                 if (node.TryGetValue("children", out var children))
-                    foreach (var child in (List<object>)children) AddNode(Convert.ToInt32(child), matrix, depth + 1);
+                    foreach (var child in (List<object>)children) AddNode(Convert.ToInt32(child), matrix, depth + 1, name);
             }
 
             var scenes = List(root, "scenes").Cast<Dictionary<string, object>>().ToList();
             if (scenes.Count > 0) {
                 var scene = root.TryGetValue("scene", out var s) ? Convert.ToInt32(s) : 0;
-                foreach (var node in List(scenes[Mathf.Clamp(scene, 0, scenes.Count - 1)], "nodes")) AddNode(Convert.ToInt32(node), Matrix4x4.identity, 0);
+                foreach (var node in List(scenes[Mathf.Clamp(scene, 0, scenes.Count - 1)], "nodes")) AddNode(Convert.ToInt32(node), Matrix4x4.identity, 0, null);
             }
             else
-                for (var i = 0; i < meshes.Count; i++) AddMesh(i, Matrix4x4.identity);
+                for (var i = 0; i < meshes.Count; i++) AddMesh(i, Matrix4x4.identity, meshes[i].TryGetValue("name", out var mn) ? mn as string : "part " + i);
         }
 
         private static List<object> List(Dictionary<string, object> obj, string key) =>

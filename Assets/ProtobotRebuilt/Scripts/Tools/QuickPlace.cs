@@ -377,12 +377,15 @@ namespace Protobot.Tools {
         }
 
         /// <summary>V2: C's screw and nut along a line (from the face of the first hole, going into the parts); for
-        /// builders and tests. False (with a message) when it couldn't.</summary>
-        public static bool FastenAt(Vector3 face, Vector3 into, bool all = false, HoleCollider hole = null) {
+        /// builders and tests. False (with a message) when it couldn't. With `made` (CAD import): the parts are
+        /// added to it with no undo step, sound or messages of their own; `until`: with `all`, stop after that part's hole.</summary>
+        public static bool FastenAt(Vector3 face, Vector3 into, bool all = false, HoleCollider hole = null, List<GameObject> made = null, GameObject until = null) {
+            var quiet = made != null;
+            void Say(string text, bool important = false) { if (!quiet) Interface.Interface.Say(text, important); }
             Physics.SyncTransforms();
             var stops = Along(face, into);
             if (stops.Count == 0 || (hole != null && stops[0].hole != hole)) {
-                Interface.Interface.Say("Couldn't follow the hole into its part", false);
+                Say("Couldn't follow the hole into its part", false);
                 return false;
             }
             var through = new List<Stop> { stops[0] };
@@ -394,11 +397,11 @@ namespace Protobot.Tools {
                 // C: every hole touching the one before it (a bracket, a spacer, a flange stacked up), up to the first gap.
                 if (!all && gap > Touching) {
                     if (through.Count == 1) {
-                        Interface.Interface.Say("The next hole isn't touching this one (" + Inch.Format(gap) + " gap): Shift+C screws through everything in line", false);
+                        Say("The next hole isn't touching this one (" + Inch.Format(gap) + " gap): Shift+C screws through everything in line", false);
                         return false;
                     }
                     if (!stop.threaded && gap < KepsLength) {
-                        Interface.Interface.Say("No room for a nut after the last touching hole (" + Inch.Format(gap) + " to the next part): Shift+C screws through everything in line", false);
+                        Say("No room for a nut after the last touching hole (" + Inch.Format(gap) + " to the next part): Shift+C screws through everything in line", false);
                         return false;
                     }
                     break;
@@ -408,9 +411,10 @@ namespace Protobot.Tools {
                     break;
                 }
                 through.Add(stop);
+                if (until != null && stop.part == until) break;   // V2 (CAD import): a pivot across a gap ends here
             }
             if (through.Count < 2 && threadedEnd == null) {
-                Interface.Interface.Say("No other hole lined up behind this one to screw it to", false);
+                Say("No other hole lined up behind this one to screw it to", false);
                 return false;
             }
             var grip = through[through.Count - 1].to;
@@ -419,16 +423,20 @@ namespace Protobot.Tools {
                 : grip + KepsLength;
             var screw = FastenScrews.FirstOrDefault(s => s.length >= needed - 0.005f);
             if (screw.id == null) {
-                Interface.Interface.Say("Too far for the longest screw (2 1/2\"): " + Inch.Format(needed) + " of screw needed", false);
+                Say("Too far for the longest screw (2 1/2\"): " + Inch.Format(needed) + " of screw needed", false);
                 return false;
             }
             if (PartsManager.GetPartType(screw.id) == null) return false;
 
-            var made = new List<GameObject> { PartsManager.GeneratePart(screw.id, face, Quaternion.LookRotation(-into)) };
+            var parts0 = new List<GameObject> { PartsManager.GeneratePart(screw.id, face, Quaternion.LookRotation(-into)) };
             if (!threadedEnd.HasValue)
-                made.Add(PartsManager.GeneratePart("NUT-Keps", face + into * grip, Quaternion.LookRotation(-into)));
-            foreach (var part in made) StateSystem.AddElement(new ObjectElement(part) { existing = false });
-            StateSystem.AddState(new State(made.Select(p => (IElement)new ObjectElement(p)).ToList()));
+                parts0.Add(PartsManager.GeneratePart("NUT-Keps", face + into * grip, Quaternion.LookRotation(-into)));
+            if (quiet) {
+                made.AddRange(parts0);
+                return true;
+            }
+            foreach (var part in parts0) StateSystem.AddElement(new ObjectElement(part) { existing = false });
+            StateSystem.AddState(new State(parts0.Select(p => (IElement)new ObjectElement(p)).ToList()));
             FindAnyObjectByType<global::PartListOutput>()?.CalculatePartsList();
             Audio.Sounds.Play(Audio.Sounds.Tick);
 

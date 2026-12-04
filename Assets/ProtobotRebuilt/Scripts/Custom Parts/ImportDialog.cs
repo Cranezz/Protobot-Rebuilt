@@ -255,6 +255,24 @@ namespace Protobot.Custom {
             }
         }
 
+        /// <summary>V2 (CAD import): the holes the scanner finds in a model (inches), as FindHoles finds them
+        /// (round or box holes; no exact outlines).</summary>
+        public static List<CustomHole> ScanHoles(IList<Vector3> vertices, IList<int> triangles) {
+            const float m = 0.0254f;
+            var list = new List<CustomHole>();
+            foreach (var hole in HoleScanner.Scan(vertices.Select(v => v * m).ToList(), triangles.ToList())) {
+                var size = hole.size / m;
+                if (size < 0.1f) continue;
+                list.Add(new CustomHole {
+                    center = (hole.entry + hole.axis * (hole.depth / 2f)) / m,
+                    axis = hole.axis.normalized, size = size, depth = hole.depth / m, square = hole.square,
+                    threaded = !hole.square && size <= 0.168f && size >= 0.125f && !hole.through,
+                    up = hole.side.normalized, size2 = hole.size2 / m,
+                });
+            }
+            return list;
+        }
+
         // The outline in a flat face around a found hole, as an exact hole, when it isn't round or a plain box.
         private CustomHole ExactShape(CustomHole found) {
             if (vertices.Count == 0) return null;

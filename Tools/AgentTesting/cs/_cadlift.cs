@@ -1,0 +1,31 @@
+// Temp/cadlift.txt: "begin" | "run P" (both motors' Manual = P, mirrored motors given opposite signs) | "read" | "stop"
+var cmd = System.IO.File.ReadAllText("Temp/cadlift.txt").Trim();
+var motors = new System.Collections.Generic.List<Protobot.Motion.MotorDrive>(UnityEngine.Object.FindObjectsByType<Protobot.Motion.MotorDrive>(UnityEngine.FindObjectsSortMode.None));
+if (cmd == "begin") { Protobot.Motion.Sandbox.Begin(); return "running " + Protobot.Motion.Sandbox.Running + ", motors " + motors.Count; }
+if (cmd == "stop") { Protobot.Motion.Sandbox.Stop(); return "stopped"; }
+if (cmd.StartsWith("run ")) {
+    var p = float.Parse(cmd.Substring(4), System.Globalization.CultureInfo.InvariantCulture);
+    foreach (var m in motors) m.Manual = p * UnityEngine.Mathf.Sign(UnityEngine.Vector3.Dot(m.transform.forward, UnityEngine.Vector3.forward));
+    return "manual " + p;
+}
+// read: the lower arm's angle to the tower (each side), the middle links' height
+var sb = new System.Text.StringBuilder();
+var all = UnityEngine.Object.FindObjectsByType<Protobot.SavedObject>(UnityEngine.FindObjectsSortMode.None);
+foreach (var side in new[] { -1f, 1f }) {
+    UnityEngine.GameObject bar = null, tower = null, link = null;
+    foreach (var o in all) {
+        if (o.id == null || UnityEngine.Mathf.Sign(o.transform.position.z) != side) continue;
+        var p = o.transform.position;
+        if (o.id == "CCHL-1x2-30" && UnityEngine.Mathf.Abs(p.y - 12.1f) < 0.3f && UnityEngine.Mathf.Abs(p.x - 0.2f) < 0.5f) bar = o.gameObject;
+        if (o.id == "CCHL-1x2-17" && tower == null) tower = o.gameObject;
+        if (o.id == "CCHL-1x2-25") link = o.gameObject;
+    }
+    if (bar == null || tower == null) { sb.Append("side " + side + ": not found; "); continue; }
+    var run = Protobot.Motion.Sandbox.Running;
+    var a = run ? Protobot.Motion.Sandbox.SimDirection(bar, UnityEngine.Vector3.right) : UnityEngine.Vector3.right;
+    var t = run ? Protobot.Motion.Sandbox.SimDirection(tower, UnityEngine.Vector3.up) : UnityEngine.Vector3.up;
+    sb.Append("side " + side + ": arm " + (90f - UnityEngine.Vector3.Angle(a, t)).ToString("F1") + " deg from square to the tower");
+    if (link != null) sb.Append(", link y " + (run ? Protobot.Motion.Sandbox.SimPoint(link, link.transform.position).y : link.transform.position.y).ToString("F2"));
+    sb.Append("; ");
+}
+return sb + "motors " + string.Join(",", motors.ConvertAll(m => m.Command.ToString("F2")));
