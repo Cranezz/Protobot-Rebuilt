@@ -12,6 +12,6 @@ tail -n +$m "$LOG" | grep -a -E "gap line|pivot|mechanism|t screw" | cut -c1-300
 u cs/_cadpiv.cs | python -c "import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('result') or d)" | grep JOINT
 r(){ echo "$1" > ../../Temp/cadlift.txt; u cs/_cadlift.cs | sed 's/.*"result":"\(.*\)","compiler.*/\1/; s/.*"errors":\(.*\)/ERR \1/'; }
 echo 1 > ../../Temp/unpause.txt; u cs/_paused.cs >/dev/null
-sleep 40   # screws connect
-r begin; sleep 5; echo "rest: $(r read)"; r "run 0.6" >/dev/null; sleep 5; echo "up: $(r read)"
-r "run -0.6" >/dev/null; sleep 5; echo "down: $(r read)"; r "run 0" >/dev/null; sleep 3; echo "stop: $(r read)"; r stop
+python -c "import time; time.sleep(45)"   # screws connect
+r begin; python -c "import time; time.sleep(5)"; echo "rest: $(r read)"; r "run 0.6" >/dev/null; python -c "import time; time.sleep(5)"; echo "up: $(r read)"
+r "run -0.6" >/dev/null; python -c "import time; time.sleep(5)"; echo "down: $(r read)"; r "run 0" >/dev/null; python -c "import time; time.sleep(3)"; echo "stop: $(r read)"; r stop

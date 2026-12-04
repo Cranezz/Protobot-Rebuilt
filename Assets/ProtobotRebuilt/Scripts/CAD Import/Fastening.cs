@@ -17,7 +17,7 @@ namespace Protobot.CadImport {
     /// line, however many holes line up there; a moving bar joined to nothing that holds it pivots where its end lines up
     /// with the frame. A line through several parts (a stacked joint) holds them all with one screw. Screws and nuts
     /// are placed by QuickPlace's C (shortest screw that reaches, a keps nut or the threaded hole).</summary>
-    public static class Fastening {
+    public static partial class Fastening {
         public class Result {
             public readonly List<GameObject> made = new();   // screws and nuts
             public int screws, pivots, failed;

@@ -105,26 +105,46 @@ The file formats above carry no mates, so the importer infers them from the part
 - A team's real pivot may differ from the inferred one when the file is ambiguous. The user can change a joint screw
   with right-click > Joint.
 
-### Layer 2 (later): the CAD program's own mates
+### Layer 2 (built, build 137): the CAD program's own mates
 
-- **Fusion:** a small add-in script that saves each joint (type, the two components, origin, axis) to a JSON file next
-  to the export. Fusion's API has `Joint.jointMotion` (rigid, revolute, slider...). The importer would then read real
-  revolute joints instead of guessing.
-- **Onshape:** the REST API (`/api/assemblies/.../features`) lists mates (fastened, revolute, slider, cylindrical...)
-  with their mate connectors. Teams would use their own API keys (Onshape's developer portal). Nothing goes through
-  Protobot's servers.
-- **Inventor/SolidWorks:** constraints are reachable only from their own APIs (add-ins). This is lower priority:
-  fewer teams use them.
+Player guide: `Docs/Importing a robot from CAD.md`. File > Import robot from CAD… opens a chooser
+(`CAD Import/CadSources.cs`) with one card per program:
 
-Mapping, once mates are read:
+- **SOLIDWORKS / Inventor (Windows):** `ProtobotCadBridge.exe` (`Tools/CadBridge`, .NET Framework, COM late binding;
+  `dotnet build -c Release -o out`; a Windows player build copies it to `<app>/CadBridge` through
+  `Editor/CadBridgeCopy`) reads the open assembly (or opens the chosen file) through the program: every component's
+  mesh in world space and every mate/constraint with its entities (SOLIDWORKS `IMateEntity2.ReferenceType` +
+  `EntityParams`, MateInPlace = grounded), and writes a `.pbcad`. Protobot runs it and reads PROGRESS / DONE / ERROR
+  lines from its output (`CadSources.Bridge`). Inventor is written but untested (needs an Autodesk sign-in).
+- **Fusion (Windows/Mac):** a script (`Resources/CAD/ProtobotExport.py.txt` + manifest) Protobot copies, after asking,
+  into Fusion's Scripts folder with the export folder filled in. Run from Utilities > Add-ins > Scripts and Add-ins >
+  ProtobotExport; it meshes every body (cm -> inches in the importer), reads every joint and as-built joint (type,
+  occurrences, origin, axes) and rigid groups, and saves a `.pbcad` in persistentDataPath/CAD Exports, which
+  `CadSources.FusionWatcher` picks up (every 1.5 s while set up). Untested in Fusion (needs the user's sign-in).
+- **Onshape / anything else:** glTF/GLB, 3MF, OBJ as before (layer 1). Onshape's REST API would need each team's own
+  API keys: not done.
 
-| Mate | In Protobot |
+`.pbcad` (`CadAssembly`): a zip of `assembly.json` (parts with mesh ranges, mates {type, a, b, origin, directions,
+entities}, grounded, rigid groups, notes, up, source) and `mesh.bin`.
+
+`MateSolver` turns the mates between each pair into what they leave free (each mate is rows on the relative turn and
+move; the null space is Rigid / Revolute / Slider / Cylindrical / Free). `Fastening.FromMates` (`Fastening.Mates.cs`):
+
+| Mates leave | In Protobot |
 | --- | --- |
-| Fastened / rigid | screws: fewest that hold it, as layer 1 |
-| Revolute / concentric, on holes | joint screw |
-| Revolute on a shaft | the shaft's bearings (nothing extra) |
-| Slider | a slide truck, or an interlock for railless lifts |
-| Cylindrical | a shaft through its holes |
+| Nothing (fastened, lock, rigid joint, or enough mates) | screws through shared holes, the fewest that hold; no shared holes: held as modelled (`CadHold` "held") |
+| One turn on holes | a joint screw per run of holes on the line (gaps over 1" are separate pivots; spacers left out) |
+| One turn with a gear/wheel/sprocket/motor or 1/4" square (HS) holes on the line | an axle (added if the file has none; "kept" with what it goes through) |
+| One turn with no holes on the line | a pivot with no screw (`CadHold` "cadpin": Linkage pins + Sandbox hinges) |
+| A slide | interlocked C-channels become Protobot's railless slides; anything else is held |
+| Grounded | rigid to other grounded parts it touches |
+| No mates, touching | held as modelled, unless both are on one axle |
+
+Rigid groups (Fusion rigid groups, SOLIDWORKS sub-assemblies with no mates of their own) make their pairs rigid.
+Held parts are listed in the Inspect tab ("Held from CAD"). Test: `Tools/AgentTesting/cadrun.sh "import PATH Z"`
+(`cs/t_cad.cs`), `cs/_cadderive.cs` (a mated `.pbcad` from a guessed build), `liftheld.sh` (the DR4B in Simulate with
+its tower held: the file has no drivetrain under it, so it falls over otherwise): mated and guessed both swing both
+arms up 56-57° together and back.
 
 ## 4. Keeping the team's own changes
 

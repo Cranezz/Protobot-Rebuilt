@@ -103,6 +103,78 @@ if (cmd == "cuttest") {
     System.IO.File.WriteAllText("Temp/cad_out.txt", outText.ToString());
     return "done " + found.Count;
 }
+if (cmd.StartsWith("import ")) {
+    // A file with mates (or plain, as modelled): read, recognize, place, join; what each part got.
+    var rest = cmd.Substring(7).Trim();
+    var up = Protobot.CadImport.CadImporter.Up.Z;
+    if (rest.EndsWith(" Y")) { up = Protobot.CadImport.CadImporter.Up.Y; rest = rest.Substring(0, rest.Length - 2); }
+    else if (rest.EndsWith(" Z")) rest = rest.Substring(0, rest.Length - 2);
+    string error;
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    var bodies = Protobot.CadImport.CadImporter.Read(rest, up, out error, out var extras);
+    if (bodies == null) return "error " + error;
+    var matches = Protobot.CadImport.Recognizer.Recognize(bodies, null);
+    if (cmd.Substring(7).Trim().EndsWith(" Z") && extras.up != Protobot.CadImport.CadImporter.Up.Z) Protobot.CadImport.CadImporter.Reorient(bodies, matches, extras.up, Protobot.CadImport.CadImporter.Up.Z, extras.mates);
+    var placed = Protobot.CadImport.CadImporter.Place(matches, "test", Protobot.CadImport.CadImporter.Joining.AsModelled, extras);
+    var sb = new System.Text.StringBuilder();
+    sb.AppendLine("parts " + placed.parts.Count + " (" + placed.recognized + " VEX, " + placed.custom + " custom), screws " + placed.screws + ", pivots " + placed.pivots + ", axles " + placed.axles + ", held " + placed.held + ", slides " + placed.slides + " in " + watch.ElapsedMilliseconds + " ms");
+    sb.AppendLine("mates " + extras.mates.Count + ", grounded " + string.Join(",", extras.grounded) + ", groups " + extras.groups.Count);
+    foreach (var pair in Protobot.CadImport.MateSolver.Pairs(extras.mates)) sb.AppendLine("pair " + pair);
+    foreach (var n in placed.notes) sb.AppendLine("note " + n);
+    foreach (var part in placed.parts) {
+        var so = part.GetComponent<Protobot.SavedObject>();
+        sb.AppendLine("  " + part.name + " uid " + (so == null ? 0 : so.uid) + " held " + Protobot.Motion.Dynamics.Token(part, "held") + " kept " + Protobot.Motion.Dynamics.Token(part, "kept") + " joint " + Protobot.Motion.Dynamics.Token(part, "joint") + " pin " + Protobot.Motion.Dynamics.Token(part, "cadpin") + " at " + part.transform.position.ToString("F2"));
+    }
+    System.IO.File.WriteAllText("Temp/cad_out.txt", sb.ToString());
+    return "imported";
+}
+if (cmd == "linkage") {
+    var all = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(UnityEngine.Object.FindObjectsByType<Protobot.SavedObject>(UnityEngine.FindObjectsSortMode.None), so => so.gameObject));
+    var mech = Protobot.Motion.Linkage.Analyze(all);
+    var sb = new System.Text.StringBuilder(); sb.AppendLine("bodies " + mech.bodies.Count + " pins " + mech.pins.Count);
+    foreach (var b in mech.bodies) sb.AppendLine("body: " + string.Join(", ", System.Linq.Enumerable.Select(b.objects, o => o.name)) + (b.grounded ? " (grounded)" : ""));
+    var rotors = Protobot.Motion.GearTrain.Rotors();
+    sb.AppendLine("rotors " + rotors.Count);
+    foreach (var ro in rotors) sb.AppendLine("rotor " + ro.Name + " at " + ro.start.ToString("F2") + ": turns " + ro.parts.Count + " parts, bearings " + ro.bearings.Count + ", motors " + ro.motors.Count + (ro.fixedToFrame ? " (fixed to frame!)" : ""));
+    foreach (var pin in mech.pins) sb.AppendLine("pin " + pin.a.objects[0].name + " / " + pin.b.objects[0].name + " at " + pin.point.ToString("F2") + " along " + pin.axis.ToString("F2"));
+    System.IO.File.WriteAllText("Temp/cad_out.txt", sb.ToString());
+    return "linkage";
+}
+if (cmd == "clear") {
+    foreach (var so in UnityEngine.Object.FindObjectsByType<Protobot.SavedObject>(UnityEngine.FindObjectsSortMode.None)) UnityEngine.Object.Destroy(so.gameObject);
+    System.IO.File.WriteAllText("Temp/cad_out.txt", "cleared");
+    return "cleared";
+}
+if (cmd == "sources" || cmd.StartsWith("sclick ")) {
+    if (cmd == "sources") Protobot.CadImport.CadSources.Open();
+    UnityEngine.Transform ways = null;
+    foreach (var r in UnityEngine.Object.FindObjectsByType<UnityEngine.RectTransform>(UnityEngine.FindObjectsSortMode.None)) if (r.name == "Ways") ways = r;
+    if (ways == null) return "no chooser";
+    var sb = new System.Text.StringBuilder();
+    foreach (var t in ways.GetComponentsInChildren<TMPro.TMP_Text>()) sb.AppendLine(t.name + ": " + t.text + " [" + t.rectTransform.rect.size + "]");
+    if (cmd.StartsWith("sclick ")) {
+        var label = cmd.Substring(7).Trim();
+        foreach (var b in ways.GetComponentsInChildren<UnityEngine.UI.Button>()) if (b.name == label) { b.onClick.Invoke(); return "clicked " + label; }
+        return "no button " + label;
+    }
+    System.IO.File.WriteAllText("Temp/cad_out.txt", sb.ToString());
+    return "chooser";
+}
+if (cmd.StartsWith("fusiontest ")) {
+    Protobot.CadImport.CadSources.TestScriptsFolder = cmd.Substring(11).Trim();
+    var ok = Protobot.CadImport.CadSources.SetUpFusion(out var err);
+    return "setup " + ok + " " + err + " | set up now " + Protobot.CadImport.CadSources.FusionSetUp + " | export folder " + Protobot.CadImport.CadSources.ExportFolder;
+}
+if (cmd.StartsWith("readasm ")) { Protobot.CadImport.CadSources.ReadAssembly(cmd.Substring(8).Trim()); return "reading"; }
+if (cmd == "dialogs") {
+    var sb = new System.Text.StringBuilder();
+    foreach (var d in UnityEngine.Object.FindObjectsByType<Protobot.Interface.Dialog>(UnityEngine.FindObjectsSortMode.None)) {
+        sb.Append("[" + d.name + "] ");
+        foreach (var t in d.GetComponentsInChildren<TMPro.TMP_Text>()) if (t.name == "Status" || t.name == "Text") sb.Append(t.text.Replace((char)10, '/') + " ");
+        sb.AppendLine();
+    }
+    return sb.Length == 0 ? "none" : sb.ToString();
+}
 if (cmd == "place") {
     var placed = Protobot.CadImport.CadImporter.Place(Protobot.CadImport.CadTest.last, "test");
     return "placed " + placed.parts.Count + " (" + placed.recognized + " VEX, " + placed.custom + " custom)";

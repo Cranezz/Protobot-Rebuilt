@@ -1,0 +1,373 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Protobot.Builds;
+using UnityEngine;
+
+namespace Protobot.CadImport {
+    /// <summary>V2 (CAD import with mates, `Docs/CAD import concept.md` section 3): what the CAD file's mates say,
+    /// turned into Protobot's connections. Nothing is guessed: every screw, joint screw, axle and hold comes from a mate
+    /// (or, for parts with no mates, from how they were modelled).
+    /// - Rigid (fastened, lock, rigid joint, or mates that leave no freedom): screws through the holes the two parts
+    ///   share, the fewest that hold them (two lines not in line, the ones the mates name first); no shared holes: held
+    ///   as modelled (`CadHold`).
+    /// - Revolute / cylindrical (hinge, revolute joint, concentric + coincident...): on its line, an axle when a gear,
+    ///   wheel, sprocket or motor is on it or its holes are axle holes (square, or a bearing's), else a joint screw
+    ///   through the two parts' holes there (across a gap: spacers left out). An axle the file already has: nothing.
+    /// - Slider: C-channels sliding in each other are Protobot's interlocks; anything else is held (said in the window).
+    /// - Parts with no mates between them that touch: held as modelled, unless they sit on one axle (gears, spacers,
+    ///   bearings along a shaft turn on it). Grounded parts that touch are rigid to each other.
+    /// Parts that turn on an axle (shafts, and gears/wheels on them) are never screwed or held to the frame: what's on
+    /// the axle is worked out by the axle itself, so a drive still drives.</summary>
+    public static partial class Fastening {
+        public class MateResult {
+            public readonly List<GameObject> made = new();     // screws, nuts, axles
+            public int screws, pivots, axles, held, slides, failed, rigidPairs, turnPairs;
+            public readonly List<string> notes = new();
+        }
+
+        private const float OnLine = 0.06f;       // a hole this far off a mate's line is on it
+        private const float RunGap = 1f;          // holes on a pivot's line further apart than this are separate pivots
+
+        /// <summary>Connections for the parts just placed, from the file's mates. `partOf`: part key -> placed part;
+        /// `touching`: keys of parts whose surfaces touch in the file; `grounded`: keys the CAD program fixed in place.</summary>
+        public static MateResult FromMates(Dictionary<string, GameObject> partOf, List<MateSolver.Pair> pairs, HashSet<(string, string)> touching, ICollection<string> grounded, List<List<string>> groups = null) {
+            var result = new MateResult();
+            // Rigid sub-assemblies: their parts' mates don't matter, they move as one.
+            var groupOf = new Dictionary<string, int>();
+            if (groups != null)
+                for (var g = 0; g < groups.Count; g++)
+                    foreach (var key in groups[g]) groupOf[key] = g;
+            bool SameGroup(string a, string b) => a != null && b != null && groupOf.TryGetValue(a, out var ga) && groupOf.TryGetValue(b, out var gb) && ga == gb;
+            pairs = pairs.Select(p => SameGroup(p.a, p.b) && p.kind != MateSolver.Kind.Rigid ? p.AsRigid() : p).ToList();
+            var parts = partOf.Values.Where(p => p != null).Distinct().ToList();
+            Physics.SyncTransforms();
+            var axles = parts.Select(p => p.GetComponent<ConnectingPart>()).Where(c => c != null).ToList();
+            var lines = Lines(parts);
+            lines.RemoveAll(line => axles.Any(a => Through(a, line)));
+
+            GameObject PartOf(string key) => key != null && partOf.TryGetValue(key, out var p) ? p : null;
+
+            // Which parts the mates join at all (an unmated touch between two of them is the mates' business).
+            var group = parts.ToDictionary(p => p, p => p);
+            GameObject Find(GameObject p) {
+                while (group[p] != p) p = group[p] = group[group[p]];
+                return p;
+            }
+            foreach (var pair in pairs) {
+                var a = PartOf(pair.a);
+                var b = PartOf(pair.b);
+                if (a != null && b != null && a != b) group[Find(a)] = Find(b);
+            }
+            if (pairs.Any(p => p.unknown)) result.notes.Add(pairs.Count(p => p.unknown) + " pairs have a mate Protobot can't read: worked out from the rest");
+
+            // 1. Lines things turn on: an axle or a joint screw each.
+            var turnLines = new List<(Vector3 point, Vector3 axis, List<GameObject> parts)>();
+            foreach (var pair in pairs.Where(p => p.kind is MateSolver.Kind.Revolute or MateSolver.Kind.Cylindrical)) {
+                var a = PartOf(pair.a);
+                var b = PartOf(pair.b);
+                if (a == null || b == null || a == b) continue;
+                result.turnPairs++;
+                var existing = turnLines.FindIndex(t => Mathf.Abs(Vector3.Dot(t.axis, pair.axis)) > 0.998f && Vector3.ProjectOnPlane(pair.point - t.point, t.axis).magnitude < OnLine);
+                if (existing >= 0) {
+                    foreach (var p in new[] { a, b }) if (!turnLines[existing].parts.Contains(p)) turnLines[existing].parts.Add(p);
+                }
+                else turnLines.Add((pair.point, pair.axis, new List<GameObject> { a, b }));
+            }
+            var axleParts = new HashSet<GameObject>();   // on an axle (theirs or added)
+            var lockedParts = new HashSet<GameObject>();  // locked on one (gears, wheels, collars, lock bars): they turn with it
+            void OnAxle(ConnectingPart axle) {
+                if (axle.GetComponent<Shaft>() == null && axle.GetComponent<Screw>() == null) return;
+                foreach (var part in parts) {
+                    if (part == axle.gameObject || part.GetComponent<ConnectingPart>() != null) continue;
+                    var on = part.GetComponentsInChildren<HoleCollider>().Where(h => Along(axle, h.transform.position, h.transform.forward, OnLine, 0.05f)).ToList();
+                    if (on.Count == 0) continue;
+                    axleParts.Add(part);
+                    // Locked on it: a gear/wheel, a collar, or a square hole the shaft's own size (a normal shaft spins in
+                    // structure's 0.182" square holes; a high strength shaft locks in a 1/4" one).
+                    var width = Id(axle.gameObject).Contains("High Strength") ? 0.25f : 0.125f;
+                    if (axle.GetComponent<Shaft>() != null && (IsTurning(part) || on.Any(h => (IsSquare(h) && Mathf.Abs(Size(h) - width) < 0.04f) || h.holeType == HoleCollider.HoleType.Clamp))) lockedParts.Add(part);
+                }
+            }
+            foreach (var axle in axles) OnAxle(axle);
+            var chosen = new HashSet<Line>();
+            var joints = new HashSet<Line>();
+            foreach (var (point, axis, on) in turnLines) {
+                if (Recognizer.Debugging) Debug.Log("[CadImport] turn line at " + point.ToString("F2") + " along " + axis.ToString("F2") + ": " + string.Join(", ", on.Select(Short)));
+                if (axles.Any(x => Along(x, ClosestOn(point, axis, on), axis, 0.08f, 0.1f))) {
+                    if (Recognizer.Debugging) Debug.Log("[CadImport]   on its own axle");
+                    continue;   // their own axle: it does the rest
+                }
+                // Every hole on the line in the imported parts.
+                var holes = new List<(HoleCollider c, GameObject part, float t)>();
+                foreach (var part in parts) {
+                    if (part.GetComponent<ConnectingPart>() != null) continue;
+                    foreach (var c in part.GetComponentsInChildren<HoleCollider>()) {
+                        var ht = c.transform;
+                        if (Mathf.Abs(Vector3.Dot(ht.forward, axis)) < 0.995f) continue;
+                        if (Vector3.ProjectOnPlane(ht.position - point, axis).magnitude > OnLine) continue;
+                        holes.Add((c, part, Vector3.Dot(ht.position - point, axis)));
+                    }
+                }
+                var mine = holes.Where(h => on.Contains(h.part)).ToList();
+                if (mine.Select(h => h.part).Distinct().Count() < 2) {
+                    // No holes on its line for a screw or an axle (printed or custom parts, a pin the file draws): the
+                    // parts pivot about it as the mates say, without a screw.
+                    foreach (var pair in pairs) {
+                        if (pair.kind is not (MateSolver.Kind.Revolute or MateSolver.Kind.Cylindrical)) continue;
+                        var a = PartOf(pair.a);
+                        var b = PartOf(pair.b);
+                        if (a == null || b == null || a == b || !on.Contains(a) || !on.Contains(b)) continue;
+                        if (Mathf.Abs(Vector3.Dot(pair.axis, axis)) < 0.998f || Vector3.ProjectOnPlane(pair.point - point, axis).magnitude > OnLine) continue;
+                        CadHold.Pin(a, b, pair.point, pair.axis);
+                        result.pivots++;
+                    }
+                    continue;
+                }
+                var wantsAxle = on.Any(p => IsTurning(p)) || mine.Any(h => ShaftSquare(h.c) || Size(h.c) > MaxSize)
+                                || holes.Any(h => h.part.GetComponent<Motion.MotorDrive>() != null || Id(h.part).StartsWith("MOTR"));
+                if (Recognizer.Debugging) Debug.Log("[CadImport]   holes " + holes.Count + " (theirs " + mine.Count + "), wants axle " + wantsAxle);
+                if (wantsAxle) {
+                    var shaft = AddAxle(point, axis, holes, on, result);
+                    if (shaft != null) {
+                        var added = shaft.GetComponent<ConnectingPart>();
+                        if (added != null) {
+                            axles.Add(added);
+                            OnAxle(added);
+                        }
+                        continue;
+                    }
+                }
+                // A joint screw through the two (or more) parts' screw holes on the line.
+                var screwHoles = mine.Where(h => !ShaftSquare(h.c) && Size(h.c) >= MinSize && Size(h.c) <= MaxSize).OrderBy(h => h.t).ToList();
+                if (screwHoles.Select(h => h.part).Distinct().Count() < 2) {
+                    result.failed++;
+                    result.notes.Add("A pivot between " + Short(on[0]) + " and " + Short(on[^1]) + " has no screw holes lined up: held instead");
+                    for (var i = 1; i < on.Count; i++) Hold(on[0], on[i], result);
+                    continue;
+                }
+                // One joint screw per run of holes (a line can hold a pivot on each side of the robot, 9" apart).
+                var runs = new List<List<(HoleCollider c, GameObject part, float t)>>();
+                foreach (var h in screwHoles) {
+                    if (runs.Count == 0 || h.t - runs[^1][^1].t > RunGap) runs.Add(new List<(HoleCollider c, GameObject part, float t)>());
+                    runs[^1].Add(h);
+                }
+                foreach (var run in runs) {
+                    if (run.Select(h => h.part).Distinct().Count() < 2) continue;
+                    var line = new Line { axis = axis, gap = true };
+                    foreach (var h in run) {
+                        var s = h.c.transform.lossyScale;
+                        line.holes.Add(new Hole {
+                            collider = h.c, part = h.part, center = h.c.transform.position, axis = axis, half = Mathf.Abs(s.z) * 0.5f,
+                            threaded = h.c.holeType == HoleCollider.HoleType.Threaded,
+                        });
+                    }
+                    line.center = line.holes.Aggregate(Vector3.zero, (sum, h) => sum + h.center) / line.holes.Count;
+                    var before = result.made.Count;
+                    var runParts = run.Select(h => h.part).Distinct().ToList();
+                    if (!Fasten(line, result.made, true)) {
+                        result.failed++;
+                        result.notes.Add("Couldn't fit a joint screw between " + Short(runParts[0]) + " and " + Short(runParts[^1]) + ": held instead");
+                        for (var i = 1; i < runParts.Count; i++) Hold(runParts[0], runParts[i], result);
+                        continue;
+                    }
+                    result.screws++;
+                    var screw = result.made.Skip(before).FirstOrDefault(p => p.GetComponent<Screw>() != null);
+                    if (screw != null) {
+                        Motion.Dynamics.SetToken(screw, "joint", "1");
+                        result.pivots++;
+                    }
+                    joints.Add(line);
+                }
+            }
+            // Lines an added axle now goes through aren't screw lines.
+            Physics.SyncTransforms();
+            lines.RemoveAll(line => axles.Any(a => Through(a, line)));
+
+            // 2. Rigid pairs: the mates' own, grounded parts that touch.
+            var rigid = new List<(GameObject a, GameObject b, MateSolver.Pair pair)>();
+            foreach (var pair in pairs) {
+                var a = PartOf(pair.a);
+                var b = PartOf(pair.b);
+                if (a == null || b == null || a == b) continue;
+                if (pair.kind == MateSolver.Kind.Rigid) rigid.Add((a, b, pair));
+                else if (pair.kind == MateSolver.Kind.Slider) {
+                    result.slides++;
+                    if (IsChannel(a) && IsChannel(b)) continue;   // interlocked C-channels slide in the simulation
+                    if (a.GetComponent<Motion.SlideTruck>() != null || b.GetComponent<Motion.SlideTruck>() != null) continue;
+                    result.notes.Add("A slide between " + Short(a) + " and " + Short(b) + " isn't one Protobot simulates (use slide trucks or interlocked C-channels): held for now");
+                    Hold(a, b, result);
+                }
+            }
+            var groundedParts = new HashSet<GameObject>(grounded.Select(PartOf).Where(p => p != null));
+            var mated = new HashSet<(GameObject, GameObject)>(pairs.Select(p => Ordered(PartOf(p.a), PartOf(p.b))).Where(k => k.Item1 != null && k.Item2 != null));
+            var unmated = new List<(GameObject a, GameObject b)>();
+            foreach (var (ka, kb) in touching) {
+                var a = PartOf(ka);
+                var b = PartOf(kb);
+                if (a == null || b == null || a == b || mated.Contains(Ordered(a, b))) continue;
+                if ((groundedParts.Contains(a) && groundedParts.Contains(b)) || SameGroup(ka, kb)) rigid.Add((a, b, null));
+                else if (Find(a) != Find(b)) unmated.Add((a, b));
+            }
+            // What turns on an axle isn't fastened to the frame (a gear "fixed" in CAD on a shaft through bearings).
+            bool Turns(GameObject p) => p.GetComponent<ConnectingPart>() != null || lockedParts.Contains(p);
+            var pairLines = new Dictionary<(GameObject, GameObject), List<Line>>();
+            foreach (var line in lines) {
+                var on = line.Parts;
+                for (var i = 0; i < on.Count; i++)
+                for (var j = i + 1; j < on.Count; j++) {
+                    var key = Ordered(on[i], on[j]);
+                    if (!pairLines.TryGetValue(key, out var list)) pairLines[key] = list = new List<Line>();
+                    list.Add(line);
+                }
+            }
+            foreach (var (a, b, pair) in rigid.OrderBy(r => pairLines.TryGetValue(Ordered(r.a, r.b), out var l) ? l.Count : 0)) {
+                if (a.GetComponent<ConnectingPart>() != null || b.GetComponent<ConnectingPart>() != null) continue;   // shafts, screws: theirs
+                // One turns on an axle and the other doesn't (an arm bolted to its gear; or a gear "fixed" in CAD beside
+                // the frame): only screws through holes they share, never a hold (that would stop the axle).
+                var acrossAxle = Turns(a) != Turns(b);
+                result.rigidPairs++;
+                pairLines.TryGetValue(Ordered(a, b), out var shared);
+                shared = shared ?? new List<Line>();
+                if (shared.Count == 0) {
+                    if (!acrossAxle) Hold(a, b, result);
+                    continue;
+                }
+                var have = shared.Where(chosen.Contains).ToList();
+                if (Holds(have)) continue;
+                // The lines the mates name first (a concentric mate on a hole is that screw), then the farthest apart.
+                var named = pair == null ? new List<Line>() : shared.Where(l => pair.mates.Any(m => m.entities.Any(e => e.IsAxis && Mathf.Abs(Vector3.Dot(e.dir, l.axis)) > 0.99f && Vector3.ProjectOnPlane(e.origin - l.center, l.axis).magnitude < OnLine))).ToList();
+                var pick = new List<Line>(have);
+                foreach (var l in named.Concat(shared.OrderByDescending(l => pick.Count == 0 ? 0f : pick.Min(h => (h.center - l.center).sqrMagnitude)))) {
+                    if (Holds(pick)) break;
+                    if (pick.Any(h => InLine(h, l))) continue;
+                    if (pick.Count == 0 && named.Count == 0) {
+                        // The two farthest apart.
+                        var best = (x: shared[0], y: (Line)null, d: -1f);
+                        foreach (var x in shared)
+                        foreach (var y in shared)
+                            if (x != y && !InLine(x, y) && (x.center - y.center).sqrMagnitude > best.d) best = (x, y, (x.center - y.center).sqrMagnitude);
+                        pick.Add(best.x);
+                        if (best.y != null) pick.Add(best.y);
+                        break;
+                    }
+                    pick.Add(l);
+                }
+                foreach (var l in pick) chosen.Add(l);
+            }
+            // 3. Parts with no mates between them that touch: held as modelled. Not a part the mates let move (a hinge's
+            // leaf touching the pin it turns on: that touch is how it was drawn, the mates say it turns).
+            var moving = new HashSet<GameObject>();
+            foreach (var pair in pairs)
+                if (pair.kind != MateSolver.Kind.Rigid)
+                    foreach (var key in new[] { pair.a, pair.b }) {
+                        var p = PartOf(key);
+                        if (p != null) moving.Add(p);
+                    }
+            foreach (var (a, b) in unmated) {
+                if (Turns(a) || Turns(b) || moving.Contains(a) || moving.Contains(b)) continue;
+                Hold(a, b, result);
+            }
+            // The screws.
+            foreach (var line in chosen.Where(l => !joints.Contains(l))) {
+                if (!Fasten(line, result.made, false)) {
+                    result.failed++;
+                    // Can't screw it: held instead (it's rigid in the file).
+                    var on = line.Parts;
+                    for (var i = 1; i < on.Count; i++) Hold(on[0], on[i], result);
+                    continue;
+                }
+                result.screws++;
+            }
+            if (result.failed > 0 && Recognizer.Debugging) Debug.Log("[CadImport] mates: " + result.failed + " couldn't be made: " + string.Join("; ", result.notes));
+            return result;
+        }
+
+        /// <summary>Parts that touch and have nothing between them in the file (no mates at all): held as modelled.
+        /// Parts along one axle (shafts, gears, spacers, bearings on it) are left to the axle.</summary>
+        public static MateResult AsModelled(Dictionary<string, GameObject> partOf, HashSet<(string, string)> touching) =>
+            FromMates(partOf, new List<MateSolver.Pair>(), touching, new List<string>());
+
+        private static void Hold(GameObject a, GameObject b, MateResult result) {
+            if (a == null || b == null || a == b || CadHold.IsHeld(a, b)) return;
+            CadHold.Hold(a, b, true);
+            result.held++;
+        }
+
+        private static (GameObject, GameObject) Ordered(GameObject a, GameObject b) =>
+            a == null || b == null ? (a, b) : a.GetInstanceID() < b.GetInstanceID() ? (a, b) : (b, a);
+
+        private static Vector3 ClosestOn(Vector3 point, Vector3 axis, List<GameObject> on) {
+            var middle = on.Aggregate(Vector3.zero, (s, p) => s + p.transform.position) / on.Count;
+            return point + axis * Vector3.Dot(middle - point, axis);
+        }
+
+        private static float Size(HoleCollider c) {
+            var s = c.transform.lossyScale;
+            return Mathf.Min(Mathf.Abs(s.x), Mathf.Abs(s.y));
+        }
+
+        /// <summary>A square hole a shaft goes in (an HS shaft's 1/4" one), not structure's 0.182" screw holes.</summary>
+        private static bool ShaftSquare(HoleCollider c) => IsSquare(c) && Size(c) >= 0.22f;
+
+        private static bool IsSquare(HoleCollider c) => c.holeData != null && HoleShapes.instance != null && c.holeData.shape == HoleShapes.instance.GetShapeMesh("square");
+
+        // Gears, wheels, sprockets, pulleys: they turn on an axle.
+        private static bool IsTurning(GameObject part) => PartStandards.RoleOf(Id(part), part) == PartStandards.Role.Rotor;
+
+        private static bool IsChannel(GameObject part) {
+            var id = Id(part);
+            return id.StartsWith("CCHL") || id.StartsWith("UCHL") || id.StartsWith("CHNL");
+        }
+
+        private static string Short(GameObject part) => Interface.PartLabels.Short(part);
+
+        // Locked on an axle: a square hole or a clamp (collar) on its line. Such parts turn with it.
+        private static bool LockedOn(GameObject part, Vector3 point, Vector3 axis) =>
+            part.GetComponentsInChildren<HoleCollider>().Any(h => Mathf.Abs(Vector3.Dot(h.transform.forward, axis)) > 0.995f && Vector3.ProjectOnPlane(h.transform.position - point, axis).magnitude < OnLine
+                                                                   && (IsSquare(h) || h.holeType == HoleCollider.HoleType.Clamp));
+
+        /// <summary>An axle along the line through the run of holes the turning parts are in (gaps up to 2"), 1/8" past
+        /// each end, high strength when a 1/4" square hole is on it; kept with every part it goes through.</summary>
+        private static GameObject AddAxle(Vector3 point, Vector3 axis, List<(HoleCollider c, GameObject part, float t)> holes, List<GameObject> on, MateResult result) {
+            var sorted = holes.OrderBy(h => h.t).ToList();
+            var mine = sorted.Where(h => on.Contains(h.part)).ToList();
+            if (mine.Count == 0) return null;
+            float Lo((HoleCollider c, GameObject part, float t) h) => h.t - Mathf.Abs(h.c.transform.lossyScale.z) * 0.5f;
+            float Hi((HoleCollider c, GameObject part, float t) h) => h.t + Mathf.Abs(h.c.transform.lossyScale.z) * 0.5f;
+            var lo = mine.Min(Lo);
+            var hi = mine.Max(Hi);
+            // Grow over neighbours within 2" (the rest of the stack: bearings, spacers, the motor).
+            var grew = true;
+            while (grew) {
+                grew = false;
+                foreach (var h in sorted) {
+                    if (Lo(h) >= lo && Hi(h) <= hi) continue;
+                    if (Hi(h) < lo - 2f || Lo(h) > hi + 2f) continue;
+                    lo = Mathf.Min(lo, Lo(h));
+                    hi = Mathf.Max(hi, Hi(h));
+                    grew = true;
+                }
+            }
+            var inSpan = sorted.Where(h => Lo(h) >= lo - 0.01f && Hi(h) <= hi + 0.01f).ToList();
+            var hs = inSpan.Any(h => IsSquare(h.c) && Size(h.c) > 0.2f);
+            var length = Mathf.Ceil((hi - lo + 0.25f) * 8f) / 8f;
+            var max = hs ? 24f : 12f;
+            if (length > max) {
+                result.notes.Add("An axle " + (Core.Units.Fraction(length) ?? length.ToString("0.##", CultureInfo.InvariantCulture)) + "\" long is longer than VEX makes (" + max + "\"): cut to " + max + "\"");
+                length = max;
+            }
+            // Turned so a square hole on it fits (its faces along the hole's).
+            var square = inSpan.FirstOrDefault(h => IsSquare(h.c));
+            var up = square.c != null ? square.c.transform.up : Vector3.ProjectOnPlane(Vector3.up, axis).sqrMagnitude > 0.01f ? Vector3.ProjectOnPlane(Vector3.up, axis) : Vector3.ProjectOnPlane(Vector3.forward, axis);
+            var start = point + axis * (lo - 0.125f);
+            var id = "SHFT-" + (hs ? "High Strength" : "Normal") + "-" + length.ToString("0.###", CultureInfo.InvariantCulture);
+            var shaft = PartsManager.GeneratePart(id, start, Quaternion.LookRotation(axis, up));
+            if (shaft == null) return null;
+            result.made.Add(shaft);
+            result.axles++;
+            foreach (var p in inSpan.Select(h => h.part).Distinct()) CadHold.Hold(shaft, p, false);
+            return shaft;
+        }
+    }
+}

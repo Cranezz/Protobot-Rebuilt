@@ -1,0 +1,96 @@
+# Importing your robot from CAD
+
+Protobot can take a robot you've been building in another CAD program and turn it into a Protobot build. You get
+real VEX parts (C-channels, gears, shafts, motors...) in the right places, screws where they hold things together, and
+the parts that moved in your CAD still move here (pivots, gears, lifts). Parts Protobot doesn't know come in as custom
+parts with their own shape.
+
+Start in Protobot: **File > Import robot from CAD…**. A window asks which program you use. Pick it and follow the
+steps below. The window shows the same steps.
+
+## SOLIDWORKS (Windows)
+
+Protobot reads your assembly through SOLIDWORKS itself, mates included.
+
+1. Open the robot's assembly (.SLDASM) in SOLIDWORKS. Leave SOLIDWORKS open.
+2. In Protobot: File > Import robot from CAD… > **SOLIDWORKS** > **Read the open assembly**.
+   You can also pick **Choose a .SLDASM…** and choose the file; Protobot opens it in SOLIDWORKS for you.
+3. Wait while the parts are read (a progress bar shows the part it's on). The import window opens.
+4. Check the summary (parts found, mates read), then click **Add to the build**.
+
+## Inventor (Windows)
+
+Same as SOLIDWORKS, with Inventor's constraints and joints.
+
+1. Open the robot's assembly (.iam) in Inventor (you need to be signed in to Autodesk). Leave Inventor open.
+2. In Protobot: File > Import robot from CAD… > **Inventor** > **Read the open assembly** (or **Choose an .iam…**).
+3. Wait for the import window, check the summary, click **Add to the build**.
+
+## Fusion (Windows or Mac)
+
+Fusion files live in the cloud, so Protobot gives Fusion a small script that saves your robot for it.
+
+**Once, the first time:**
+
+1. In Protobot: File > Import robot from CAD… > **Fusion** > **Set up Fusion**.
+2. Protobot asks to add a script called **ProtobotExport** to Fusion's scripts folder. Click **Add the script**.
+   (Fusion must have been opened on this computer at least once.)
+
+**Every time:**
+
+1. Open the robot's design in Fusion.
+2. In Fusion: **Utilities** tab > **Add-ins** > **Scripts and Add-ins…** (or press **Shift+S**).
+3. Under **Scripts**, click **ProtobotExport**, then **Run**.
+4. Fusion shows a progress bar, then "Saved for Protobot". Protobot picks the file up by itself and opens the import
+   window (if Protobot isn't on that screen, it asks first: click **Import**).
+5. Check the summary, click **Add to the build**.
+
+Fusion's joints (rigid, revolute, slider...) and rigid groups come in as Protobot's screws, pivots and slides.
+
+## Onshape, or any other program
+
+These files don't carry mates, so Protobot works out the screws from the parts' holes (or holds the parts where they
+touch).
+
+1. Export the whole assembly as a **glTF/GLB**, **3MF** or **OBJ**.
+   - Onshape: right-click the **Assembly** tab at the bottom > **Export…** > Format **glTF** > OK.
+   - Other programs: File > Export (or Save As) > glTF, 3MF or OBJ. Export the assembly, not one part.
+2. In Protobot: File > Import robot from CAD… > **Onshape or any other CAD file** > **Choose a file…**, pick it.
+3. In the import window click **Up axis** if the robot is lying on its side, pick how parts are joined
+   (**Joints: guess screws** or **Joints: held as modelled**), then click **Add to the build**.
+
+A STEP file? Open it in SOLIDWORKS, Inventor or Fusion and import from there, or save it as glTF.
+
+## What your mates become
+
+| In your CAD | In Protobot |
+| --- | --- |
+| Fastened, lock, rigid joint, or mates that leave no movement | Screws and nuts through the holes the two parts share (the fewest that hold them). No holes lined up: the parts are held together as you modelled them. |
+| Concentric + coincident on a pivot, hinge, revolute joint | A joint screw through the holes there (spacers in the gap are left out), or an axle when gears, wheels or a motor turn on that line |
+| Revolute on a shaft | The shaft turns in its bearings; gears and wheels on it turn with it |
+| Slider | C-channels sliding inside each other become a railless slide; anything else is held |
+| Grounded / fixed | Stays fixed to the frame |
+| No mates between two touching parts | Held together where they touch |
+
+Shafts are added where gears or wheels turn and your CAD has no shaft (most teams don't draw them).
+
+## After importing
+
+- Open the parts panel's **Inspect** tab: **Held from CAD** lists parts held together or pivoting without a real screw.
+  Click it to see them, and put screws in when you can.
+- Try it: **Simulate** (top bar) and drive the motors to check your lift or arm moves the way it should.
+- Anything wrong? A joint can be changed with right-click > Joint on its screw, and every part can be moved, cut or
+  replaced as usual.
+
+## If something goes wrong
+
+- **"Open the robot's assembly in SolidWorks/Inventor first":** open the assembly in that program and click it so
+  its window is in front, or use Choose a .SLDASM… / Choose an .iam….
+- **Inventor wouldn't start:** open Inventor once and sign in to your Autodesk account, then try again.
+- **Fusion: ProtobotExport isn't in the list:** in Protobot click **Set up again** on the Fusion card, then close and
+  reopen Fusion's Scripts and Add-ins window.
+- **Fusion saved it but nothing happened in Protobot:** on the Fusion card click **Open a .pbcad…** and pick the newest
+  file (it opens in the folder Fusion saves to).
+- **Parts came in as custom parts:** they don't match a VEX part closely enough (a part you modelled yourself, or a
+  heavily modified one). They still work; they're just not VEX parts.
+- **The robot is lying on its side:** import again and change **Up axis** in the import window.

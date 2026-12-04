@@ -8,6 +8,7 @@ namespace Protobot.CadImport {
     /// y up), and the names of the assembly it sits in ("Robot/Arm/C-Channel").</summary>
     public class CadBody {
         public string name;
+        public string key;               // V2 (mates): the part this body belongs to (a .pbcad's part key; else "b<index>")
         public List<Vector3> vertices = new();
         public List<int> triangles = new();
         public Color? color;
@@ -153,7 +154,7 @@ namespace Protobot.CadImport {
         // ------------------------------------------------------------------ one group
 
         // Groups already recognized, by shape: copies of a part are fitted with the part the first one was.
-        private static readonly Dictionary<string, (string id, bool cut)> known = new();
+        private static readonly Dictionary<string, (string id, bool cut, bool hinted)> known = new();
 
         private static string ShapeKey(ShapeSignature s, int vertices) =>
             vertices + "|" + Mathf.Round(s.volume * 2000f) + "|" + Mathf.Round(s.extents.x * 200f) + "|" + Mathf.Round(s.extents.y * 200f) + "|" + Mathf.Round(s.extents.z * 200f);
@@ -173,9 +174,12 @@ namespace Protobot.CadImport {
             Times["shape"] = Times.GetValueOrDefault("shape") + shapeWatch.ElapsedMilliseconds;
             var key = ShapeKey(shape, vertices.Count);
             List<(string id, float difference, bool hinted, bool cut)> shortlist;
+            var fromKnown = false;
             if (known.TryGetValue(key, out var knownId)) {
                 if (knownId.id == null) return null;
-                shortlist = new List<(string, float, bool, bool)> { (knownId.id, 0f, false, knownId.cut) };
+                // The part the first copy was (with the name hint it had: a copy fits the same way).
+                shortlist = new List<(string, float, bool, bool)> { (knownId.id, 0f, knownId.hinted, knownId.cut) };
+                fromKnown = true;
             }
             else {
                 shapeWatch.Restart();
@@ -267,7 +271,12 @@ namespace Protobot.CadImport {
                     if (cuts != null) best.cuts = cuts;
                 }
             }
-            known[key] = (best?.id, best != null && best.cuts.Count > 0);
+            if (best == null && fromKnown) {
+                // This copy doesn't fit the way the first did: look at it afresh.
+                known.Remove(key);
+                return Best(group, name);
+            }
+            if (!fromKnown) known[key] = (best?.id, best != null && best.cuts.Count > 0, best != null && best.why == "name and shape");
             if (best != null) best.bodies.AddRange(group);
             return best;
         }

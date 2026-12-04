@@ -181,6 +181,18 @@ namespace Protobot.Builds {
                 Add(list, "R19", "Rubber bands and string", State.Pass,
                     Count(bands.Count, "rubber band loop") + ", " + Count(strings.Count, "string") + " (the sizes in the app are allowed)");
 
+            // Parts a CAD import held together where it couldn't put a screw (the file had no holes lined up there).
+            var held = CadImport.CadHold.HeldPairs().Where(h => h.a != null && h.b != null).ToList();
+            var pins = CadImport.CadHold.Pins().Where(h => h.a != null && h.b != null).ToList();
+            if (held.Count > 0 || pins.Count > 0) {
+                var joined = held.SelectMany(h => new[] { h.a, h.b }).Concat(pins.SelectMany(h => new[] { h.a, h.b })).Distinct();
+                Add(list, "", "Held from CAD", State.Hand,
+                    (held.Count > 0 ? Count(held.Count, "pair") + " of parts held together" : "") + (held.Count > 0 && pins.Count > 0 ? " and " : "")
+                    + (pins.Count > 0 ? Count(pins.Count, "pivot") + " with no screw" : "")
+                    + " as the CAD file has them (no holes lined up for a screw there). Click to see them; fasten them for real when you can.",
+                    joined);
+            }
+
             // What the build can't show.
             Add(list, "R7", "Power button", State.Hand, "The Brain's power button and screen can be reached without lifting or moving the robot.");
             Add(list, "R8", "VEXos", State.Hand, "The Brain, controller and radio run the current VEXos.");

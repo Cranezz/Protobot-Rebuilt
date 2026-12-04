@@ -2350,3 +2350,12 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   `cadwin.sh PATH`, `cadlift.sh [-c]` (DR4B import + pivots + sim; `cs/_cadlift.cs`, `_cadpiv.cs`, `_cadrotors.cs`).
   Not yet: STEP in the app, the CAD programs' own mates (Fusion add-in / Onshape API), spacers in pivot gaps, drilled
   parts, four-bars in the mechanism check. An Onshape zip of per-part STEPs can't be assembled: export the assembly.
+- CAD mates (build 137, section 3 "Layer 2" of `Docs/CAD import concept.md`; player guide `Docs/Importing a robot from
+  CAD.md`): File > Import robot from CAD… = `CAD Import/CadSources` chooser: SOLIDWORKS/Inventor through
+  `Tools/CadBridge` (ProtobotCadBridge.exe, COM; copied into Windows builds by `Editor/CadBridgeCopy`; Inventor untested),
+  Fusion through a script Protobot copies into Fusion's Scripts folder (`Resources/CAD/ProtobotExport.py.txt`, saves to
+  persistentDataPath/CAD Exports, `FusionWatcher` imports it; untested in Fusion), others as files. `.pbcad` =
+  `CadAssembly` (assembly.json + mesh.bin); `MateSolver` (pair freedoms), `Fastening.FromMates` (screws / joint screws
+  per run of holes / axles / `CadHold` held, kept, "cadpin" pivots without screws, used by Linkage and Sandbox);
+  Inspect tab "Held from CAD". Recognizer's same-shape cache keeps the name hint (the second V5 Motor was custom).
+  Tests `cadrun.sh "import PATH Z"`, `cs/_cadderive.cs`, `liftheld.sh` (tower held: the DR4B file has no drivetrain).

@@ -767,6 +767,11 @@ namespace Protobot.Motion {
                 if (part.TryGetComponent(out BatteryHold hold))
                     foreach (var clip in hold.Clips)
                         if (clip != null && parent.ContainsKey(clip)) Union(part, clip);
+            // V2 (CAD import): parts held together as modelled (no screw) are one body; pivots without a screw are hinges.
+            foreach (var (x, y) in CadImport.CadHold.HeldPairs())
+                if (parent.ContainsKey(x) && parent.ContainsKey(y)) Union(x, y);
+            foreach (var (x, y, point, axis) in CadImport.CadHold.Pins())
+                if (parent.ContainsKey(x) && parent.ContainsKey(y)) hinges.Add((x, y, point, axis, null));
             // A cylinder's rod holds what its thread fastens.
             foreach (var cylinder in cylinders)
                 if (cylinder.Thread != null)

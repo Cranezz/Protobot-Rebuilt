@@ -46,6 +46,7 @@ namespace Protobot.Motion {
             if (a.GetComponent<ChainLoop>() != null || b.GetComponent<ChainLoop>() != null) return false;
             if (SpinsOn(a, b) || SpinsOn(b, a)) return false;
             if (IsPivotLink(a, b) || IsPivotLink(b, a)) return false;   // V2: a hinge's leaf, a universal joint's far yoke
+            if (CadImport.CadHold.IsKept(a, b)) return false;   // V2 (CAD import): an added axle moves with its parts, doesn't fasten them
             if (IsJoint(a)) return Threaded(a).Contains(b) || HeadPart(a) == b;
             if (IsJoint(b)) return Threaded(b).Contains(a) || HeadPart(b) == a;
             return true;
@@ -205,7 +206,7 @@ namespace Protobot.Motion {
                 y = Find(y);
                 if (x != y) parent[x] = y;
             }
-            var pinned = new List<(GameObject screw, GameObject part)>();
+            var pinned = new List<(GameObject screw, GameObject part, Vector3 point, Vector3 axis)>();
             var chains = new List<GameObject>();
             foreach (var obj in set) {
                 if (obj.GetComponent<ConnectingPart>() == null) continue;
@@ -221,7 +222,7 @@ namespace Protobot.Motion {
                 if (head != null) threaded.Add(head);
                 foreach (var next in GroupManager.Neighbours(obj)) {
                     if (!set.Contains(next)) continue;
-                    if ((joint && !threaded.Contains(next)) || SpinsOn(obj, next)) pinned.Add((obj, next));
+                    if ((joint && !threaded.Contains(next)) || SpinsOn(obj, next)) pinned.Add((obj, next, obj.transform.position, obj.transform.forward));
                     else Union(obj, next);
                 }
             }
@@ -238,6 +239,12 @@ namespace Protobot.Motion {
                     foreach (var next in GroupManager.Neighbours(uj.Yoke.gameObject))
                         if (set.Contains(next) && next != obj) Union(obj, next);
                 }
+            // V2 (CAD import): parts held together as modelled (no screw) are one body.
+            foreach (var (x, y) in CadImport.CadHold.HeldPairs())
+                if (set.Contains(x) && set.Contains(y)) Union(x, y);
+            // V2 (CAD import): pivots the mates made where no screw could go.
+            foreach (var (x, y, point, axis) in CadImport.CadHold.Pins())
+                if (set.Contains(x) && set.Contains(y)) pinned.Add((x, y, point, axis));
             // V2: a slide truck is held by the slide member it's in.
             foreach (var obj in set.ToList())
                 if (obj.TryGetComponent(out SlideTruck truck) && truck.Member != null && set.Contains(truck.Member)) Union(obj, truck.Member);
@@ -266,12 +273,10 @@ namespace Protobot.Motion {
             for (var changed = true; changed;) {
                 changed = false;
                 var byPair = new Dictionary<(GameObject, GameObject), (Vector3 point, Vector3 axis)>();
-                foreach (var (screw, part) in pinned) {
+                foreach (var (screw, part, point, axis) in pinned) {
                     GameObject x = Find(screw), y = Find(part);
                     if (x == y) continue;
                     var key = x.GetInstanceID() < y.GetInstanceID() ? (x, y) : (y, x);
-                    var point = screw.transform.position;
-                    var axis = screw.transform.forward;
                     if (byPair.TryGetValue(key, out var have)) {
                         var collinear = Mathf.Abs(Vector3.Dot(have.axis, axis)) > 0.995f && Vector3.ProjectOnPlane(point - have.point, have.axis).magnitude < 0.05f;
                         if (!collinear) {
@@ -315,11 +320,11 @@ namespace Protobot.Motion {
                 body.center = count > 0 ? sum / count : body.objects[0].transform.position;
             }
             var seen = new HashSet<(Body, Body)>();
-            foreach (var (screw, part) in pinned) {
+            foreach (var (screw, part, point, axis) in pinned) {
                 Body a = mechanism.bodyOf[screw], b = mechanism.bodyOf[part];
                 if (a == b || seen.Contains((a, b)) || seen.Contains((b, a))) continue;
                 seen.Add((a, b));
-                mechanism.pins.Add(new Pin { a = a, b = b, point = screw.transform.position, axis = screw.transform.forward });
+                mechanism.pins.Add(new Pin { a = a, b = b, point = point, axis = axis });
             }
             return mechanism;
         }

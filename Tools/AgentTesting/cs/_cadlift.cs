@@ -2,6 +2,12 @@
 var cmd = System.IO.File.ReadAllText("Temp/cadlift.txt").Trim();
 var motors = new System.Collections.Generic.List<Protobot.Motion.MotorDrive>(UnityEngine.Object.FindObjectsByType<Protobot.Motion.MotorDrive>(UnityEngine.FindObjectsSortMode.None));
 if (cmd == "begin") { Protobot.Motion.Sandbox.Begin(); return "running " + Protobot.Motion.Sandbox.Running + ", motors " + motors.Count; }
+if (cmd == "hold") {
+    // the lift's tower held still (the file has no drivetrain under it)
+    foreach (var o in UnityEngine.Object.FindObjectsByType<Protobot.SavedObject>(UnityEngine.FindObjectsSortMode.None))
+        if (o.id == "CCHL-1x2-17" || o.id == "CCHL-1x2-18") { var rb = Protobot.Motion.Sandbox.BodyOf(o.gameObject); if (rb != null) { rb.isKinematic = true; return "held " + rb.name; } }
+    return "no tower";
+}
 if (cmd == "stop") { Protobot.Motion.Sandbox.Stop(); return "stopped"; }
 if (cmd.StartsWith("run ")) {
     var p = float.Parse(cmd.Substring(4), System.Globalization.CultureInfo.InvariantCulture);
@@ -17,7 +23,7 @@ foreach (var side in new[] { -1f, 1f }) {
         if (o.id == null || UnityEngine.Mathf.Sign(o.transform.position.z) != side) continue;
         var p = o.transform.position;
         if (o.id == "CCHL-1x2-30" && UnityEngine.Mathf.Abs(p.y - 12.1f) < 0.3f && UnityEngine.Mathf.Abs(p.x - 0.2f) < 0.5f) bar = o.gameObject;
-        if (o.id == "CCHL-1x2-17" && tower == null) tower = o.gameObject;
+        if ((o.id == "CCHL-1x2-17" || o.id == "CCHL-1x2-18") && tower == null) tower = o.gameObject;
         if (o.id == "CCHL-1x2-25") link = o.gameObject;
     }
     if (bar == null || tower == null) { sb.Append("side " + side + ": not found; "); continue; }

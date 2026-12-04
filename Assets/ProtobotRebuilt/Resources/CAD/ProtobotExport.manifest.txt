@@ -1,0 +1,10 @@
+{
+    "autodeskProduct": "Fusion360",
+    "type": "script",
+    "author": "Protobot Rebuilt V2",
+    "description": {
+        "": "Saves the open design (parts and joints) for Protobot Rebuilt V2's Import robot from CAD."
+    },
+    "supportedOS": "windows|mac",
+    "editEnabled": true
+}

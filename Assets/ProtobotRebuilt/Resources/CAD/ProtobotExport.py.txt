@@ -1,0 +1,351 @@
+"""Protobot Export: saves the open Fusion design for Protobot Rebuilt V2 (File > Import robot from CAD...).
+
+Writes a .pbcad (a zip: assembly.json + mesh.bin) with every visible body, the joints (and as-built joints), rigid
+groups, grounded components and the sub-assemblies that move as one. Protobot uses the joints to put pivots, axles
+and screws where they go, instead of guessing. Nothing in the design is changed.
+
+Run it from Fusion: Utilities > Add-ins > Scripts and Add-ins (Shift+S) > ProtobotExport > Run.
+Protobot copied this file here (it asked first); it picks the saved file up by itself.
+Kept in Protobot as Assets/ProtobotRebuilt/Resources/CAD/ProtobotExport.py.txt. The format is read by Assets/ProtobotRebuilt/Scripts/CAD Import/CadAssembly.cs: keep the two in step.
+"""
+import json
+import math
+import os
+import struct
+import time
+import traceback
+import zipfile
+
+import adsk.core
+import adsk.fusion
+
+# Where Protobot looks for exports (Protobot fills this in when it copies the script; else Documents\Protobot CAD).
+EXPORT_FOLDER = r""
+
+CM_TO_IN = 1.0 / 2.54
+
+JOINT_TYPES = {0: "rigid", 1: "revolute", 2: "slider", 3: "cylindrical", 4: "pinslot", 5: "planar", 6: "ball"}
+
+
+def export_folder():
+    folder = EXPORT_FOLDER or os.path.join(os.path.expanduser("~"), "Documents", "Protobot CAD")
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def safe_name(name):
+    keep = "".join(c if c.isalnum() or c in " -_()." else "_" for c in name).strip()
+    return keep or "Fusion design"
+
+
+def vec(v):
+    return [v.x, v.y, v.z]
+
+
+def unit(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v] if n > 1e-12 else [0.0, 0.0, 0.0]
+
+
+def point_in(p):
+    return [p.x * CM_TO_IN, p.y * CM_TO_IN, p.z * CM_TO_IN]
+
+
+class Exporter:
+    def __init__(self, app, progress=None):
+        self.app = app
+        self.design = adsk.fusion.Design.cast(app.activeProduct)
+        self.progress = progress
+        self.parts = []            # dicts: key, name, file, mesh, m, color
+        self.meshes = []           # (vertices[float], triangles[int])
+        self.mates = []
+        self.grounded = []
+        self.groups = []
+        self.notes = []
+        self.keys_of_occ = {}      # occurrence full path -> [part keys] (its own bodies)
+        self.occ_by_path = {}
+
+    # ------------------------------------------------------------------ bodies
+
+    def run(self):
+        if self.design is None:
+            raise RuntimeError("Open a design in Fusion first (the Design workspace).")
+        root = self.design.rootComponent
+        bodies = []
+        for body in root.bRepBodies:
+            bodies.append((None, body))
+        for occ in root.allOccurrences:
+            self.occ_by_path[occ.fullPathName] = occ
+            if not occ.isLightBulbOn:
+                continue
+            for body in occ.bRepBodies:
+                bodies.append((occ, body))
+        bodies = [(o, b) for o, b in bodies if b.isVisible and b.isSolid]
+        if not bodies:
+            raise RuntimeError("This design has no visible solid bodies.")
+        for i, (occ, body) in enumerate(bodies):
+            if self.progress:
+                self.progress(i, len(bodies), "Meshing " + body.name)
+            self.add_body(occ, body)
+        self.read_joints(root)
+        self.read_groups(root)
+        return self
+
+    def add_body(self, occ, body):
+        calc = body.meshManager.createMeshCalculator()
+        calc.setQuality(adsk.fusion.TriangleMeshQualityOptions.NormalQualityTriangleMesh)
+        mesh = calc.calculate()
+        coords = mesh.nodeCoordinatesAsDouble
+        indices = mesh.nodeIndices
+        if not coords or not indices:
+            return
+        vertices = [c * CM_TO_IN for c in coords]
+        key = "f" + str(len(self.parts) + 1)
+        name = occ.component.name if occ is not None else body.name
+        if occ is not None and len(occ.bRepBodies) > 1:
+            name = name + " / " + body.name
+        color = []
+        try:
+            appearance = body.appearance
+            for prop in appearance.appearanceProperties:
+                cp = adsk.core.ColorProperty.cast(prop)
+                if cp is not None and cp.value is not None:
+                    c = cp.value
+                    color = [c.red / 255.0, c.green / 255.0, c.blue / 255.0]
+                    break
+        except Exception:
+            pass
+        self.meshes.append((vertices, list(indices)))
+        self.parts.append({"key": key, "name": name, "file": occ.fullPathName if occ is not None else "",
+                           "mesh": len(self.meshes) - 1,
+                           "m": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], "color": color})
+        path = occ.fullPathName if occ is not None else ""
+        self.keys_of_occ.setdefault(path, []).append(key)
+        if occ is not None and occ.isGrounded:
+            self.grounded.append(key)
+
+    # ------------------------------------------------------------------ which bodies an occurrence moves
+
+    def moving_keys(self, occ, jointed):
+        """The bodies that move with an occurrence: its own, and those of children that no joint moves apart."""
+        if occ is None:
+            return list(self.keys_of_occ.get("", []))
+        keys = list(self.keys_of_occ.get(occ.fullPathName, []))
+        for child in occ.childOccurrences:
+            if child.fullPathName in jointed:
+                continue
+            keys.extend(self.moving_keys(child, jointed))
+        return keys
+
+    def nearest_key(self, keys, point):
+        best, best_d = None, None
+        for key in keys:
+            part = next(p for p in self.parts if p["key"] == key)
+            verts = self.meshes[part["mesh"]][0]
+            step = max(3, (len(verts) // 3 // 400) * 3)
+            d = min((verts[i] - point[0]) ** 2 + (verts[i + 1] - point[1]) ** 2 + (verts[i + 2] - point[2]) ** 2
+                    for i in range(0, len(verts) - 2, step))
+            if best_d is None or d < best_d:
+                best, best_d = key, d
+        return best
+
+    # ------------------------------------------------------------------ joints
+
+    def read_joints(self, root):
+        joints = []
+        try:
+            joints += [("joint", j) for j in root.allJoints]
+        except Exception:
+            self.notes.append("The joints couldn't be read")
+        try:
+            joints += [("asbuilt", j) for j in root.allAsBuiltJoints]
+        except Exception:
+            self.notes.append("The as-built joints couldn't be read")
+        jointed = set()
+        for _, j in joints:
+            for occ in (j.occurrenceOne, j.occurrenceTwo):
+                if occ is not None:
+                    jointed.add(occ.fullPathName)
+        self.jointed = jointed
+        skipped = 0
+        for kind, j in joints:
+            try:
+                if j.isSuppressed:
+                    continue
+                mate = self.joint_mate(kind, j, jointed)
+                if mate is None:
+                    skipped += 1
+                    continue
+                self.mates.append(mate)
+            except Exception:
+                skipped += 1
+        if skipped:
+            self.notes.append(str(skipped) + " joints couldn't be read (worked out from the rest)")
+
+    def joint_frame(self, kind, j):
+        """The joint's origin and axes in the design's frame (inches)."""
+        geometry = None
+        if kind == "asbuilt":
+            geometry = j.geometry
+        else:
+            g = j.geometryOrOriginTwo or j.geometryOrOriginOne
+            geometry = adsk.fusion.JointGeometry.cast(g)
+            if geometry is None:
+                origin = adsk.fusion.JointOrigin.cast(g)
+                if origin is not None:
+                    geometry = origin.geometry
+        if geometry is None:
+            return None
+        o = point_in(geometry.origin)
+        x = unit(vec(geometry.primaryAxisVector))
+        y = unit(vec(geometry.secondaryAxisVector))
+        z = unit(vec(geometry.thirdAxisVector))
+        return o, x, y, z
+
+    @staticmethod
+    def direction(motion_dir, custom, frame):
+        _, x, y, z = frame
+        if motion_dir == 0:
+            return x
+        if motion_dir == 1:
+            return y
+        if motion_dir == 2:
+            return z
+        if custom is not None:
+            return unit(vec(custom))
+        return z
+
+    def joint_mate(self, kind, j, jointed):
+        motion = j.jointMotion
+        jtype = JOINT_TYPES.get(motion.jointType)
+        if jtype is None:
+            return None
+        frame = self.joint_frame(kind, j)
+        if frame is None:
+            return None
+        o = frame[0]
+        keys = []
+        for occ in (j.occurrenceOne, j.occurrenceTwo):
+            moving = self.moving_keys(occ, jointed)
+            keys.append(self.nearest_key(moving, o) if moving else None)
+        a, b = keys
+        if a is None and b is None:
+            return None
+        # A joint to the design's own origin or geometry holds the part to the ground.
+        if a is None:
+            a = "ground"
+        if b is None:
+            b = "ground"
+        d = frame[3]
+        d2 = frame[1]
+        try:
+            if jtype in ("revolute", "cylindrical"):
+                d = self.direction(motion.rotationAxis, motion.rotationAxisVector, frame)
+            elif jtype == "slider":
+                d = self.direction(motion.slideDirection, motion.slideDirectionVector, frame)
+            elif jtype == "pinslot":
+                d = self.direction(motion.rotationAxis, motion.rotationAxisVector, frame)
+                d2 = self.direction(motion.slideDirection, motion.slideDirectionVector, frame)
+            elif jtype == "planar":
+                d = self.direction(motion.normalDirection, motion.normalDirectionVector, frame)
+        except Exception:
+            pass
+        return {"type": jtype, "name": j.name, "a": a, "b": b, "suppressed": False, "lockRotation": False,
+                "o": o, "d": d, "d2": d2, "e": []}
+
+    # ------------------------------------------------------------------ rigid groups, sub-assemblies
+
+    def read_groups(self, root):
+        groups = []
+        try:
+            for rg in root.allRigidGroups:
+                if rg.isSuppressed:
+                    continue
+                keys = []
+                for occ in rg.occurrences:
+                    keys += self.moving_keys(occ, self.jointed)
+                if len(keys) > 1:
+                    groups.append(keys)
+        except Exception:
+            self.notes.append("The rigid groups couldn't be read")
+        # A component's own bodies and the children no joint moves apart move with it.
+        for path, occ in self.occ_by_path.items():
+            if path not in self.jointed:
+                continue
+            keys = self.moving_keys(occ, self.jointed)
+            if len(keys) > 1:
+                groups.append(keys)
+        # Bodies of one component (and its unjointed children) always move together.
+        for path, own in self.keys_of_occ.items():
+            if len(own) > 1:
+                groups.append(list(own))
+        self.groups = groups
+
+    # ------------------------------------------------------------------ writing
+
+    def write(self, path):
+        up = "y"
+        try:
+            prefs = self.app.preferences.generalPreferences
+            if prefs.defaultModelingOrientation == adsk.core.DefaultModelingOrientations.ZUpModelingOrientation:
+                up = "z"
+        except Exception:
+            pass
+        data = {
+            "format": "protobot-cad", "version": 1, "source": "Fusion",
+            "file": self.design.parentDocument.name if self.design.parentDocument else "", "up": up,
+            "parts": self.parts,
+            "meshes": [{"vertices": len(v) // 3, "triangles": len(t) // 3} for v, t in self.meshes],
+            "mates": self.mates, "grounded": self.grounded,
+            "groups": [{"keys": g} for g in self.groups], "notes": self.notes,
+        }
+        temp = path + ".part"
+        with zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("assembly.json", json.dumps(data))
+            chunks = []
+            for v, t in self.meshes:
+                chunks.append(struct.pack("<%df" % len(v), *v))
+                chunks.append(struct.pack("<%di" % len(t), *t))
+            z.writestr("mesh.bin", b"".join(chunks))
+        if os.path.exists(path):
+            os.remove(path)
+        os.replace(temp, path)
+        return path
+
+
+def export(app, path=None, progress=None):
+    """Exports the open design; returns the file written."""
+    exporter = Exporter(app, progress).run()
+    if path is None:
+        name = exporter.design.parentDocument.name if exporter.design.parentDocument else "Fusion design"
+        path = os.path.join(export_folder(), safe_name(name) + ".pbcad")
+    exporter.write(path)
+    return path, exporter
+
+
+def run(context):
+    app = adsk.core.Application.get()
+    ui = app.userInterface
+    dialog = None
+    try:
+        dialog = ui.createProgressDialog()
+        dialog.isBackgroundTranslucent = False
+        dialog.show("Protobot Export", "Reading the design...", 0, 100, 1)
+
+        def progress(i, n, text):
+            dialog.message = text
+            dialog.maximumValue = max(1, n)
+            dialog.progressValue = i
+            adsk.doEvents()
+
+        started = time.time()
+        path, exporter = export(app, None, progress)
+        dialog.hide()
+        dialog = None
+        ui.messageBox("Saved for Protobot: " + str(len(exporter.parts)) + " parts, " + str(len(exporter.mates))
+                      + " joints, in " + str(int(time.time() - started)) + " s.\n\n" + path
+                      + "\n\nProtobot opens it by itself (File > Import robot from CAD... > Fusion).", "Protobot Export")
+    except Exception:
+        if dialog is not None:
+            dialog.hide()
+        ui.messageBox("Protobot Export couldn't save the design:\n\n" + traceback.format_exc(), "Protobot Export")
