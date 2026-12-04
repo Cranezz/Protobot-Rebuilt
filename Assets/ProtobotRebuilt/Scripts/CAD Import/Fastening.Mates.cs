@@ -264,8 +264,62 @@ namespace Protobot.CadImport {
                         var p = PartOf(key);
                         if (p != null) moving.Add(p);
                     }
+            // V2 (build 138): with no mates at all, a touch between what turns with a shaft (an arm bolted to its gear) and
+            // the frame it turns in (the tower at the arm's pivot) isn't a hold: it jammed every arm and claw of a file
+            // with no mates. Worked out as the guessing does (`TurningPairs`), with the screws in the file counted.
+            // Per shaft: what's locked on it, then what's joined to that through the file's own screws (or, with no screws
+            // in the file, its lines of holes) without going through what the shaft turns in. An arm lowered onto the
+            // chassis, or its claw (the claw shaft turns in it, but it moves with the arm), touches the frame as drawn.
+            var mechanisms = new List<HashSet<GameObject>>();
+            if (pairs.Count == 0) {
+                var shafts = axles.Where(a => a.GetComponent<Shaft>() != null).ToList();
+                var screws = axles.Where(a => a.GetComponent<Shaft>() == null).ToList();
+                var joinedBy = new List<List<GameObject>>();
+                if (screws.Count > 0)
+                    foreach (var screw in screws)
+                        joinedBy.Add(parts.Where(p => p.GetComponent<ConnectingPart>() == null && p.GetComponentsInChildren<HoleCollider>()
+                                                       .Any(h => Along(screw, h.transform.position, h.transform.forward, OnLine, 0.05f))).ToList());
+                else {
+                    var all = Lines(parts);
+                    all.RemoveAll(line => shafts.Any(a => Through(a, line)));
+                    joinedBy.AddRange(all.Select(l => l.Parts));
+                }
+                var neighbours = new Dictionary<GameObject, HashSet<GameObject>>();
+                foreach (var on in joinedBy) {
+                    foreach (var p in on) {
+                        if (!neighbours.TryGetValue(p, out var set)) neighbours[p] = set = new HashSet<GameObject>();
+                        set.UnionWith(on.Where(o => o != p));
+                    }
+                }
+                foreach (var shaft in shafts) {
+                    var on = parts.Where(p => p != shaft.gameObject && p.GetComponent<ConnectingPart>() == null
+                                              && p.GetComponentsInChildren<HoleCollider>().Any(h => Along(shaft, h.transform.position, h.transform.forward, OnLine, 0.05f))).ToList();
+                    var locked = on.Where(lockedParts.Contains).ToList();
+                    if (locked.Count == 0) continue;
+                    var frame = new HashSet<GameObject>(on.Except(locked));
+                    // What the shaft goes through that's screwed to what turns with it (an arm bolted to its gear, the other
+                    // arm bolted to the first through the claw) turns too.
+                    var set = new HashSet<GameObject>(locked);
+                    var queue = new Queue<GameObject>(locked);
+                    while (queue.Count > 0) {
+                        while (queue.Count > 0)
+                            if (neighbours.TryGetValue(queue.Dequeue(), out var next))
+                                foreach (var n in next)
+                                    if (!frame.Contains(n) && set.Add(n)) queue.Enqueue(n);
+                        foreach (var p in frame.ToList())
+                            if (neighbours.TryGetValue(p, out var n) && n.Any(set.Contains)) {
+                                frame.Remove(p);
+                                if (set.Add(p)) queue.Enqueue(p);
+                            }
+                    }
+                    mechanisms.Add(set);
+                    if (set.Count > locked.Count) CadLog.Line("as modelled: " + set.Count + " parts turn with the shaft through " + string.Join(", ", locked.Select(Short)));
+                    if (Recognizer.Debugging) Debug.Log("[CadImport]   turning set: " + string.Join(", ", set.Select(p => Id(p) + p.transform.position.ToString("F1"))) + " | frame: " + string.Join(", ", frame.Select(p => Id(p) + p.transform.position.ToString("F1"))));
+                }
+            }
             foreach (var (a, b) in unmated) {
                 if (Turns(a) || Turns(b) || moving.Contains(a) || moving.Contains(b)) continue;
+                if (mechanisms.Any(m => m.Contains(a) != m.Contains(b))) continue;
                 Hold(a, b, result);
             }
             // The screws.
@@ -327,6 +381,73 @@ namespace Protobot.CadImport {
             part.GetComponentsInChildren<HoleCollider>().Any(h => Mathf.Abs(Vector3.Dot(h.transform.forward, axis)) > 0.995f && Vector3.ProjectOnPlane(h.transform.position - point, axis).magnitude < OnLine
                                                                    && (IsSquare(h) || h.holeType == HoleCollider.HoleType.Clamp));
 
+        /// <summary>V2 (build 138): shafts a file without mates leaves out (teams rarely draw them): through the middle of
+        /// every gear, wheel, sprocket or pulley, and every motor's drive socket, that has no axle in it, along the run of
+        /// holes on that line (`AddAxle`). Without them nothing turns: a drive can't drive. Run before screws are guessed
+        /// (a line with an axle isn't a screw line).</summary>
+        public static MateResult MissingAxles(List<GameObject> parts, MateResult result = null) {
+            result ??= new MateResult();
+            parts = parts.Where(p => p != null).Distinct().ToList();
+            Physics.SyncTransforms();
+            var axles = parts.Select(p => p.GetComponent<ConnectingPart>()).Where(c => c != null).ToList();
+            foreach (var part in parts) {
+                if (part.GetComponent<ConnectingPart>() != null) continue;
+                var id = Id(part);
+                var motor = id.StartsWith("MOTR") || part.GetComponent<Motion.MotorDrive>() != null;
+                if (!motor && !IsTurning(part)) continue;
+                HoleCollider middle;
+                if (motor) middle = part.GetComponentsInChildren<HoleCollider>().FirstOrDefault(h => Mathf.Min(Mathf.Abs(h.transform.lossyScale.x), Mathf.Abs(h.transform.lossyScale.y)) > 0.3f);
+                else {
+                    // The hole nearest the part's middle (a wheel's or gear's hub).
+                    var renderer = part.GetComponentInChildren<Renderer>();
+                    var center = renderer != null ? renderer.bounds.center : part.transform.position;
+                    middle = part.GetComponentsInChildren<HoleCollider>()
+                                 .OrderBy(h => Vector3.ProjectOnPlane(h.transform.position - center, h.transform.forward).magnitude).FirstOrDefault();
+                    if (middle != null && Vector3.ProjectOnPlane(middle.transform.position - center, middle.transform.forward).magnitude > 0.2f) middle = null;
+                }
+                if (middle == null) continue;
+                var point = middle.transform.position;
+                var axis = middle.transform.forward.normalized;
+                if (axles.Any(a => Along(a, point, axis, 0.08f, 0.1f))) continue;   // already on one (its own, or one added just now)
+                var holes = new List<(HoleCollider c, GameObject part, float t)>();
+                foreach (var other in parts) {
+                    if (other.GetComponent<ConnectingPart>() != null) continue;
+                    foreach (var c in other.GetComponentsInChildren<HoleCollider>()) {
+                        var ht = c.transform;
+                        if (Mathf.Abs(Vector3.Dot(ht.forward, axis)) < 0.995f) continue;
+                        if (Vector3.ProjectOnPlane(ht.position - point, axis).magnitude > OnLine) continue;
+                        holes.Add((c, other, Vector3.Dot(ht.position - point, axis)));
+                    }
+                }
+                // A motor's socket with nothing turning in line: no axle (it may drive a chain or nothing yet).
+                var near = holes.Where(h => Mathf.Abs(h.t) < 2.5f).Select(h => h.part).Distinct().ToList();
+                if (motor && !near.Any(p => p != part && IsTurning(p))) continue;
+                var on = new List<GameObject> { part };
+                // An axle added earlier on this line that doesn't reach (a motor turned onto it after): one longer axle.
+                var short_ = axles.FirstOrDefault(a => result.made.Contains(a.gameObject) && Mathf.Abs(Vector3.Dot(a.transform.forward, axis)) > 0.995f
+                                                       && Vector3.ProjectOnPlane(a.transform.position - point, axis).magnitude < 0.08f);
+                if (short_ != null) {
+                    var keptWith = holes.Select(h => h.part).Distinct().Where(p => CadHold.IsKept(short_.gameObject, p)).ToList();
+                    on.AddRange(keptWith);
+                    CadLog.Line("lengthening the shaft through " + string.Join(", ", on.Select(Short)));
+                    axles.Remove(short_);
+                    result.made.Remove(short_.gameObject);
+                    result.axles--;
+                    foreach (var p in keptWith) CadHold.Release(short_.gameObject, p);
+                    Object.DestroyImmediate(short_.gameObject);
+                    Physics.SyncTransforms();
+                }
+                var shaft = AddAxle(point, axis, holes, on, result);
+                if (shaft == null) continue;
+                Physics.SyncTransforms();
+                var added = shaft.GetComponent<ConnectingPart>();
+                if (added != null) axles.Add(added);
+                CadLog.Line("added a shaft (" + Id(shaft) + ") through " + Short(part) + " at " + CadLog.F(point) + " along " + CadLog.F(axis)
+                            + ": " + string.Join(", ", holes.Select(h => h.part).Distinct().Select(Short)));
+            }
+            return result;
+        }
+
         /// <summary>An axle along the line through the run of holes the turning parts are in (gaps up to 2"), 1/8" past
         /// each end, high strength when a 1/4" square hole is on it; kept with every part it goes through.</summary>
         private static GameObject AddAxle(Vector3 point, Vector3 axis, List<(HoleCollider c, GameObject part, float t)> holes, List<GameObject> on, MateResult result) {
@@ -360,9 +481,23 @@ namespace Protobot.CadImport {
             // Turned so a square hole on it fits (its faces along the hole's).
             var square = inSpan.FirstOrDefault(h => IsSquare(h.c));
             var up = square.c != null ? square.c.transform.up : Vector3.ProjectOnPlane(Vector3.up, axis).sqrMagnitude > 0.01f ? Vector3.ProjectOnPlane(Vector3.up, axis) : Vector3.ProjectOnPlane(Vector3.forward, axis);
-            var start = point + axis * (lo - 0.125f);
+            // Turning parts a fit left a little off the line (a 12T gear 0.05" off and 1.3° tilted) go onto it, so the
+            // shaft really runs through their hub.
+            foreach (var h in inSpan.GroupBy(h => h.part).Select(g => g.First())) {
+                if (!IsTurning(h.part) || h.part.GetComponent<Motion.MotorDrive>() != null) continue;
+                var ht = h.c.transform;
+                var holeAxis = Vector3.Dot(ht.forward, axis) < 0 ? -ht.forward : ht.forward;
+                var turn = Quaternion.FromToRotation(holeAxis, axis);
+                var pivot = ht.position;
+                var t = h.part.transform;
+                t.SetPositionAndRotation(pivot + turn * (t.position - pivot), turn * t.rotation);
+                t.position += Vector3.ProjectOnPlane(point - pivot, axis);
+            }
+            Physics.SyncTransforms();
+            // Shafts are made centred on their origin.
+            var middle = point + axis * ((lo + hi) * 0.5f);
             var id = "SHFT-" + (hs ? "High Strength" : "Normal") + "-" + length.ToString("0.###", CultureInfo.InvariantCulture);
-            var shaft = PartsManager.GeneratePart(id, start, Quaternion.LookRotation(axis, up));
+            var shaft = PartsManager.GeneratePart(id, middle, Quaternion.LookRotation(axis, up));
             if (shaft == null) return null;
             result.made.Add(shaft);
             result.axles++;

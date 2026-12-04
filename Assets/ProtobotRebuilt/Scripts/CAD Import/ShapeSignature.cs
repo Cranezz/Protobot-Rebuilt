@@ -22,27 +22,41 @@ namespace Protobot.CadImport {
         /// they enclose: absolute values are used.</summary>
         public static ShapeSignature Of(IList<Vector3> vertices, IList<int> triangles, int first = 0, int count = -1) {
             if (count < 0) count = triangles.Count / 3 - first;
-            // Volume integrals (Eberly, "Polyhedral Mass Properties"), about a point near the mesh to keep precision.
-            var origin = vertices[triangles[first * 3]];
+            // V2 (build 138): volume integrals by tetrahedra from the surface's middle (area-weighted). Eberly's
+            // one-axis flux sums were exact for closed meshes only: VEX models with their hidden insides taken out
+            // aren't closed, and measured differently when turned (a 4" omni: 7.9 in³ one way, 6.1 another), so a
+            // part in a CAD file never matched its own baked shape.
+            var origin = Vector3.zero;
+            double areaSum = 0;
+            for (var t = first; t < first + count; t++) {
+                var a0 = vertices[triangles[t * 3]];
+                var b0 = vertices[triangles[t * 3 + 1]];
+                var c0 = vertices[triangles[t * 3 + 2]];
+                var ar = Vector3.Cross(b0 - a0, c0 - a0).magnitude * 0.5f;
+                origin += (a0 + b0 + c0) * (ar / 3f);
+                areaSum += ar;
+            }
+            origin = areaSum > 0 ? origin / (float)areaSum : vertices[triangles[first * 3]];
             double vol = 0, area = 0;
             double cx = 0, cy = 0, cz = 0, xx = 0, yy = 0, zz = 0, xy = 0, yz = 0, zx = 0;
             for (var t = first; t < first + count; t++) {
                 var a = vertices[triangles[t * 3]] - origin;
                 var b = vertices[triangles[t * 3 + 1]] - origin;
                 var c = vertices[triangles[t * 3 + 2]] - origin;
-                var n = Vector3.Cross(b - a, c - a);
-                area += n.magnitude * 0.5;
-                Sub(a.x, b.x, c.x, out var f1x, out var f2x, out var f3x, out var g0x, out var g1x, out var g2x);
-                Sub(a.y, b.y, c.y, out var f1y, out var f2y, out var f3y, out var g0y, out var g1y, out var g2y);
-                Sub(a.z, b.z, c.z, out var f1z, out var f2z, out var f3z, out var g0z, out var g1z, out var g2z);
-                vol += n.x * f1x;
-                cx += n.x * f2x; cy += n.y * f2y; cz += n.z * f2z;
-                xx += n.x * f3x; yy += n.y * f3y; zz += n.z * f3z;
-                xy += n.x * (a.y * g0x + b.y * g1x + c.y * g2x);
-                yz += n.y * (a.z * g0y + b.z * g1y + c.z * g2y);
-                zx += n.z * (a.x * g0z + b.x * g1z + c.x * g2z);
+                area += Vector3.Cross(b - a, c - a).magnitude * 0.5;
+                double det = (double)a.x * ((double)b.y * c.z - (double)b.z * c.y) - (double)a.y * ((double)b.x * c.z - (double)b.z * c.x) + (double)a.z * ((double)b.x * c.y - (double)b.y * c.x);
+                var v6 = det / 6.0;
+                vol += v6;
+                double sx = (double)a.x + b.x + c.x, sy = (double)a.y + b.y + c.y, sz = (double)a.z + b.z + c.z;
+                cx += v6 * sx / 4.0; cy += v6 * sy / 4.0; cz += v6 * sz / 4.0;
+                var k = v6 / 20.0;
+                xx += k * ((double)a.x * a.x + (double)b.x * b.x + (double)c.x * c.x + sx * sx);
+                yy += k * ((double)a.y * a.y + (double)b.y * b.y + (double)c.y * c.y + sy * sy);
+                zz += k * ((double)a.z * a.z + (double)b.z * b.z + (double)c.z * c.z + sz * sz);
+                xy += k * ((double)a.x * a.y + (double)b.x * b.y + (double)c.x * c.y + sx * sy);
+                yz += k * ((double)a.y * a.z + (double)b.y * b.z + (double)c.y * c.z + sy * sz);
+                zx += k * ((double)a.z * a.x + (double)b.z * b.x + (double)c.z * c.x + sz * sx);
             }
-            vol /= 6; cx /= 24; cy /= 24; cz /= 24; xx /= 60; yy /= 60; zz /= 60; xy /= 120; yz /= 120; zx /= 120;
             var sign = vol < 0 ? -1 : 1;
             vol *= sign; cx *= sign; cy *= sign; cz *= sign; xx *= sign; yy *= sign; zz *= sign; xy *= sign; yz *= sign; zx *= sign;
             var s = new ShapeSignature { volume = (float)vol, area = (float)area };

@@ -2359,3 +2359,37 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   per run of holes / axles / `CadHold` held, kept, "cadpin" pivots without screws, used by Linkage and Sandbox);
   Inspect tab "Held from CAD". Recognizer's same-shape cache keeps the name hint (the second V5 Motor was custom).
   Tests `cadrun.sh "import PATH Z"`, `cs/_cadderive.cs`, `liftheld.sh` (tower held: the DR4B file has no drivetrain).
+- CAD import, early beta polish (build 138): the import window (`CAD Import/CadCustomList`) shows an "Early beta" notice,
+  then every piece that came in as a custom part as a card (`Thumbnails.RenderView` picture of its mesh, name x copies,
+  size; a tick box top-left, the card ticks too; Report on each; Select all; Report selected) and the recognized list
+  under them. Report (`AskReport`, optional note) zips report.md (version, OS, file name, source, mates, each part's
+  size/triangles/closest parts `CadBody.near`), each part's picture and STL and the import's log, sent as a "bug" report
+  (`BugReport.Send`); a failure saves it to Logs/Reports. `CadLog`: every step of an import as "[CadImport] ..." lines
+  (file names only), kept for the report. Recognizer: VEX's own multi-body models (bodies named by part number
+  276-xxxx-nnn: the V5 motor's case, cap, cartridge, screws; an omni wheel's hub, rollers and pins) are grouped by
+  product number and touch (`Recognizer.Together`, copies split by the nearest seed piece), "276-4840" hints MOTR-11W,
+  small pieces hidden inside a multi-body match join it; bodies repeated in one place (an export glitch) are kept once
+  with a note. `ShapeSignature.Of` is tetrahedra from the surface's middle (the one-axis flux sums measured open meshes,
+  i.e. VEX models with hidden insides removed, differently when turned: a part in a file never matched its baked shape;
+  Signatures.json re-baked). `Fastening.MissingAxles`: a turning part or motor with nothing in its middle hole gets a
+  shaft through what's on that line. `CadDrive` (1.2 s after Add): motors whose train turns floor wheels are the drive
+  (front square to the axles, sides by wheel position, `rev` so forward drives forward: wheel spin (ratio / MotorRatio)
+  x axis, rolling along spin x up), other motors get key pairs U/J, I/K, O/L... (arms first; motors in one train agree;
+  arms/lifts Hold, the first key lifts the arm), only when no motor was set up; a "Ready to drive" window (Swap front and
+  back, Drive it now, the import's notes). Checked against the 6-motor drive, intake drive, demo robot and Clawbot
+  samples (`cs/_caddrive.cs`: exact). The chooser has an "Early beta · coming soon" banner (`CadSources.ComingSoonText`).
+  Tests `cs/_selfrec.cs` (a build's own parts recognized from their meshes), `_volcmp.cs`, `_cadexport.cs` (the open build
+  as OBJ), `_cadcopies.cs`, `_cadparents.cs`, `cadwin.sh`.
+  End to end (the V5 Clawbot sample exported as OBJ, imported, Add, simulated): shafts are made centred on their origin
+  (`AddAxle` placed them as if they started there: each added shaft ran back into its motor), turning parts a fit left a
+  little off the line go onto it; as modelled (no mates) a touch between what turns with a shaft and the rest isn't held
+  (per shaft: locked parts, then what the file's own screws join to them, frame parts on the shaft joined that way too;
+  without screws in the file, lines of holes): an arm resting on the chassis and its claw were glued and the trains
+  "jammed". `CadDrive`: the front is the end the other mechanisms' parts reach toward (`plan.frontEnd`, said in plain
+  words), "arm / lift" only when a level shaft swings something (`Swing`), else "claw / other" (keys after arms and
+  intakes). The chooser scrolls (it squeezed its cards). Imported Clawbot: drives at ~39 in/s claw first once the arm is
+  lifted off the floor, U lifts the arm. Inventor tested through the bridge (Inventor Read-only Mode works: VEX-CAD's
+  AluM-HexS.iam 3 parts/2 constraints, imported 3 of 3 VEX); the Fusion script only checked to parse. Tests
+  `cad_e2e.sh [-c] FILE` (clear, real window, Add once, motor tokens, "Ready to drive" text; GUESS=1 flips the
+  remembered joining), `cs/_cadsim.cs`, `_jam.cs` (path from a rotor's locked parts to its frame), `_held.cs`,
+  `_cadzip.cs` (the report zip without sending, after t_cad "recognize"), `_lows.cs`, `_lowcols.cs`.

@@ -7,7 +7,7 @@ if (cmd.StartsWith("open ")) { Protobot.CadImport.CadImporter.Open(cmd.Substring
 if (cmd == "window" || cmd.StartsWith("click ")) {
     TMPro.TMP_Text status = null;
     foreach (var t in UnityEngine.Object.FindObjectsByType<TMPro.TMP_Text>(UnityEngine.FindObjectsSortMode.None))
-        if (t.name == "Status" && (t.text.Contains("pieces") || t.text.Contains("Reading") || t.text.Contains("Recogniz"))) status = t;
+        if ((t.name == "Status" || t.name == "Summary") && (t.text.Contains("pieces") || t.text.Contains("Reading") || t.text.Contains("Recogniz"))) status = t;
     if (status == null) return "no window";
     var root = status.transform;
     UnityEngine.UI.Button[] found = new UnityEngine.UI.Button[0];

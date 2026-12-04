@@ -74,6 +74,31 @@ A STEP file? Open it in SOLIDWORKS, Inventor or Fusion and import from there, or
 
 Shafts are added where gears or wheels turn and your CAD has no shaft (most teams don't draw them).
 
+## Custom parts and reporting
+
+Importing from CAD is in **early beta**. The import window shows every piece that came in as a custom part as a card
+with a picture of it, its name, how many copies and its size.
+
+- Parts Protobot doesn't have (your polycarbonate, 3D-printed or custom-made parts) are meant to come in this way.
+- A VEX part that came in as a custom part is something to report: press **Report** on its card, or tick the box in
+  the card's corner on several (or **Select all**) and press **Report selected**. You can add a note ("this is a
+  2.75" omni wheel"). The report sends the pictures, the pieces' shapes and the import's log, never your whole file.
+- Reporting doesn't change the import: **Add to the build** still brings everything in.
+
+## Driving it
+
+When the robot is added, Protobot sets its motors up so it drives straight away (only if none of them were set up):
+
+- Motors whose gears turn wheels at the bottom of the robot are the drive, Left or Right by the side their wheels are
+  on, reversed where needed so pushing forward drives forward. The front is the end your arm, claw or intake reaches
+  toward.
+- Every other motor gets its own pair of keys (U/J, I/K, O/L, Y/H, T/G...), arms and lifts first (their first key lifts),
+  then intakes, then the rest (a claw); motors geared together share keys and turn the same way; arms, lifts and claws
+  hold where they stop.
+- An arm resting on the robot as drawn: lift it a little before driving, or it scrapes the floor.
+- A window says what was set. **Drive it now** opens Simulate; **Swap front and back** if it drives backward. Change
+  anything later in **Robot > Devices**.
+
 ## After importing
 
 - Open the parts panel's **Inspect** tab: **Held from CAD** lists parts held together or pivoting without a real screw.
@@ -94,3 +119,11 @@ Shafts are added where gears or wheels turn and your CAD has no shaft (most team
 - **Parts came in as custom parts:** they don't match a VEX part closely enough (a part you modelled yourself, or a
   heavily modified one). They still work; they're just not VEX parts.
 - **The robot is lying on its side:** import again and change **Up axis** in the import window.
+- **"Pieces were in the file more than once in the same place":** the export put every copy of a part in one spot;
+  export the assembly again (in Onshape, export the Assembly tab, not a Part Studio).
+- **Something else went wrong:** Help > Report a bug right after importing: the import's log goes with it.
+
+## Coming soon
+
+Onshape straight from your account (with its mates), STEP files opened in Protobot, parts you drilled or cut on an
+angle recognized, and four-bars and linkages in the mechanism check.

@@ -98,11 +98,26 @@ namespace Protobot.CadImport {
         public static void Open() {
             if (!Application.isPlaying) return;
             if (chooser != null) chooser.Close();
-            var dialog = Dialog.Open("Import robot from CAD", new Vector2(660f, 640f));
+            var dialog = Dialog.Open("Import robot from CAD", new Vector2(660f, 780f));
             chooser = dialog;
             var body = dialog.Body;
-            var scroll = Ui.Rect("Ways", body).Fill();
-            Ui.Column(scroll, 10f);
+            // Taller than the window with the banner: a scroll view (squeezed into it, the cards' texts overlapped).
+            var viewport = Ui.Rect("Viewport", body).Fill();
+            viewport.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+            var scroll = Ui.Rect("Ways", viewport);
+            scroll.anchorMin = new Vector2(0f, 1f);
+            scroll.anchorMax = new Vector2(1f, 1f);
+            scroll.pivot = new Vector2(0.5f, 1f);
+            scroll.sizeDelta = Vector2.zero;
+            Ui.Column(scroll, 10f, new RectOffset(0, 6, 0, 6));
+            scroll.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>().verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+            var scrolling = viewport.gameObject.AddComponent<UnityEngine.UI.ScrollRect>();
+            scrolling.viewport = viewport;
+            scrolling.content = scroll;
+            scrolling.horizontal = false;
+            scrolling.movementType = UnityEngine.UI.ScrollRect.MovementType.Clamped;
+            scrolling.scrollSensitivity = 30f;
+            ComingSoon(scroll);
 
             Card(scroll, "SOLIDWORKS", OnWindows
                     ? "Parts and mates read straight from SOLIDWORKS. Open the robot's assembly in it, or choose the file."
@@ -140,6 +155,25 @@ namespace Protobot.CadImport {
         private static void Close() {
             if (chooser != null) chooser.Close();
             chooser = null;
+        }
+
+        /// <summary>V2 (build 138): the import is an early beta; what's coming next, so players know what to look forward to.</summary>
+        public const string ComingSoonText = "Onshape straight from your account (with its mates) · STEP files opened in Protobot · "
+            + "parts you drilled or cut on an angle recognized · four-bars and linkages in the mechanism check";
+
+        private static void ComingSoon(RectTransform parent) {
+            var banner = Ui.Rect("Coming soon", parent);
+            var fill = Ui.Image(banner, "Fill", new Color(Theme.Accent.r, Theme.Accent.g, Theme.Accent.b, 0.16f), Theme.Radius);
+            fill.rectTransform.Fill();
+            fill.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
+            Ui.Column(banner, 3f, new RectOffset(14, 14, 9, 10));
+            var title = Ui.Text(banner, "Title", "Early beta · coming soon", Theme.FontBody + 1f, Theme.Accent, Theme.Medium);
+            title.textWrappingMode = TextWrappingModes.Normal;
+            title.overflowMode = TextOverflowModes.Overflow;
+            var words = Ui.Text(banner, "Text", "Importing from CAD is new: check your robot after importing and report anything it got wrong "
+                + "(the import window has a Report button). On the way: " + ComingSoonText + ".", Theme.FontBody - 1f, Theme.Text);
+            words.textWrappingMode = TextWrappingModes.Normal;
+            words.overflowMode = TextOverflowModes.Overflow;
         }
 
         private static void Card(RectTransform parent, string title, string text, (string label, Action action, bool accent)[] buttons) {
@@ -220,6 +254,7 @@ namespace Protobot.CadImport {
                     return;
                 }
                 Close();
+                CadLog.Begin("read the open assembly in " + program);   // V2 (build 138): troubleshooting log
                 var host = new GameObject("CAD Bridge").AddComponent<Bridge>();
                 host.StartCoroutine(host.Run(input, program));
             }
@@ -244,6 +279,7 @@ namespace Protobot.CadImport {
                     process.BeginErrorReadLine();
                 }
                 catch (Exception e) {
+                    CadLog.Error("starting the CAD reader", e);
                     status.text = "Couldn't start the CAD reader: " + e.Message;
                     process = null;
                     Destroy(gameObject);
@@ -258,10 +294,13 @@ namespace Protobot.CadImport {
                         yield break;
                     }
                     while (lines.TryDequeue(out var line)) {
-                        if (line.StartsWith("PROGRESS ")) status.text = line.Substring(9);
+                        if (line.StartsWith("PROGRESS ")) {
+                            status.text = line.Substring(9);
+                            if (!line.Contains("part ") || line.EndsWith("0")) CadLog.Line(program + ": " + line.Substring(9));
+                        }
                         else if (line.StartsWith("DONE ")) done = line.Substring(5).Trim();
                         else if (line.StartsWith("ERROR ")) error = line.Substring(6).Trim();
-                        else if (line.StartsWith("LOG ")) Debug.Log("[CadBridge] " + line.Substring(4));
+                        else if (line.StartsWith("LOG ")) CadLog.Line(program + " reader: " + line.Substring(4));
                     }
                     if (done == null && error == null && process.HasExited) {
                         yield return null;
@@ -275,6 +314,7 @@ namespace Protobot.CadImport {
                     yield return null;
                 }
                 Stop();
+                CadLog.Line(program + " reader " + (error != null ? "failed: " + error : "done in " + CadLog.F(Time.realtimeSinceStartup - started) + " s: " + Path.GetFileName(done)));
                 if (error != null) {
                     status.text = error;
                     Destroy(gameObject);
@@ -351,6 +391,7 @@ namespace Protobot.CadImport {
             }
 
             private static void Arrived(string file) {
+                Debug.Log("[CadImport] Fusion saved " + Path.GetFileName(file) + " (" + new FileInfo(file).Length / 1024 + " KB)");
                 if (ChooserOpen) {
                     Close();
                     CadImporter.Open(file);

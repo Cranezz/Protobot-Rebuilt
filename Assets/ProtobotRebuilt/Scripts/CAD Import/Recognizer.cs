@@ -13,6 +13,7 @@ namespace Protobot.CadImport {
         public List<int> triangles = new();
         public Color? color;
         public ShapeSignature shape;
+        public string near;              // V2 (build 138): the parts it came closest to when nothing fit (reports)
         public string Leaf => name.Contains('/') ? name.Substring(name.LastIndexOf('/') + 1) : name;
         public string Parent => name.Contains('/') ? name.Substring(0, name.LastIndexOf('/')) : "";
     }
@@ -88,30 +89,128 @@ namespace Protobot.CadImport {
                     results.Add(match);
                     done++;
                 }
-                else unmatched.Add(body);
+                else {
+                    unmatched.Add(body);
+                    body.near = LastNear;
+                }
                 yield return null;
             }
 
             // 3. A body with the smaller bodies inside its box (a wheel's hub and rollers exported apart).
+            // V2 (build 138): then, if that isn't a part, with the small pieces step 2 took for parts of their own
+            // (an omni wheel's rollers came in as spacers) and, for VEX's own multi-body models (bodies named by the
+            // product's number, 276-4840-001...: a motor's case, cap, cartridge and screws), every touching body of
+            // that product.
+            var single = results.Where(r => r.id != null && r.bodies.Count == 1).ToDictionary(r => r.bodies[0]);
             foreach (var seed in unmatched.OrderByDescending(b => b.shape.volume).ToList()) {
                 if (!unmatched.Contains(seed)) continue;
                 var box = Bounds(seed);
                 box.Expand(Mathf.Max(box.size.x, box.size.y, box.size.z) * 0.12f);
                 var inside = unmatched.Where(b => b != seed && b.shape.volume < seed.shape.volume && Contains(box, Bounds(b))).ToList();
-                if (inside.Count == 0) continue;
-                var group = new List<CadBody> { seed };
-                group.AddRange(inside);
-                Tell(Short(seed.Leaf));
-                var match = Best(group, seed.name);
+                List<CadBody> group = null;
+                CadMatch match = null;
+                if (inside.Count > 0 && Product(seed) == null) {   // VEX's own numbered pieces: by number first (Together)
+                    group = new List<CadBody> { seed };
+                    group.AddRange(inside);
+                    Tell(Short(seed.Leaf));
+                    match = Best(group, seed.name);
+                    yield return null;
+                }
+                if (match == null) {
+                    foreach (var wider in Together(seed, box, unmatched, single.Keys).ToList()) {
+                        if (Debugging) Debug.Log("[CadImport] together " + seed.Leaf + ": " + wider.Count + " bodies (" + string.Join(", ", wider.Skip(1).Select(b => b.Leaf).Take(30)) + ")");
+                        if (wider.Count < 2 || (group != null && wider.Count == group.Count)) continue;
+                        group = wider;
+                        Tell(Short(seed.Leaf));
+                        match = Best(group, seed.name);
+                        yield return null;
+                        if (match != null) break;
+                    }
+                }
                 if (match != null) {
                     results.Add(match);
-                    foreach (var b in group) unmatched.Remove(b);
+                    foreach (var b in group) {
+                        unmatched.Remove(b);
+                        if (single.TryGetValue(b, out var alone)) {
+                            results.Remove(alone);
+                            single.Remove(b);
+                        }
+                    }
                 }
-                yield return null;
+            }
+
+            // V2 (build 138): small pieces hidden in a part made of several bodies (an omni wheel's roller pins) are
+            // that part's: inside its box, touching one of its bodies, under 2% of its volume.
+            foreach (var match in results.Where(r => r.id != null && r.bodies.Count > 2).ToList()) {
+                var whole = Bounds(match.bodies[0]);
+                foreach (var b in match.bodies) whole.Encapsulate(Bounds(b));
+                var volume = match.bodies.Sum(b => b.shape.volume);
+                var boxes = match.bodies.Select(b => { var x = Bounds(b); x.Expand(0.04f); return x; }).ToList();
+                foreach (var body in unmatched.ToList()) {
+                    if (body.shape.volume > volume * 0.02f || !Contains(whole, Bounds(body))) continue;
+                    var own = Bounds(body);
+                    if (!boxes.Any(x => x.Intersects(own))) continue;
+                    match.bodies.Add(body);
+                    unmatched.Remove(body);
+                }
             }
 
             foreach (var body in unmatched)
                 results.Add(new CadMatch { bodies = { body }, why = "no VEX part has this shape" });
+        }
+
+        // V2 (build 138): VEX's part numbers (276-4840-001 = piece 001 of product 276-4840).
+        private static readonly System.Text.RegularExpressions.Regex PartNumber = new(@"^(\d{3}-\d{4})-(\d{3})");
+        public static string Product(CadBody b) {
+            var m = PartNumber.Match(b.Leaf);
+            return m.Success ? m.Groups[1].Value : null;
+        }
+        private static string Piece(CadBody b) {
+            var m = PartNumber.Match(b.Leaf);
+            return m.Success ? m.Value : null;
+        }
+
+        /// <summary>V2 (build 138): the seed with the smaller bodies that may be the rest of its part: those inside its
+        /// (grown) box, unmatched or taken for small parts of their own, and the bodies of the same VEX product joined to
+        /// it by touching (when several copies touch, each body goes to the nearest copy's seed piece).</summary>
+        private static IEnumerable<List<CadBody>> Together(CadBody seed, Bounds box, List<CadBody> unmatched, IEnumerable<CadBody> taken) {
+            var pool = unmatched.Concat(taken).Where(b => b != seed && b.shape.volume < seed.shape.volume).ToList();
+            var group = new List<CadBody> { seed };
+            group.AddRange(pool.Where(b => Contains(box, Bounds(b))));
+            var product = Product(seed);
+            if (group.Count > 80) group = new List<CadBody> { seed };   // a big custom piece round many parts
+            if (product == null) {
+                yield return group;
+                yield break;
+            }
+            var same = pool.Where(b => Product(b) == product).ToList();
+            var boxes = same.ToDictionary(b => b, b => { var x = Bounds(b); x.Expand(0.06f); return x; });
+            var seedBox = Bounds(seed);
+            seedBox.Expand(0.06f);
+            var joined = new List<CadBody> { seed };
+            var frontier = new Queue<CadBody>();
+            frontier.Enqueue(seed);
+            var reached = new HashSet<CadBody> { seed };
+            while (frontier.Count > 0) {
+                var at = frontier.Dequeue();
+                var atBox = at == seed ? seedBox : boxes[at];
+                foreach (var b in same) {
+                    if (reached.Contains(b) || !boxes[b].Intersects(atBox)) continue;
+                    reached.Add(b);
+                    joined.Add(b);
+                    frontier.Enqueue(b);
+                }
+            }
+            // Copies touching each other (motors side by side): the other copies of the seed's piece split them.
+            var piece = Piece(seed);
+            var others = unmatched.Where(b => b != seed && Piece(b) == piece && reached.Contains(b)).ToList();
+            foreach (var o in others) joined.Remove(o);
+            if (others.Count > 0)
+                joined = joined.Where(b => b == seed || others.All(o => (Bounds(b).center - seedBox.center).sqrMagnitude <= (Bounds(b).center - Bounds(o).center).sqrMagnitude)).ToList();
+            // The product's own bodies first, then with what else lies in the seed's box.
+            yield return joined;
+            foreach (var b in joined) if (!group.Contains(b)) group.Add(b);
+            yield return group;
         }
 
         private static string Short(string name) {
@@ -276,6 +375,7 @@ namespace Protobot.CadImport {
                 known.Remove(key);
                 return Best(group, name);
             }
+            LastNear = string.Join(", ", tried.OrderBy(t => t.score).Take(3).Select(t => t.id + " (coarse " + t.score.ToString("0.000") + ", shape " + t.live.ToString("0.000") + ")"));
             if (!fromKnown) known[key] = (best?.id, best != null && best.cuts.Count > 0, best != null && best.why == "name and shape");
             if (best != null) best.bodies.AddRange(group);
             return best;
@@ -303,6 +403,7 @@ namespace Protobot.CadImport {
         }
 
         public static bool Debugging;
+        public static string LastNear = "";
         public static readonly Dictionary<string, long> Times = new();
 
         private static Dictionary<string, bool> listed;
@@ -322,7 +423,7 @@ namespace Protobot.CadImport {
         // smaller model): tried with a looser fit.
         private static readonly (string pattern, string id)[] Hints = {
             (@"5\.5\s*w|exp\w* motor", "MOTR-5.5W"),
-            (@"(v5|smart)\s*motor|11\s*w motor|^motor", "MOTR-11W"),
+            (@"(v5|smart)\s*motor|11\s*w motor|^motor|^276-4840", "MOTR-11W"),   // V2 (build 138): VEX's own number
             (@"brain", "BRAN"),
             (@"battery(?! clip)", "BTRY"),
             (@"radio", "RDIO"),
