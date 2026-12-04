@@ -2393,3 +2393,6 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   `cad_e2e.sh [-c] FILE` (clear, real window, Add once, motor tokens, "Ready to drive" text; GUESS=1 flips the
   remembered joining), `cs/_cadsim.cs`, `_jam.cs` (path from a rotor's locked parts to its frame), `_held.cs`,
   `_cadzip.cs` (the report zip without sending, after t_cad "recognize"), `_lows.cs`, `_lowcols.cs`.
+  Released 2026-12-04 as v2.0.0-beta.2.138 (Windows + Mac, delta from 135). Before a release build run `cs/_rib.cs`
+  (run in background must be False: test scripts turn it on; `cs/_ribOff.cs` turns it off and saves); `mac_build.sh` =
+  t_mackeep + build_mac + t_towin.
