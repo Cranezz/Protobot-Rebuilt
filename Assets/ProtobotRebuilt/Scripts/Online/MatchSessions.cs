@@ -16,6 +16,8 @@ namespace Protobot.Online {
         public bool password;
         /// <summary>V2: a match is being played in it right now (the server list shows "In game").</summary>
         public bool playing;
+        /// <summary>V2 (build 142): which seats are taken ("1010"; "" from a room that doesn't say).</summary>
+        public string seats = "";
         public bool SameVersion => build == BuildInfo.Build;
     }
 
@@ -39,6 +41,13 @@ namespace Protobot.Online {
         public const string KickKey = "kick";
         /// <summary>V2: a player's badges ("beta,..."), shown beside their name (Badges); the host's are on the match too.</summary>
         public const string BadgesKey = "badges", HostBadgesKey = "hostbadges";
+
+        /// <summary>V2 (build 142, Docs/Arena plan.md Phase A): the seat a player sits in ("0"-"3": 0-1 red, 2-3 blue; a
+        /// 1v1 uses 0 and 2). Its alliance (TeamKey) always follows it. Seat 0 starts in the Left Quadrant, 1 Bottom, 2
+        /// Right, 3 Top (SG1).</summary>
+        public const string SeatKey = "seat";
+        /// <summary>V2 (build 142): the host keeps which seats are taken on the session ("1010"), for the room list's pips.</summary>
+        public const string SeatsKey = "seats";
 
         public static readonly string[] Modes = { "2v2 match", "1v1 match", "Skills race" };
         public static readonly int[] ModePlayers = { 4, 2, 8 };
@@ -173,6 +182,7 @@ namespace Protobot.Online {
                         [VersionKey] = new(BuildInfo.Display, VisibilityPropertyOptions.Public),
                         [AutonKey] = new(o.autonomous ? "1" : "0", VisibilityPropertyOptions.Public),
                         [HostBadgesKey] = new(Badges.Text, VisibilityPropertyOptions.Public),
+                        [SeatsKey] = new("1000", VisibilityPropertyOptions.Public),   // V2 (build 142)
                     },
                     PlayerProperties = MyProperties(0),
                 }.WithRelayNetwork();
@@ -249,6 +259,24 @@ namespace Protobot.Online {
             }
         }
 
+        /// <summary>V2 (build 142): Quick match: joins the fullest open public 2v2 room on this version that isn't playing
+        /// (no password), else makes a new public one. Null when it worked, else what went wrong.</summary>
+        public static async Task<string> QuickMatch() {
+            if (!AgeCheck.Ready) return AgeCheck.NotReady;
+            var (list, problem) = await List();
+            if (problem != null) return problem;
+            var open = list.Where(m => m.SameVersion && !m.playing && !m.password && m.mode == Modes[0] && m.players < m.max && (m.game == "" || m.game == "Override"))
+                .OrderByDescending(m => m.players).Take(3).ToList();
+            foreach (var room in open) {
+                if (await Join(room.id, true, null) == null) {
+                    ActionLog.Write("online", "quick match: joined " + room.id);
+                    return null;
+                }
+            }
+            ActionLog.Write("online", "quick match: no open room, making one");
+            return await Host(new HostOptions { name = OnlineServices.Name + "'s room", mode = 0, maxPlayers = 4 });
+        }
+
         public static string VersionProblem(string theirs, int build) =>
             build > BuildInfo.Build
                 ? "That match is on a newer version (" + theirs + "). You have " + BuildInfo.Display + ": update Protobot to join it."
@@ -294,7 +322,88 @@ namespace Protobot.Online {
 
         private static void Notify() {
             CountVotes();
+            KeepSeat();
+            ShowSeats();
             Changed?.Invoke();
+        }
+
+        // ------------------------------------------------------------------ seats (V2, build 142)
+
+        /// <summary>The seats a mode has (none for a Skills race: everyone plays on their own field).</summary>
+        public static int[] SeatsOf(string mode) => mode == Modes[1] ? new[] { 0, 2 } : mode == Modes[2] ? new int[0] : new[] { 0, 1, 2, 3 };
+
+        public static int[] Seats => Current == null ? new int[0] : SeatsOf(SessionProp(ModeKey));
+
+        public static string SessionProp(string key) =>
+            Current?.Properties != null && Current.Properties.TryGetValue(key, out var p) ? p.Value : "";
+
+        public static int SeatOf(IReadOnlyPlayer player) => int.TryParse(Get(player, SeatKey), out var s) && s >= 0 && s <= 3 ? s : -1;
+
+        public static bool SeatIsRed(int seat) => seat < 2;
+
+        public static string SeatName(int seat) => seat switch { 0 => "Left", 1 => "Bottom", 2 => "Right", _ => "Top" };
+
+        /// <summary>Who sits in a seat (null when it's open).</summary>
+        public static IReadOnlyPlayer InSeat(int seat) => Current?.Players.FirstOrDefault(p => SeatOf(p) == seat);
+
+        /// <summary>This player moves to an open seat (its alliance with it); Ready is taken back.</summary>
+        public static void TakeSeat(int seat) {
+            if (Current?.CurrentPlayer == null || !Seats.Contains(seat)) return;
+            var taken = InSeat(seat);
+            if (taken != null && taken.Id != Current.CurrentPlayer.Id) {
+                Interface.Interface.Say("That seat is taken", false);
+                return;
+            }
+            Set(SeatKey, seat.ToString());
+            Set(TeamKey, SeatIsRed(seat) ? "red" : "blue");
+            if (Get(Current.CurrentPlayer, ReadyKey) == "1") Set(ReadyKey, "0");
+        }
+
+        // Each player keeps a seat of their own: a joiner takes the first open one (the alliance with fewer players first),
+        // a player given an alliance some other way (an event, -team in tests) moves to a seat of it, and of two players
+        // who took the same seat at once the one who joined later moves.
+        private static bool keepingSeat;
+        private static void KeepSeat() {
+            var session = Current;
+            var me = session?.CurrentPlayer;
+            var seats = Seats;
+            if (me == null || seats.Length == 0 || keepingSeat || OnlineMatch.Active) return;
+            var players = session.Players.ToList();
+            var mine = SeatOf(me);
+            var team = Get(me, TeamKey);
+            var index = players.FindIndex(p => p.Id == me.Id);
+            var clash = mine >= 0 && players.Take(Math.Max(0, index)).Any(p => SeatOf(p) == mine);
+            var wrongTeam = mine >= 0 && team != "" && (team == "red") != SeatIsRed(mine);
+            if (mine >= 0 && seats.Contains(mine) && !clash && !wrongTeam) return;
+            bool Open(int s) => players.All(p => p.Id == me.Id || SeatOf(p) != s);
+            var open = seats.Where(Open).ToList();
+            if (open.Count == 0) return;
+            int reds = players.Count(p => p.Id != me.Id && SeatOf(p) >= 0 && SeatIsRed(SeatOf(p))), blues = players.Count(p => p.Id != me.Id && SeatOf(p) >= 2);
+            var wantRed = team == "red" || (team != "blue" && reds <= blues);
+            var pick = open.Where(s => SeatIsRed(s) == wantRed).DefaultIfEmpty(open[0]).First();
+            keepingSeat = true;
+            try {
+                Set(SeatKey, pick.ToString());
+                Set(TeamKey, SeatIsRed(pick) ? "red" : "blue");
+            }
+            finally { keepingSeat = false; }
+        }
+
+        // The host writes which seats are taken on the session, so the room list can draw them.
+        private static string seatsShown;
+        private static async void ShowSeats() {
+            var session = Current;
+            if (session == null || !session.IsHost) return;
+            var text = new string(Enumerable.Range(0, 4).Select(s => session.Players.Any(p => SeatOf(p) == s) ? '1' : '0').ToArray());
+            if (text == seatsShown || text == SessionProp(SeatsKey)) {
+                seatsShown = text;
+                return;
+            }
+            seatsShown = text;
+            var host = session.AsHost();
+            host.SetProperty(SeatsKey, new SessionProperty(text, VisibilityPropertyOptions.Public));
+            try { await host.SavePropertiesAsync(); }
+            catch (Exception e) { Debug.LogWarning("[Online] Seats: " + e.Message); }
         }
 
         private static void OnJoined(string id) {
@@ -349,6 +458,7 @@ namespace Protobot.Online {
                     password = s.HasPassword,
                     build = Build(s.Properties),
                     playing = Prop(s.Properties, StateKey) == "ingame",
+                    seats = Prop(s.Properties, SeatsKey),
                 }).OrderByDescending(m => m.SameVersion).ToList();
                 return (list, null);
             }
@@ -368,6 +478,7 @@ namespace Protobot.Online {
         private static Dictionary<string, PlayerProperty> MyProperties(int team) => new() {
             [NameKey] = new(OnlineServices.Name),
             [TeamKey] = new(team < 0 ? "" : team == 0 ? "red" : "blue"),
+            [SeatKey] = new(team < 0 ? "" : team == 0 ? "0" : "2"),   // V2 (build 142): the host sits in seat 0; joiners pick in KeepSeat
             [ReadyKey] = new("0"),
             [RobotKey] = new(RobotName()),
             [KickKey] = new(""),
@@ -423,6 +534,8 @@ namespace Protobot.Online {
         }
 
         private static bool saving, saveAgain;
+        /// <summary>V2 (build 142): this player's choices are being saved right now.</summary>
+        public static bool Saving => saving;
         private static readonly Dictionary<string, string> unsaved = new();
 
         public static bool IsHost => Current != null && Current.IsHost;

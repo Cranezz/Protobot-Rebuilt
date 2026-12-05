@@ -346,13 +346,17 @@ namespace Protobot.Game {
                 }
 
                 // V2 (build 80): everything else, folded away.
-                var moreOpen = UnityEngine.PlayerPrefs.GetInt(MoreKey, 0) == 1;
+                // V2 (build 142, Docs/Arena plan.md): not in online matches: there the setup is only the map, the spot, the
+                // facing, the preload and Ready, against a timer.
+                var moreOpen = !game.online && UnityEngine.PlayerPrefs.GetInt(MoreKey, 0) == 1;
+                if (!game.online) {
                 var moreButton = Ui.Button(column, "More", (moreOpen ? "Fewer options" : "More options"), () => {
                     UnityEngine.PlayerPrefs.SetInt(MoreKey, moreOpen ? 0 : 1);
                     dirty = true;
                 }, false, 6f, Theme.FontSmall);
                 moreButton.Size(-1, 30f);
                 Ui.Tip(moreButton, "More options", null, "The robot's front, exact numbers, Line up and Measure, saved starts, the alignment tool and the full checklist.");
+                }
                 if (moreOpen) {
                     // The robot.
                     Dialog.Heading(column, "Robot");
@@ -500,7 +504,11 @@ namespace Protobot.Game {
                     else {
                         var ready = Ui.Button(buttons, "Ready", "Ready", () => game.onlineReady?.Invoke(), true, 7f, Theme.FontBody + 1f);
                         ready.Size(170f, 40f);
-                        Ui.Tip(ready, "Ready", null, "Your start is sent to the others and can't change; the match starts when everyone is ready.");
+                        Ui.Tip(ready, "Ready", null, "Your start is sent to the others and can't change; the match starts when everyone is ready. "
+                                                     + "When the time runs out you're made ready where you are (at the default start if yours isn't legal).");
+                        // V2 (build 142): the time left to set up, on the button.
+                        var label = ready.GetComponentInChildren<TextMeshProUGUI>();
+                        if (label != null && game.onlineSetupUntil > 0f) label.gameObject.AddComponent<SetupCountdown>().game = game;
                     }
                     var leave = Ui.Button(buttons, "Leave", "Leave match", game.Exit, false, 7f);
                     leave.Size(-1, 40f);
@@ -881,6 +889,23 @@ namespace Protobot.Game {
                 game.StartRunNextFrame();
             }, true, 6f);
             again.Size(-1f, 36f);
+        }
+    }
+
+    /// <summary>V2 (build 142): "Ready · 0:42" on an online match's Ready button: the setup time left.</summary>
+    public class SetupCountdown : MonoBehaviour {
+        public SkillsGame game;
+        private TextMeshProUGUI text;
+        private int shown = -1;
+
+        private void Update() {
+            if (game == null) return;
+            text ??= GetComponent<TextMeshProUGUI>();
+            var left = Mathf.Max(0, Mathf.CeilToInt(game.onlineSetupUntil - Time.unscaledTime));
+            if (left == shown || text == null) return;
+            shown = left;
+            text.text = "Ready · " + left / 60 + ":" + (left % 60).ToString("00");
+            text.color = left <= 10 ? new Color(1f, 0.85f, 0.4f) : Color.white;
         }
     }
 }

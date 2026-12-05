@@ -242,8 +242,13 @@ namespace Protobot.Online {
                 if (MatchSessions.Get(player, MatchSessions.ReadyKey) != "1") return "Waiting for " + MatchSessions.Get(player, MatchSessions.NameKey) + " to be ready.";
                 var n = red ? reds++ : blues++;
                 if (n >= 2) return "An alliance has at most two robots.";
-                // SG1: red starts in the Left or Bottom Quadrant, blue in the Right or Top.
-                var quadrant = red ? (n == 0 ? Quadrant.Left : Quadrant.Bottom) : (n == 0 ? Quadrant.Right : Quadrant.Top);
+                // SG1: red starts in the Left or Bottom Quadrant, blue in the Right or Top. V2 (build 142): by the player's
+                // seat in the room (0 Left, 1 Bottom, 2 Right, 3 Top), else in the order they joined.
+                var seatNumber = MatchSessions.SeatOf(player);
+                var quadrant = seatNumber >= 0 && MatchSessions.SeatIsRed(seatNumber) == red
+                    ? (seatNumber switch { 0 => Quadrant.Left, 1 => Quadrant.Bottom, 2 => Quadrant.Right, _ => Quadrant.Top })
+                    : red ? (n == 0 ? Quadrant.Left : Quadrant.Bottom) : (n == 0 ? Quadrant.Right : Quadrant.Top);
+                if (newPlan.seats.Any(s => s.quadrant == (int)quadrant)) quadrant = red ? (quadrant == Quadrant.Left ? Quadrant.Bottom : Quadrant.Left) : (quadrant == Quadrant.Right ? Quadrant.Top : Quadrant.Right);
                 newPlan.seats.Add(new Seat {
                     playerId = player.Id, name = MatchSessions.Get(player, MatchSessions.NameKey), robot = newPlan.seats.Count, red = red, quadrant = (int)quadrant,
                 });
@@ -305,6 +310,9 @@ namespace Protobot.Online {
             game.onlineMidfield = MidfieldCounts;
             // V2: each player sets their own start (on their wall, in their Quadrant), then Ready sends it.
             game.onlineReady = () => Ready(seat);
+            game.FitPreload();   // V2 (build 142): the Preload where it touches this robot (the sample Clawbot's front doesn't)
+            game.onlineSetupUntil = Time.unscaledTime + SetupSeconds;   // V2 (build 142)
+            StartCoroutine(SetupTimer(seat));
             GameUi.ShowSetup(game);
             Debug.Log("[Match] seat " + me + (seat.red ? " red " : " blue ") + (Quadrant)seat.quadrant + ", setting up");
             if (AutoReady) StartCoroutine(ReadySoon(seat));
@@ -317,15 +325,37 @@ namespace Protobot.Online {
         /// robots like the samples, with spare parts set aside in their builds).</summary>
         public static bool TestAllowIllegal = AutoReady;
 
+        /// <summary>V2 (build 142, Docs/Arena plan.md): how long each player has to set up their start.</summary>
+        public const float SetupSeconds = 60f;
+
+        // V2 (build 142): when the setup time runs out, Ready is pressed for the player (at the default start if theirs
+        // isn't legal), so one player can't hold the match up.
+        private IEnumerator SetupTimer(Seat seat) {
+            var current = game;
+            while (current != null && current == game && !current.onlineLocked && Time.unscaledTime < current.onlineSetupUntil) yield return null;
+            if (current == null || current != game || current.onlineLocked) yield break;
+            if (!current.Legal) {
+                current.DefaultStart();
+                current.FitPreload();
+            }
+            // A robot the Preload can't be put against (its front's shape) starts without one rather than hold the match up.
+            if (!current.Legal && current.preload) {
+                current.SetPreload(false);
+                if (current.Legal) Interface.Interface.Say("Time's up: your Preload couldn't be placed touching your robot, so you start without it", false);
+            }
+            GameUi.ShowSetup(current);
+            Ready(seat, true);
+        }
+
         private IEnumerator ReadySoon(Seat seat) {
             yield return new WaitForSeconds(2f);
             Ready(seat);
         }
 
         /// <summary>Ready: a legal start (SG1) is sent to the host and stays as it is.</summary>
-        private void Ready(Seat seat) {
+        private void Ready(Seat seat, bool timeUp = false) {
             if (game == null || game.onlineLocked) return;
-            if (!game.Legal && !TestAllowIllegal) {
+            if (!game.Legal && !TestAllowIllegal && !timeUp) {   // V2 (build 142): when the setup time is up it goes as it is
                 Interface.Interface.Say("That start isn't legal yet (see the checklist): fix it, then Ready", false);
                 return;
             }

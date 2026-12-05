@@ -48,8 +48,16 @@ namespace Protobot.Motion {
         }
 
         private static string Signature() => Controls.Drive + "#" + (Gamepad.current != null) + "#" +
-            string.Join("|", MotorDrive.Live().Select(m => m.Label + Controls.ForwardKey(m.gameObject) + Controls.ReverseKey(m.gameObject) + Controls.Side(m.gameObject)))
-            + "#" + string.Join("|", Controls.Cylinders().Select(c => c.Label + Controls.CylinderKey(c.gameObject)));
+            string.Join("|", Mine().Select(m => m.Label + Controls.ForwardKey(m.gameObject) + Controls.ReverseKey(m.gameObject) + Controls.Side(m.gameObject)))
+            + "#" + string.Join("|", Controls.Cylinders().Where(c => IsMine(c.gameObject)).Select(c => c.Label + Controls.CylinderKey(c.gameObject)));
+
+        // V2 (build 142): in an online match the other players' robots are loaded too: only this computer's robot's keys.
+        private static bool IsMine(GameObject part) {
+            if (Sandbox.RobotOf == null) return true;
+            var robot = Sandbox.RobotOf(part);
+            return robot < 0 || robot == Sandbox.LocalRobot;
+        }
+        private static List<MotorDrive> Mine() => MotorDrive.Live().Where(m => IsMine(m.gameObject)).ToList();
 
         private void Update() {
             if (Time.frameCount % 15 == 0) Refresh();
@@ -61,7 +69,7 @@ namespace Protobot.Motion {
             shown = signature;
             for (var i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
 
-            var motors = MotorDrive.Live();
+            var motors = Mine();
             var drive = motors.Where(m => Controls.Side(m.gameObject) != "").ToList();
             Section(Controls.DriveModeNames[(int)Controls.Drive] + " drive");
             if (drive.Count > 0) {
@@ -83,7 +91,7 @@ namespace Protobot.Motion {
                     Line(keys.Count > 0 ? keys.ToArray() : new[] { "-" }, motor.Label + (keys.Count == 2 ? " forward / reverse" : f != Key.None ? " forward" : r != Key.None ? " reverse" : ": no keys"));
                 }
             }
-            var cylinders = Controls.Cylinders();
+            var cylinders = Controls.Cylinders().Where(c => IsMine(c.gameObject)).ToList();
             if (cylinders.Count > 0) {
                 Section("Cylinders");
                 foreach (var cylinder in cylinders) {

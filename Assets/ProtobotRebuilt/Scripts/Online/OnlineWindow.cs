@@ -315,10 +315,14 @@ namespace Protobot.Online {
         }
 
         public void Show(Page next) {
+            // V2 (build 142): hosting is Create room on the rooms page.
+            var create = next == Page.Host;
+            if (create) next = MatchSessions.Current != null ? Page.Lobby : Page.Servers;
             page = next;
             transform.SetAsLastSibling();
             if (page == Page.Servers && !loading && (refreshAt <= 0f || Time.unscaledTime > refreshAt - 10f)) Refresh();
             Rebuild();
+            if (create && page == Page.Servers) CreateRoomDialog();
         }
 
         private void Update() {
@@ -395,7 +399,7 @@ namespace Protobot.Online {
             robotSignature = null;
         }
 
-        private string robotSignature;
+        private string robotSignature, robotShown;
         private float robotCheckAt;
 
         // V2: while in a lobby, the robot shown to the others is the build that's open now (checked when it changes):
@@ -407,10 +411,16 @@ namespace Protobot.Online {
             var manager = FindAnyObjectByType<BuildsManager>();
             var count = FindObjectsByType<SavedObject>(FindObjectsSortMode.None).Length;
             var signature = (manager != null ? manager.buildPath : "") + "|" + count;
-            if (signature == robotSignature) return;
+            var shown = MatchSessions.Get(session.CurrentPlayer, MatchSessions.RobotKey);
+            // V2 (build 142): also when the build is the same but the room shows another name (a save's answer from the
+            // lobby service can bring back the value it was sent with).
+            if (signature == robotSignature) {
+                if (robotShown != null && robotShown != shown && !MatchSessions.Saving) MatchSessions.Set(MatchSessions.RobotKey, robotShown);
+                return;
+            }
             robotSignature = signature;
             var name = MatchSessions.RobotName();
-            var shown = MatchSessions.Get(session.CurrentPlayer, MatchSessions.RobotKey);
+            robotShown = name;
             if (name != shown) MatchSessions.Set(MatchSessions.RobotKey, name);
             if (string.IsNullOrEmpty(name) && MatchSessions.Get(session.CurrentPlayer, MatchSessions.ReadyKey) == "1") MatchSessions.Set(MatchSessions.ReadyKey, "0");
             if (string.IsNullOrEmpty(name) && count > 0 && !string.IsNullOrEmpty(shown)) Interface.Interface.Say(Game.SkillsGame.RobotProblem(), false);
@@ -433,15 +443,15 @@ namespace Protobot.Online {
             for (var i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
             if (page == Page.Lobby && MatchSessions.Current == null) page = Page.Servers;
             if (page == Page.Lobby) {
-                NavButton("Match lobby", true, null);
-                NavButton("Leave match", false, () => {
+                NavButton("Room", true, null);   // V2 (build 142): the room page (OnlineRooms.cs)
+                NavButton("Leave room", false, () => {
                     _ = MatchSessions.Leave(null);
                     Show(Page.Servers);
                 });
-                Lobby();
+                Room();
                 return;
             }
-            NavButton("Server list", page == Page.Servers, () => Show(Page.Servers));
+            NavButton("Play online", page == Page.Servers, () => Show(Page.Servers));   // V2 (build 142): was Server list
             NavButton("Skills leaderboard", page == Page.Leaderboard, () => {
                 board = null;
                 Show(Page.Leaderboard);
@@ -454,20 +464,17 @@ namespace Protobot.Online {
                 stats = null;
                 Show(Page.Account);
             });
-            NavButton("Host a match", page == Page.Host, () => {
-                hostOptions = new MatchSessions.HostOptions { name = OnlineServices.Name + "'s match", mode = 0, maxPlayers = 4 };
-                Show(Page.Host);
-            });
+            // V2 (build 142): Host a match is the rooms page's Create room now.
             var gap = Ui.Rect("Gap", nav);
             gap.Size(-1, 26f);
             NavButton("Back to menu", false, BackToMenu);
-            if (page == Page.Servers) Servers();
+            if (page == Page.Servers) Rooms();   // V2 (build 142): was Servers()
             else if (page == Page.Leaderboard) Leaderboard();
             else if (page == Page.Account) Account();
             else if (page == Page.Events) EventsPage();      // V2 (build 88)
             else if (page == Page.EventHost) EventHostPage();
             else if (page == Page.Event) EventPage();
-            else Host();
+            else Rooms();
         }
 
         private void NavButton(string label, bool selected, Action click) {
@@ -560,102 +567,6 @@ namespace Protobot.Online {
             listProblem = error;
             refreshAt = Time.unscaledTime + 15f;
             dirty = true;
-        }
-
-        private void Servers() {
-            var head = Row(42f);
-            var title = Ui.Text(head, "Heading", "Server list", 28f, Color.white, Theme.Medium);
-            title.Size(-1, 40f, 1f);
-            var refresh = Ui.Button(head, "Refresh", loading ? "Loading…" : "Refresh", Refresh, false, 8f, Theme.FontSmall);
-            refresh.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
-            refresh.Size(-1, 32f);
-            refresh.interactable = !loading;
-
-            var join = Row(44f);
-            Ui.Text(join, "Label", "Invite code", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(100f, 40f);
-            var field = DarkField(join, "Code", code, v => code = v, Theme.FontTitle);
-            field.characterLimit = 12;
-            field.onSubmit.AddListener(_ => JoinCode());
-            field.Size(200f, 40f);
-            var joinButton = Ui.Button(join, "Join", "Join", JoinCode, true, 8f);
-            joinButton.Size(90f, 40f);
-            Ui.Tip(joinButton, "Join with a code", "Enter", "Paste the code a friend sent you (from their match lobby).");
-
-            var columns = Row(22f);
-            ColumnTitle(columns, "Match", -1f, 1f);
-            ColumnTitle(columns, "Host", 260f);   // V2: room for the host's badges
-            ColumnTitle(columns, "Mode", 120f);
-            ColumnTitle(columns, "Players", 70f);
-            ColumnTitle(columns, "", 150f);
-            ((HorizontalLayoutGroup)columns.GetComponent<HorizontalLayoutGroup>()).padding = new RectOffset(22, 18, 0, 0);
-
-            var list = ScrollList(300f);
-            var problem = listProblem ?? (OnlineServices.Problem.Length > 0 ? OnlineServices.Problem : null);
-            if (problem != null) {
-                var text = Ui.Text(list, "Problem", problem, Theme.FontBody, new Color(1f, 0.55f, 0.52f, 1f));
-                text.textWrappingMode = TextWrappingModes.Normal;
-                text.margin = new Vector4(10, 6, 10, 6);
-                text.Size(-1, 64f);
-            }
-            else if (loading && matches.Count == 0) Ui.Text(list, "Loading", "  Looking for matches…", Theme.FontBody, new Color(1f, 1f, 1f, 0.6f)).Size(-1, 44f);
-            else if (matches.Count == 0) {
-                var text = Ui.Text(list, "Empty", "No open matches right now. Host one and send your friends its invite code.", Theme.FontBody, new Color(1f, 1f, 1f, 0.6f));
-                text.textWrappingMode = TextWrappingModes.Normal;
-                text.margin = new Vector4(10, 6, 10, 6);
-                text.Size(-1, 60f);
-            }
-            foreach (var match in matches) MatchRow(list, match);
-        }
-
-        private static void ColumnTitle(RectTransform row, string text, float width, float flexible = -1f) {
-            var label = Ui.Text(row, text, text.ToUpperInvariant(), 12f, new Color(1f, 1f, 1f, 0.45f), Theme.Medium);
-            label.characterSpacing = 4f;
-            label.Size(width, 20f, flexible);
-        }
-
-        private void MatchRow(RectTransform parent, MatchInfo match) {
-            var row = Ui.Image(parent, "Match", OnlineWindow.GlassRow, 8f, true).rectTransform;
-            Ui.Row(row, 10f, new RectOffset(14, 10, 4, 4));
-            row.Size(-1, 50f);
-            var same = match.SameVersion;
-            var name = Ui.Text(row, "Name", match.name, Theme.FontBody + 1f, same ? Color.white : new Color(1f, 1f, 1f, 0.45f), Theme.Medium);
-            name.Size(-1, 40f, 1f);
-            // V2: a match being played right now: a green "In game" badge (players join when it ends).
-            if (match.playing) {
-                var badge = Ui.Image(row, "In game", new Color(0.19f, 0.64f, 0.42f, 0.9f), 6f);
-                Ui.Row(badge.rectTransform, 5f, new RectOffset(8, 10, 2, 2));
-                badge.rectTransform.Size(86f, 24f);
-                var play = Ui.Rect("Icon", badge.transform);
-                play.Size(10f, 12f);
-                play.gameObject.AddComponent<CanvasRenderer>();
-                play.gameObject.AddComponent<PlayIconGraphic>().raycastTarget = false;
-                Ui.Text(badge.transform, "Label", "In game", 12f, Color.white, Theme.Medium).Size(-1, 20f, 1f);
-                Ui.Tip(badge, "In game", null, "A match is being played. You can join when it's over and the players are back in the lobby.");
-            }
-            if (match.password) {
-                var locked = Ui.Text(row, "Password", "Password", 12f, Theme.Warning, Theme.Medium, TextAlignmentOptions.Center);
-                locked.Size(70f, 40f);
-                Ui.Tip(locked, "Password", null, "The host set a password: you'll be asked for it when you join.");
-            }
-            // V2: the host's badges beside their name.
-            var hostCell = Ui.Rect("Host", row);
-            hostCell.Size(260f, 40f, 0f);
-            Ui.Row(hostCell, 6f, null, TextAnchor.MiddleLeft);
-            var hostName = Ui.Text(hostCell, "Name", match.host, Theme.FontSmall, new Color(1f, 1f, 1f, 0.7f));
-            hostName.Size(-1, 40f, 1f);
-            Badges.Beside(hostName, match.hostBadges);
-            Ui.Text(row, "Mode", match.mode, Theme.FontSmall, new Color(1f, 1f, 1f, 0.7f)).Size(120f, 40f);
-            Ui.Text(row, "Players", match.players + "/" + match.max, Theme.FontSmall, new Color(1f, 1f, 1f, 0.85f), Theme.Medium, TextAlignmentOptions.Center).Size(70f, 40f);
-            if (same) {
-                var join = Ui.Button(row, "Join", "Join", () => JoinListed(match), true, 8f, Theme.FontSmall);
-                join.Size(150f, 34f);
-            }
-            else {
-                var other = Ui.Button(row, "Version", match.build > BuildInfo.Build ? "Newer version" : "Older version",
-                    () => OnlineWindow.VersionDialog(MatchSessions.VersionProblem("Build " + match.build, match.build)), false, 8f, Theme.FontSmall);
-                other.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
-                other.Size(150f, 34f);
-            }
         }
 
         private void JoinCode() {
@@ -1007,70 +918,6 @@ namespace Protobot.Online {
             }, false, 6f);
             go.targetGraphic.color = new Color(0.85f, 0.25f, 0.25f, 0.9f);
             go.Size(-1, 34f);
-        }
-
-        // ---- hosting
-
-        private void Host() {
-            var o = hostOptions ??= new MatchSessions.HostOptions { name = OnlineServices.Name + "'s match", mode = 0, maxPlayers = 4 };
-            Heading("Host a match", "Your computer runs the match; others join through Unity's relay, so nothing needs setting up on your router.");
-            var nameRow = Row(44f);
-            Ui.Text(nameRow, "Label", "Name", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 40f);
-            var name = DarkField(nameRow, "Name", o.name, v => o.name = v);
-            name.characterLimit = 40;
-            name.Size(360f, 40f);
-            var gameRow = Row(44f);
-            Ui.Text(gameRow, "Label", "Game", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 40f);
-            Ui.Text(gameRow, "Game", "Override (V5RC 2026-27)", Theme.FontBody, Color.white, Theme.Medium).Size(-1, 40f, 1f);
-            var modeRow = Row(44f);
-            Ui.Text(modeRow, "Label", "Mode", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 40f);
-            ToolOptions.Segmented(modeRow, MatchSessions.Modes, o.mode, i => {
-                o.mode = i;
-                o.maxPlayers = MatchSessions.ModePlayers[i];
-                Rebuild();
-            }, 130f);
-            Fixed(modeRow, 420f);
-            var playersRow = Row(44f);
-            Ui.Text(playersRow, "Label", "Players", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 40f);
-            Ui.Text(playersRow, "Players", o.maxPlayers + (o.mode == 2 ? " (each on their own field)" : ""), Theme.FontBody, Color.white, Theme.Medium).Size(-1, 40f, 1f);
-            var passwordRow = Row(44f);
-            Ui.Text(passwordRow, "Label", "Password", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 40f);
-            var password = DarkField(passwordRow, "Password", o.password ?? "", v => o.password = v);
-            password.contentType = TMP_InputField.ContentType.Password;
-            password.Size(240f, 40f);
-            Ui.Text(passwordRow, "Note", "optional, 8+ characters", Theme.FontSmall, new Color(1f, 1f, 1f, 0.5f)).Size(-1, 40f, 1f);
-            var invite = Row(40f);
-            var spacer = Ui.Rect("Space", invite);
-            spacer.Size(140f, 10f);
-            ToolOptions.Switch(invite, "Invite only (not in the server list: friends join with the code)", o.inviteOnly, v => o.inviteOnly = v);
-            // V2 (Phase 9): the 0:15 autonomous period, run by each robot's own program.
-            var auton = Row(40f);
-            Ui.Rect("Space", auton).Size(140f, 10f);
-            ToolOptions.Switch(auton, "Autonomous period (0:15 of each robot's own program before driver control)", o.autonomous, v => {
-                o.autonomous = v;
-                PlayerPrefs.SetInt("V2.Online.Autonomous", v ? 1 : 0);
-            });
-
-            var gap = Ui.Rect("Gap", content);
-            gap.Size(-1, 10f);
-            var go = Row(46f);
-            Ui.Rect("Space", go).Size(140f, 10f);
-            var start = Ui.Button(go, "Host", busy ? "Starting…" : "Host match", async () => {
-                if (busy) return;
-                busy = true;
-                Rebuild();
-                var problem = await MatchSessions.Host(o);
-                busy = false;
-                if (this == null) return;
-                if (problem != null) {
-                    Interface.Interface.Say(problem, false);
-                    Rebuild();
-                    return;
-                }
-                Show(Page.Lobby);
-            }, true, 8f, Theme.FontTitle);
-            start.Size(200f, 44f);
-            start.interactable = !busy;
         }
 
         // ---- the lobby

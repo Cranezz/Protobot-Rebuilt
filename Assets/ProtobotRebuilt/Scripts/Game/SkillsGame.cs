@@ -88,6 +88,9 @@ namespace Protobot.Game {
         /// <summary>Online: Ready pressed (the start is sent; it can't change any more), and what Ready does.</summary>
         public bool onlineLocked;
         public Action onlineReady;
+        /// <summary>V2 (build 142): an online match's setup ends then (unscaled time): Ready is pressed for the player
+        /// (at the default start when theirs isn't legal).</summary>
+        public float onlineSetupUntil;
         /// <summary>Online: Robots in the Midfield now, per Alliance (match scoring).</summary>
         public Func<(int red, int blue)> onlineMidfield;
         /// <summary>Online: a Match Load asked for (the host drops it); true when it was sent.</summary>
@@ -312,6 +315,7 @@ namespace Protobot.Game {
         public void DefaultStart() {
             if (HighStakes) {   // V2 (build 141): on the Starting Line
                 HighStakesDefaultStart();
+                FitPreload();   // V2 (build 142)
                 return;
             }
             // Worked out in the Left Quadrant, then turned round the field's middle into the one used.
@@ -331,6 +335,7 @@ namespace Protobot.Game {
             SnapToWall();
             ClearOfPieces();
             Apply();
+            FitPreload();   // V2 (build 142): a spot where the Preload touches this robot
         }
 
         // V2: a deep, wide or tall robot beside the Toggle can start on top of the cups and pins standing by the wall, or
@@ -420,6 +425,24 @@ namespace Protobot.Game {
             preload = true;
             PlacePreloadGhost();
             Changed?.Invoke();
+        }
+
+        /// <summary>V2 (build 142): puts the Preload on the first spot where it touches the robot (Front, Back, Left,
+        /// Right, On top), keeping the chosen one when it already does; false when none does (a robot whose sides
+        /// are all far from where the Preload stands).</summary>
+        public bool FitPreload() {
+            if (preload && preloadGhost == null) PlacePreloadGhost();   // (right after Open its model isn't out yet: nothing touches)
+            if (!preload || customPreload != null || PreloadTouching(PreloadPose())) return true;
+            var chosen = preloadSpot;
+            foreach (PreloadSpot spot in System.Enum.GetValues(typeof(PreloadSpot))) {
+                preloadSpot = spot;
+                if (!PreloadTouching(PreloadPose())) continue;
+                PlacePreloadGhost();
+                Changed?.Invoke();
+                return true;
+            }
+            preloadSpot = chosen;
+            return false;
         }
 
         public void SetSkipAutonomous(bool skip) {

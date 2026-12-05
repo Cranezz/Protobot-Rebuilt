@@ -121,6 +121,9 @@ namespace Protobot.Game {
 
         private Mesh pinHalf, cupHalf, toggleBar;
 
+        /// <summary>V2 (build 142): a pin half's shape from the light model (the full model's meshes aren't readable).</summary>
+        public Mesh PinHalfMesh => pinHalf;
+
         private static Mesh Readable(Transform t) {
             var filter = t.GetComponent<MeshFilter>();
             return filter != null && filter.sharedMesh != null && filter.sharedMesh.isReadable ? filter.sharedMesh : null;

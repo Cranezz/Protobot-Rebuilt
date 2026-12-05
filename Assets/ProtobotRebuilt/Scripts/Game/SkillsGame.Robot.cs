@@ -181,8 +181,24 @@ namespace Protobot.Game {
                 .Where(p => p.gameObject.activeInHierarchy && !p.gameObject.IsDeleted() && !leftBehind.Contains(p.gameObject)).Select(p => p.gameObject));
             var hits = new Collider[16];
             foreach (var filter in preloadGhost.GetComponentsInChildren<MeshFilter>()) {
-                if (filter.sharedMesh == null || !filter.sharedMesh.isReadable) continue;
-                var vertices = filter.sharedMesh.vertices;
+                var mesh = filter.sharedMesh;
+                // V2 (build 142): the full-detail field's meshes aren't readable (online matches use it): a pin half takes the
+                // light model's shape (same frame), anything else its box's face middles. Nothing touched before.
+                if (mesh != null && !mesh.isReadable && !HighStakes && field != null && field.PinHalfMesh != null) mesh = field.PinHalfMesh;
+                if (mesh == null) continue;
+                if (!mesh.isReadable) {
+                    var b = mesh.bounds;
+                    var mb = filter.transform.localToWorldMatrix;
+                    foreach (var d in new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back }) {
+                        var count = Physics.OverlapSphereNonAlloc(mb.MultiplyPoint3x4(b.center + Vector3.Scale(d, b.extents)), 0.13f, hits, ~0, QueryTriggerInteraction.Ignore);
+                        for (var k = 0; k < count; k++) {
+                            var owner = hits[k].GetComponentInParent<SavedObject>();
+                            if (owner != null && robot.Contains(owner.gameObject)) return true;
+                        }
+                    }
+                    continue;
+                }
+                var vertices = mesh.vertices;
                 var step = Mathf.Max(1, vertices.Length / 400);
                 var m = filter.transform.localToWorldMatrix;
                 for (var i = 0; i < vertices.Length; i += step) {

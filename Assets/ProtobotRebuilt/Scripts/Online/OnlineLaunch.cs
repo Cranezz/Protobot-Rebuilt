@@ -33,7 +33,7 @@ namespace Protobot.Online {
                 _ = BuildJoin(buildCode, HasFlag("-buildpoke"));
                 return;
             }
-            if (string.IsNullOrEmpty(open) && string.IsNullOrEmpty(code) && string.IsNullOrEmpty(host) && string.IsNullOrEmpty(eventCode)) return;
+            if (string.IsNullOrEmpty(open) && string.IsNullOrEmpty(code) && string.IsNullOrEmpty(host) && string.IsNullOrEmpty(eventCode) && !HasFlag("-quickmatch")) return;
             _ = Run(open, code, Argument("-team"), host, HasFlag("-autostart"), eventCode);
         }
 
@@ -175,21 +175,28 @@ namespace Protobot.Online {
                 await HostAndWait(host, team, autostart);
                 return;
             }
-            if (string.IsNullOrEmpty(code)) return;
+            var quick = HasFlag("-quickmatch");   // V2 (build 142): testing Quick match
+            if (string.IsNullOrEmpty(code) && !quick) return;
+            if (quick) code = "quick";
             Debug.Log("[Online] -join " + code + ": joining");
-            var problem = await MatchSessions.Join(code, false, null);
+            var problem = quick ? await MatchSessions.QuickMatch() : await MatchSessions.Join(code, false, null);
             if (problem != null) {
                 Debug.Log("[Online] -join " + code + ": failed: " + problem);
                 Interface.Interface.Say(problem, false);
                 return;
             }
             OnlineWindow.Open();
+            if (HasFlag("-sample")) {   // V2 (build 142, testing): bring the sample robot, as the room's Change robot does
+                UnityEngine.Object.FindAnyObjectByType<OnlineScreen>()?.UseSample();
+                Debug.Log("[Online] -sample: robot \"" + MatchSessions.RobotName() + "\"");
+            }
             var session = MatchSessions.Current;
             Debug.Log("[Online] -join " + code + ": in the lobby \"" + session?.Name + "\" with " + session?.PlayerCount + " players");
             if (team == "red" || team == "blue") {
-                // One save for all three (the lobby service limits how often a player's data changes).
-                session?.CurrentPlayer?.SetProperty(MatchSessions.TeamKey, new Unity.Services.Multiplayer.PlayerProperty(team));
-                session?.CurrentPlayer?.SetProperty(MatchSessions.RobotKey, new Unity.Services.Multiplayer.PlayerProperty(MatchSessions.RobotName()));
+                // V2 (build 142): through Set (queued with the seat KeepSeat picks; a direct SetProperty was undone by
+                // the answer to a save already on its way).
+                MatchSessions.Set(MatchSessions.TeamKey, team);
+                MatchSessions.Set(MatchSessions.RobotKey, MatchSessions.RobotName());
                 MatchSessions.Set(MatchSessions.ReadyKey, "1");
             }
             // "-vote NAME" (testing): votes to kick that player once they're in the match.

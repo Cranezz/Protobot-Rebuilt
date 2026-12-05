@@ -2123,6 +2123,30 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     red|blue|near|far|high / goalcorner GOAL X Y), `_hsshot.cs`, `_hsclimb.cs`, `_hsdbg2.cs`; Override regression
     `_ovopen.cs`/`_ovrun.cs`/`_ovread.cs`.
 
+  - Released 2026-12-05 as v2.0.0-beta.2.141 (Windows + Mac; #15 #11 closed).
+
+- Build 142 (Phase A of `Docs/Arena plan.md`, NOT released: the owner holds it until more of the arena is done):
+  - Play online page (`Online/OnlineRooms.cs`, OnlineScreen is partial; nav "Play online" replaced Server list / Host a
+    match): room list (`RoomRow`: seat pips from session property "seats", WAITING / IN MATCH, Join or Why? for another
+    version), Quick match (`MatchSessions.QuickMatch`: the fullest of 3 open public 2v2 Override rooms of this build, else
+    hosts "<name>'s room"), Create room (`CreateRoomDialog`: mode, private, autonomous, password), Join with code.
+  - The room (`Room()`; a Skills race keeps the old `Lobby()`): RED / BLUE columns of seat cards (quadrant, name, badges,
+    can't-hear icon, robot, READY, "•••" Report / Vote kick / Remove; empty: Sit here), code box + Copy, host Rules popup
+    (autonomous, private), bottom bar Your robot + Change robot (own build, or the sample "V5 Clawbot" =
+    `Resources/Samples/V5 Clawbot.bytes`, written to persistentDataPath/Sample robots), Ready, Start match.
+  - Seats: player property "seat" 0-3 (0-1 red, 2-3 blue; 1v1 0 and 2), `KeepSeat` takes a free one on a clash or a team
+    change, the host writes "seats" ("1010"); `OnlineMatch.HostStart` gives seat 0/1/2/3 Quadrant Left/Bottom/Right/Top.
+  - Setup online: More options hidden; 60 s timer (`OnlineMatch.SetupSeconds`, `SkillsGame.onlineSetupUntil`, the Ready
+    button counts down: `GameUi.SetupCountdown`); at 0 an illegal start goes to the default, then without the Preload if it
+    still can't touch, and Ready is pressed (`Ready(seat, timeUp)`). `SkillsGame.FitPreload` tries every Preload spot.
+  - Fixed: the Preload never "touched" on the full-detail field (online matches use it): its meshes aren't readable, so
+    `PreloadTouching` had no points; it now uses the light model's pin half (`GameField.PinHalfMesh`), else box faces.
+    The controls card listed every robot's motors in an online match (`ControlsCard.IsMine`: `Sandbox.RobotOf`).
+  - Tests: `Tools/AgentTesting/mp_flow.sh` (editor Quick match + sample + ready; test app `-quickmatch -sample -team blue
+    -autoready`; `OnlineLaunch` `-quickmatch`, `-sample`), then `cs/_mpstart.cs` (start / game), `_mpchecks.cs`,
+    `_preload.cs` (each spot), `_mproom.cs` (quick/sample/ready/leave/state), `_mpcap.cs`. Test rooms need a build number
+    real players don't have (build 142 vs released 141). Not yet tried by hand: Sit here, Create room, Change robot popup.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so
