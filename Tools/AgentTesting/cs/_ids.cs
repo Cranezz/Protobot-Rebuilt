@@ -1,0 +1,1 @@
+return string.Join(System.Environment.NewLine, UnityEngine.Object.FindObjectsByType<Protobot.SavedObject>(FindObjectsSortMode.None).Where(s => s.gameObject.layer != 12).Select(s => s.id + " @ " + s.transform.position.ToString("F2")).OrderBy(x => x));

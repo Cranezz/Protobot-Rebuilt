@@ -120,7 +120,7 @@ namespace Protobot.CadImport {
             ComingSoon(scroll);
 
             Card(scroll, "SOLIDWORKS", OnWindows
-                    ? "Parts and mates read straight from SOLIDWORKS. Open the robot's assembly in it, or choose the file."
+                    ? "Parts read straight from SOLIDWORKS (" + (CadImporter.MatesReady ? "with its mates" : "its mates: coming soon") + "). Open the robot's assembly in it, or choose the file."
                     : "Needs Windows (SOLIDWORKS runs only there): save the assembly as a glTF and choose it below.",
                 OnWindows ? new (string, Action, bool)[] {
                     ("Read the open assembly", () => Bridge.Begin("solidworks", "SOLIDWORKS"), true),
@@ -128,7 +128,7 @@ namespace Protobot.CadImport {
                 } : Array.Empty<(string, Action, bool)>());
 
             Card(scroll, "Inventor", OnWindows
-                    ? "Parts and constraints read straight from Inventor (signed in to Autodesk). Open the assembly in it, or choose the file."
+                    ? "Parts read straight from Inventor (signed in to Autodesk" + (CadImporter.MatesReady ? ", with its constraints" : "; its constraints: coming soon") + "). Open the assembly in it, or choose the file."
                     : "Needs Windows (Inventor runs only there): save the assembly as a glTF and choose it below.",
                 OnWindows ? new (string, Action, bool)[] {
                     ("Read the open assembly", () => Bridge.Begin("inventor", "Inventor"), true),
@@ -158,7 +158,9 @@ namespace Protobot.CadImport {
         }
 
         /// <summary>V2 (build 138): the import is an early beta; what's coming next, so players know what to look forward to.</summary>
-        public const string ComingSoonText = "Onshape straight from your account (with its mates) · STEP files opened in Protobot · "
+        public static string ComingSoonText => (CadImporter.MatesReady ? "" : "mates and constraints from your CAD program · ")
+            + (CadImporter.GuessReady ? "" : "screws worked out from holes that line up · ")
+            + "Onshape straight from your account (with its mates) · STEP files opened in Protobot · "
             + "parts you drilled or cut on an angle recognized · four-bars and linkages in the mechanism check";
 
         private static void ComingSoon(RectTransform parent) {

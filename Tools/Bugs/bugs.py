@@ -229,17 +229,24 @@ def set_meta(folder, **changes):
 QUIET = False   # --quiet: file it without answering the thread (set by main)
 
 
+HOLDING = "passed on to the developer"   # watch.py's holding reply (a post nobody had answered after 2 hours): not an answer
+
+
 def bot_already_answered(thread):
-    """Whether Proto Bot has already posted in this thread (it answers a thread once; the fixed note is the exception)."""
+    """Whether Proto Bot has already posted in this thread (it answers a thread once; the fixed note is the exception).
+    The watcher's holding reply doesn't count: the real answer (the issue link) still goes out after it."""
     try:
         me = D.call("GET", "/users/@me")["id"]
-        return any(m["author"].get("id") == me for m in D.call("GET", f"/channels/{thread}/messages?limit=100"))
+        return any(m["author"].get("id") == me and HOLDING not in (m.get("content") or "")
+                   for m in D.call("GET", f"/channels/{thread}/messages?limit=100"))
     except Exception:
         return False
 
 
 def tell_thread(meta, text, final=False):
-    if QUIET and not final:
+    # a post in #ideas always asks for something: it's answered even when triage passed --quiet (haiku did once, and a
+    # feature request went unanswered)
+    if QUIET and not final and meta.get("forum") != "ideas":
         print("(quiet: no answer in the thread)")
         return
     if meta.get("source") == "discord" and meta.get("thread"):

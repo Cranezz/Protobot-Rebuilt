@@ -131,6 +131,13 @@ namespace Protobot.Motion {
                     summary += " Starting at full power (up to " + F(accel, 2) + " g) lifts its front wheels (from " + F(balance.speedUp, 2) + " g): move heavy parts lower or further forward, or ease its starts.";
                 }
             }
+            // V2 (build 140): set-up mistakes that make one side weaker (DriveCheck)
+            var problems = DriveCheck.Problems();
+            foreach (var problem in problems) result.lines.Add(new Line("Problem", problem.text, "Found in how the drive motors are set up (Robot > Devices). The simulation adds up the motors' pushes, so this makes one side weaker or slower."));
+            if (problems.Count > 0) {
+                verdict = Verdict.Fails;
+                summary = problems[0].text + ". " + summary;
+            }
             if (top < 25f) summary += " Slow for a match drive (most teams' drives do 50-80 in/s).";
             else if (top > 110f) summary += " Very fast: hard to control and weak when pushed.";
             result.verdict = verdict;

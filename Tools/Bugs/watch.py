@@ -15,7 +15,12 @@ One run at a time; what each did (and cost) goes to C:/Dev/ProtobotRebuiltV2/Bug
 A release that fails (the fixes stay committed) is kept in pending_release.json and tried again every 30 minutes,
 up to RELEASE_TRIES times.
 
-Limits so it can't run away: at most MAX_RUNS_PER_DAY runs a day, and after a failed run it waits 30 minutes.
+Limits so it can't run away: at most MAX_FIX_RUNS_PER_DAY runs a day fix bugs, and after a failed run it waits 30
+minutes. Filing and answering (the cheap triage) has its own allowance, TRIAGE_PER_DAY, so a busy day never leaves a
+post unanswered; past the fix limit, or while the project has uncommitted changes (the owner's work, which a fix run
+would commit and release with its fix), a run only files and answers, and the fixes wait.
+Nobody waits in silence: a new post that still has no answer after ACK_AFTER (Claude Code signed out, limits, a failed
+run) gets a short holding reply from Proto Bot (bugs.py's real answer, the issue link, still follows it).
 
     pythonw -I Tools/Bugs/watch.py            in the background (no window)
     python  -I Tools/Bugs/watch.py --once     one check (and a run if something is new), then stop
@@ -45,7 +50,10 @@ RELEASE_TRIES = 3
 CLAUDE = os.path.expanduser("~/.local/bin/claude.exe")
 POLL = 60            # seconds between checks
 WAIT = 120           # after a new report, before starting (more may come)
-MAX_RUNS_PER_DAY = 6
+MAX_FIX_RUNS_PER_DAY = 6   # runs that fix bugs (the expensive part)
+TRIAGE_PER_DAY = 24       # runs that only file and answer (haiku)
+ACK_AFTER = 2 * 3600      # a new post with no answer after this gets a holding reply
+ACKED = os.path.join(ROOT, "acked.json")
 RUN_LIMIT = 4 * 3600  # a run that takes longer is stopped
 
 
@@ -73,8 +81,10 @@ def pending():
     after = st.get("app_after")
     page = D.call("GET", f"/channels/{s['channels']['app_bugs']}/messages?limit=50" + (f"&after={after}" if after else ""))
     found += [f"app report {m['id']}" for m in page if m["author"].get("id") != me]
-    forums = {s["channels"][k] for k in ("bugs", "help", "ideas") if s["channels"].get(k)}   # (as bugs.py FORUMS)
+    kinds = {s["channels"][k]: k for k in ("bugs", "help", "ideas") if s["channels"].get(k)}   # (as bugs.py FORUMS)
+    forums = set(kinds)
     threads = [t for t in D.call("GET", f"/guilds/{s['guild']}/threads/active")["threads"] if t.get("parent_id") in forums]
+    pending.unfiled = []
     for t in threads:
         if t.get("owner_id") == me:
             continue
@@ -82,17 +92,71 @@ def pending():
         last = t.get("last_message_id")
         if seen is None or (last and int(last) > int(seen)):
             # (the bot's own reply is the newest message after it answers: not new)
+            # (and a deleted message stays the thread's last_message_id: compare the newest message there really is,
+            # as bugs.py fetch does, or a thread whose last message was deleted starts a run every hour)
             newest = D.call("GET", f"/channels/{t['id']}/messages?limit=1")
-            if newest and newest[0]["author"].get("id") != me:
+            # a post bugs.py never filed is new whatever its last message is (the holding reply may be it)
+            if seen is None or (newest and newest[0]["author"].get("id") != me and int(newest[0]["id"]) > int(seen)):
                 found.append(f"forum post {t['id']} ({t.get('name', '')[:40]})")
+                if seen is None:
+                    pending.unfiled.append((t["id"], kinds[t["parent_id"]]))
     return found
 
 
-def runs_today():
+pending.unfiled = []   # (thread id, forum) of posts bugs.py hasn't filed yet, from the last check
+
+
+def runs_today(fixing=False):
+    """Runs started today; fixing=True: only those that fixed (or tried to fix) a bug."""
     if not os.path.isdir(RUNS):
         return 0
     today = datetime.date.today().strftime("%Y-%m-%d")
-    return sum(1 for f in os.listdir(RUNS) if f.startswith(today))
+    n = 0
+    for f in os.listdir(RUNS):
+        if not f.startswith(today):
+            continue
+        if fixing:
+            try:
+                text = open(os.path.join(RUNS, f), encoding="utf-8", errors="replace").read()
+            except OSError:
+                continue
+            if NL + "## fix" not in text and NL + "## release" not in text:
+                continue
+        n += 1
+    return n
+
+
+HOLD_TEXT = {
+    "ideas": "Thanks for the idea! It's been passed on to the developer, who'll follow up here.",
+    "bugs": "Thanks for the report! It's been passed on to the developer, who'll follow up here.",
+    "help": "Thanks for posting! It's been passed on to the developer, who'll follow up here.",
+}
+
+
+def acknowledge():
+    """A holding reply in every new forum post that's had no answer for ACK_AFTER (whatever kept the runs from it)."""
+    try:
+        acked = json.load(open(ACKED, encoding="utf-8")) if os.path.exists(ACKED) else []
+    except Exception:
+        acked = []
+    me = None
+    for tid, kind in pending.unfiled:
+        if tid in acked:
+            continue
+        created = ((int(tid) >> 22) + 1420070400000) / 1000.0   # a Discord id holds its time
+        if time.time() - created < ACK_AFTER:
+            continue
+        try:
+            me = me or D.call("GET", "/users/@me")["id"]
+            if not any(m["author"].get("id") == me for m in D.call("GET", f"/channels/{tid}/messages?limit=100")):
+                D.call("POST", f"/channels/{tid}/messages", {"content": HOLD_TEXT.get(kind, HOLD_TEXT["help"]),
+                                                             "allowed_mentions": {"parse": []}})
+                log(f"no answer after {ACK_AFTER // 3600} h: holding reply in {kind} post {tid}")
+        except Exception as e:
+            log(f"couldn't answer post {tid}: " + str(e)[:200])
+            continue
+        acked.append(tid)
+        json.dump(acked[-500:], open(ACKED, "w", encoding="utf-8"))
 
 
 def signed_in():
@@ -160,7 +224,19 @@ def claude(stage, text, model, effort, out):
     return answer
 
 
-def fix_run(reason):
+def owner_working():
+    """Changes the owner hasn't committed (code, scenes, settings): a fix run would commit and release them with its fix,
+    so the watcher only files and answers until they're committed."""
+    try:
+        out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=PROJECT, capture_output=True,
+                             text=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0).stdout
+    except Exception:
+        return True
+    ignore = ("Fonts/", "Fonts & Materials/", "Resources/Version/build.txt")   # (TMP font assets change by themselves)
+    return any(line.strip() and not any(i in line for i in ignore) for line in out.splitlines())
+
+
+def fix_run(reason, fixing=True):
     os.makedirs(RUNS, exist_ok=True)
     name = datetime.datetime.now().strftime("%Y-%m-%d %H%M%S") + ".log"
     log(f"starting ({reason}) -> runs/{name}")
@@ -173,7 +249,12 @@ def fix_run(reason):
         for line in plan.get("filed", []):
             log("filed: " + line)
         fixes = []
-        for item in plan.get("plan", [])[:5]:
+        if fixing and plan.get("plan") and owner_working():
+            fixing = False
+            log("the project has uncommitted changes (the owner's work): filed and answered only; fixes wait until it's committed")
+        elif not fixing and plan.get("plan"):
+            log(f"{MAX_FIX_RUNS_PER_DAY} fix runs today already: filed and answered only; the fixes wait for the next run")
+        for item in (plan.get("plan", [])[:5] if fixing else []):
             n, title = item["issue"], item.get("title", "")
             model, effort = item.get("model", "sonnet"), item.get("effort", "medium")
             log(f"fixing #{n} with {model} ({effort}): {item.get('why', '')}")
@@ -226,7 +307,7 @@ def release(out):
 
 def retry_release():
     """A release that failed before is tried again (after the quiet time), in a run of its own."""
-    if not pending_release().get("fixes") or runs_today() >= MAX_RUNS_PER_DAY or not signed_in():
+    if not pending_release().get("fixes") or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or owner_working() or not signed_in():
         return None
     os.makedirs(RUNS, exist_ok=True)
     name = datetime.datetime.now().strftime("%Y-%m-%d %H%M%S") + ".log"
@@ -245,19 +326,20 @@ def check_once():
     if not found:
         return "nothing"
     log("new: " + "; ".join(found))
-    if runs_today() >= MAX_RUNS_PER_DAY:
-        log(f"already {MAX_RUNS_PER_DAY} runs today: waiting for tomorrow")
+    if runs_today() >= TRIAGE_PER_DAY:
+        log(f"already {TRIAGE_PER_DAY} runs today: waiting for tomorrow (new posts get a holding reply)")
         return "limit"
     if not signed_in():
-        log("Claude Code isn't signed in (run `claude` in a terminal, then /login): can't start a fix run")
+        log("Claude Code isn't signed in (run `claude` in a terminal, then /login): can't start a run")
         return "signin"
-    return "ok" if fix_run(", ".join(found)) else "failed"
+    return "ok" if fix_run(", ".join(found), fixing=runs_today(fixing=True) < MAX_FIX_RUNS_PER_DAY) else "failed"
 
 
 def main():
     if "--status" in sys.argv:
         found = pending()
-        print("new:", found or "nothing", "| runs today:", runs_today(), "| claude signed in:", signed_in(),
+        print("new:", found or "nothing", "| runs today:", runs_today(), "(fixing:", str(runs_today(fixing=True)) + ")",
+              "| claude signed in:", signed_in(),
               "| waiting to release:", [f[0] for f in pending_release().get("fixes", [])] or "nothing")
         return
     if "--once" in sys.argv:
@@ -290,11 +372,15 @@ def main():
                     if result in ("failed", "signin", "error"):
                         quiet_until = time.time() + 1800
                     elif result == "limit":
-                        quiet_until = time.time() + 3600
+                        quiet_until = time.time() + 900
                     elif pending_release().get("fixes"):
                         quiet_until = time.time() + 1800   # its release failed: retried after a while
                 elif retry_release() is False:
                     quiet_until = time.time() + 1800
+            try:
+                acknowledge()   # also while waiting after a failed run or at a limit
+            except Exception as e:
+                log("couldn't send holding replies: " + str(e)[:200])
             time.sleep(POLL)
     finally:
         try:

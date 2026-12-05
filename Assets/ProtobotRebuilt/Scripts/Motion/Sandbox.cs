@@ -582,6 +582,11 @@ namespace Protobot.Motion {
             if (sides.Count >= 2 && sides.Distinct().Count() == 1)
                 Interface.Interface.Say("Every drive motor is set to " + (sides[0] == "L" ? "Left" : "Right") + ", so the robot can't turn: set the other side's motors to "
                                         + (sides[0] == "L" ? "Right" : "Left") + " in Devices", false);
+            else {   // V2 (build 140): a motor fighting the others on its side, braking them, at another speed... (DriveCheck)
+                var problems = DriveCheck.Problems();
+                if (problems.Count > 0)
+                    Interface.Interface.Say(problems[0].text + (problems.Count > 1 ? " (" + (problems.Count - 1) + " more in Robot > Mechanism check)" : ""), false);
+            }
         }
 
         public static void Stop() {

@@ -18,6 +18,12 @@ namespace Protobot.CadImport {
     public static class CadImporter {
         public enum Up { Z, Y, X }
 
+        /// <summary>V2 (build 139): not ready for players yet (the owner's call): joining by the file's mates and guessing
+        /// screws from lined-up holes. Off, every import is held as modelled and the window says both are coming soon.
+        /// Tests switch them on.</summary>
+        public static bool MatesReady = false, GuessReady = false;
+        public static bool HasUnusedMates(Extras extras) => !MatesReady && extras != null && extras.fromAssembly && extras.mates.Count > 0;
+
         public static readonly string[] Extensions = { "glb", "gltf", "obj", "3mf", CadAssembly.Extension };
 
         /// <summary>V2 (mates): what a file with mates adds to its bodies: the mates and grounded parts (build frame),
@@ -30,7 +36,7 @@ namespace Protobot.CadImport {
             public bool fromAssembly;      // a .pbcad (mates known, even if there are none)
             /// <summary>Joined by its mates (an assembly with none, like a STEP brought into SOLIDWORKS with every part
             /// fixed, is joined like a plain file).</summary>
-            public bool HasMates => fromAssembly && mates.Count > 0;
+            public bool HasMates => MatesReady && fromAssembly && mates.Count > 0;
             public string source = "";
             public Up up = Up.Y;
         }
@@ -154,6 +160,90 @@ namespace Protobot.CadImport {
             return extension is "3mf" or "stl" ? Up.Z : Up.Y;
         }
 
+        /// <summary>V2 (build 139): the up axis the robot's own parts say, or `current` when they don't say clearly. Files
+        /// don't always know (a robot modelled Z up in Fusion, saved from Inventor, says Y and lay on its side). Drive wheels
+        /// all stand on the floor at one height, square to it; without them, shafts run sideways (most of a robot's shaft
+        /// length running up and down means the axis is wrong; then the axis its structure runs along least).</summary>
+        public static Up PartsUp(List<CadMatch> matches, Up current, out string why) {
+            why = null;
+            var known = matches.Where(m => m.id != null && m.bodies.Count > 0).ToList();
+            if (known.Count < 4) return current;
+            var axes = Axes(current);
+            Vector3 Unity(Up u) => axes.MultiplyVector(u == Up.Z ? Vector3.forward : u == Up.Y ? Vector3.up : Vector3.right).normalized;
+            var all = new[] { Up.Z, Up.Y, Up.X };
+            var lowest = all.ToDictionary(u => u, u => known.SelectMany(m => m.bodies).SelectMany(b => b.vertices).Min(v => Vector3.Dot(v, Unity(u))));
+
+            // Drive wheels: at least three square to the axis with their bottoms at the robot's lowest point, level together.
+            var wheels = known.Where(m => IsWheelId(m.id)).Select(Principal).ToList();
+            var standing = all.ToDictionary(u => u, u => {
+                var c = Unity(u);
+                var bottoms = wheels.Where(w => Mathf.Abs(Vector3.Dot(w.thin, c)) < 0.2f).Select(w => w.points.Min(v => Vector3.Dot(v, c)))
+                                    .Where(y => y - lowest[u] < 0.5f).ToList();
+                return bottoms.Count >= 3 && bottoms.Max() - bottoms.Min() < 0.3f ? bottoms.Count : 0;
+            });
+            var best = all.OrderByDescending(u => standing[u]).First();
+            if (standing[best] >= 3 && all.Count(u => standing[u] == standing[best]) == 1) {
+                if (best != current) why = standing[best] + " wheels stand level on the floor with " + best + " up";
+                return best;
+            }
+            if (standing[current] > 0) return current;
+
+            // Shafts and long structure: length along each axis.
+            var longParts = known.Select(Principal).Where(p => p.length > 3f * p.width && p.length > 1.5f).ToList();
+            var shafts = known.Where(m => m.id.StartsWith("SHFT") || m.id.Contains("Shaft")).Select(Principal).ToList();
+            var shaftLength = shafts.Sum(s => s.length);
+            if (shaftLength < 3f) return current;
+            float AlongShafts(Up u) => shafts.Sum(s => s.length * Mathf.Abs(Vector3.Dot(s.axis, Unity(u)))) / shaftLength;
+            if (AlongShafts(current) < 0.6f) return current;
+            float Structure(Up u) => longParts.Sum(p => p.length * Mathf.Abs(Vector3.Dot(p.axis, Unity(u))));
+            var other = all.Where(u => u != current && AlongShafts(u) < 0.4f).OrderBy(Structure).FirstOrDefault();
+            if (other == current || AlongShafts(other) >= 0.4f) return current;
+            why = "its shafts ran up and down with " + current + " up";
+            return other;
+        }
+
+        private static bool IsWheelId(string id) =>
+            id.StartsWith("OMNI-") || id.StartsWith("TWHL-") || id.StartsWith("MECN")
+            || (id.StartsWith("VX") && (id.Contains("WHEEL") || id.Contains("OMNI") || id.Contains("TIRE") || id.Contains("MECANUM")) && !id.Contains("FLEX"));
+
+        // A match's points (every body), its long axis and length, its thinnest axis, its width across the long axis.
+        private static (List<Vector3> points, Vector3 axis, float length, Vector3 thin, float width) Principal(CadMatch m) {
+            var points = m.bodies.SelectMany(b => b.vertices).ToList();
+            var mean = Vector3.zero;
+            foreach (var p in points) mean += p;
+            mean /= Mathf.Max(1, points.Count);
+            float xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+            foreach (var p in points) {
+                var d = p - mean;
+                xx += d.x * d.x; xy += d.x * d.y; xz += d.x * d.z; yy += d.y * d.y; yz += d.y * d.z; zz += d.z * d.z;
+            }
+            Vector3 Times(Vector3 v) => new(xx * v.x + xy * v.y + xz * v.z, xy * v.x + yy * v.y + yz * v.z, xz * v.x + yz * v.y + zz * v.z);
+            Vector3 Power(System.Func<Vector3, Vector3> f) {
+                var v = new Vector3(0.577f, 0.581f, 0.574f);
+                for (var i = 0; i < 60; i++) {
+                    var next = f(v);
+                    if (next.sqrMagnitude < 1e-12f) break;
+                    v = next.normalized;
+                }
+                return v;
+            }
+            var axis = Power(Times);
+            var top = Vector3.Dot(axis, Times(axis));
+            var thin = Power(v => top * v - Times(v));   // the smallest spread: a wheel's axle
+            float Range(Vector3 dir) {
+                float lo = float.MaxValue, hi = float.MinValue;
+                foreach (var p in points) {
+                    var t = Vector3.Dot(p, dir);
+                    lo = Mathf.Min(lo, t);
+                    hi = Mathf.Max(hi, t);
+                }
+                return hi - lo;
+            }
+            var side = Vector3.Cross(axis, Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            var width = Mathf.Max(Range(side), Range(Vector3.Cross(axis, side)));
+            return (points, axis, Range(axis), thin, width);
+        }
+
         // The file's axes onto the build's (y up). Each mirrors (CAD is right-handed, Unity left-handed).
         private static Matrix4x4 Axes(Up up) {
             var m = Matrix4x4.zero;
@@ -217,9 +307,12 @@ namespace Protobot.CadImport {
 
         public static Placed Place(List<CadMatch> matches, string source, Joining joining, Extras extras) {
             var placed = new Placed();
+            CadDrive.GuessedLinks.Clear();   // V2 (build 139): this import's screws only
             var customs = new Dictionary<string, (CustomPartData data, ShapeSignature shape, PartSignatures.Model model)>();
             var loose = new List<GameObject>();
             var partOf = new Dictionary<string, GameObject>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();   // V2 (build 140): each stage's time in the import's log
+            void Mark(string what) { CadLog.Line("add: " + what + " " + clock.ElapsedMilliseconds + " ms"); clock.Restart(); }
             foreach (var match in matches) {
                 GameObject part = null;
                 if (match.id != null) {
@@ -239,6 +332,7 @@ namespace Protobot.CadImport {
                     foreach (var b in match.bodies) partOf[b.key ?? b.name] = part;
                 }
             }
+            Mark("made the parts");
             if (placed.parts.Count > 1 && (extras == null || !extras.HasMates) && joining != Joining.None) {
                 // V2 (build 138): shafts the file leaves out, so wheels, gears and motors turn
                 var axled = Fastening.MissingAxles(placed.parts);
@@ -247,6 +341,13 @@ namespace Protobot.CadImport {
                 placed.parts.AddRange(axled.made.Where(m => m != null));
                 placed.axles += axled.axles;
             }
+            Mark("axles");
+            // V2 (build 140): collars, gears and motors a fit left a few degrees off, squared onto their shafts and mounts
+            if (placed.parts.Count > 1) {
+                foreach (var part in loose) Fastening.AimSocket(part, placed.parts);
+                Fastening.SquareUp(placed.parts);
+            }
+            Mark("squared");
             if (placed.parts.Count > 1) {
                 if (extras != null && extras.HasMates) {
                     foreach (var part in loose) Fastening.AimSocket(part, placed.parts);
@@ -262,20 +363,74 @@ namespace Protobot.CadImport {
                 }
                 else if (joining == Joining.Guess) {
                     var fastened = Fastening.Run(placed.parts, loose);
+                    CadDrive.GuessedLinks.AddRange(fastened.links);
                     placed.parts.AddRange(fastened.made);
                     placed.screws += fastened.screws;
                     placed.pivots += fastened.pivots;
                 }
                 else if (joining == Joining.AsModelled) {
                     foreach (var part in loose) Fastening.AimSocket(part, placed.parts);
+                    Mark("sockets");
                     var touching = CadContacts.Touching(matches.SelectMany(m => m.bodies).ToList(), b => b.key ?? b.name);
-                    Take(placed, Fastening.AsModelled(partOf, touching));
+                    Mark("touching pairs");
+                    // V2 (build 139): a mechanism's pivots where the guessing would put joint screws (a DR4B's four-bar
+                    // corners), as pins: held as modelled its lower arms swung and the rest of the lift stayed put.
+                    var pivots = Fastening.GuessPivots(placed.parts);
+                    Mark("pivots");
+                    Take(placed, Fastening.AsModelled(partOf, touching, pivots.Select(x => (x.a, x.b))));
+                    Mark("held as modelled");
+                    foreach (var (a, b, point, axis) in pivots) {
+                        CadHold.Release(a, b);
+                        CadHold.Pin(a, b, point, axis);
+                        placed.pivots++;
+                        CadLog.Line("as modelled: pivot between " + Interface.PartLabels.Short(a) + " and " + Interface.PartLabels.Short(b) + " at " + point.ToString("F2"));
+                    }
+                    // V2 (build 139): parts not touching the rest (a file without its spacers and standoffs) are held by nothing
+                    // and fall when simulated: say which, and what to do
+                    // (groups joined by touches and pivots; everything outside the biggest one is held to nothing)
+                    var links = new Dictionary<GameObject, List<GameObject>>();
+                    void Link(GameObject a, GameObject b) {
+                        if (a == null || b == null || a == b) return;
+                        if (!links.TryGetValue(a, out var la)) links[a] = la = new List<GameObject>();
+                        if (!links.TryGetValue(b, out var lb)) links[b] = lb = new List<GameObject>();
+                        la.Add(b);
+                        lb.Add(a);
+                    }
+                    foreach (var (ka, kb) in touching)
+                        if (partOf.TryGetValue(ka, out var pa) && partOf.TryGetValue(kb, out var pb)) Link(pa, pb);
+                    foreach (var (a, b, _, _) in pivots) Link(a, b);
+                    // shafts the import added (the file left them out) join what they go through
+                    var fileParts = new HashSet<GameObject>(partOf.Values.Where(x => x != null));
+                    foreach (var added in placed.parts.Where(x => x != null && !fileParts.Contains(x)).Select(x => x.GetComponent<ConnectingPart>()).Where(c => c != null))
+                        foreach (var through in fileParts)
+                            if (Fastening.OnShaft(added, through)) Link(added.gameObject, through);
+                    var groups = new List<List<GameObject>>();
+                    Mark("shaft links");
+                    var grouped = new HashSet<GameObject>();
+                    foreach (var start in partOf.Values.Where(p => p != null).Distinct()) {
+                        if (!grouped.Add(start)) continue;
+                        var group = new List<GameObject> { start };
+                        for (var i = 0; i < group.Count; i++)
+                            if (links.TryGetValue(group[i], out var next))
+                                foreach (var n in next)
+                                    if (grouped.Add(n)) group.Add(n);
+                        groups.Add(group);
+                    }
+                    var alone = groups.OrderByDescending(g => g.Count).Skip(1).SelectMany(g => g).ToList();
+                    if (alone.Count > 0) {
+                        var names = alone.GroupBy(Interface.PartLabels.Short).Select(g => g.Count() > 1 ? g.Key + " ×" + g.Count() : g.Key);
+                        placed.notes.Add(alone.Count + (alone.Count == 1 ? " part doesn't touch" : " parts don't touch") + " the rest of the robot in the file (" + string.Join(", ", names.Take(4))
+                                         + (names.Count() > 4 ? "…" : "") + ") and will fall when simulated: add what holds " + (alone.Count == 1 ? "it" : "them")
+                                         + " (spacers, standoffs)" + (GuessReady ? ", or import again with Joints: guess screws" : ""));
+                        CadLog.Line("as modelled: " + alone.Count + " parts not touching the rest: " + string.Join(", ", alone.Select(p => Interface.PartLabels.Short(p) + p.transform.position.ToString("F1"))));
+                    }
                 }
             }
             if (placed.parts.Count > 0) {
                 foreach (var p in placed.parts) StateSystem.AddElement(new ObjectElement(p) { existing = false });
                 StateSystem.AddState(new State(placed.parts.Select(p => (IElement)new ObjectElement(p)).ToList()));
             }
+            Mark("undo step");
             return placed;
         }
 
@@ -421,9 +576,17 @@ namespace Protobot.CadImport {
                     Destroy(gameObject);
                     yield break;
                 }
+                // V2 (build 139): the robot's own parts say which way is up when the file's axis is clearly wrong
+                var partsUp = PartsUp(matches, up, out var upWhy);
+                if (partsUp != up) {
+                    CadLog.Line("up axis " + partsUp + " (the file said " + up + ", but " + upWhy + ")");
+                    Reorient(bodies, matches, up, partsUp, extras?.mates);
+                    up = partsUp;
+                    if (extras != null) extras.up = up;
+                }
                 // V2 (build 138): the beta notice, the summary and the custom pieces' cards (pictures, ticks, Report)
                 Destroy(status.gameObject);
-                var view = CadCustomList.Build(dialog, Summary(matches, bodies.Count, false) + MatesSummary(extras), matches, Path.GetFileName(path), extras);
+                var view = CadCustomList.Build(dialog, Summary(matches, bodies.Count, false) + MatesSummary(extras), matches, path, extras);   // V2 (build 139): the whole path, so a report can include the file
                 status = view.summary;
                 CadLog.Line("recognized: " + matches.Count(m => m.id != null) + " VEX parts, " + matches.Count(m => m.id == null) + " custom");
                 foreach (var m in matches) CadLog.Line((m.id ?? "custom") + " <- " + m.Names + (m.id != null ? " (fit " + CadLog.F(m.fit) + ", " + m.why + ")" : " (" + (m.bodies[0].near ?? "nothing close") + ")"));
@@ -433,14 +596,15 @@ namespace Protobot.CadImport {
                     var next = (Up)(((int)up + 1) % 3);
                     Reorient(bodies, matches, up, next, extras?.mates);
                     up = next;
+                    if (extras != null) extras.up = up;   // V2 (build 139): the report says the axis used
                     CadLog.Line("up axis " + up);
                     CadCustomList.Refresh(view);
                     if (upLabel != null) upLabel.text = "Up axis: " + up;
                 });
                 upLabel = upButton.GetComponentInChildren<TMP_Text>();
                 // A file without mates: parts held where they touch (nothing made up), or screws guessed from holes.
-                var joining = (Joining)Mathf.Clamp(PlayerPrefs.GetInt(JoiningPref, 0), 0, 1);
-                if (extras == null || !extras.HasMates) {
+                var joining = GuessReady ? (Joining)Mathf.Clamp(PlayerPrefs.GetInt(JoiningPref, 0), 0, 1) : Joining.AsModelled;
+                if (GuessReady && (extras == null || !extras.HasMates)) {
                     TMP_Text joinLabel = null;
                     var joinButton = Ui.Button(dialog.Footer, "Joining", JoiningText(joining), () => {
                         joining = joining == Joining.AsModelled ? Joining.Guess : Joining.AsModelled;
@@ -451,22 +615,52 @@ namespace Protobot.CadImport {
                     Ui.Tip(joinButton, "This file has no mates. Held as modelled: parts that touch stay together with no screws added, nothing moves except on axles. Guess screws: screws and pivots worked out from the holes that line up (may be wrong)");
                 }
                 Ui.Button(dialog.Footer, "Cancel", "Cancel", dialog.Close);
-                Ui.Button(dialog.Footer, "Add", "Add to the build", () => {
-                    CadLog.Line("adding: joining " + (extras != null && extras.HasMates ? "by mates" : joining.ToString()));
-                    var placed = Place(matches, Path.GetFileName(path), joining, extras);
-                    CadLog.Line("added " + placed.parts.Count + " parts (" + placed.recognized + " VEX, " + placed.custom + " custom), screws " + placed.screws + ", pivots " + placed.pivots
-                                + ", axles " + placed.axles + ", held " + placed.held + ", slides " + placed.slides + (placed.notes.Count > 0 ? "; notes: " + string.Join(" | ", placed.notes) : ""));
-                    dialog.Close();
-                    var parts = new List<string> { placed.recognized + " VEX parts", placed.custom + " custom" };
-                    if (placed.screws > 0) parts.Add(placed.screws + " screws" + (placed.pivots > 0 ? " (" + placed.pivots + " turn)" : ""));
-                    if (placed.axles > 0) parts.Add(placed.axles + " axles");
-                    if (placed.held > 0) parts.Add(placed.held + " joints held as modelled");
-                    Interface.Interface.Announce("Imported " + (placed.recognized + placed.custom) + " parts: " + string.Join(", ", parts));
-                    // V2 (build 138): motors set up to drive (sides, keys) and one window with that and the notes.
-                    CadDrive.After(placed.parts, (extras?.notes ?? new List<string>()).Concat(placed.notes).Distinct().ToList());
+                // V2 (build 140): Add says it's working before it starts (it took the app for seconds with no sign of life:
+                // a player called it a crash), can't be pressed twice (a second click added the robot again) and a failure
+                // is said and logged (the import's log goes in a Report) instead of leaving the window doing nothing.
+                UnityEngine.UI.Button addButton = null;
+                addButton = Ui.Button(dialog.Footer, "Add", "Add to the build", () => {
+                    if (adding) return;
+                    dialog.StartCoroutine(AddSoon(dialog, status, addButton, matches, path, joining, extras));
                 }, true);
                 Destroy(gameObject);
             }
+        }
+
+        private static bool adding;
+
+        private static IEnumerator AddSoon(Dialog dialog, TMP_Text status, UnityEngine.UI.Button addButton, List<CadMatch> matches, string path, Joining joining, Extras extras) {
+            adding = true;
+            if (addButton != null) addButton.interactable = false;
+            var count = matches.Count;
+            if (status != null) status.text = "Adding " + count + (count == 1 ? " part" : " parts") + " to the build…";
+            yield return null;   // (the window draws it before the work starts)
+            yield return null;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Placed placed;
+            try {
+                CadLog.Line("adding: joining " + (extras != null && extras.HasMates ? "by mates" : joining.ToString()) + (HasUnusedMates(extras) ? " (" + extras.mates.Count + " mates in the file not used: coming soon)" : ""));
+                placed = Place(matches, Path.GetFileName(path), joining, extras);
+            }
+            catch (System.Exception e) {
+                adding = false;
+                CadLog.Warn("adding failed after " + watch.ElapsedMilliseconds + " ms: " + e);
+                if (status != null) status.text = "Couldn't add the robot: " + e.Message + "\nPress Report on a part (or Report selected) to send this to the developer.";
+                if (addButton != null) addButton.interactable = true;
+                Interface.Interface.Say("Couldn't add the robot to the build: " + e.Message, false);
+                yield break;
+            }
+            adding = false;
+            CadLog.Line("added " + placed.parts.Count + " parts (" + placed.recognized + " VEX, " + placed.custom + " custom) in " + watch.ElapsedMilliseconds + " ms, screws " + placed.screws + ", pivots " + placed.pivots
+                        + ", axles " + placed.axles + ", held " + placed.held + ", slides " + placed.slides + (placed.notes.Count > 0 ? "; notes: " + string.Join(" | ", placed.notes) : ""));
+            if (dialog != null) dialog.Close();
+            var parts = new List<string> { placed.recognized + " VEX parts", placed.custom + " custom" };
+            if (placed.screws > 0) parts.Add(placed.screws + " screws" + (placed.pivots > 0 ? " (" + placed.pivots + " turn)" : ""));
+            if (placed.axles > 0) parts.Add(placed.axles + " axles");
+            if (placed.held > 0) parts.Add(placed.held + " joints held as modelled");
+            Interface.Interface.Announce("Imported " + (placed.recognized + placed.custom) + " parts: " + string.Join(", ", parts));
+            // V2 (build 138): motors set up to drive (sides, keys) and one window with that and the notes.
+            CadDrive.After(placed.parts, (extras?.notes ?? new List<string>()).Concat(placed.notes).Distinct().ToList());
         }
 
         // The recognizer a try at a time (the window keeps drawing; ~30 ms of work a frame).
@@ -489,8 +683,10 @@ namespace Protobot.CadImport {
 
         /// <summary>What the file's mates say, before adding (a file with mates).</summary>
         public static string MatesSummary(Extras extras) {
+            if (HasUnusedMates(extras))
+                return "\nParts are held where they touch in the file (" + (extras.mates.Count == 1 ? "its mate isn't" : "its " + extras.mates.Count + " mates aren't") + " used yet: coming soon).";
             if (extras == null || !extras.HasMates)
-                return "\n" + (extras != null && extras.fromAssembly ? "This assembly has no mates" : "This file has no mates") + ": parts are held where they touch (or screws guessed, below).";
+                return "\n" + (extras != null && extras.fromAssembly ? "This assembly has no mates" : "This file has no mates") + ": parts are held where they touch" + (GuessReady ? " (or screws guessed, below)." : ".");
             var text = new System.Text.StringBuilder("\nFrom " + (string.IsNullOrEmpty(extras.source) ? "the CAD file" : extras.source) + ": ");
             var pairs = MateSolver.Pairs(extras.mates);
             text.Append(extras.mates.Count + " mates between " + pairs.Count + " pairs of parts: ");

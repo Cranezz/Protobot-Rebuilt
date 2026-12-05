@@ -25,7 +25,7 @@ bypassPermissions) in stages, each on the cheapest model that does it well (prom
    cheaper model couldn't do gets one more try on opus/high;
 3. **release** (sonnet, low), when anything was fixed: notes, build, push, GitHub release, one-line #releases post,
    `bugs.py fixed`.
-One run at a time, at most 6 a day, a failed run waits 30 minutes; each run's stages, answers and cost in
+One run at a time; at most 6 runs a day fix bugs, filing and answering (triage) has its own 24 a day, a failed run waits 30 minutes; a new post still unanswered after 2 hours gets a holding reply from Proto Bot (acked.json; bugs.py's real answer still follows); each run's stages, answers and cost in
 Bug Reports/runs/. Needs the `claude` command signed in once (`claude`, then /login). `--status` and `--once` check by
 hand.
 

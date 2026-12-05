@@ -314,6 +314,20 @@ namespace Protobot.CadImport {
                     }
                     mechanisms.Add(set);
                     if (set.Count > locked.Count) CadLog.Line("as modelled: " + set.Count + " parts turn with the shaft through " + string.Join(", ", locked.Select(Short)));
+                    // V2 (build 139): what turns with the shaft is held to it (an arm to the gear it's bolted to; the file has
+                    // no screws), each part to the one it lines up with. It was only worked out: the arm stayed where it
+                    // was (a DR4B from Fusion didn't lift) and the drive setup saw no arm. Turning parts of other shafts in
+                    // the set aren't held (that would lock two shafts together).
+                    // The four-bar's pivots (`pivotPairs`, from the guessing) aren't held: they're pinned after.
+                    foreach (var p in set.ToList()) {
+                        if (locked.Contains(p) || IsTurning(p) || p.GetComponent<ConnectingPart>() != null || p.GetComponent<Motion.MotorDrive>() != null) continue;
+                        if (!neighbours.TryGetValue(p, out var near)) continue;
+                        foreach (var n in near) {
+                            if (n == p || !set.Contains(n) || n.GetComponent<ConnectingPart>() != null || (IsTurning(n) && !locked.Contains(n))) continue;
+                            if (pivotPairs != null && (pivotPairs.Contains((p, n)) || pivotPairs.Contains((n, p)))) continue;
+                            Hold(p, n, result);
+                        }
+                    }
                     if (Recognizer.Debugging) Debug.Log("[CadImport]   turning set: " + string.Join(", ", set.Select(p => Id(p) + p.transform.position.ToString("F1"))) + " | frame: " + string.Join(", ", frame.Select(p => Id(p) + p.transform.position.ToString("F1"))));
                 }
             }
@@ -339,8 +353,20 @@ namespace Protobot.CadImport {
 
         /// <summary>Parts that touch and have nothing between them in the file (no mates at all): held as modelled.
         /// Parts along one axle (shafts, gears, spacers, bearings on it) are left to the axle.</summary>
-        public static MateResult AsModelled(Dictionary<string, GameObject> partOf, HashSet<(string, string)> touching) =>
-            FromMates(partOf, new List<MateSolver.Pair>(), touching, new List<string>());
+        /// <param name="pivots">V2 (build 139): pairs that turn on each other (a mechanism's pivots): what turns with a shaft
+        /// is held to what it lines up with, but not across these.</param>
+        public static MateResult AsModelled(Dictionary<string, GameObject> partOf, HashSet<(string, string)> touching,
+                                            IEnumerable<(GameObject a, GameObject b)> pivots = null) {
+            pivotPairs = pivots == null ? null : new HashSet<(GameObject, GameObject)>(pivots);
+            try {
+                return FromMates(partOf, new List<MateSolver.Pair>(), touching, new List<string>());
+            }
+            finally {
+                pivotPairs = null;
+            }
+        }
+
+        private static HashSet<(GameObject, GameObject)> pivotPairs;
 
         private static void Hold(GameObject a, GameObject b, MateResult result) {
             if (a == null || b == null || a == b || CadHold.IsHeld(a, b)) return;
@@ -503,6 +529,167 @@ namespace Protobot.CadImport {
             result.axles++;
             foreach (var p in inSpan.Select(h => h.part).Distinct()) CadHold.Hold(shaft, p, false);
             return shaft;
+        }
+    
+        /// <summary>V2 (build 140, a player's Inventor DR4B: "the motors are slightly tilted, and the HS shaft collars are
+        /// too"): parts a shape fit left a few degrees off. Turning parts whose hole lies on a shaft's line (a collar
+        /// matched with its set screw in the body came in 6.5° tipped) get their axis exactly on the line, centred on
+        /// it; a motor is turned about its shaft onto the axes of the structure it's mounted against (3° off). Only small
+        /// errors (12° for the axis, 5° about it): anything bigger is how it was modelled. How many parts moved.</summary>
+        public static int SquareUp(List<GameObject> parts) {
+            Physics.SyncTransforms();
+            var moved = 0;
+            var shafts = new List<(Vector3 point, Vector3 axis, float half)>();
+            foreach (var p in parts) {
+                if (p == null || !Id(p).StartsWith("SHFT")) continue;
+                var r = p.GetComponentInChildren<Renderer>();
+                if (r == null) continue;
+                var axis = p.transform.forward;
+                var size = r.bounds.size;
+                var half = 0.5f * Mathf.Abs(size.x * axis.x) + 0.5f * Mathf.Abs(size.y * axis.y) + 0.5f * Mathf.Abs(size.z * axis.z);
+                shafts.Add((r.bounds.center, axis, half));
+            }
+            float Size(HoleCollider h) => Mathf.Min(Mathf.Abs(h.transform.lossyScale.x), Mathf.Abs(h.transform.lossyScale.y));
+            bool OnShaft(Transform hole, float reach, out (Vector3 point, Vector3 axis, float half) line) {
+                foreach (var l in shafts) {
+                    var c = hole.position - l.point;
+                    if (Mathf.Abs(Vector3.Dot(hole.forward, l.axis)) < Mathf.Cos(20f * Mathf.Deg2Rad)) continue;
+                    if (Vector3.ProjectOnPlane(c, l.axis).magnitude > reach || Mathf.Abs(Vector3.Dot(c, l.axis)) > l.half + 0.25f) continue;
+                    line = l;
+                    return true;
+                }
+                line = default;
+                return false;
+            }
+            bool SquareShaftAt(Transform hole, out GameObject shaft) {
+                shaft = null;
+                foreach (var p in parts) {
+                    if (p == null || !Id(p).StartsWith("SHFT-High Strength")) continue;
+                    var c = hole.position - p.transform.position;
+                    var axis = p.transform.forward;
+                    if (Mathf.Abs(Vector3.Dot(hole.forward, axis)) < 0.999f || Vector3.ProjectOnPlane(c, axis).magnitude > 0.02f) continue;
+                    // the shaft that's really through it (two shafts can share a line end to end, turned differently)
+                    var r = p.GetComponentInChildren<Renderer>();
+                    if (r == null) continue;
+                    var size = r.bounds.size;
+                    var half = 0.5f * (Mathf.Abs(size.x * axis.x) + Mathf.Abs(size.y * axis.y) + Mathf.Abs(size.z * axis.z));
+                    if (Mathf.Abs(Vector3.Dot(hole.position - r.bounds.center, axis)) > half + 0.1f) continue;
+                    shaft = p;
+                    return true;
+                }
+                return false;
+            }
+            void OntoLine(Transform root, Transform hole, (Vector3 point, Vector3 axis, float half) line) {
+                var own = Vector3.Dot(hole.forward, line.axis) < 0f ? -hole.forward : hole.forward;
+                Turn(root, Quaternion.FromToRotation(own, line.axis), hole.position);
+                root.position += Vector3.ProjectOnPlane(line.point - hole.position, line.axis);
+            }
+            foreach (var part in parts) {
+                if (part == null || part.GetComponent<ConnectingPart>() != null) continue;
+                var id = Id(part);
+                var motor = id.StartsWith("MOTR") || part.GetComponent<Motion.MotorDrive>() != null;
+                if (!motor && !IsTurning(part) && PartStandards.RoleOf(id, part) != PartStandards.Role.AxleHolder) continue;   // (collars, bearings: AxleHolder)
+                var holes = part.GetComponentsInChildren<HoleCollider>();
+                var before = (part.transform.position, part.transform.rotation);
+                Transform onLine = null;
+                foreach (var h in holes.OrderByDescending(Size)) {
+                    var size = Size(h);
+                    if (motor ? size <= 0.3f : size < 0.1f || size > 0.5f) continue;
+                    if (!OnShaft(h.transform, motor ? 0.3f : 0.15f, out var line)) continue;
+                    OntoLine(part.transform, h.transform, line);
+                    onLine = h.transform;
+                    break;
+                }
+                if (!motor && onLine != null && Size(onLine.GetComponent<HoleCollider>()) < 0.285f && SquareShaftAt(onLine, out var shaftPart)) {
+                    // a square bore on a square (HS) shaft: turn it about the shaft so its corners meet the shaft's (a round
+                    // collar's outline says nothing about its turn, so the fit could leave its bore 10-20° off the shaft)
+                    var axis = onLine.forward;
+                    var shaftCorner = CornerAngle(shaftPart, onLine.position, axis, 0.1f, 0.2f, outermost: true);
+                    var boreCorner = CornerAngle(part, onLine.position, axis, 0.11f, 0.2f, outermost: false);
+                    if (!float.IsNaN(shaftCorner) && !float.IsNaN(boreCorner)) {
+                        var turn = Mathf.Repeat(shaftCorner - boreCorner + 45f, 90f) - 45f;
+                        if (Mathf.Abs(turn) > 0.3f) Turn(part.transform, Quaternion.AngleAxis(turn, axis), onLine.position);
+                        if (Recognizer.Debugging) CadLog.Line("bore " + id + " at " + part.transform.position.ToString("F2") + ": shaft " + shaftCorner.ToString("F1") + ", bore " + boreCorner.ToString("F1") + ", turned " + turn.ToString("F1") + ", now " + CornerAngle(part, onLine.position, axis, 0.11f, 0.2f, outermost: false).ToString("F1"));
+                    }
+                }
+                if (motor && onLine != null) {
+                    // about the shaft: onto the axes of the biggest structure part it's against
+                    Physics.SyncTransforms();
+                    var box = Box(part);
+                    box.Expand(0.3f);
+                    GameObject against = null;
+                    var biggest = 0f;
+                    foreach (var o in parts) {
+                        if (o == null || o == part || o.GetComponent<ConnectingPart>() != null || IsTurning(o) || Id(o).StartsWith("MOTR")) continue;
+                        var b = Box(o);
+                        if (!b.Intersects(box)) continue;
+                        var volume = b.size.x * b.size.y * b.size.z;
+                        if (volume > biggest) { biggest = volume; against = o.gameObject; }
+                    }
+                    if (against != null) {
+                        var axis = onLine.forward;
+                        var best = 180f;
+                        foreach (var u in new[] { part.transform.right, part.transform.up, part.transform.forward }) {
+                            var pu = Vector3.ProjectOnPlane(u, axis);
+                            if (pu.sqrMagnitude < 0.5f) continue;
+                            foreach (var w in new[] { against.transform.right, against.transform.up, against.transform.forward }) {
+                                foreach (var sign in new[] { 1f, -1f }) {
+                                    var pw = Vector3.ProjectOnPlane(w * sign, axis);
+                                    if (pw.sqrMagnitude < 0.5f) continue;
+                                    var angle = Vector3.SignedAngle(pu, pw, axis);
+                                    if (Mathf.Abs(angle) < Mathf.Abs(best)) best = angle;
+                                }
+                            }
+                        }
+                        if (Mathf.Abs(best) > 0.05f && Mathf.Abs(best) <= 5f) Turn(part.transform, Quaternion.AngleAxis(best, axis), onLine.position);
+                    }
+                }
+                if ((part.transform.position - before.position).sqrMagnitude > 1e-8f || Quaternion.Angle(part.transform.rotation, before.rotation) > 0.01f) {
+                    moved++;
+                    if (Recognizer.Debugging) Debug.Log("[CadImport] squared " + id + ": moved " + (part.transform.position - before.position).magnitude.ToString("F3") + "\", turned " + Quaternion.Angle(part.transform.rotation, before.rotation).ToString("F2") + "°");
+                }
+            }
+            Physics.SyncTransforms();
+            if (moved > 0) CadLog.Line("squared " + moved + " parts onto their shafts / mounts");
+            return moved;
+        }
+
+        // V2: the turn about an axle of a square's corners in a part's mesh (degrees, mod 90, about axis from a reference
+        // square to it), from its vertices between rMin and rMax of the line: the outermost ones (a shaft's corners) or,
+        // weighted toward the farthest, the bore's; NaN when there are too few.
+        private static float CornerAngle(GameObject part, Vector3 point, Vector3 axis, float rMin, float rMax, bool outermost) {
+            var reference = Vector3.ProjectOnPlane(Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right, axis).normalized;
+            var side = Vector3.Cross(axis, reference);
+            var found = new List<(float r, float a)>();
+            foreach (var mf in part.GetComponentsInChildren<MeshFilter>()) {
+                var mesh = mf.sharedMesh;
+                if (mesh == null || !mesh.isReadable) continue;
+                var m = mf.transform.localToWorldMatrix;
+                foreach (var v in mesh.vertices) {
+                    var d = Vector3.ProjectOnPlane(m.MultiplyPoint3x4(v) - point, axis);
+                    var r = d.magnitude;
+                    if (r < rMin || r > rMax) continue;
+                    found.Add((r, Mathf.Atan2(Vector3.Dot(d, side), Vector3.Dot(d, reference))));
+                }
+            }
+            if (found.Count < 8) return float.NaN;
+            var most = 0f;
+            foreach (var f in found) most = Mathf.Max(most, f.r);
+            double x = 0, y = 0;
+            foreach (var f in found) {
+                var w = outermost ? (f.r > most - 0.01f ? 1f : 0f) : Mathf.Max(0f, f.r - (rMin + 0.015f));
+                x += w * System.Math.Cos(4 * f.a); y += w * System.Math.Sin(4 * f.a);
+            }
+            if (x * x + y * y < 1e-9) return float.NaN;
+            return (float)(System.Math.Atan2(y, x) / 4 * Mathf.Rad2Deg);
+        }
+
+        private static Bounds Box(GameObject part) {
+            var renderers = part.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return new Bounds(part.transform.position, Vector3.zero);
+            var box = renderers[0].bounds;
+            foreach (var r in renderers) box.Encapsulate(r.bounds);
+            return box;
         }
     }
 }

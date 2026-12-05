@@ -1,0 +1,1 @@
+UnityEngine.PlayerPrefs.SetString("t_look", "0,9,0,25,50,46"); UnityEngine.PlayerPrefs.SetString("t_look_name", "cad_cmp_pb"); return "ok";

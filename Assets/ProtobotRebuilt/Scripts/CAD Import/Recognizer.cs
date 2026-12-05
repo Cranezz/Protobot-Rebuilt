@@ -55,6 +55,7 @@ namespace Protobot.CadImport {
         /// on the main thread; the import window steps it between frames).</summary>
         public static System.Collections.IEnumerator Steps(List<CadBody> bodies, List<CadMatch> results, Action<string> progress = null) {
             Times.Clear();
+            known.Clear();   // V2 (build 139): one import's copies only (a part that failed in an earlier import was skipped in the next)
             var w = System.Diagnostics.Stopwatch.StartNew();
             foreach (var b in bodies) b.shape ??= ShapeSignature.Of(b.vertices, b.triangles);
             Times["bodies"] = w.ElapsedMilliseconds;
@@ -253,7 +254,7 @@ namespace Protobot.CadImport {
         // ------------------------------------------------------------------ one group
 
         // Groups already recognized, by shape: copies of a part are fitted with the part the first one was.
-        private static readonly Dictionary<string, (string id, bool cut, bool hinted)> known = new();
+        private static readonly Dictionary<string, (string id, bool cut, bool hinted, string near)> known = new();
 
         private static string ShapeKey(ShapeSignature s, int vertices) =>
             vertices + "|" + Mathf.Round(s.volume * 2000f) + "|" + Mathf.Round(s.extents.x * 200f) + "|" + Mathf.Round(s.extents.y * 200f) + "|" + Mathf.Round(s.extents.z * 200f);
@@ -275,7 +276,7 @@ namespace Protobot.CadImport {
             List<(string id, float difference, bool hinted, bool cut)> shortlist;
             var fromKnown = false;
             if (known.TryGetValue(key, out var knownId)) {
-                if (knownId.id == null) return null;
+                if (knownId.id == null) { LastNear = knownId.near; return null; }
                 // The part the first copy was (with the name hint it had: a copy fits the same way).
                 shortlist = new List<(string, float, bool, bool)> { (knownId.id, 0f, knownId.hinted, knownId.cut) };
                 fromKnown = true;
@@ -376,7 +377,7 @@ namespace Protobot.CadImport {
                 return Best(group, name);
             }
             LastNear = string.Join(", ", tried.OrderBy(t => t.score).Take(3).Select(t => t.id + " (coarse " + t.score.ToString("0.000") + ", shape " + t.live.ToString("0.000") + ")"));
-            if (!fromKnown) known[key] = (best?.id, best != null && best.cuts.Count > 0, best != null && best.why == "name and shape");
+            if (!fromKnown) known[key] = (best?.id, best != null && best.cuts.Count > 0, best != null && best.why == "name and shape", LastNear);
             if (best != null) best.bodies.AddRange(group);
             return best;
         }

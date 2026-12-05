@@ -1,0 +1,1 @@
+typeof(Protobot.Motion.Sandbox).GetField("FirstHingeFrame", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).SetValue(null, System.IO.File.ReadAllText("Temp/firsthinge.txt").Trim() == "1"); return "first hinge " + System.IO.File.ReadAllText("Temp/firsthinge.txt").Trim();

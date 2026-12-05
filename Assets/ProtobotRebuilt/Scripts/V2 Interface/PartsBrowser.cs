@@ -901,6 +901,7 @@ namespace Protobot.Interface {
             footer.gameObject.SetActive(true);
             var name = Ui.Text(footer, "Name", selected.name, Theme.FontTitle, Theme.Text, Theme.Medium);
             name.Size(-1, 22f);
+            KindRow();
             // A VEX-CAD family's one parameter is which part it is: chosen already.
             var vex = selected.typeId.StartsWith("VX") || generator is CustomPartGenerator;
             if (generator.UsesParams && !vex)
@@ -931,6 +932,64 @@ namespace Protobot.Interface {
                 Ui.Hint(footer, "Ctrl+Wheel", "size or kind", "T", "reset turn").Size(-1, 20f);
             else
                 Ui.Hint(footer, "Ctrl", "slide freely on a screw", "T", "reset turn").Size(-1, 20f);
+        }
+
+        // V2 (build 140, GitHub issue #12: "spacers default to normal spacers, with variants for other outside
+        // diameters; the same for screws and other things"): when the chosen part's kind sits in a family of kinds
+        // (Spacers: 3/8" OD, 5/16" OD, 1/2" OD, 1/4" OD...; Screws: button head, flat head, nylon, shoulder), a Kind
+        // row switches kind and keeps the size (the nearest length in the other kind).
+        private void KindRow() {
+            var path = PathTo(selected);
+            if (path.Count < 3) return;
+            var kind = path[path.Count - 2];
+            var family = path[path.Count - 3];
+            if (!kind.IsGroup || !family.IsGroup) return;
+            var kinds = family.children.Where(c => c.IsGroup && c.Leaves().Any(l => l.typeId != null && l.action == null)).ToList();
+            if (kinds.Count < 2 || !kinds.Contains(kind)) return;
+            var row = Ui.Rect("Kind", footer);
+            Ui.Row(row, 8f);
+            row.Size(-1, 32f);
+            Ui.Text(row, "Label", "Kind", Theme.FontBody, Theme.TextDim).Size(64f, 32f);
+            var choice = Popup.Choice(row, kinds.Select(k => k.name).ToArray(), kinds.IndexOf(kind), i => {
+                var leaf = NearestSize(kinds[i], SizeOf(selected));
+                if (leaf != null) Choose(leaf);
+            }, 180f);
+            Ui.Tip(choice, "Kind", null, "The same part in another kind (" + family.name.ToLowerInvariant() + "): the size stays as near as it can.");
+        }
+
+        /// <summary>The first size in a part's name, in inches ("1/4\" screw" = 0.25; "1 1/4\"" = 1.25), NaN if none.</summary>
+        public static float SizeOf(CatalogNode leaf) {
+            if (leaf?.name == null) return float.NaN;
+            var m = System.Text.RegularExpressions.Regex.Match(leaf.name, @"(?:(\d+)\s+)?(\d+)/(\d+)\s*(?:""|in)|(\d*\.?\d+)\s*(?:""|in\b)");
+            if (!m.Success) return float.NaN;
+            if (m.Groups[4].Success) return float.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
+            var whole = m.Groups[1].Success ? float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0f;
+            return whole + float.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) / float.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+        }
+
+        private static CatalogNode NearestSize(CatalogNode kind, float size) {
+            var leaves = kind.Leaves().Where(l => l.typeId != null && l.action == null).ToList();
+            if (leaves.Count == 0) return null;
+            if (float.IsNaN(size)) return leaves[0];
+            return leaves.OrderBy(l => float.IsNaN(SizeOf(l)) ? float.MaxValue : Mathf.Abs(SizeOf(l) - size)).First();
+        }
+
+        // The groups from a top family down to the leaf (the leaf last).
+        private static List<CatalogNode> PathTo(CatalogNode leaf) {
+            var path = new List<CatalogNode>();
+            bool Find(CatalogNode node) {
+                path.Add(node);
+                if (node == leaf) return true;
+                if (node.IsGroup)
+                    foreach (var child in node.children)
+                        if (Find(child)) return true;
+                path.RemoveAt(path.Count - 1);
+                return false;
+            }
+            if (leaf == null) return path;
+            foreach (var root in PartsCatalog.Nodes)
+                if (Find(root)) break;
+            return path;
         }
 
         private System.Action<int> StepSizes(PartGenerator generator, bool vex) {

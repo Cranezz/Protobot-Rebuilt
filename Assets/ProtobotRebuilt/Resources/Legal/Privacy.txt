@@ -36,6 +36,7 @@ If the Discord app is running on your computer, Protobot tells it what you're do
 **Reports** (bug reports, reports of a player, appeals, answers to the developer's questions), only when you press Send:
 - They go to the developer's private Discord channel, through Unity's servers. Only the developer and any moderators they add can read them.
 - A bug report holds what you wrote, the session logs (with your computer's user name taken out), your build if you leave that switched on, a picture of the screen if you leave that on, Protobot's version, and your computer's OS, processor, memory and graphics card.
+- A CAD import report (the Report button in the import window) holds what you wrote, pictures and shapes of the parts you picked, the import's log, Protobot's version and your computer's OS, and the CAD file you imported if you leave that switched on.
 - A player report holds what you wrote, both players' names and ids, the match record (where each robot was) and the reported robot's custom parts.
 - An answer to a question from the developer (a card that sometimes appears while you're online, with a box to type in) holds what you wrote, the name you play under, your player id, Protobot's version and which part of the app you were in. It goes to the same private Discord channel only when you press Send.
 - Please don't put your name, email address or other personal details in a report or an answer.

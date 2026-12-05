@@ -1,0 +1,2 @@
+var t = UnityEngine.Object.FindObjectsByType<TMPro.TMP_Text>(FindObjectsSortMode.None).Where(x => x.text.Contains(" in") && x.text.Contains("×")).Select(x => x.text).FirstOrDefault();
+return "size chip " + t + "; inspect problems " + Protobot.Builds.Inspection.Problems + ": " + string.Join(" | ", Protobot.Builds.Inspection.Rows.Where(r => r.state == Protobot.Builds.Inspection.State.Problem).Select(r => r.name + ": " + r.text));

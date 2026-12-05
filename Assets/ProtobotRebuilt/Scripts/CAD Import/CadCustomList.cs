@@ -14,7 +14,8 @@ namespace Protobot.CadImport {
     /// summary, and a card for each piece that came in as a custom part (a picture of it, its name and size, a Report
     /// button, a tick box in its corner). Ticked pieces are reported together: their pictures, shapes (STL, inches), the
     /// parts the recognizer came closest to and this import's log go to the developer as one bug report, so a VEX part
-    /// it missed can be recognized next time. Reporting never changes the import.</summary>
+    /// it missed can be recognized next time; build 139: with the imported file itself (original/, unless switched off or
+    /// too big). Reporting never changes the import.</summary>
     public static class CadCustomList {
         private const int Columns = 4;
         private const float CardWidth = 142f, CardHeight = 196f, PictureHeight = 104f;
@@ -97,6 +98,22 @@ namespace Protobot.CadImport {
                 + "If something looks off, or a VEX part came in as a custom part below, tick it and press Report: it helps make the next version better.",
                 Theme.FontBody - 1f, Theme.Text);
             Wrap(noticeText);
+
+            // V2 (build 139): what isn't switched on yet (CadImporter.MatesReady / GuessReady).
+            if (!CadImporter.MatesReady || !CadImporter.GuessReady) {
+                var soon = Ui.Rect("Coming soon", content);
+                var soonFill = Ui.Image(soon, "Fill", new Color(Theme.Accent.r, Theme.Accent.g, Theme.Accent.b, 0.16f), 8f);
+                soonFill.rectTransform.Fill();
+                soonFill.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                Ui.Column(soon, 2f, new RectOffset(12, 12, 8, 9));
+                Wrap(Ui.Text(soon, "Title", "Coming soon", Theme.FontBody, Theme.Accent, Theme.Medium));
+                var coming = new List<string>();
+                if (!CadImporter.MatesReady) coming.Add("mates read from SOLIDWORKS, Inventor and Fusion");
+                if (!CadImporter.GuessReady) coming.Add("screws worked out from holes that line up");
+                var line = string.Join(", and ", coming);
+                Wrap(Ui.Text(soon, "Text", char.ToUpper(line[0]) + line.Substring(1) + ". For now parts are held where they touch in the file: "
+                    + "wheels, gears and motors still turn on their shafts.", Theme.FontBody - 1f, Theme.Text));
+            }
 
             view.summary = Ui.Text(content, "Summary", summaryText, Theme.FontBody, Theme.Text);
             Wrap(view.summary);
@@ -288,12 +305,16 @@ namespace Protobot.CadImport {
                 Interface.Interface.Say("Tick the parts to report first", false);
                 return;
             }
-            var ask = Dialog.Open(items.Count == 1 ? "Report this part" : "Report " + items.Count + " parts", new Vector2(540f, 330f));
+            var ask = Dialog.Open(items.Count == 1 ? "Report this part" : "Report " + items.Count + " parts", new Vector2(540f, 380f));
             Ui.Column(ask.Body, 8f);
             var words = Ui.Text(ask.Body, "Text", "Sends the developer " + (items.Count == 1 ? "a picture and the shape of this part" : "pictures and the shapes of these parts")
-                + ", the parts Protobot thought they were closest to, the CAD file's name and this import's log, so they come in right next time. "
+                + ", the parts Protobot thought they were closest to and this import's log, so they come in right next time. "
                 + "Nothing else from your computer is sent.", Theme.FontBody, Theme.TextDim);
             Wrap(words);
+            // V2 (build 139): the file that was imported, so the developer can import it the same way (a team's robot may
+            // be private: it can be left out).
+            var withFile = File.Exists(fileName);
+            if (withFile) ToolOptions.Switch((RectTransform)ask.Body, "Include the CAD file I imported (" + Path.GetFileName(fileName) + ")", true, v => withFile = v);
             Ui.Text(ask.Body, "Label", "What " + (items.Count == 1 ? "is it" : "are they") + "? (optional)", Theme.FontBody, Theme.Text).Size(-1, 22);
             var note = "";
             var field = Ui.Field(ask.Body, "Note", "", t => note = t);
@@ -304,21 +325,21 @@ namespace Protobot.CadImport {
             Ui.Button(ask.Footer, "Cancel", "Cancel", ask.Close);
             Ui.Button(ask.Footer, "Send", "Send report", () => {
                 ask.Close();
-                Interface.Interface.Instance.StartCoroutine(SendReport(items, fileName, extras, note));
+                Interface.Interface.Instance.StartCoroutine(SendReport(items, fileName, extras, note, withFile));
             }, true);
         }
 
-        private static System.Collections.IEnumerator SendReport(List<Item> items, string fileName, CadImporter.Extras extras, string note) {
+        private static System.Collections.IEnumerator SendReport(List<Item> items, string fileName, CadImporter.Extras extras, string note, bool withFile) {
             byte[] zip;
             try {
-                zip = Zip(items, fileName, extras, note);
+                zip = Zip(items, fileName, extras, note, withFile);
             }
             catch (Exception e) {
                 CadLog.Error("making the report", e);
                 Interface.Interface.Say("Couldn't make the report: " + e.Message, false);
                 yield break;
             }
-            CadLog.Line("reporting " + items.Count + " parts (" + string.Join(", ", items.Select(i => i.name)) + "), " + zip.Length / 1024 + " KB");
+            CadLog.Line("reporting " + items.Count + " parts (" + string.Join(", ", items.Select(i => i.name)) + "), " + zip.Length / 1024 + " KB" + (withFile ? ", with the CAD file" : ", without the CAD file"));
             var title = "CAD import: " + items.Count + (items.Count == 1 ? " part" : " parts") + " came in as custom (" + string.Join(", ", items.Take(4).Select(i => i.name)) + (items.Count > 4 ? "…" : "") + ")";
             if (title.Length > 180) title = title.Substring(0, 180) + "…";
             var content = "**CAD import report** · " + Builds.BuildInfo.Display + " · " + SystemInfo.operatingSystem + " · from " + (extras?.source ?? Path.GetExtension(fileName))
@@ -346,7 +367,7 @@ namespace Protobot.CadImport {
             }
         }
 
-        private static byte[] Zip(List<Item> items, string fileName, CadImporter.Extras extras, string note) {
+        public static byte[] Zip(List<Item> items, string fileName, CadImporter.Extras extras, string note, bool withFile) {
             var md = new StringBuilder();
             md.AppendLine("# CAD import: parts that came in as custom parts");
             md.AppendLine();
@@ -358,7 +379,10 @@ namespace Protobot.CadImport {
             md.AppendLine();
             using var memory = new MemoryStream();
             using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, true)) {
-                var budget = Builds.BugReport.MaxFile - 600_000;   // room for the log and pictures
+                long budget = Builds.BugReport.MaxFile - 600_000;   // room for the log and pictures
+                if (withFile) budget = AddOriginal(archive, fileName, md, budget);   // V2 (build 139): first: it has every part in it
+                else md.AppendLine("- Original file: not included (the player switched it off)");
+                md.AppendLine();
                 var index = 0;
                 foreach (var item in items) {
                     index++;
@@ -389,6 +413,65 @@ namespace Protobot.CadImport {
                 Add(archive, "import.log", Encoding.UTF8.GetBytes(CadLog.Text));
             }
             return memory.ToArray();
+        }
+
+        /// <summary>V2 (build 139): the imported file into the report as original/NAME, with the files beside it that it
+        /// needs (an OBJ's .mtl, a glTF's .bin and textures); left out (and said so) when it doesn't fit. Returns the budget left.</summary>
+        private static long AddOriginal(ZipArchive archive, string path, StringBuilder md, long budget) {
+            var files = OriginalFiles(path);
+            if (files.Count == 0) {
+                md.AppendLine("- Original file: not found (" + Path.GetFileName(path) + ")");
+                return budget;
+            }
+            var raw = files.Sum(f => new FileInfo(f).Length);
+            if (raw > 150_000_000) {
+                md.AppendLine("- Original file: left out (" + raw / 1_000_000 + " MB: too big for the report)");
+                return budget;
+            }
+            var packed = files.Select(f => (name: Path.GetFileName(f), bytes: File.ReadAllBytes(f))).ToList();
+            var zipped = packed.Sum(p => Deflated(p.bytes));
+            if (zipped > budget - 1_000_000) {   // leave room for the parts' pictures and shapes
+                md.AppendLine("- Original file: left out (" + (zipped / 100_000) / 10f + " MB zipped: too big for the report)");
+                CadLog.Line("report: the CAD file is too big to send (" + zipped / 1024 + " KB zipped)");
+                return budget;
+            }
+            foreach (var (name, bytes) in packed) Add(archive, "original/" + name, bytes);
+            md.AppendLine("- Original file: " + string.Join(", ", packed.Select(p => "original/" + p.name)) + " (" + raw / 1024 + " KB)");
+            return budget - zipped;
+        }
+
+        private static List<string> OriginalFiles(string path) {
+            var files = new List<string>();
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return files;
+            files.Add(path);
+            var folder = Path.GetDirectoryName(path) ?? "";
+            var names = new List<string>();
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            try {
+                if (ext == ".obj") {
+                    names.Add(Path.GetFileNameWithoutExtension(path) + ".mtl");
+                    foreach (var line in File.ReadLines(path).Take(200000))
+                        if (line.StartsWith("mtllib ")) names.Add(line.Substring(7).Trim());
+                }
+                else if (ext == ".gltf") {
+                    foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(path), "\"uri\"\\s*:\\s*\"([^\"]+)\""))
+                        if (!m.Groups[1].Value.StartsWith("data:")) names.Add(Uri.UnescapeDataString(m.Groups[1].Value));
+                }
+            }
+            catch (Exception e) {
+                CadLog.Warn("report: reading the file's companions: " + e.Message);
+            }
+            foreach (var name in names) {
+                var other = Path.Combine(folder, Path.GetFileName(name));   // only files beside it
+                if (File.Exists(other) && !files.Contains(other)) files.Add(other);
+            }
+            return files;
+        }
+
+        private static long Deflated(byte[] bytes) {
+            using var memory = new MemoryStream();
+            using (var deflate = new DeflateStream(memory, System.IO.Compression.CompressionLevel.Optimal, true)) deflate.Write(bytes, 0, bytes.Length);
+            return memory.Length;
         }
 
         private static void Add(ZipArchive archive, string name, byte[] bytes) {

@@ -47,6 +47,7 @@ namespace Protobot.Motion {
             if (SpinsOn(a, b) || SpinsOn(b, a)) return false;
             if (IsPivotLink(a, b) || IsPivotLink(b, a)) return false;   // V2: a hinge's leaf, a universal joint's far yoke
             if (CadImport.CadHold.IsKept(a, b)) return false;   // V2 (CAD import): an added axle moves with its parts, doesn't fasten them
+            if (CadImport.CadHold.IsPinned(a, b)) return false;   // V2 (build 139): a pivot without a screw is a joint (a DR4B's four-bar corners)
             if (IsJoint(a)) return Threaded(a).Contains(b) || HeadPart(a) == b;
             if (IsJoint(b)) return Threaded(b).Contains(a) || HeadPart(b) == a;
             return true;

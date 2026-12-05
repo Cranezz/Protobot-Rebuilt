@@ -17,7 +17,139 @@ namespace Protobot.Motion {
             public float error, lambda;   // the last step's (tests)
             public string debug = "";
             public float[] peek;   // (tests) each shaft's turn speed before the trains turned this step
+            // V2 (build 140): "mesh": two shafts of one train that the motors drive through their hinges (an arm, a
+            // lift): only these two take the impulse (not their whole train), and how far each has turned in its frame
+            // since the start (degrees), so a drift is pulled back too.
+            public bool own;
+            public float[] turned;
+            public Quaternion[] lastRel;
         }
+
+        // V2 (build 140): the drives of a train without wheels (`Train.byJoint`: arms, lifts, winches) push each shaft
+        // through its own hinge, and Turn only set the shafts back to their ratio's speed before each step: within the
+        // step a lightly loaded shaft ran ahead of a held one and the difference added up, so meshed gears slipped (an
+        // imported DR4B's two 36T gears on each side: one turned 65 degrees while the gear it meshes with turned 35;
+        // the upper bar swung through the base). The gears are joints the physics solves now (`GearLink`): two shafts on
+        // parallel axles are locked along one line at the point between them where their surfaces move at the ratio's
+        // speeds (for a mesh, the pitch point), moved there before every step. Shafts at an angle (bevels, worms) or on
+        // one line get the impulse coupling ("mesh") below instead.
+        internal static bool MeshOff;   // (tests) the old way
+        private class GearLink {
+            public ConfigurableJoint joint;
+            public Rigidbody a, b;
+            public Vector3 axisA, pointA, axisB, pointB;   // each shaft's line in its own body
+            public float ratio;                            // b's turn speed per a's, each about its own axis
+            // how far each has turned in its frame since the start (radians): what the gears have slipped is put back
+            // into the lock each step (moved afresh, the little the solver left each step added up: ~55 degrees a
+            // second against a held shaft)
+            public Rigidbody frameA, frameB;
+            public Quaternion lastA, lastB;
+            public float turnedA, turnedB;
+        }
+        private readonly List<GearLink> gearLinks = new();
+
+        // (tests) the gear joints: bodies, ratio, where the lock is now
+        public static string GearLinksText() =>
+            instance == null ? "" : string.Join(" | ", instance.gearLinks.Select(g => "gear link " + (g.a != null ? g.a.mass.ToString("F3") : "-") + "/" + (g.b != null ? g.b.mass.ToString("F3") : "-") + " ratio " + g.ratio.ToString("F3") + (g.joint != null ? " at " + g.a.transform.TransformPoint(g.joint.anchor).ToString("F2") + " force " + g.joint.currentForce.magnitude.ToString("F1") + " turned " + (g.turnedA * Mathf.Rad2Deg).ToString("F1") + "/" + (g.turnedB * Mathf.Rad2Deg).ToString("F1") + " apart " + (g.a.transform.TransformPoint(g.joint.anchor) - g.b.transform.TransformPoint(g.joint.connectedAnchor)).magnitude.ToString("F3") : " none")));
+
+        // The point between the two shafts where their surfaces move at the ratio's speeds, and the line it's locked
+        // along (false: shafts not parallel, on one line, or a ratio of +1 that no point gives).
+        private static bool GearPoint(GearLink g, out Vector3 point, out Vector3 along, out Vector3 across) => GearPoint(g, out point, out along, out across, out _);
+
+        // slip: the arc (inches, along `along`) by which a's surface at the point has got ahead of b's
+        private static bool GearPoint(GearLink g, out Vector3 point, out Vector3 along, out Vector3 across, out float slip) {
+            point = along = across = Vector3.zero;
+            slip = 0f;
+            var cA = g.a.transform.TransformPoint(g.pointA);
+            var nA = g.a.transform.TransformDirection(g.axisA).normalized;
+            var cB = g.b.transform.TransformPoint(g.pointB);
+            var nB = g.b.transform.TransformDirection(g.axisB).normalized;
+            var parallel = Vector3.Dot(nA, nB);
+            if (Mathf.Abs(parallel) < 0.995f) return false;
+            var rho = g.ratio * Mathf.Sign(parallel);   // b's speed about a's axis per a's
+            var d = cB - cA;
+            var flat = Vector3.ProjectOnPlane(d, nA);
+            var distance = flat.magnitude;
+            if (distance < 0.1f || Mathf.Abs(rho - 1f) < 0.05f) return false;
+            // w_a (s) = w_b (s - D) along the line across: s = rho D / (rho - 1)
+            var s = rho * distance / (rho - 1f);
+            if (Mathf.Abs(s) > 10f * distance) return false;
+            across = flat / distance;
+            point = cA + across * s + nA * (0.5f * Vector3.Dot(d, nA));
+            along = Vector3.Cross(nA, across);
+            slip = g.turnedA * s - g.turnedB * Mathf.Sign(parallel) * (s - distance);
+            return true;
+        }
+
+        private bool MakeGearLink(Rigidbody a, Rigidbody frameA, Vector3 axisA, Vector3 pointA, float kA, Rigidbody b, Rigidbody frameB, Vector3 axisB, Vector3 pointB, float kB) {
+            var g = new GearLink { a = a, b = b, axisA = axisA, pointA = pointA, axisB = axisB, pointB = pointB, ratio = kB / kA, frameA = frameA, frameB = frameB };
+            g.lastA = RelTo(a, frameA);
+            g.lastB = RelTo(b, frameB);
+            if (!GearPoint(g, out var point, out var along, out var across)) return false;
+            var joint = a.gameObject.AddComponent<ConfigurableJoint>();
+            joint.connectedBody = b;
+            joint.autoConfigureConnectedAnchor = false;
+            joint.enableCollision = true;   // (what collides stays as it was)
+            joint.axis = a.transform.InverseTransformDirection(along);
+            joint.secondaryAxis = a.transform.InverseTransformDirection(across);
+            joint.anchor = a.transform.InverseTransformPoint(point);
+            joint.connectedAnchor = b.transform.InverseTransformPoint(point);
+            joint.xMotion = ConfigurableJointMotion.Locked;
+            joint.yMotion = ConfigurableJointMotion.Free;
+            joint.zMotion = ConfigurableJointMotion.Free;
+            joint.angularXMotion = ConfigurableJointMotion.Free;
+            joint.angularYMotion = ConfigurableJointMotion.Free;
+            joint.angularZMotion = ConfigurableJointMotion.Free;
+            joint.projectionMode = JointProjectionMode.None;
+            g.joint = joint;
+            gearLinks.Add(g);
+            // (a stalled train pushes its load through a chain of these and its hinges, with a long lever: a DR4B's upper
+            // bar resting on the base 14" from its axle, the lock 0.75" from it; at 40/12 iterations the gear on a held
+            // shaft still slipped 20-40 degrees while the motor pushed, at 255/40 it holds to 0.2 degrees)
+            foreach (var rb in new[] { a, b }) {
+                rb.solverIterations = Mathf.Max(rb.solverIterations, GearIterations);
+                rb.solverVelocityIterations = Mathf.Max(rb.solverVelocityIterations, GearVelocityIterations);
+            }
+            return true;
+        }
+
+        // Before each step: each gear joint's lock moved to where the two shafts' surfaces meet at the ratio now.
+        private void MoveGearLinks() {
+            foreach (var g in gearLinks) {
+                if (g.joint == null || g.a == null || g.b == null) continue;
+                g.turnedA += Turned(g.a, g.frameA, g.axisA, ref g.lastA);
+                g.turnedB += Turned(g.b, g.frameB, g.axisB, ref g.lastB);
+                if (!GearPoint(g, out var point, out var along, out var across, out var slip)) continue;
+                g.joint.axis = g.a.transform.InverseTransformDirection(along);
+                g.joint.secondaryAxis = g.a.transform.InverseTransformDirection(across);
+                g.joint.anchor = g.a.transform.InverseTransformPoint(point);
+                // (b's end of the lock behind by the slip: the solver takes it back out)
+                g.joint.connectedAnchor = g.b.transform.InverseTransformPoint(point - along * Mathf.Clamp(slip * SlipGain, -0.5f, 0.5f));
+            }
+        }
+        private const float MeshPull = 0.2f;   // share of a drift pulled back each step
+        // the gear joints' bodies' solver iterations (tests set them; PhysX uses an island's largest, so it's the whole
+        // robot's: the V5 Clawbot's step 0.25 -> 0.39 ms)
+        internal static int GearIterations = 255, GearVelocityIterations = 40;
+        internal static float SlipGain = 1f;   // (tests) the slip shown to the solver, times this (3 made a lift sink: the lock fought itself)
+
+        private static float TwistAbout(Quaternion delta, Vector3 axis) {
+            delta.ToAngleAxis(out var angle, out var about);
+            if (float.IsNaN(about.x) || float.IsInfinity(about.x)) return 0f;
+            if (angle > 180f) angle -= 360f;
+            return angle * Vector3.Dot(about.normalized, axis.normalized);
+        }
+
+        // radians a body turned about its axis in its frame since `last` (then `last` = now)
+        private static float Turned(Rigidbody rb, Rigidbody frame, Vector3 axisLocal, ref Quaternion last) {
+            var rel = RelTo(rb, frame);
+            var axisInFrame = frame != null ? Quaternion.Inverse(frame.rotation) * rb.transform.TransformDirection(axisLocal) : rb.transform.TransformDirection(axisLocal);
+            var turned = TwistAbout(rel * Quaternion.Inverse(last), axisInFrame) * Mathf.Deg2Rad;
+            last = rel;
+            return turned;
+        }
+
+        private static Quaternion RelTo(Rigidbody rb, Rigidbody frame) => frame != null ? Quaternion.Inverse(frame.rotation) * rb.rotation : rb.rotation;
 
         // (tests) each coupled shaft's speed before the trains turn
         private void PeekCouplings() {
@@ -74,7 +206,7 @@ namespace Protobot.Motion {
 
         /// <summary>The couplings (tests): kind, in mesh now, how many shafts.</summary>
         public static string CouplingsText() =>
-            instance == null ? "" : string.Join(" | ", instance.couplings.Select(c => "coupling " + c.kind + " in mesh " + c.inMesh + " shafts " + c.terms.Count + " error " + c.error.ToString("F3") + c.debug + " impulse " + c.lambda.ToString("F3") + " frames " + string.Join(",", c.terms.Select(t => t.frame != null ? t.frame.name + ":" + t.frame.mass.ToString("F2") : "none")) + " bodies " + string.Join(",", c.terms.Select(t => t.rb.mass.ToString("F3")))));
+            instance == null ? "" : string.Join(" | ", instance.couplings.Select(c => "coupling " + c.kind + " in mesh " + c.inMesh + " shafts " + c.terms.Count + " error " + c.error.ToString("F3") + c.debug + " impulse " + c.lambda.ToString("F3") + " frames " + string.Join(",", c.terms.Select(t => t.frame != null ? t.frame.name + ":" + t.frame.mass.ToString("F2") : "none")) + " bodies " + string.Join(",", c.terms.Select(t => t.rb.mass.ToString("F3"))) + (c.own ? " k " + string.Join(",", c.terms.Select(t => t.j.ToString("F2"))) + " turned " + string.Join(",", c.turned.Select(x => x.ToString("F1"))) : "")));
 
         // Before MakeTrains: which bodies are differential cases (a shaft turning in one isn't framed by it).
         private void FindCases(List<Rotor> rotors) {
@@ -151,6 +283,25 @@ namespace Protobot.Motion {
                 IgnoreBetween(c.terms[0].rb, c.terms[1].rb);
                 couplings.Add(c);
             }
+            foreach (var g in gearLinks) if (g.joint != null) Destroy(g.joint);
+            gearLinks.Clear();
+            if (!MeshOff)
+                foreach (var train in trains) {
+                    if (!train.byJoint || train.rotors.Count < 2) continue;
+                    var first = train.rotors[0];
+                    if (first.rb == null || Mathf.Abs(first.k) < 1e-6f) continue;
+                    var seen = new HashSet<Rigidbody> { first.rb };
+                    foreach (var other in train.rotors.Skip(1)) {
+                        if (other.rb == null || Mathf.Abs(other.k) < 1e-6f || !seen.Add(other.rb)) continue;
+                        if (MakeGearLink(first.rb, first.frame, first.axisLocal, first.pointLocal, first.k, other.rb, other.frame, other.axisLocal, other.pointLocal, other.k)) continue;
+                        // k0 w_i - k_i w_0 = 0
+                        var c = new Coupling { kind = "mesh", own = true, turned = new float[2] };
+                        c.terms.Add((first.rb, first.frame, first.axisLocal, first.pointLocal, -other.k));
+                        c.terms.Add((other.rb, other.frame, other.axisLocal, other.pointLocal, first.k));
+                        c.lastRel = new[] { RelTo(first.rb, first.frame), RelTo(other.rb, other.frame) };
+                        couplings.Add(c);
+                    }
+                }
             foreach (var d in differentials.Distinct()) {
                 if (d.Locked || d.sideA == null || d.sideB == null) continue;
                 var c = new Coupling { kind = "differential" };
@@ -175,7 +326,23 @@ namespace Protobot.Motion {
         }
 
         private void Couple() {
+            MoveGearLinks();   // V2 (build 140)
+            // V2 (build 140): how far each meshed shaft has turned since the last step
             foreach (var c in couplings) {
+                if (!c.own) continue;
+                for (var i = 0; i < c.terms.Count; i++) {
+                    var (rb, frame, axisLocal, _, _) = c.terms[i];
+                    if (rb == null) continue;
+                    var rel = RelTo(rb, frame);
+                    var axisInFrame = frame != null ? Quaternion.Inverse(frame.rotation) * rb.transform.TransformDirection(axisLocal) : rb.transform.TransformDirection(axisLocal);
+                    c.turned[i] += TwistAbout(rel * Quaternion.Inverse(c.lastRel[i]), axisInFrame);
+                    c.lastRel[i] = rel;
+                }
+            }
+            // (the meshes of one train share shafts: a few passes)
+            for (var pass = 0; pass < 3; pass++)
+            foreach (var c in couplings) {
+                if (pass > 0 && !c.own) continue;
                 c.inMesh = c.engaged == null || c.engaged();
                 if (!c.inMesh) continue;
                 float error = 0f, denominator = 0f;
@@ -186,7 +353,7 @@ namespace Protobot.Motion {
                     if (rb == null) { denominator = 0f; break; }
                     n[i] = rb.transform.TransformDirection(axisLocal).normalized;
                     inertia[i] = Inertia(rb, n[i], rb.transform.TransformPoint(pointLocal));
-                    if (trainOf.TryGetValue(rb, out var place)) {   // the whole train, seen at this shaft
+                    if (!c.own && trainOf.TryGetValue(rb, out var place)) {   // the whole train, seen at this shaft
                         var ki = place.train.rotors[place.index].k;
                         var sum = 0f;
                         foreach (var (rbj, _, axisj, pointj, kj) in place.train.rotors)
@@ -199,13 +366,19 @@ namespace Protobot.Motion {
                     denominator += j * j / inertia[i];
                 }
                 if (denominator <= 1e-9f) continue;
+                // V2 (build 140): a mesh's drift (degrees of the pair's turns out of ratio) pulled back
+                if (c.own) {   // (every pass: the target speed is the same)
+                    var drift = 0f;
+                    for (var i = 0; i < c.terms.Count; i++) drift += c.terms[i].j * c.turned[i];
+                    error += MeshPull * drift * Mathf.Deg2Rad / Time.fixedDeltaTime;
+                }
                 var lambda = -error / denominator;
                 c.error = error;
                 c.lambda = lambda;
                 for (var i = 0; i < c.terms.Count; i++) {
                     var (rb, frame, _, pointLocal, j) = c.terms[i];
                     var change = j * lambda / inertia[i];
-                    if (trainOf.TryGetValue(rb, out var place)) {
+                    if (!c.own && trainOf.TryGetValue(rb, out var place)) {
                         var ki = place.train.rotors[place.index].k;
                         foreach (var (rbj, framej, axisj, pointj, kj) in place.train.rotors) {
                             if (rbj == null) continue;

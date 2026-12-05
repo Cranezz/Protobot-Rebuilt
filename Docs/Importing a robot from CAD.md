@@ -1,26 +1,30 @@
 # Importing your robot from CAD
 
 Protobot can take a robot you've been building in another CAD program and turn it into a Protobot build. You get
-real VEX parts (C-channels, gears, shafts, motors...) in the right places, screws where they hold things together, and
-the parts that moved in your CAD still move here (pivots, gears, lifts). Parts Protobot doesn't know come in as custom
-parts with their own shape.
+real VEX parts (C-channels, gears, shafts, motors...) in the right places, held together where they touch, with
+shafts added where gears, wheels and motors turn, and a lift's pivots found so it moves. Parts Protobot doesn't know
+come in as custom parts with their own shape.
+
+> **Coming soon:** your CAD program's mates (SOLIDWORKS mates, Inventor constraints, Fusion joints) and screws worked
+> out from holes that line up. For now every import is held as modelled: the parts that touch in your file stay
+> together, the mates are read but not used yet.
 
 Start in Protobot: **File > Import robot from CAD…**. A window asks which program you use. Pick it and follow the
 steps below. The window shows the same steps.
 
 ## SOLIDWORKS (Windows)
 
-Protobot reads your assembly through SOLIDWORKS itself, mates included.
+Protobot reads your assembly through SOLIDWORKS itself (its mates: coming soon).
 
 1. Open the robot's assembly (.SLDASM) in SOLIDWORKS. Leave SOLIDWORKS open.
 2. In Protobot: File > Import robot from CAD… > **SOLIDWORKS** > **Read the open assembly**.
    You can also pick **Choose a .SLDASM…** and choose the file; Protobot opens it in SOLIDWORKS for you.
 3. Wait while the parts are read (a progress bar shows the part it's on). The import window opens.
-4. Check the summary (parts found, mates read), then click **Add to the build**.
+4. Check the summary (parts found), then click **Add to the build**.
 
 ## Inventor (Windows)
 
-Same as SOLIDWORKS, with Inventor's constraints and joints.
+Same as SOLIDWORKS (Inventor's constraints and joints: coming soon).
 
 1. Open the robot's assembly (.iam) in Inventor (you need to be signed in to Autodesk). Leave Inventor open.
 2. In Protobot: File > Import robot from CAD… > **Inventor** > **Read the open assembly** (or **Choose an .iam…**).
@@ -45,23 +49,22 @@ Fusion files live in the cloud, so Protobot gives Fusion a small script that sav
    window (if Protobot isn't on that screen, it asks first: click **Import**).
 5. Check the summary, click **Add to the build**.
 
-Fusion's joints (rigid, revolute, slider...) and rigid groups come in as Protobot's screws, pivots and slides.
+Fusion's joints (rigid, revolute, slider...) will come in as Protobot's screws, pivots and slides: coming soon.
 
 ## Onshape, or any other program
 
-These files don't carry mates, so Protobot works out the screws from the parts' holes (or holds the parts where they
-touch).
+These files don't carry mates: Protobot holds the parts where they touch.
 
 1. Export the whole assembly as a **glTF/GLB**, **3MF** or **OBJ**.
    - Onshape: right-click the **Assembly** tab at the bottom > **Export…** > Format **glTF** > OK.
    - Other programs: File > Export (or Save As) > glTF, 3MF or OBJ. Export the assembly, not one part.
 2. In Protobot: File > Import robot from CAD… > **Onshape or any other CAD file** > **Choose a file…**, pick it.
-3. In the import window click **Up axis** if the robot is lying on its side, pick how parts are joined
-   (**Joints: guess screws** or **Joints: held as modelled**), then click **Add to the build**.
+3. In the import window click **Up axis** if the robot is lying on its side (Protobot turns it upright by itself when
+   its wheels or shafts say which way is up), then click **Add to the build**.
 
 A STEP file? Open it in SOLIDWORKS, Inventor or Fusion and import from there, or save it as glTF.
 
-## What your mates become
+## What your mates will become (coming soon)
 
 | In your CAD | In Protobot |
 | --- | --- |
@@ -82,7 +85,9 @@ with a picture of it, its name, how many copies and its size.
 - Parts Protobot doesn't have (your polycarbonate, 3D-printed or custom-made parts) are meant to come in this way.
 - A VEX part that came in as a custom part is something to report: press **Report** on its card, or tick the box in
   the card's corner on several (or **Select all**) and press **Report selected**. You can add a note ("this is a
-  2.75" omni wheel"). The report sends the pictures, the pieces' shapes and the import's log, never your whole file.
+  2.75" omni wheel"). The report sends the pictures, the pieces' shapes, the import's log and the CAD file you
+  imported, so the developer can import it the same way. Switch off **Include the CAD file I imported** to leave the
+  file out (a very big file is left out by itself).
 - Reporting doesn't change the import: **Add to the build** still brings everything in.
 
 ## Driving it
@@ -119,11 +124,14 @@ When the robot is added, Protobot sets its motors up so it drives straight away 
 - **Parts came in as custom parts:** they don't match a VEX part closely enough (a part you modelled yourself, or a
   heavily modified one). They still work; they're just not VEX parts.
 - **The robot is lying on its side:** import again and change **Up axis** in the import window.
+- **"Parts don't touch the rest of the robot":** your file leaves out what holds them (spacers, standoffs): they
+  fall when simulated. Add what holds them in Protobot.
 - **"Pieces were in the file more than once in the same place":** the export put every copy of a part in one spot;
   export the assembly again (in Onshape, export the Assembly tab, not a Part Studio).
 - **Something else went wrong:** Help > Report a bug right after importing: the import's log goes with it.
 
 ## Coming soon
 
-Onshape straight from your account (with its mates), STEP files opened in Protobot, parts you drilled or cut on an
+Mates and constraints from your CAD program, screws worked out from holes that line up, Onshape straight from your
+account (with its mates), STEP files opened in Protobot, parts you drilled or cut on an
 angle recognized, and four-bars and linkages in the mechanism check.

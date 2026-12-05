@@ -9,11 +9,17 @@ namespace Protobot.CadImport {
     public static class CadContacts {
         public const float Gap = 0.01f;
         private const float Cell = 0.25f;
+        // V2 (build 140): each triangle is filed in every cell within Gap of it (not only those its box covers, and not
+        // cells its plane doesn't come near), so a point needs only its own cell: looking through the 27 round it, a
+        // 75-part lift took 29 s to Add (the app stood still: a player took it for a crash). OldWay = as before, for tests.
+        private const float FineCell = 0.1f;
+        public static bool OldWay;
 
         private class Surface {
             public CadBody body;
             public Bounds box;
             public Dictionary<Vector3Int, List<int>> cells;   // triangle starts (index into body.triangles) per cell
+            public Dictionary<Vector3Int, List<int>> fine;    // V2 (build 140): the same in FineCell cells, each within Gap of the triangle
             public Vector3[] points;
         }
 
@@ -41,6 +47,7 @@ namespace Protobot.CadImport {
         }
 
         private static bool Near(Surface from, Surface to) {
+            if (!OldWay) return NearFine(from, to);
             Points(from);
             Cells(to);
             var box = to.box;
@@ -59,6 +66,58 @@ namespace Protobot.CadImport {
                 }
             }
             return false;
+        }
+
+        private static bool NearFine(Surface from, Surface to) {
+            Points(from);
+            Fine(to);
+            var box = to.box;
+            box.Expand(Gap * 2f);
+            var v = to.body.vertices;
+            var t = to.body.triangles;
+            foreach (var p in from.points) {
+                if (!box.Contains(p)) continue;
+                if (!to.fine.TryGetValue(FineOf(p), out var list)) continue;
+                foreach (var s in list)
+                    if ((Closest(p, v[t[s]], v[t[s + 1]], v[t[s + 2]]) - p).sqrMagnitude < Gap * Gap) return true;
+            }
+            return false;
+        }
+
+        private static Vector3Int FineOf(Vector3 p) => new(Mathf.FloorToInt(p.x / FineCell), Mathf.FloorToInt(p.y / FineCell), Mathf.FloorToInt(p.z / FineCell));
+
+        private static void Fine(Surface s) {
+            if (s.fine != null) return;
+            s.fine = new Dictionary<Vector3Int, List<int>>();
+            var v = s.body.vertices;
+            var t = s.body.triangles;
+            var half = FineCell * 0.5f;
+            var reach = half * 1.7321f + Gap;   // a cell's half diagonal and the gap: a cell further from the plane can't hold a point near it
+            for (var i = 0; i < t.Count; i += 3) {
+                var a = v[t[i]];
+                var b = v[t[i + 1]];
+                var c = v[t[i + 2]];
+                var box = new Bounds(a, Vector3.zero);
+                box.Encapsulate(b);
+                box.Encapsulate(c);
+                box.Expand(Gap * 2f);
+                var normal = Vector3.Cross(b - a, c - a);
+                var flat = normal.sqrMagnitude > 1e-20f;
+                if (flat) normal.Normalize();
+                var lo = FineOf(box.min);
+                var hi = FineOf(box.max);
+                for (var x = lo.x; x <= hi.x; x++)
+                for (var y = lo.y; y <= hi.y; y++)
+                for (var z = lo.z; z <= hi.z; z++) {
+                    if (flat) {
+                        var middle = new Vector3((x + 0.5f) * FineCell, (y + 0.5f) * FineCell, (z + 0.5f) * FineCell);
+                        if (Mathf.Abs(Vector3.Dot(middle - a, normal)) > reach) continue;
+                    }
+                    var k = new Vector3Int(x, y, z);
+                    if (!s.fine.TryGetValue(k, out var list)) s.fine[k] = list = new List<int>();
+                    list.Add(i);
+                }
+            }
         }
 
         private static Vector3Int CellOf(Vector3 p) => new(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell), Mathf.FloorToInt(p.z / Cell));

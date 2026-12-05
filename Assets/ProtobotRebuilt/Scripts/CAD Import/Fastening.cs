@@ -21,6 +21,8 @@ namespace Protobot.CadImport {
         public class Result {
             public readonly List<GameObject> made = new();   // screws and nuts
             public int screws, pivots, failed;
+            // V2 (build 139): the parts each screw joins (pivot: a joint screw), so the motor setup sees what moves together
+            public readonly List<(GameObject a, GameObject b, bool pivot)> links = new();
         }
 
         private const float Lateral = 0.04f;       // holes this far off each other's axis still line up
@@ -145,6 +147,8 @@ namespace Protobot.CadImport {
                     continue;
                 }
                 result.screws++;
+                var joined = line.Parts.Where(x => x != null).Distinct().ToList();
+                for (var i = 1; i < joined.Count; i++) result.links.Add((joined[0], joined[i], pivots.Contains(line)));
                 if (pivots.Contains(line)) {
                     var screw = result.made.Skip(before).FirstOrDefault(p => p.GetComponent<Screw>() != null);
                     if (screw != null) {
@@ -154,6 +158,44 @@ namespace Protobot.CadImport {
                 }
             }
             return result;
+        }
+
+        /// <summary>V2 (build 139): the pivots the guessing would screw (a mechanism's four-bar corners and free bar ends),
+        /// for joining as modelled: the two parts, the point and the line they turn about (world). Without them a DR4B
+        /// joined as modelled had its lower arms swing while the rest of its linkage stayed put.</summary>
+        public static List<(GameObject a, GameObject b, Vector3 point, Vector3 axis)> GuessPivots(List<GameObject> parts) {
+            var found = new List<(GameObject, GameObject, Vector3, Vector3)>();
+            Physics.SyncTransforms();
+            var lines = Lines(parts);
+            var axles = parts.Select(p => p.GetComponent<ConnectingPart>()).Where(c => c != null).ToList();
+            lines.RemoveAll(line => axles.Any(a => Through(a, line)));
+            var pairs = new Dictionary<(GameObject, GameObject), List<Line>>();
+            foreach (var line in lines) {
+                var on = line.Parts;
+                for (var i = 0; i < on.Count; i++)
+                for (var j = i + 1; j < on.Count; j++) {
+                    var key = on[i].GetInstanceID() < on[j].GetInstanceID() ? (on[i], on[j]) : (on[j], on[i]);
+                    if (!pairs.TryGetValue(key, out var list)) pairs[key] = list = new List<Line>();
+                    list.Add(line);
+                }
+            }
+            var mechanism = TurningPairs(parts, axles, pairs);
+            var done = new HashSet<(GameObject, GameObject)>();
+            foreach (var line in FreeEnds(mechanism, pairs)) {
+                var on = line.Parts;
+                if (on.Count < 2) continue;
+                var key = on[0].GetInstanceID() < on[1].GetInstanceID() ? (on[0], on[1]) : (on[1], on[0]);
+                if (done.Add(key)) found.Add((on[0], on[1], line.center, line.axis));
+            }
+            foreach (var key in mechanism.turning) {
+                if (done.Contains(key) || !pairs.TryGetValue(key, out var shared) || shared.Count == 0) continue;
+                var (_, middle, along) = new[] { key.Item1, key.Item2 }.Select(Spread).OrderByDescending(x => x.length).First();
+                var end = shared.OrderBy(l => Mathf.Round(Off(l.center, middle, along) * 10f))
+                                .ThenByDescending(l => Mathf.Abs(Vector3.Dot(l.center - middle, along))).First();
+                done.Add(key);
+                found.Add((key.Item1, key.Item2, end.center, end.axis));
+            }
+            return found;
         }
 
         // ------------------------------------------------------------------ mechanisms
@@ -395,7 +437,7 @@ namespace Protobot.CadImport {
             if (axles.Count == 0) return false;
             bool OnAxle(Vector3 point, Vector3 axis) => axles.Any(a => Along(a, point, axis, 0.3f, 0.6f));   // (still a few degrees off: settled after)
             var root = part.transform;
-            if (OnAxle(socket.transform.position, socket.transform.forward)) return false;
+            if (OnAxle(socket.transform.position, socket.transform.forward)) return OntoAxle(root, socket.transform, axles);
             // The box's middle (the turns keep it in place).
             var renderers = part.GetComponentsInChildren<MeshRenderer>();
             if (renderers.Length == 0) return false;
@@ -409,9 +451,26 @@ namespace Protobot.CadImport {
                 if (!OnAxle(point, turn * socket.transform.forward)) continue;
                 Turn(root, turn, middle);
                 Physics.SyncTransforms();
+                OntoAxle(root, socket.transform, axles);
                 return true;
             }
             return false;
+        }
+
+        /// <summary>V2 (build 139): a motor whose socket a fit left a little off its shaft (Fusion's coarser meshes: 3°
+        /// tilted, 0.12" off, so the shaft didn't count as in it and the motor drove nothing) is turned and slid so the
+        /// socket's axis is the shaft's line. True when it moved.</summary>
+        private static bool OntoAxle(Transform root, Transform socket, List<ConnectingPart> axles) {
+            var axle = axles.FirstOrDefault(a => Along(a, socket.position, socket.forward, 0.3f, 0.6f));
+            if (axle == null) return false;
+            var line = axle.transform.forward;
+            var own = Vector3.Dot(socket.forward, line) < 0f ? -socket.forward : socket.forward;
+            var pivot = socket.position;
+            Turn(root, Quaternion.FromToRotation(own, line), pivot);
+            root.position += Vector3.ProjectOnPlane(axle.transform.position - socket.position, line);
+            Physics.SyncTransforms();
+            CadLog.Line("motor socket put on " + (axle.GetComponent<SavedObject>()?.id ?? "a shaft") + "'s line");
+            return true;
         }
 
         private static void Turn(Transform t, Quaternion turn, Vector3 pivot) {
@@ -542,6 +601,14 @@ namespace Protobot.CadImport {
         private static bool Through(ConnectingPart axle, Line line) => Along(axle, line.center, line.axis, 0.08f, 0.05f);
 
         // Whether a point lies on an axle's line (within `lateral`) and within its drawn length (+ `beyond`).
+        /// <summary>V2 (build 139): whether one of the part's holes is on the shaft (its line, within its length).</summary>
+        public static bool OnShaft(ConnectingPart axle, GameObject part) {
+            if (axle == null || part == null || axle.gameObject == part) return false;
+            foreach (var hole in part.GetComponentsInChildren<HoleCollider>())
+                if (Along(axle, hole.transform.position, hole.transform.forward, 0.3f, 0.3f)) return true;
+            return false;
+        }
+
         private static bool Along(ConnectingPart axle, Vector3 point, Vector3 axis, float lateral, float beyond) {
             var t = axle.transform;
             if (Mathf.Abs(Vector3.Dot(t.forward, axis)) < 0.98f) return false;

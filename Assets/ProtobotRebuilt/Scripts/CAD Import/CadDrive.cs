@@ -54,6 +54,7 @@ namespace Protobot.CadImport {
         public static Plan Make(List<GameObject> parts) {
             var motors = parts.Select(p => p.GetComponent<MotorDrive>()).Where(m => m != null).ToList();
             CadLog.Line("drive setup: " + motors.Count + " motors");
+            BuildHeld();
             if (motors.Count == 0) return null;
             if (motors.Any(m => Controls.Side(m.gameObject) != "" || Dynamics.Token(m.gameObject, "fkey") != null || Dynamics.Token(m.gameObject, "rkey") != null)) {
                 CadLog.Line("drive setup: motors already set up, left alone");
@@ -108,7 +109,7 @@ namespace Protobot.CadImport {
                 var reach = 0f;
                 foreach (var m in motors.Where(m => ground[m].Count == 0 && systems[m] != null && !systems[m].jammed).Distinct())
                     foreach (var rotor in systems[m].rotors)
-                        foreach (var part in rotor.parts) {
+                        foreach (var part in Moving(rotor, systems[m])) {
                             if (part == null || part.GetComponent<MotorDrive>() != null || part.GetComponent<ConnectingPart>() != null) continue;
                             var box = Box(part);
                             reach += Vector3.Dot(box.center - middle, front) * Mathf.Max(0.001f, box.size.x * box.size.y * box.size.z);
@@ -153,11 +154,18 @@ namespace Protobot.CadImport {
                 if (sys.rotors.Any(r => r.parts.Any(IsAnyWheel))) return 1;
                 return Swing(sys).rotor != null ? 0 : 2;
             }
+            // V2 (build 139): what each motor's train moves, held parts included (both sides of a lift held to one carriage)
+            var movedBy = others.ToDictionary(o => o, o => systems[o] == null ? new HashSet<GameObject>()
+                                                           : new HashSet<GameObject>(systems[o].rotors.SelectMany(r => Moving(r, systems[o])).Where(p => p.GetComponent<ConnectingPart>() == null)));
             foreach (var m in others.OrderBy(Rank).ThenBy(m => m.transform.position.y)) {
                 if (done.Contains(m)) continue;
                 var system = systems[m];
-                var together = system == null ? new List<MotorDrive> { m } : others.Where(o => system.RotorOf(o) != null).ToList();
+                // Motors in one train, and motors whose trains move the same parts (the two sides of one lift), share keys.
+                var together = others.Where(o => !done.Contains(o) && (o == m || (system != null && system.RotorOf(o) != null)
+                                                                       || (movedBy[m].Count > 0 && movedBy[m].Overlaps(movedBy[o])))).ToList();
                 if (!together.Contains(m)) together.Add(m);
+                if (together.Any(o => system == null || system.RotorOf(o) == null))
+                    CadLog.Line("motors " + string.Join(", ", together.Select(Label)) + " move the same parts: one key pair");
                 var keys = pair < Pairs.Length ? Pairs[pair] : (Key.None, Key.None);
                 pair++;
                 var first = system?.MotorRatio(m) ?? 1f;
@@ -168,7 +176,9 @@ namespace Protobot.CadImport {
                 var flip = hold && Lowers(system, m);
                 foreach (var o in together) {
                     done.Add(o);
-                    var rev = (system != null && Mathf.Sign(system.MotorRatio(o)) != Mathf.Sign(first)) ^ flip;
+                    var rev = system != null && system.RotorOf(o) != null
+                        ? (Mathf.Sign(system.MotorRatio(o)) != Mathf.Sign(first)) ^ flip
+                        : hold && systems[o] != null && Lowers(systems[o], o);   // another train moving the same parts: its own way up
                     plan.mechanisms.Add((o, keys.Item1, keys.Item2, rev, hold, what));
                 }
             }
@@ -196,7 +206,29 @@ namespace Protobot.CadImport {
             var (best, bestArm) = Swing(system);
             if (best == null || !system.ratio.TryGetValue(best, out var ratio)) return false;
             var spin = best.axis.normalized * (ratio / motorRatio) * Sense;
-            return Vector3.Cross(spin, bestArm).y < 0f;
+            var down = Vector3.Cross(spin, bestArm).y < 0f;
+            // V2 (build 140): a lift whose motor rides on a moving stage (an imported DR4B with its motor on the middle
+            // stage): the shaft's bar carries the base standing on the floor, so the bar swinging up about its bearings
+            // brings the stage down (U lowered that lift). What stands on the floor stays put: the stage moves instead.
+            var carries = CarriesGround(best, system);
+            CadLog.Line("first key of " + motor.name + " at " + motor.transform.position.ToString("F2") + ": shaft at " + best.start.ToString("F2") + " axis " + best.axis.normalized.ToString("F2") + ", ratio " + ratio.ToString("F3") + " / motor " + motorRatio.ToString("F3") + ", arm " + bestArm.ToString("F2") + ", down " + down + ", carries the floor " + carries + ", motor fwd " + motor.transform.forward.ToString("F2") + " up " + motor.transform.up.ToString("F2"));
+            return carries ? !down : down;
+        }
+
+        // V2 (build 140): whether what the shaft moves (not what it turns in) is all the robot stands on: it reaches the
+        // lowest parts and nothing else does (an arm whose claw rests on the floor beside the wheels doesn't count).
+        private static bool CarriesGround(Rotor rotor, DriveSystem system) {
+            var all = new List<GameObject>();
+            var lowest = float.MaxValue;
+            foreach (var o in Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None))
+                if (o != null && o.gameObject.activeInHierarchy && !o.gameObject.IsDeleted() && o.GetComponent<ConnectingPart>() == null) {
+                    all.Add(o.gameObject);
+                    lowest = Mathf.Min(lowest, Box(o.gameObject).min.y);
+                }
+            if (lowest == float.MaxValue) return false;
+            bool OnFloor(GameObject p) => p != null && Box(p).min.y < lowest + 0.25f;
+            var moving = new HashSet<GameObject>(Moving(rotor, system));
+            return moving.Any(OnFloor) && !all.Any(p => !moving.Contains(p) && OnFloor(p));
         }
 
         /// <summary>The shaft in the train that swings the most up and down (what it carries, farthest out from a level
@@ -209,7 +241,7 @@ namespace Protobot.CadImport {
                 if (Mathf.Abs(rotor.axis.normalized.y) > 0.7f) continue;   // turning about an upright axle lifts nothing
                 var sum = Vector3.zero;
                 var weight = 0f;
-                foreach (var part in rotor.parts) {
+                foreach (var part in Moving(rotor, system)) {
                     if (part == null || part.GetComponent<MotorDrive>() != null) continue;
                     var box = Box(part);
                     var w = Mathf.Max(0.001f, box.size.x * box.size.y * box.size.z);
@@ -228,6 +260,74 @@ namespace Protobot.CadImport {
                 }
             }
             return (best, bestArm);
+        }
+
+        // V2 (build 139): parts held together as modelled (CadHold: a CAD import with no screws joins an arm to its gear
+        // that way), for what a train really moves; GearTrain follows screws only.
+        private static Dictionary<GameObject, List<GameObject>> heldGraph = new();
+
+        private static void BuildHeld() {
+            heldGraph = new Dictionary<GameObject, List<GameObject>>();
+            void Add(GameObject a, GameObject b) {
+                if (!heldGraph.TryGetValue(a, out var list)) heldGraph[a] = list = new List<GameObject>();
+                list.Add(b);
+            }
+            foreach (var (a, b) in CadHold.HeldPairs()) {
+                Add(a, b);
+                Add(b, a);
+            }
+            // V2 (build 139): pivots without screws (a four-bar's corners as modelled) join moving parts too, but never the frame
+            pinGraph = new Dictionary<GameObject, List<GameObject>>();
+            void Pin(GameObject a, GameObject b) {
+                if (!pinGraph.TryGetValue(a, out var la)) pinGraph[a] = la = new List<GameObject>();
+                if (!pinGraph.TryGetValue(b, out var lb)) pinGraph[b] = lb = new List<GameObject>();
+                la.Add(b);
+                lb.Add(a);
+            }
+            foreach (var (a, b, _, _) in CadHold.Pins()) Pin(a, b);
+            foreach (var (a, b, pivot) in GuessedLinks) {
+                if (a == null || b == null) continue;
+                if (pivot) Pin(a, b);
+                else {
+                    Add(a, b);
+                    Add(b, a);
+                }
+            }
+        }
+
+        private static Dictionary<GameObject, List<GameObject>> pinGraph = new();
+
+        /// <summary>V2 (build 139): what the guessed screws join (pivot = a joint screw), set by the import: its screws
+        /// connect their holes only some frames later, after the motor setup has looked.</summary>
+        public static readonly List<(GameObject a, GameObject b, bool pivot)> GuessedLinks = new();
+
+        /// <summary>What turns with a shaft: its parts and what's held to them as modelled, never the parts its train's
+        /// shafts turn in (the frame) or a motor.</summary>
+        private static List<GameObject> Moving(Rotor rotor, DriveSystem system) {
+            var stop = new HashSet<GameObject>(system.rotors.SelectMany(r => r.bearings.Select(b => b.part)).Where(p => p != null));
+            var seen = new HashSet<GameObject>(rotor.parts.Where(p => p != null));
+            // V2 (build 139): the frame is the bearing parts and what's held to them (never entered, so two arms on one
+            // tower stay apart); moving parts are reached through holds and pins (a four-bar joins both sides of a lift)
+            var turning = new HashSet<GameObject>(system.rotors.SelectMany(r => r.parts).Where(p => p != null));
+            var frameQueue = new Queue<GameObject>(stop);
+            while (frameQueue.Count > 0) {
+                var at = frameQueue.Dequeue();
+                if (!heldGraph.TryGetValue(at, out var next)) continue;
+                foreach (var n in next)
+                    if (n != null && !turning.Contains(n) && stop.Add(n)) frameQueue.Enqueue(n);
+            }
+            var queue = new Queue<GameObject>(seen);
+            while (queue.Count > 0) {
+                var at = queue.Dequeue();
+                for (var g = 0; g < 2; g++) {
+                    if (!(g == 0 ? heldGraph : pinGraph).TryGetValue(at, out var next)) continue;
+                    foreach (var n in next) {
+                        if (n == null || stop.Contains(n) || n.GetComponent<MotorDrive>() != null || !seen.Add(n)) continue;
+                        queue.Enqueue(n);
+                    }
+                }
+            }
+            return seen.ToList();
         }
 
         // Which way a motor's positive command turns it about its forward axis (+1 right-handed); checked on the

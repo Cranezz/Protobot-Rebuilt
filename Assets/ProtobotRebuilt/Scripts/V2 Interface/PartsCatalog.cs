@@ -144,6 +144,15 @@ namespace Protobot.Interface {
             Protobot.Motion.RoboSourceSpacers.All.Where(filter).Select(k => Leaf(s, k.name, "RSSP", k.key, null,
                 "RoboSource " + k.name + ": " + k.material + ", " + Inch.Format(k.od) + " across, for #8 screws and VEX shafts."));
 
+        // V2 (build 140): the fasteners made in code (Motion/Fasteners) of one kind.
+        private static IEnumerable<CatalogNode> Fastener(string s, string family) =>
+            Protobot.Motion.Fasteners.All.Where(k => k.family == family).Select(k => Leaf(s, k.name, "FSTN", k.key, null,
+                k.shape == Protobot.Motion.Fasteners.Shape.FlatHead ? "#8-32 flat head screw, " + Inch.Format(k.length) + " long overall (82° head, 3/32\" hex): sits flush in a countersunk hole."
+                : k.shape == Protobot.Motion.Fasteners.Shape.NylonScrew ? "#8-32 nylon pan head screw, " + Inch.Format(k.length) + " under the head: light, and it doesn't conduct."
+                : k.key == "TNL" ? "#8-32 thin nylock nut (5/16\" hex): a nylock that takes less room."
+                : k.key == "NYN" ? "#8-32 nylon nut (11/32\" hex): light; holds little."
+                : "#8-32 aluminum nut (11/32\" hex): about a third of a steel nut's weight."));
+
         private static void Add(CatalogNode node) {
             if (node != null) nodes.Add(node);
         }
@@ -177,11 +186,17 @@ namespace Protobot.Interface {
         // adapters (they go in by themselves), the 25-hole segmented angle).
         private static void Hardware() {
             const string s = "Hardware";
-            Add(Group(s, "Screws", "SCRW", Each(s, "SCRW", o => Pretty(o) + " screw")));
-            Add(Group(s, "Shoulder screws", "VXHARDWARE", Vex(s, "VXHARDWARE", o => Contains(o, "Shoulder"))));
+            // V2 (build 140, issue #12): screws by head, each kind its lengths (the Sizes panel's Kind row switches kind
+            // and keeps the length): VEX's button head, flat head and nylon screws (Motion/Fasteners), shoulder screws.
+            Add(Group(s, "Screws", "SCRW",
+                Group(s, "Button head", "SCRW", Each(s, "SCRW", o => Pretty(o) + " screw")),
+                Group(s, "Flat head", "FSTN", Fastener(s, "Flat head")),
+                Group(s, "Nylon", "FSTN", Fastener(s, "Nylon")),
+                Group(s, "Shoulder", "VXHARDWARE", Vex(s, "VXHARDWARE", o => Contains(o, "Shoulder")))));
             // V2: the original's "Low Profile" nut is VEX's low profile nylock (1/4" hex); "Low Profile Nylock" was a
             // wrong 11/32" copy (kept only so builds that used it still open).
-            Add(Group(s, "Nuts", "NUT", Each(s, "NUT", o => o == "Low Profile" ? "Low profile nylock nut (1/4\" hex)" : o + " nut", o => o != "Low Profile Nylock")));
+            Add(Group(s, "Nuts", "NUT", Each(s, "NUT", o => o == "Low Profile" ? "Low profile nylock nut (1/4\" hex)" : o + " nut", o => o != "Low Profile Nylock")
+                .Concat(Fastener(s, "Nuts"))));   // V2 (build 140): thin nylock, nylon and aluminum nuts
             Add(Group(s, "Standoffs", "SNDF", Each(s, "SNDF", o => Pretty(o) + " standoff")));
             // V2: couplers and the rubber link (threaded studs) in one family; a lone leaf showed under a bare heading.
             Add(Group(s, "Couplers & rubber link", "VXHARDWARE",
@@ -194,7 +209,9 @@ namespace Protobot.Interface {
                     .Concat(Vex(s, "VXSPACERS", o => Contains(o, "3/8\" OD") && Contains(o, "Nylon") && Contains(o, "7/8\"", "1.00\""), o => o.Replace(" (3/8\" OD)", "")))),
                 // V2: no black/white copies of a spacer: any part can be painted any color.
                 Group(s, "Nylon (5/16\" OD)", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "5/16\" OD") && !o.Contains("Black") && !o.Contains("White"), o => o.Replace(" (5/16\" OD)", ""))),
-                Group(s, "Nylon (1/2\" OD)", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "1/2\" OD") && Contains(o, "Nylon") && !o.Contains("Black") && !o.Contains("White"), o => o.Replace(" (1/2\" OD)", ""))),
+                // V2 (build 140): VEX's 1/2" OD spacers only come as black and white copies: the black ones are the kind
+                // (named without the color; paint them any color), so the Kind row has a 1/2" OD to switch to.
+                Group(s, "Nylon (1/2\" OD)", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "1/2\" OD") && Contains(o, "Nylon") && !o.Contains("White"), o => o.Replace(" (1/2\" OD)", "").Replace("Black ", "").Replace(" Black", ""))),
                 Group(s, "High strength", "SPCR", Sizes(s, "SPCR", "High Strength", o => Pretty(o) + " HS spacer")),
                 // V2: RoboSource's 1/4" OD black spacers (Motion/RoboSourceSpacers); its washers are with the washers.
                 Group(s, "Black (1/4\" OD)", "RSSP", RoboSource(s, k => k.key.StartsWith("B"))),

@@ -7,6 +7,7 @@ play
 step "clear"; touch ../../Temp/closedialogs.txt; u cs/_dialogs.cs >/dev/null; rm -f ../../Temp/closedialogs.txt; u cs/_clearall.cs
 step "import"; bash cadwin.sh "$1" | tail -4 || exit 1
 [ -n "$GUESS" ] && { echo "click Joining" > ../../Temp/cad.txt; u cs/t_cad.cs | cut -c1-120; }
+for i in $(seq 1 ${UP:-0}); do echo "click Up" > ../../Temp/cad.txt; u cs/t_cad.cs | cut -c1-120; done   # UP=N clicks Up axis N times (Z > Y > X: a Z-up model read from Inventor (Y) needs 2)
 step "add"; echo "click Add" > ../../Temp/cad.txt
 timeout 300 python -I umcp.py cs cs/t_cad.cs | cut -c1-200
 python -I -c "import time; time.sleep(6)"
