@@ -61,9 +61,37 @@ module.exports = async ({ params, context, logger }) => {
   }
   await data.setProtectedItem(projectId, playerId, { key: "stats", value: stats });
 
+  // V2 (Phase C): 15 Gears a run (the first 10 a day)
+  let gears = null;
+  try { gears = await earnGears(data, projectId, playerId, 15, "skills"); }
+  catch (e) { logger.warning("Gears: " + e.message); }
   const entry = posted && posted.data ? posted.data : {};
-  return { accepted: true, best: programming ? stats.programmingBest : stats.skillsBest, rank: entry.rank, stats };
+  return { accepted: true, best: programming ? stats.programmingBest : stats.skillsBest, rank: entry.rank, stats, gears };
 };
+
+// V2 (Phase C): Gears for playing, into the player's protected "locker" (Locker.js spends them). Per day (UTC): at most
+// EARN_CAP from matches and skills runs (stops farming in private rooms), the first match of the day gives FIRST_BONUS.
+const EARN_CAP = 500, FIRST_BONUS = 50;
+async function earnGears(data, projectId, playerId, amount, kind) {
+  const blank = { gears: 0, owned: [], day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
+  let locker = blank;
+  try {
+    const got = await data.getProtectedItems(projectId, playerId, ["locker"]);
+    const found = got.data.results.find((r) => r.key === "locker");
+    locker = Object.assign(blank, found ? found.value : {});
+  } catch (e) { locker = blank; }
+  if (!Array.isArray(locker.owned)) locker.owned = [];
+  const today = new Date().toISOString().slice(0, 10);
+  if (locker.day !== today) { locker.day = today; locker.earnedToday = 0; locker.skillsToday = 0; }
+  let give = amount;
+  if (kind === "match" && locker.firstMatchDay !== today) { locker.firstMatchDay = today; give += FIRST_BONUS; }
+  if (kind === "skills") { locker.skillsToday += 1; if (locker.skillsToday > 10) give = 0; }
+  give = Math.max(0, Math.min(give, EARN_CAP - locker.earnedToday));
+  locker.earnedToday += give;
+  locker.gears = Math.max(0, Math.round(Number(locker.gears) || 0)) + give;
+  await data.setProtectedItem(projectId, playerId, { key: "locker", value: locker });
+  return { earned: give, gears: locker.gears };
+}
 
 async function readStats(data, projectId, playerId) {
   const blank = { matches: 0, wins: 0, losses: 0, ties: 0, points: 0, skillsRuns: 0, skillsBest: 0, programmingRuns: 0, programmingBest: 0, lastMatch: 0 };

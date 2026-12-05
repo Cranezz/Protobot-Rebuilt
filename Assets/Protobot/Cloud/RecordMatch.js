@@ -3,6 +3,7 @@
 // V2 (build 107): with the match's id (from the host's plan) and the player's alliance ("red" = "1"), the result is also
 // kept as private custom data "matches" ("m<match>_<player>": { match, player, at, red, mine, theirs }) for the
 // ratings DiscordStats.js works out (each player writes their own item: no two write the same one).
+// V2 (Phase C): and Gears (earnGears).
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 
 module.exports = async ({ params, context, logger }) => {
@@ -33,9 +34,37 @@ module.exports = async ({ params, context, logger }) => {
       });
     } catch (e) { logger.warning("Match record: " + e.message); }
   }
+  // V2 (Phase C): Gears: 25 for playing, 25 more for a win (10 for a tie)
+  let gears = null;
+  try { gears = await earnGears(data, projectId, playerId, 25 + (mine > theirs ? 25 : mine === theirs ? 10 : 0), "match"); }
+  catch (e) { logger.warning("Gears: " + e.message); }
   logger.info("Match recorded", { "player": playerId, "mine": mine, "theirs": theirs });
-  return { recorded: true, stats };
+  return { recorded: true, stats, gears };
 };
+
+// V2 (Phase C): Gears for playing, into the player's protected "locker" (Locker.js spends them). Per day (UTC): at most
+// EARN_CAP from matches and skills runs (stops farming in private rooms), the first match of the day gives FIRST_BONUS.
+const EARN_CAP = 500, FIRST_BONUS = 50;
+async function earnGears(data, projectId, playerId, amount, kind) {
+  const blank = { gears: 0, owned: [], day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
+  let locker = blank;
+  try {
+    const got = await data.getProtectedItems(projectId, playerId, ["locker"]);
+    const found = got.data.results.find((r) => r.key === "locker");
+    locker = Object.assign(blank, found ? found.value : {});
+  } catch (e) { locker = blank; }
+  if (!Array.isArray(locker.owned)) locker.owned = [];
+  const today = new Date().toISOString().slice(0, 10);
+  if (locker.day !== today) { locker.day = today; locker.earnedToday = 0; locker.skillsToday = 0; }
+  let give = amount;
+  if (kind === "match" && locker.firstMatchDay !== today) { locker.firstMatchDay = today; give += FIRST_BONUS; }
+  if (kind === "skills") { locker.skillsToday += 1; if (locker.skillsToday > 10) give = 0; }
+  give = Math.max(0, Math.min(give, EARN_CAP - locker.earnedToday));
+  locker.earnedToday += give;
+  locker.gears = Math.max(0, Math.round(Number(locker.gears) || 0)) + give;
+  await data.setProtectedItem(projectId, playerId, { key: "locker", value: locker });
+  return { earned: give, gears: locker.gears };
+}
 
 async function readStats(data, projectId, playerId) {
   const blank = { matches: 0, wins: 0, losses: 0, ties: 0, points: 0, skillsRuns: 0, skillsBest: 0, lastMatch: 0 };

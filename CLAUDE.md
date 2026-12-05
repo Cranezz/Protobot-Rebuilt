@@ -2165,6 +2165,27 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   out the program (`StoreReplay` clears `build.code` on the copy it uploads; the local one keeps it; `cs/_privcode.cs`).
   Not done: Field view mode.
 
+- Build 145 (Phases C/D of `Docs/Arena plan.md`, NOT released): Gears, cases, Locker. Cloud Code `Locker.js` (action "get"
+  -> {gears, owned, cases}; "open" box=gear|hat -> rolls the rarity by `ODDS` 60/25/10/4/1 then an item of it, a duplicate
+  gives `DUPLICATE` 15/30/60/120/250 back) and `earnGears` in `RecordMatch.js`/`SubmitSkillsRun.js` (match 25, win +25,
+  tie +10, first match of the day +50, skills 15 for the first 10 a day, 500 a day; result `gears: {earned, gears}`), all in
+  the protected item "locker" {gears, owned, day, earnedToday, skillsToday, firstMatchDay, opened} (DeleteMyData's
+  deleteProtectedItems removes it). `Online/Cosmetics.cs`: Kind Hat/Aura/Trail/Glow, Rarity, `All` (30 items, the same ids
+  as Locker.js: `cs/_lockercheck.cs` compares ids, rarities, odds, refunds, case prices), `Cases`, Owned/Gears (cached in
+  PlayerPrefs `V2.Cosmetics.Owned`/`Gears`), `Loadout` (one per kind, per player, PlayerPrefs `V2.Cosmetics.Loadout`, not per
+  build), `Refresh`, `Open`, `Earned`, `GlowFor` (`Shaders/Glow.shader` "Protobot/Glow": additive, across/radial, pulse,
+  rainbow; `Resources/Cosmetics/Glow.mat` by `cs/_glowmat.cs`), `Lit` (URP Lit, metallic capped 0.35: full metal draws
+  black with no reflections; `glow` = emission), `MakeHat` (procedural meshes; child "Spin" turns). `Online/CosmeticRig.cs`
+  (`Show(robot, parts, loadout)`: plain renderers on its own root following the robot's biggest part (sim-aware via
+  `Sandbox.SimPoint`), hat over the top, aura ring, underglow disc, TrailRenderer flat on the floor; the `Driver` shows the
+  local loadout on the local robot in games and Simulate, not replays). Online: `RobotPacket.cosmetics`, `LoadRobots` shows
+  each other player's. `Online/LockerPage.cs` (OnlineScreen partial, nav "Locker"): Gears chip, preview (RobotPicture
+  turntable, rig `PreviewRig` -50), wearing rows, tabs Cases (odds, Open -> `Reveal` strip of 44 tiles eased 5 s onto the
+  server's roll, Wear it / Open another / Done) and one per kind (owned bright, unowned dimmed). Earned Gears: Announce
+  after a match, appended to the skills message. Tests `Tools/AgentTesting/lock.sh` (`cs/_locker.cs`: page / tab / open /
+  wear / state / shot / closedialogs / close), `cs/_trailinfo.cs`, `cs/_simgo.cs` (start/stop Simulate), `t_gamectl.cs`
+  sticks. Not tested: two copies seeing each other's cosmetics, Gears from a real match.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

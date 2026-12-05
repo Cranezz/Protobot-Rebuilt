@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Protobot Rebuilt V2 ("Protobot") is a free, open-source robot building program made by a volunteer developer (GitHub user Cranezz). This policy says what Protobot keeps, what it sends, who sees it and how to have it deleted. Effective 22 November 2026 (updated: usage time; 28 November 2026: the Discord stats boards, see "Stats and leaderboard").
+Protobot Rebuilt V2 ("Protobot") is a free, open-source robot building program made by a volunteer developer (GitHub user Cranezz). This policy says what Protobot keeps, what it sends, who sees it and how to have it deleted. Effective 22 November 2026 (updated: usage time; 28 November 2026: the Discord stats boards, see "Stats and leaderboard"; 5 December 2026: Gears and the Locker).
 
 # The short version
 
@@ -30,6 +30,7 @@ If the Discord app is running on your computer, Protobot tells it what you're do
 - **Stats and leaderboard:** matches won, lost and tied, points and skills scores. The leaderboard shows your name, score and robot name to everyone. Each online match's result is kept with which alliance you were on, to work out ratings. If you have an account, your match stats and rating (wins, losses, ties, win rate, rating and the points you add to your alliance) are shown with your name on the stats boards in the Protobot Discord server; switch it off on your Profile page. Guests aren't shown, and your usage time never is.
 - **Usage time (after you agree to these terms):** while Protobot is open and being used, once a minute it sends how many seconds were spent on each part of the app (the home menu, building, simulating, games, multiplayer, robot code, sketching, replays), with your player id, the name you play under and whether it's an account. Unity keeps your total, the time per part and per day (the last 60 days), and when you were first and last online. Only the developer sees it, to learn how Protobot is used and what to improve, and to show the number of players online on the home menu (just a number). It's never shown to other players, sold or used for advertising, and Delete my online data deletes it.
 - **Badges:** badges your account has earned (like Beta tester, for playing 10 minutes during the beta: Protobot counts the time on your computer and the badge is claimed with an account). Other players see them beside your name in the server list and lobbies.
+- **Gears and the Locker:** the Gears you've earned by playing, the cosmetics you own and how many you earned today (to apply the daily limit). Only Protobot's server code changes them. What your robot wears is kept on your computer and sent to the other players in a match so they see it. Gears can't be bought, traded or cashed out.
 - **Shared replays:** your best skills run on the leaderboard, so others can watch it. It holds your robot and its program. Players under 13 don't share replays.
 - **Voice chat (13 and older):** in online matches you can talk to your alliance partner through Unity's Vivox service. Voice is sent live and isn't recorded or kept by Protobot. You can switch it off. Players under 13 don't hear voice chat and aren't heard; a crossed-out speaker by their name tells their teammates.
 
@@ -55,7 +56,7 @@ They can still play matches, keep stats and appear on the skills leaderboard und
 
 # Deleting your data
 
-- **In Protobot:** the Profile page (click your name at the bottom left of the home menu, or Multiplayer > Profile): Delete my online data deletes your player or account, your stats, match results, badges, usage time, birth month and year, shared replays and leaderboard scores (the scores disappear at once and are removed for good by the developer within 30 days).
+- **In Protobot:** the Profile page (click your name at the bottom left of the home menu, or Multiplayer > Profile): Delete my online data deletes your player or account, your stats, match results, badges, Gears and cosmetics, usage time, birth month and year, shared replays and leaderboard scores (the scores disappear at once and are removed for good by the developer within 30 days).
 - **On your computer:** uninstall Protobot and delete its data folder (Help > Open bug log folder opens its Logs folder; delete the folder above it).
 - **Anything else** (a report you sent): ask the developer (below).
 

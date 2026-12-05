@@ -1,0 +1,295 @@
+using System.Collections.Generic;
+using System.Linq;
+using Protobot.Game;
+using Protobot.Motion;
+using UnityEngine;
+
+namespace Protobot.Online {
+    /// <summary>
+    /// V2 (Phase C): a robot's cosmetics (Cosmetics): a hat floating over its top, an aura ring round it on the floor, light
+    /// under it and a trail behind it. Nothing is a part: plain renderers, no colliders, under their own root (not the
+    /// build). The robot is followed through one of its parts (the biggest): `Sandbox.SimPoint` while it's simulated, its
+    /// transform otherwise. The robot's own cosmetics are shown in games and Simulate (`Driver`); an online match shows
+    /// every robot's (`OnlineMatch.LoadRobots` -> Show).
+    /// </summary>
+    public class CosmeticRig : MonoBehaviour {
+        private static readonly Dictionary<int, CosmeticRig> rigs = new();
+        public static IReadOnlyDictionary<int, CosmeticRig> Rigs => rigs;
+
+        private GameObject anchor;
+        private Vector3 anchorStart;
+        private Quaternion anchorStartRot;
+        private Vector3 topLocal, centerLocal, bottomLocal;
+        private Vector2 footprint;
+        private Transform hat, aura, aura2, glow, trail;
+        private Transform spin;
+        private bool spinsOnZ;
+        public string loadout;
+        public int partCount;
+
+        /// <summary>Shows a loadout on a robot (its parts as built); replaces what that robot had.</summary>
+        public static CosmeticRig Show(int robot, IEnumerable<GameObject> parts, string loadout) {
+            Clear(robot);
+            var list = parts.Where(p => p != null).ToList();
+            var items = Cosmetics.Parse(loadout).ToList();
+            if (list.Count == 0 || items.Count == 0) return null;
+            var rig = new GameObject("Cosmetics " + robot).AddComponent<CosmeticRig>();
+            rig.loadout = loadout;
+            rig.partCount = list.Count;
+            if (!rig.Measure(list)) {
+                Destroy(rig.gameObject);
+                return null;
+            }
+            foreach (var item in items) rig.Make(item);
+            rigs[robot] = rig;
+            rig.LateUpdate();
+            return rig;
+        }
+
+        public static void Clear(int robot) {
+            if (rigs.TryGetValue(robot, out var rig) && rig != null) Destroy(rig.gameObject);
+            rigs.Remove(robot);
+        }
+
+        public static void ClearAll() {
+            foreach (var rig in rigs.Values) if (rig != null) Destroy(rig.gameObject);
+            rigs.Clear();
+        }
+
+        // The robot's box (from its meshes: a part's renderer may be off while it's simulated), kept in the frame of its
+        // biggest part.
+        private bool Measure(List<GameObject> parts) {
+            var any = false;
+            var box = new Bounds();
+            float biggest = -1f;
+            foreach (var part in parts)
+                foreach (var f in part.GetComponentsInChildren<MeshFilter>(true)) {
+                    if (f.sharedMesh == null || f.GetComponent<MeshRenderer>() == null) continue;
+                    if (f.gameObject.layer == 11 || f.gameObject.layer == 2) continue;   // holes, axis lines
+                    var b = f.sharedMesh.bounds;
+                    var m = f.transform.localToWorldMatrix;
+                    var partBox = new Bounds(m.MultiplyPoint3x4(b.center), Vector3.zero);
+                    for (var c = 0; c < 8; c++)
+                        partBox.Encapsulate(m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1))));
+                    if (!any) { box = partBox; any = true; }
+                    else box.Encapsulate(partBox);
+                    var volume = partBox.size.x * partBox.size.y * partBox.size.z;
+                    if (volume > biggest) {
+                        biggest = volume;
+                        anchor = part;
+                    }
+                }
+            if (!any || anchor == null) return false;
+            anchorStart = anchor.transform.position;
+            anchorStartRot = anchor.transform.rotation;
+            var inverse = Quaternion.Inverse(anchorStartRot);
+            topLocal = inverse * (new Vector3(box.center.x, box.max.y, box.center.z) - anchorStart);
+            centerLocal = inverse * (box.center - anchorStart);
+            bottomLocal = inverse * (new Vector3(box.center.x, box.min.y, box.center.z) - anchorStart);
+            footprint = new Vector2(box.size.x, box.size.z);
+            return true;
+        }
+
+        private float Radius => Mathf.Max(footprint.x, footprint.y) * 0.5f * 1.2f + 1.5f;
+
+        private void Make(Cosmetics.Item item) {
+            switch (item.kind) {
+                case Cosmetics.Kind.Hat: {
+                    hat = Cosmetics.MakeHat(item).transform;
+                    hat.SetParent(transform, false);
+                    // about a third of the robot's width, 3" to 7" across
+                    var scale = Mathf.Clamp(Mathf.Min(footprint.x, footprint.y) * 0.3f, 3f, 7f) / 4f;
+                    hat.localScale = Vector3.one * scale;
+                    spin = hat.Find("Spin");
+                    spinsOnZ = item.id == "hat.gear";
+                    break;
+                }
+                case Cosmetics.Kind.Aura: {
+                    var mesh = Ring(1f, 0.08f, 64);
+                    aura = Flat("Aura", mesh, Cosmetics.GlowFor(item, 2.5f, 0, 1.4f));
+                    if (item.id == "aura.twin") aura2 = Flat("Aura 2", mesh, Cosmetics.GlowFor(item, 3.5f, 0, 1.4f));
+                    break;
+                }
+                case Cosmetics.Kind.Glow:
+                    glow = Flat("Underglow", Disc(48, 6), Cosmetics.GlowFor(item, 1.2f, 1, 0.9f));
+                    break;
+                case Cosmetics.Kind.Trail: {
+                    var go = new GameObject("Trail");
+                    go.transform.SetParent(transform, false);
+                    var t = go.AddComponent<TrailRenderer>();
+                    var comet = item.id == "trail.comet";
+                    t.time = comet ? 1.6f : 0.9f;
+                    t.minVertexDistance = 0.5f;
+                    t.widthMultiplier = Mathf.Clamp(Mathf.Min(footprint.x, footprint.y) * (comet ? 0.9f : 0.55f), 4f, 16f);
+                    t.alignment = LineAlignment.TransformZ;   // flat on the floor (its z points up)
+                    t.textureMode = LineTextureMode.Stretch;
+                    t.sharedMaterial = Cosmetics.GlowFor(item, 0f, 0, comet ? 1.8f : 1.2f);
+                    t.colorGradient = new Gradient {
+                        colorKeys = new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                        alphaKeys = new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) },
+                    };
+                    t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    t.receiveShadows = false;
+                    trail = go.transform;
+                    break;
+                }
+            }
+        }
+
+        private Transform Flat(string name, Mesh mesh, Material material) {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return go.transform;
+        }
+
+        private void LateUpdate() {
+            if (anchor == null) {
+                Destroy(gameObject);
+                return;
+            }
+            Vector3 position;
+            Quaternion rotation;
+            if (Sandbox.Simulated(anchor)) {
+                position = Sandbox.SimPoint(anchor, anchorStart);
+                var forward = Sandbox.SimDirection(anchor, anchorStartRot * Vector3.forward);
+                var up = Sandbox.SimDirection(anchor, anchorStartRot * Vector3.up);
+                rotation = Quaternion.LookRotation(forward, up);
+            }
+            else {
+                position = anchor.transform.position;
+                rotation = anchor.transform.rotation;
+            }
+            var turn = rotation * Quaternion.Inverse(anchorStartRot);   // how the robot turned since it was measured
+            var start = anchorStartRot;
+            Vector3 At(Vector3 local) => position + turn * (start * local);
+            var heading = turn * Vector3.forward;
+            heading.y = 0f;
+            var yaw = heading.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(heading) : Quaternion.identity;
+            var floor = At(bottomLocal).y + 0.12f;
+            var middle = At(centerLocal);
+            var t = Time.time;
+
+            if (hat != null) {
+                hat.SetPositionAndRotation(At(topLocal) + Vector3.up * (2.2f + Mathf.Sin(t * 2f) * 0.5f), yaw * Quaternion.AngleAxis(t * 20f, Vector3.up));
+                // the gear turns about its axle (z), propeller blades about the stalk (y)
+                if (spin != null) spin.localRotation = spinsOnZ ? Quaternion.AngleAxis(t * 90f, Vector3.forward) : Quaternion.AngleAxis(t * 720f, Vector3.up);
+            }
+            if (aura != null) {
+                var r = Radius * (1f + Mathf.Sin(t * 2.5f) * 0.04f);
+                aura.SetPositionAndRotation(new Vector3(middle.x, floor, middle.z), yaw * Quaternion.AngleAxis(t * 30f, Vector3.up));
+                aura.localScale = new Vector3(r, 1f, r);
+                if (aura2 != null) {
+                    aura2.SetPositionAndRotation(new Vector3(middle.x, floor + 0.02f, middle.z), yaw * Quaternion.AngleAxis(-t * 45f, Vector3.up));
+                    var r2 = Radius * 0.82f * (1f + Mathf.Sin(t * 3.5f + 1f) * 0.05f);
+                    aura2.localScale = new Vector3(r2, 1f, r2);
+                }
+            }
+            if (glow != null) {
+                glow.SetPositionAndRotation(new Vector3(middle.x, floor - 0.05f, middle.z), yaw);
+                glow.localScale = new Vector3(footprint.x * 0.75f + 3f, 1f, footprint.y * 0.75f + 3f);
+            }
+            if (trail != null) trail.SetPositionAndRotation(new Vector3(middle.x, floor + 0.05f, middle.z), Quaternion.LookRotation(Vector3.up, heading.sqrMagnitude > 1e-6f ? heading : Vector3.forward));
+        }
+
+        // A flat ring round +y (radius 1, `width` wide): u round it, v across it.
+        private static Mesh ring;
+        private static Mesh Ring(float radius, float width, int sides) {
+            if (ring != null) return ring;
+            var v = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var t = new List<int>();
+            for (var i = 0; i <= sides; i++) {
+                var a = i * Mathf.PI * 2f / sides;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                v.Add(d * (radius - width));
+                v.Add(d * (radius + width));
+                uv.Add(new Vector2(i / (float)sides, 0f));
+                uv.Add(new Vector2(i / (float)sides, 1f));
+            }
+            for (var i = 0; i < sides; i++) {
+                var b = i * 2;
+                t.AddRange(new[] { b, b + 1, b + 2, b + 2, b + 1, b + 3 });
+            }
+            ring = new Mesh { name = "Aura ring" };
+            ring.SetVertices(v);
+            ring.SetUVs(0, uv);
+            ring.SetTriangles(t, 0);
+            ring.RecalculateBounds();
+            return ring;
+        }
+
+        // A flat disc of radius 0.5 (scaled to the footprint): v from the middle (0) to the edge (1).
+        private static Mesh disc;
+        private static Mesh Disc(int sides, int rings) {
+            if (disc != null) return disc;
+            var v = new List<Vector3> { Vector3.zero };
+            var uv = new List<Vector2> { Vector2.zero };
+            var t = new List<int>();
+            for (var k = 1; k <= rings; k++)
+                for (var i = 0; i < sides; i++) {
+                    var a = i * Mathf.PI * 2f / sides;
+                    var r = k / (float)rings;
+                    v.Add(new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r * 0.5f);
+                    uv.Add(new Vector2(i / (float)sides, r));
+                }
+            int At(int k, int i) => k == 0 ? 0 : 1 + (k - 1) * sides + (i % sides);
+            for (var i = 0; i < sides; i++) t.AddRange(new[] { 0, At(1, i + 1), At(1, i) });
+            for (var k = 1; k < rings; k++)
+                for (var i = 0; i < sides; i++)
+                    t.AddRange(new[] { At(k, i), At(k, i + 1), At(k + 1, i), At(k + 1, i), At(k, i + 1), At(k + 1, i + 1) });
+            disc = new Mesh { name = "Underglow" };
+            disc.SetVertices(v);
+            disc.SetUVs(0, uv);
+            disc.SetTriangles(t, 0);
+            disc.RecalculateBounds();
+            return disc;
+        }
+
+        // ------------------------------------------------------------------ the player's own robot
+
+        /// <summary>Shows the player's loadout on their robot in games and Simulate, and clears every rig outside them.</summary>
+        private class Driver : MonoBehaviour {
+            private float next;
+            private string shown;
+
+            [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+            private static void Install() {
+                var go = new GameObject("Cosmetics Driver") { hideFlags = HideFlags.HideInHierarchy };
+                DontDestroyOnLoad(go);
+                go.AddComponent<Driver>();
+            }
+
+            private void Update() {
+                if (Time.unscaledTime < next) return;
+                next = Time.unscaledTime + 0.5f;
+                var wanted = (SkillsGame.Active || Sandbox.Running) && !ReplayViewer.Active;
+                if (!wanted) {
+                    foreach (var robot in rigs.Keys.Where(k => k != OnlineScreen.PreviewRig).ToList()) Clear(robot);   // (not the Locker's)
+                    shown = null;
+                    return;
+                }
+                var me = Sandbox.RobotOf != null ? Sandbox.LocalRobot : 0;
+                var parts = Mine(me).ToList();
+                var loadout = Cosmetics.Loadout;
+                rigs.TryGetValue(me, out var rig);
+                var key = loadout + "|" + parts.Count;
+                if (rig != null && shown == key) return;
+                shown = key;
+                if (string.IsNullOrEmpty(loadout)) {
+                    Clear(me);
+                    return;
+                }
+                Show(me, parts, loadout);
+            }
+
+            private static IEnumerable<GameObject> Mine(int me) =>
+                PartsManager.FindLoadedObjects().Where(p => p != null && p.activeInHierarchy && !p.IsDeleted() && !(p.TryGetComponent<SavedObject>(out var so) && so.id != null && SkillsGame.IsGameElement(so.id))
+                                                           && (!p.TryGetComponent<NetPart>(out var tag) || tag.robot == me));
+        }
+    }
+}

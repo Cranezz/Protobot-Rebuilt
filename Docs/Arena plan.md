@@ -125,6 +125,14 @@ cheating can still be checked by the developer.
 
 ## 5. Phase C: credits, shop, locker
 
+**Done in build 145** (not released), with Phase D's cases (the owner chose: cases are the only way to get cosmetics
+for now; the currency is **Gears**, earned only, never bought; every age earns and opens cases; a shop later).
+Gears: 25 a match, 25 more for a win (10 for a tie), 50 for the first match of the day, 15 a skills run (the first 10
+a day), at most 500 a day; written by `RecordMatch.js` / `SubmitSkillsRun.js` into the protected "locker" item.
+30 items: hats (procedural models), auras, trails, underglows (`Online/Cosmetics.cs`, `Shaders/Glow.shader`). What a
+robot wears is per player (not per build: `V2.Cosmetics.Loadout`) and goes in the `RobotPacket`. Not done: glow on
+the structure, plastic finishes, name plates, the shop, events' Gears, the private-room farming cap.
+
 - **Currency** ("Bolts" is VSim's; ours needs its own name), earned only by playing:
   - online match played, more for a win
   - skills run posted
@@ -148,6 +156,9 @@ cheating can still be checked by the developer.
   the currency.
 
 ## 6. Phase D: Drops (case opening)
+
+**Done in build 145** (not released): a Gear case (100, every item) and a Hat case (150), odds 60/25/10/4/1 on the
+case, duplicates give 15/30/60/120/250 back, rolled by Cloud Code `Locker.js`, the strip plays what it rolled.
 
 Crates in five rarities with the odds shown on the crate (needed for trust, and required in some countries). A
 duplicate turns into currency. The roll happens in Cloud Code (never in the app), and the opening animation plays

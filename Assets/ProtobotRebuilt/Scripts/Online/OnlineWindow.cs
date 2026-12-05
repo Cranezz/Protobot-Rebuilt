@@ -143,7 +143,7 @@ namespace Protobot.Online {
 
     /// <summary>The screen itself (see OnlineWindow).</summary>
     public partial class OnlineScreen : MonoBehaviour {   // V2 (build 88): partial, the events pages are in EventPages.cs
-        public enum Page { Servers, Leaderboard, Host, Lobby, Account, Events, EventHost, Event }
+        public enum Page { Servers, Leaderboard, Host, Lobby, Account, Events, EventHost, Event, Locker }   // V2 (Phase C): Locker
 
         private Page page;
         private RectTransform root, nav, card, content;
@@ -293,6 +293,7 @@ namespace Protobot.Online {
         }
 
         private void OnDestroy() {
+            StopPreview();   // V2 (Phase C)
             Online.Events.Changed -= EventsChanged;   // V2 (build 88)
             if (EventsRunner.Watching == shownEvent) EventsRunner.Watching = null;
             Accounts.Changed -= ShowName;
@@ -337,7 +338,7 @@ namespace Protobot.Online {
             LiveUpdate();   // V2 (build 88)
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && Dialog.OpenCount == 0 && !Popup.IsOpen && !InputEvents.TextInput.IsTyping) {
                 if (page == Page.EventHost || page == Page.Event) Show(Page.Events);   // V2 (build 88)
-                else if (page == Page.Host || page == Page.Leaderboard || page == Page.Account || page == Page.Events) Show(Page.Servers);
+                else if (page == Page.Host || page == Page.Leaderboard || page == Page.Account || page == Page.Events || page == Page.Locker) Show(Page.Servers);
                 else if (page == Page.Servers) BackToMenu();
             }
         }
@@ -347,6 +348,7 @@ namespace Protobot.Online {
                 dirty = false;
                 Rebuild();
             }
+            if (page == Page.Locker) LockerFrame();   // V2 (Phase C): the robot turning on its stand
         }
 
         /// <summary>V2: Report and Vote kick for another player (the lobby's rows and the match's Players window).</summary>
@@ -438,6 +440,7 @@ namespace Protobot.Online {
 
         private void Rebuild() {
             live.Clear();   // V2 (build 88): the events pages' countdowns
+            StopPreview();  // V2 (Phase C): the Locker's robot (made again when the page is shown)
             EventsRunner.Watching = page == Page.Event ? shownEvent : null;
             for (var i = nav.childCount - 1; i >= 0; i--) Destroy(nav.GetChild(i).gameObject);
             for (var i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
@@ -464,6 +467,7 @@ namespace Protobot.Online {
                 stats = null;
                 Show(Page.Account);
             });
+            NavButton("Locker", page == Page.Locker, () => Show(Page.Locker));   // V2 (Phase C): Gears, cases, cosmetics (LockerPage.cs)
             // V2 (build 142): Host a match is the rooms page's Create room now.
             var gap = Ui.Rect("Gap", nav);
             gap.Size(-1, 26f);
@@ -474,6 +478,7 @@ namespace Protobot.Online {
             else if (page == Page.Events) EventsPage();      // V2 (build 88)
             else if (page == Page.EventHost) EventHostPage();
             else if (page == Page.Event) EventPage();
+            else if (page == Page.Locker) LockerPage();
             else Rooms();
         }
 

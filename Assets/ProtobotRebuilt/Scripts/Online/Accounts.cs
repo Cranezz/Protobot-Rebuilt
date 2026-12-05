@@ -225,8 +225,11 @@ namespace Protobot.Online {
             try {
                 var args = new Dictionary<string, object> { { "mine", mine }, { "theirs", theirs }, { "red", red ? "1" : "0" } };
                 if (!string.IsNullOrEmpty(OnlineMatch.MatchId)) args["match"] = OnlineMatch.MatchId;
-                await CloudCodeService.Instance.CallEndpointAsync("RecordMatch", args);
+                var json = await CloudCodeService.Instance.CallEndpointAsync("RecordMatch", args);
                 Builds.ActionLog.Write("online", "match recorded " + mine + " to " + theirs);
+                // V2 (Phase C): the Gears the match paid
+                var result = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JObject>(json);
+                Cosmetics.Earned(result?["gears"] as Newtonsoft.Json.Linq.JObject, true);
             }
             catch (Exception e) { Debug.LogWarning("[Online] match result: " + e.Message); }
         }
@@ -258,7 +261,11 @@ namespace Protobot.Online {
                 var accepted = result.TryGetValue("accepted", out var a) && a is bool ok && ok;
                 Builds.ActionLog.Write("online", (programming ? "programming " : "") + "skills run " + score + (accepted ? " posted" : " refused: " + (result.TryGetValue("reason", out var r) ? r : "")));
                 if (!accepted) return "The run wasn't posted to the leaderboard: " + (result.TryGetValue("reason", out var why) ? why : "it didn't pass the checks");
-                return result.TryGetValue("rank", out var rank) && rank != null ? "Posted to the " + (programming ? "programming " : "") + "skills leaderboard: #" + (Convert.ToInt32(rank) + 1) : null;
+                // V2 (Phase C): the Gears it paid go with the message
+                var earned = result.TryGetValue("gears", out var g) ? Cosmetics.Earned(g as Newtonsoft.Json.Linq.JObject, false) : 0;
+                var gears = earned > 0 ? "+" + earned + " Gears" : null;
+                var posted = result.TryGetValue("rank", out var rank) && rank != null ? "Posted to the " + (programming ? "programming " : "") + "skills leaderboard: #" + (Convert.ToInt32(rank) + 1) : null;
+                return posted != null && gears != null ? posted + " · " + gears : posted ?? gears;
             }
             catch (Exception e) {
                 Debug.LogWarning("[Online] skills run: " + e.Message);

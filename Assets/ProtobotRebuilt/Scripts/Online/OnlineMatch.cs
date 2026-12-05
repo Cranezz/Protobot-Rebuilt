@@ -49,6 +49,7 @@ namespace Protobot.Online {
         public float cx, cz, floor, depth, width, height, x, y, heading;
         public bool preload;
         public int preloadSpot;
+        public string cosmetics;   // V2 (Phase C): the player's loadout (Cosmetics), drawn on their robot for everyone
     }
 
     /// <summary>
@@ -414,6 +415,7 @@ namespace Protobot.Online {
                 front = game.FrontName, cx = game.robotCenter.x, cz = game.robotCenter.z, floor = game.robotFloor,
                 depth = game.depth, width = game.width, height = game.height, x = game.x, y = game.y, heading = game.heading,
                 preload = preload, preloadSpot = (int)game.preloadSpot,
+                cosmetics = Cosmetics.Loadout,   // V2 (Phase C)
             };
         }
 
@@ -457,6 +459,10 @@ namespace Protobot.Online {
                         remoteParts.Add(made);
                     }
             }
+            // V2 (Phase C): the other players' cosmetics on their robots.
+            foreach (var p in packets.Values)
+                if (p.robot != me && !string.IsNullOrEmpty(p.cosmetics))
+                    CosmeticRig.Show(p.robot, remoteParts.Where(r => r != null && r.TryGetComponent<NetPart>(out var t) && t.robot == p.robot), p.cosmetics);
             // Screws find their holes in the physics steps.
             Debug.Log("[Match] loaded " + remoteParts.Count + " parts of the other robots");
             for (var i = 0; i < 10; i++) yield return new WaitForFixedUpdate();
