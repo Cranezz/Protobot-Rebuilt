@@ -1154,7 +1154,7 @@ namespace Protobot.Interface {
             var top = Layout.TopBarBottom + 14f;
             if (!collapsed) {
                 panel.offsetMax = new Vector2(-14f, -top);
-                panel.offsetMin = new Vector2(-14f - PanelWidth, 14f);
+                panel.offsetMin = new Vector2(-14f - PanelWidth, 14f + PartProperties.BottomInset);   // V2 (build 147): above the part's properties
             }
             tab.anchoredPosition = new Vector2(-6f, 0f);
             if (cameraOptions != null) {

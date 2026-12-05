@@ -23,10 +23,14 @@ namespace Protobot.SelectionSystem {
 
             for (int i = 0; i < connectedObjs.Count; i++) {
                 GameObject connectedObj = connectedObjs[i];
+                // V2 (build 147): the part clicked gets the strong blue (color 0); what it's grouped with the lighter one.
+                if (connectedObj == obj) continue;
 
                 connectedObj.EnableOutline(1);
                 outlinedObjs.Add(connectedObj);
             }
+            obj.EnableOutline(0);
+            outlinedObjs.Add(obj);
         }
 
         public void ClearDisplay() {

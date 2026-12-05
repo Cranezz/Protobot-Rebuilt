@@ -2202,6 +2202,16 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   home menu covers the Multiplayer screen in screenshots), `cs/_lockercheck.cs` (ids, odds per case), `cs/_cosmats.cs`.
   Preview video and stills: C:/Dev/ProtobotRebuiltV2/Video/out ("Shop and case opening (build 146).mp4").
 
+- Build 147 (the owner's asks, NOT released; first step of skins/charms/crates): selecting a part outlines it in the strong
+  blue (OutlineSettings color 0) and what it's grouped with in the lighter blue (color 1) (`GroupOutlineSelectionResponse`;
+  the scene's Primary Selection Manager had no outline of its own for the part). `V2 Interface/PartProperties` (self-made,
+  bottom right while one part is selected in the Transform tool, not while placing/simulating/in a game/history): name,
+  kind, weight, size, its areas (materials, same ones merged: where colors and skins will go), and its actions =
+  `PartMenu.OptionsFor(saved, point)` (the right-click menu's list, shared); × hides it until another part is selected;
+  `PartProperties.BottomInset` pushes the parts panel's bottom up. The Paint (color) tool is off the rail (its old key lands
+  on Transform): the owner wants colors to come from cases (plain colors in bulk, patterns = the finishes) and applied in
+  the properties panel per area; not built yet. Test `cs/_selpart.cs` (Temp/selpart.txt: id prefix or "none").
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

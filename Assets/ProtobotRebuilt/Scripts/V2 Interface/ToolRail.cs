@@ -86,6 +86,7 @@ namespace Protobot.Interface {
             var group = -1;
             foreach (var def in Tools) {
                 if (def.name == "Select") continue;   // V2: the cursor tool is gone: right-click a part for its menu
+                if (def.name == "Paint") continue;    // V2 (build 147): colors and skins are in the part's properties panel
                 var sidebarButton = oldSidebar != null ? oldSidebar.Find(def.sidebar) : null;
                 if (sidebarButton == null)
                     continue;
@@ -181,6 +182,8 @@ namespace Protobot.Interface {
             // The app starts in the Transform tool (and comes back to it when no tool is on). V2: the Select tool
             // (cursor) was removed: its key or anything that switches to it lands on Transform.
             var selectOn = oldSidebar != null && oldSidebar.Find("Select Tool") is Transform selectButton && selectButton.GetComponent<Toggle>() is Toggle selectToggle && selectToggle.isOn;
+            // V2 (build 147): the color tool is gone too (its old key lands on Transform).
+            if (oldSidebar != null && oldSidebar.Find("Color Tool") is Transform colorButton && colorButton.GetComponent<Toggle>() is Toggle colorToggle && colorToggle.isOn) selectOn = true;
             if ((active == null || selectOn) && Time.frameCount > 2 && tools.Any(t => t.name == "Transform")) {
                 Select("Transform");
                 return;

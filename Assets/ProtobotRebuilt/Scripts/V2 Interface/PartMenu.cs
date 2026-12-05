@@ -49,6 +49,19 @@ namespace Protobot.Interface {
                 Tools.PaintTool.EditColorsOf(SelectAs.Resolve(hit.collider.gameObject) ?? saved.gameObject, hit.collider.GetComponent<Renderer>());
                 return;
             }
+            var options = OptionsFor(saved, hit.point);
+            if (options.Count == 0) return;
+
+            if (anchor == null) anchor = Ui.Rect("Part Menu Anchor", Interface.Root);
+            anchor.anchorMin = anchor.anchorMax = Vector2.zero;
+            anchor.pivot = new Vector2(0f, 1f);
+            anchor.sizeDelta = new Vector2(200f, 0f);
+            anchor.anchoredPosition = Layout.FromScreen(pressedAt);
+            Popup.Open(anchor, options.ConvertAll(o => o.label).ToArray(), -1, i => options[i].action());
+        }
+
+        /// <summary>V2 (build 147): what can be done to a part: the right-click menu and the properties panel's buttons.</summary>
+        public static System.Collections.Generic.List<(string label, System.Action action)> OptionsFor(SavedObject saved, Vector3 point) {
             var options = new System.Collections.Generic.List<(string label, System.Action action)>();
             var custom = CustomOf(saved.gameObject);
             if (custom != null)
@@ -76,7 +89,7 @@ namespace Protobot.Interface {
                 var from = saved.gameObject;
                 options.Add(("Run string from here", () => Motion.StringTool.BeginFrom(from)));
             }
-            var port = Motion.TubeTool.PortNear(saved.gameObject, hit.point);
+            var port = Motion.TubeTool.PortNear(saved.gameObject, point);
             if (port != null)
                 options.Add(("Run tubing from here", () => Motion.TubeTool.Begin(port)));
             // V2: a license plate's team number.
@@ -118,14 +131,7 @@ namespace Protobot.Interface {
                                                         : ("Ground (fix in place)", () => Motion.Linkage.SetGrounded(part, true)));
             options.Add(("Mirror…", () => Tools.MirrorTool.OpenFor(part)));   // V2: was in the Select tool
             options.Add(("Save group…", () => Builds.SavedGroups.SaveDialog(part)));   // V2: a sub-assembly to place again
-            if (options.Count == 0) return;
-
-            if (anchor == null) anchor = Ui.Rect("Part Menu Anchor", Interface.Root);
-            anchor.anchorMin = anchor.anchorMax = Vector2.zero;
-            anchor.pivot = new Vector2(0f, 1f);
-            anchor.sizeDelta = new Vector2(200f, 0f);
-            anchor.anchoredPosition = Layout.FromScreen(pressedAt);
-            Popup.Open(anchor, options.ConvertAll(o => o.label).ToArray(), -1, i => options[i].action());
+            return options;
         }
     }
 }
