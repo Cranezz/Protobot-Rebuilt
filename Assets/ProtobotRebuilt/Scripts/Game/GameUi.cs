@@ -265,11 +265,26 @@ namespace Protobot.Game {
                         b.Size(-1, 30f);
                     }
                 }
+                var highStakes = game.field != null && game.field.HighStakes;   // V2 (build 141): High Stakes starts on its Starting Line
+                if (!highStakes) {
                 StartMap.Make(column, game, 326f);
                 var mapHint = Ui.Text(column, "Map hint", game.mode == SkillsGame.Mode.Match && !game.online
                         ? "Click your Quadrant, then along its wall"
                         : "Click along the wall to move the robot there", Theme.FontSmall - 1f, Theme.TextFaint, null, TextAlignmentOptions.Center);
                 mapHint.Size(-1, 18f);
+                }
+                else {
+                    var wip = Ui.Image(column, "Work in progress", new Color(0.98f, 0.73f, 0.23f, 0.92f), 6f);   // V2 (build 141)
+                    wip.raycastTarget = false;
+                    wip.Size(-1, 26f);
+                    var wipText = Ui.Text(wip.transform, "Text", "Work in progress: High Stakes is still being finished",
+                        Theme.FontSmall - 1f, new Color(0.12f, 0.1f, 0.05f, 1f), Theme.Medium, TextAlignmentOptions.Center);
+                    wipText.rectTransform.Fill(8, 0, 8, 0);
+                    wipText.raycastTarget = false;
+                    var lineNote =Ui.Text(column, "Line note", "Your robot must touch or cross your Alliance's Starting Line (the white tape). Drag it along the line; the rows below move it.", Theme.FontSmall - 1f, Theme.TextFaint);
+                    lineNote.textWrappingMode = TextWrappingModes.Normal;
+                    lineNote.Size(-1, 50f);
+                }
 
                 // V2 (Beta 2): where along the wall, to 1/8" (the map, dragging the robot, or these), and which way it faces.
                 Dialog.Heading(column, "Position");
@@ -289,6 +304,7 @@ namespace Protobot.Game {
                 var (nearGap, farGap) = game.CornerGaps();
                 var gapText = Ui.Text(column, "Gaps", "From the middle  ·  corners " + Inch.Format(Mathf.Round(nearGap * 8f) / 8f) + " / " + Inch.Format(Mathf.Round(farGap * 8f) / 8f), Theme.FontSmall - 1f, Theme.TextFaint);
                 gapText.Size(-1, 18f);
+                if (highStakes) NumberRow(column, "From the wall", () => game.FromWall, v => { game.PushUndo(); game.SetFromWall(v); }, "\"");   // V2 (build 141)
 
                 var faceRow = Row(column, "Facing", 32f);
                 foreach (var (label, turn) in new[] { ("Straight", 0f), ("45° left", -45f), ("45° right", 45f), ("Backwards", 180f) }) {
@@ -311,7 +327,7 @@ namespace Protobot.Game {
 
                 // The preload: placed for you against the robot's front; Move it to put it anywhere touching the robot.
                 Dialog.Heading(column, "Preload");
-                ToolOptions.Switch(column, game.preload ? Cap(SkillsGame.LoadName(game.PreloadColors)) : "No preload", game.preload, on => game.SetPreload(on));
+                ToolOptions.Switch(column, game.preload ? Cap(game.PreloadName) : "No preload", game.preload, on => game.SetPreload(on));
                 if (game.preload) {
                     var preRow = Row(column, "Preload", 32f);
                     var placing = game.setupTools != null && game.setupTools.mode == SetupTools.Mode.Preload;
@@ -463,7 +479,7 @@ namespace Protobot.Game {
                     }
 
                     // The checklist.
-                    Dialog.Heading(column, game.SkillsRun ? "Legal start (SG1, RSC2)" : "Legal start (SG1, SG5)");
+                    Dialog.Heading(column, highStakes ? "Legal start (SG1, SG2, SG5)" : game.SkillsRun ? "Legal start (SG1, RSC2)" : "Legal start (SG1, SG5)");
                     foreach (var (rule, ok) in game.Checks()) {
                         var check = Row(column, "Check", 22f);
                         var dot = Ui.Image(check, "Dot", ok ? Theme.Success : Theme.Danger);
@@ -720,6 +736,7 @@ namespace Protobot.Game {
 
                 // Match Loads.
                 var loads = Ui.Panel(transform, "Match Loads", Theme.Panel, 12f).rectTransform;
+                if (game.field != null && game.field.HighStakes) loads.gameObject.SetActive(false);   // V2 (build 141): High Stakes has none
                 loads.Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(14f, 14f), new Vector2(300f, 118f + 38f * game.matchLoads.Count));
                 var column = Ui.Rect("Column", loads).Fill(14, 12, 14, 12);
                 Ui.Column(column, 6f);
@@ -774,7 +791,9 @@ namespace Protobot.Game {
                 if (scoreText == null) return;
                 var s = game.score;
                 scoreText.text = s.match ? $"<color=#E5484D>{s.red}</color><size=55%> – </size><color=#3E8CF0>{s.blue}</color>" : s.total.ToString();   // V2: a match: both Alliances
-                details.text = s.details.Count > 0 ? string.Join("\n", s.details) : (game.state == SkillsGame.State.Countdown ? "Get ready…" : "Stack pins on goals: red halves in red Quadrants, blue in blue, yellow where your Toggle is set");
+                details.text = s.details.Count > 0 ? string.Join("\n", s.details) : (game.state == SkillsGame.State.Countdown ? "Get ready…" : game.field != null && game.field.HighStakes
+                    ? "Score Rings on stakes (Top Ring 3), put Mobile Goals in corners, climb the Ladder"   // V2 (build 141)
+                    : "Stack pins on goals: red halves in red Quadrants, blue in blue, yellow where your Toggle is set");
                 foreach (var (kind, text) in loadLabels) {
                     game.matchLoads.TryGetValue(kind, out var left);
                     text.text = $"{char.ToUpper(SkillsGame.LoadName(kind)[0])}{SkillsGame.LoadName(kind).Substring(1)}  ({left} left)";
@@ -787,9 +806,10 @@ namespace Protobot.Game {
             private void Update() {
                 if (game == null || clock == null) return;
                 // V2 (build 88): the Loader's key, while the run is on (not while typing).
-                if (game.state == SkillsGame.State.Running && !InputEvents.TextInput.IsTyping && Tools.Keybinds.Pressed("RaiseLoader")) game.ToggleLoader();
+                var highStakes = game.field != null && game.field.HighStakes;   // V2 (build 141): no Loaders
+                if (!highStakes && game.state == SkillsGame.State.Running && !InputEvents.TextInput.IsTyping && Tools.Keybinds.Pressed("RaiseLoader")) game.ToggleLoader();
                 // V2 (Beta 2): looking toward one of your Loaders (on screen, near the middle) in driver control: its key, by it
-                if (game.state == SkillsGame.State.Running && !game.InAutonomous && game.field != null && Camera.main != null) {
+                if (!highStakes && game.state == SkillsGame.State.Running && !game.InAutonomous && game.field != null && Camera.main != null) {
                     var key = Tools.Keybinds.Label("RaiseLoader");
                     for (var i = 0; i < 2 && key != ""; i++) {
                         var world = game.field.LoaderDrop(i, game.Red);
@@ -842,7 +862,7 @@ namespace Protobot.Game {
                 var t = Ui.Text(body, "Line", line, Theme.FontBody, Theme.Text);
                 t.Size(-1, 24f);
             }
-            var placed = Ui.Text(body, "Placed", $"{game.score.placedPins} pins and {game.score.placedCups} cups placed", Theme.FontSmall, Theme.TextFaint);
+            var placed = Ui.Text(body, "Placed", (game.field != null && game.field.HighStakes ? $"{game.score.scoredRedBlueHalves} red Rings scored, {game.score.placedCups} Mobile Goals in corners" : $"{game.score.placedPins} pins and {game.score.placedCups} cups placed"), Theme.FontSmall, Theme.TextFaint);
             placed.Size(-1, 22f);
 
             // Closing it (Esc, ×) goes back to setup.

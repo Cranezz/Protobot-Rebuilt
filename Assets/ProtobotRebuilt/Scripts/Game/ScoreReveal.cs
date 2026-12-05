@@ -15,6 +15,7 @@ namespace Protobot.Game {
         public string kind;         // "Red/blue pin halves", "Yellow pin halves", "Robot in the Midfield"
         public string where;        // "Left Quadrant goal", "Midfield Goal", "Midfield"
         public Pin pin;
+        public Component piece;     // V2 (build 141): another game's piece (a High Stakes Ring), lit like a pin
     }
 
     /// <summary>V2: the end of a run, like a game's score screen: the camera circles the field, each thing that scored
@@ -193,8 +194,9 @@ namespace Protobot.Game {
             f.label = label.rectTransform;
             f.label.anchorMin = f.label.anchorMax = new Vector2(0.5f, 0.5f);
             f.label.sizeDelta = new Vector2(120f, 40f);
-            if (f.item.pin != null)
-                foreach (var r in f.item.pin.GetComponentsInChildren<Renderer>()) {
+            Component lit = f.item.pin != null ? f.item.pin : f.item.piece;   // V2 (build 141)
+            if (lit != null)
+                foreach (var r in lit.GetComponentsInChildren<Renderer>()) {
                     OutlineFeature.SetOutline(r, true, Glow);
                     outlined.Add(r);
                 }
@@ -295,7 +297,7 @@ namespace Protobot.Game {
                 fade.delay = delay;
                 delay += 0.12f;
             }
-            var placed = Ui.Text(breakdown, "Placed", $"{s.placedPins} pins and {s.placedCups} cups placed", Theme.FontSmall, new Color(1f, 1f, 1f, 0.45f), null, TextAlignmentOptions.Center);
+            var placed = Ui.Text(breakdown, "Placed", (game.field != null && game.field.HighStakes ? $"{s.scoredRedBlueHalves} red Rings scored, {s.placedCups} Mobile Goals in corners" : $"{s.placedPins} pins and {s.placedCups} cups placed"), Theme.FontSmall, new Color(1f, 1f, 1f, 0.45f), null, TextAlignmentOptions.Center);
             placed.Size(-1, 24f);
             placed.gameObject.AddComponent<FadeIn>().delay = delay;
             var best = Ui.Text(breakdown, "Best", newBest ? "New best for this robot!" : $"Best for this robot: {game.best}", Theme.FontBody,

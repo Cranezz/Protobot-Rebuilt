@@ -17,7 +17,7 @@ namespace Protobot.Game {
     // when a run starts (copies of their meshes, the originals hidden). Collision shapes come from the light model.
     // Quadrants: the X of tape lines splits the field into four triangles; red: Left (by the red Alliance Station) and
     // Bottom, blue: Right and Top. The Midfield is the 34.05" diamond in the middle.
-    public class GameField : MonoBehaviour {
+    public partial class GameField : MonoBehaviour {   // V2 (build 141): partial (GameField.HighStakes.cs)
         public const float Half = 70.2f;                   // inner perimeter, ±70.2" (140.4" square)
         public const float MidfieldHalfDiagonal = 24.08f;  // 34.05" sides, turned 45°
         public const float LoadZoneDepth = 12.5f;          // red/blue tape L round each Loader: 11.44" + tape
@@ -72,13 +72,21 @@ namespace Protobot.Game {
             field.definition = definition;
             // The model's +X is the red side and its -Z the far side: turned half round, its space is the field frame.
             var prefab = light || definition.field == null ? definition.fieldLight : definition.field;
+            // V2 (build 141): High Stakes' model has red at +Z and the audience at +X: turned a quarter the other way.
+            var turn = Quaternion.Euler(0f, definition.HighStakes ? -90f : 180f, 0f);
             field.display = Instantiate(prefab, root.transform).transform;
-            field.display.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
+            field.display.SetLocalPositionAndRotation(Vector3.zero, turn);
             if (prefab == definition.fieldLight) field.collision = field.display;
             else {
                 field.collision = Instantiate(definition.fieldLight, root.transform).transform;
-                field.collision.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
+                field.collision.SetLocalPositionAndRotation(Vector3.zero, turn);
                 field.collision.gameObject.SetActive(false);   // only its meshes and places are used
+            }
+            if (definition.HighStakes) {
+                field.ReadHighStakes();
+                field.MakeHighStakesColliders();
+                field.LayOutHighStakes(skills);
+                return field;
             }
             field.Read();
             field.DressLoaders();   // V2 (build 88): clear tubes with red/blue collars
@@ -422,6 +430,7 @@ namespace Protobot.Game {
         /// <summary>V2: where the pins and cups on the field are before a run (field frame) and how far they reach
         /// round their middle (a start that overlaps one is moved off it).</summary>
         public List<(Vector2 at, float reach)> PieceSpots() {
+            if (HighStakes) return HighStakesSpots();   // V2 (build 141)
             var spots = new List<(Vector2, float)>();
             foreach (var t in display.GetComponentsInChildren<Transform>(false)) {
                 if (!t.name.StartsWith("276-9250-80x") && !t.name.StartsWith("276-9250-81x")) continue;
@@ -436,6 +445,10 @@ namespace Protobot.Game {
 
         /// <summary>V2: hides the pins, cups and toggle bars on the field (a replay draws its own), until ShowOriginals.</summary>
         public void HidePieces() {
+            if (HighStakes) {   // V2 (build 141)
+                HideHighStakesPieces();
+                return;
+            }
             foreach (var t in display.GetComponentsInChildren<Transform>(false)) {
                 var piece = t.name.StartsWith("276-9250-80x") || t.name.StartsWith("276-9250-81x");
                 foreach (var r in piece ? t.GetComponentsInChildren<MeshRenderer>(false) : t.name.StartsWith("276-9250-023") ? t.GetComponents<MeshRenderer>() : new MeshRenderer[0]) {

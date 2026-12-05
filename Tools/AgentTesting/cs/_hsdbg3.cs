@@ -1,0 +1,1 @@
+var g = Protobot.Game.SkillsGame.Current; return "rings " + g.Rings.Count + " nonnull " + System.Linq.Enumerable.Count(g.Rings, r => r != null) + " goals " + System.Linq.Enumerable.Count(g.MobileGoals, x => x != null) + " sandbox " + Protobot.Motion.Sandbox.Running + " climb " + g.ClimbLevel();

@@ -238,6 +238,15 @@ namespace Protobot.Interface {
                 choices = new[] { "Off", "On" },
                 get = () => GetBool("Invert Zoom") ? 1 : 0, set = i => SetSetting("Invert Zoom", i == 1),
             });
+            // V2 (build 141, issue #15)
+            Section("Track pad");
+            AddRow(new Option {
+                title = "Track pad gestures",
+                description = "For laptops: two fingers on the track pad turn the view, Shift + two fingers slide it, and a pinch (or Ctrl + two fingers; Cmd on a Mac) zooms. Auto: on once the track pad is used sideways, and a mouse wheel still zooms. On: every scroll is a track pad gesture. Off: two fingers zoom, like a mouse wheel." +
+                    (MousePivotCameraInput.TrackPadSeen ? " A track pad has been seen on this computer." : ""),
+                choices = new[] { "Auto", "Off", "On" },
+                get = () => (int)MousePivotCameraInput.TrackPad, set = i => MousePivotCameraInput.TrackPad = (MousePivotCameraInput.TrackPadMode)i,
+            });
         }
 
         private void BuildPartsList() {

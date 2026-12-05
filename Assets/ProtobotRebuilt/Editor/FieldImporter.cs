@@ -36,6 +36,8 @@ namespace Protobot.EditorTools {
             ("Clear", new Color(0.72f, 0.76f, 0.80f, 0.25f), 0.25f, 0f),
             ("AprilTag", new Color(0.2f, 0.2f, 0.2f), 0.1f, 0f),
             ("Gray", new Color(0.25f, 0.25f, 0.26f), 0.2f, 0f),
+            // V2 (build 141): High Stakes' volt (yellow-green) plastic: mobile goals, the ladder's top, the High Stake
+            ("Volt", new Color(0.40f, 0.46f, 0.02f), 0.25f, 0f),
         };
 
         /// <summary>The field's material assets, made or brought up to the palette.</summary>

@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 519bd1e8b3e32db4a96c2b56bdef2a71, type: 3}
+  m_Name: High Stakes 2024-25
+  m_EditorClassIdentifier: Assembly-CSharp::Protobot.Game.GameDefinition
+  title: High Stakes
+  season: 2024-25
+  program: V5RC
+  field: {fileID: 2468026615559794832, guid: 6542524243193c34782cd0cdfb274181, type: 3}
+  fieldLight: {fileID: 7733606441747602119, guid: 6d490faf0362d1b49891d37caeb66966, type: 3}
+  skillsSeconds: 60
+  order: 1

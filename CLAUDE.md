@@ -2093,6 +2093,36 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     remembered as on turned it on again before the build: run `cs/_ribfix.cs` (setting and remembered value off, keep
     the build number) after the last Play, then build.
 
+- Build 141 (issues #15, #11):
+  - Track pad (#15, `MousePivotCameraInput.TrackPadScroll`): two fingers orbit, Shift pans, pinch (Ctrl+scroll on
+    Windows, Cmd on a Mac) zooms; Settings > Preferences > Camera > Track pad gestures Auto/Off/On (PlayerPrefs
+    `V2.Camera.TrackPad`; Auto = smooth fractional scroll deltas). Tests `cs/_trackpad.cs`, `_tpdebug.cs` (simulated
+    input only; untested on real hardware).
+  - High Stakes (V5RC 2024-25, #11): VEX's field CAD in `C:\Dev\PartSources\Field CAD\High Stakes 2024-25`, through the
+    same pipeline (`glb_to_fbx.py` rules for 276-8868, palette "Volt") into `Assets/Protobot/Field/High Stakes/`;
+    `Resources/Games/High Stakes 2024-25.asset` (`GameDefinitionBuilder.Make(title, season, folder, order)`;
+    `GameDefinition.order`, `HighStakes`, `Current` = the first non-High-Stakes game: online matches, events and the
+    leaderboard stay Override; `SkillsGame.Post` skips High Stakes). The model is turned -90° (Override 180°): field
+    frame as Override's (+X blue, +Y away from the audience), red wall stake at (-69.2, 0), High Stake at (0, -23.7).
+    `GameField.HighStakes.cs` (GameField is partial): reads rings (276-8868-001_Red/_Blue; the two of each outside the
+    field are the preload stock), mobile goals (276-8868-200: base 201, stake 202, hubs 204, cap 205), stakes
+    (302 alliance, 304 neutral, 058 High Stake), ladder (050/060/100); colliders: walls, ladder meshes (`Ladder`), a
+    capsule per stake and a "Ledge" box round the wall stakes at the wall's top (rings rest flat there); Skills layout
+    from coordinate arrays (`SkillsGoals`, `SkillsRed`, `SkillsStacks`, `SkillsBlueCorners`), a match as the model.
+    `HighStakesElements.cs`: `Ring` (16 convex torus segments: hollow, drops over stakes), `MobileGoal`.
+    `SkillsGame.HighStakes.cs`: start = touching/crossing the Starting Line (|X| 57.5 edge, `SnapToLine`, `FromWall`
+    row/arrows), inside the field, clear of rings/goals/stakes, preload a Ring; `ClimbLevel` (robot off the tiles
+    touching a ladder collider; lowest > 18 L2, > 32 L3). `HighStakesScoring.Evaluate`: a ring is on a stake when the
+    stake passes through its hole; capacities mobile 6 / alliance 2 (own color, match) / neutral 6 / high 1; 1 a ring,
+    Top Ring 3, High Stake 6; match: Positive Corner (Y < 0) doubles a goal, Negative zeroes it and takes the same off
+    the alliance; climb 3/6/12 (+2 with the High Stake ring); skills: blue only as a Top Ring once 24 red are scored,
+    goals in corners 5 each. A goal is in a corner with its base on the floor, its top over the wall and its base in
+    the 12" triangle (deepest one per corner). Not done: autonomous bonus/AWP, the climb's no-other-contact rule.
+    Play page: "Game" pills (PlayerPrefs `V2.Play.Game`). Tests `cs/_hs.cs` (Temp/hs.txt: open skills|match|prog
+    [red|blue] / state / run / end / setup / exit / pose / read / rings / ringon RING GOAL / ringwall RING
+    red|blue|near|far|high / goalcorner GOAL X Y), `_hsshot.cs`, `_hsclimb.cs`, `_hsdbg2.cs`; Override regression
+    `_ovopen.cs`/`_ovrun.cs`/`_ovread.cs`.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

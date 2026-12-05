@@ -310,6 +310,10 @@ namespace Protobot.Game {
 
         /// <summary>Back against the red wall in the middle of the red Alliance Station's Quadrant, facing the field.</summary>
         public void DefaultStart() {
+            if (HighStakes) {   // V2 (build 141): on the Starting Line
+                HighStakesDefaultStart();
+                return;
+            }
             // Worked out in the Left Quadrant, then turned round the field's middle into the one used.
             var q = StartQuadrant;
             // Beside the Toggle in the middle of the wall (SG1 must not touch it; the manual's Figure SG-1 shows each robot
@@ -496,6 +500,7 @@ namespace Protobot.Game {
 
         /// <summary>The legal-start rules (SG1, RSC2.1) and whether each holds.</summary>
         public List<(string rule, bool ok)> Checks() {
+            if (HighStakes) return HighStakesChecks();   // V2 (build 141)
             var list = new List<(string, bool)>();
             const float Slack = 0.02f;
             list.Add(($"Fits in 18\" × 18\" × 18\" ({Number(depth)} × {Number(width)} × {Number(height)})", depth <= 18f + Slack && width <= 18f + Slack && height <= 18f + Slack));
@@ -570,7 +575,7 @@ namespace Protobot.Game {
             }
             if (preloadGhost == null && field != null) {
                 ghostColors = PreloadColors;
-                var stock = field.StockPin(PreloadColors);
+                var stock = PreloadStock;   // V2 (build 141): a Ring in High Stakes
                 if (stock != null) {
                     preloadGhost = Instantiate(stock, field.transform).transform;
                     preloadGhost.gameObject.SetActive(true);
@@ -613,6 +618,7 @@ namespace Protobot.Game {
         private (Vector3, Quaternion) seated;
 
         private (Vector3, Quaternion) SpotPose(Vector3 center, Vector3 f, Vector3 side, Quaternion standing) {
+            if (HighStakes) return RingSpot(center, f, side);   // V2 (build 141): a Ring lying flat
             return preloadSpot switch {
                 PreloadSpot.Back => (center - f * (depth / 2f + 1.65f) + Vector3.up * 3.3f, standing),
                 PreloadSpot.Left => (center - side * (width / 2f + 1.65f) + Vector3.up * 3.3f, standing),
@@ -625,7 +631,7 @@ namespace Protobot.Game {
         public void SetPreload(bool on) {
             preload = on;
             PlacePreloadGhost();
-            Interface.Interface.Say(on ? "Preload: a " + LoadName(PreloadColors) + " touching the robot" : "No preload on the robot", true);
+            Interface.Interface.Say(on ? "Preload: a " + PreloadName + " touching the robot" : "No preload on the robot", true);
             Changed?.Invoke();
         }
 
@@ -782,7 +788,8 @@ namespace Protobot.Game {
             if (tool != null) tool.gameObject.SetActive(false);
             if (preloadGhost != null) preloadGhost.gameObject.SetActive(false);
             matchLoads.Clear();
-            if (SkillsRun) {
+            if (HighStakes) { }   // V2 (build 141): no Match Loads
+            else if (SkillsRun) {
                 matchLoads["Red-Neutral"] = 3;   // RSC4: 3 red/yellow and 4 blue/yellow Pins, 7 Cups
                 matchLoads["Blue-Neutral"] = 4;
                 matchLoads["Cup"] = 7;
@@ -799,6 +806,13 @@ namespace Protobot.Game {
             Sandbox.FloorHeight = robotFloor;
             Sandbox.DriveEnabled = false;
             Sandbox.BuildEnvironment = root => {
+                if (HighStakes) {   // V2 (build 141): Rings and Mobile Goals
+                    pins.Clear();
+                    cups.Clear();
+                    toggles.Clear();
+                    MakeHighStakesPieces(root);
+                    return;
+                }
                 (pins, cups, toggles) = field.MakePieces(root);
                 if (preload && !online) {   // (online, the host makes every robot's Preload)
                     var stock = field.StockPin(PreloadColors);
@@ -885,6 +899,8 @@ namespace Protobot.Game {
             pins.Clear();
             cups.Clear();
             toggles.Clear();
+            rings.Clear();   // V2 (build 141)
+            mobileGoals.Clear();
             if (tool != null) tool.gameObject.SetActive(true);
             state = State.Setup;
             PlacePreloadGhost();
@@ -1092,6 +1108,7 @@ namespace Protobot.Game {
         }
 
         private bool Still() {
+            if (HighStakes) return HighStakesStill();   // V2 (build 141)
             foreach (var p in pins) if (p != null && p.body != null && !p.body.IsSleeping() && p.body.linearVelocity.magnitude > 0.5f) return false;
             foreach (var c in cups) if (c != null && c.body != null && !c.body.IsSleeping() && c.body.linearVelocity.magnitude > 0.5f) return false;
             return true;
@@ -1134,6 +1151,7 @@ namespace Protobot.Game {
                     return;
                 }
                 if (!SkillsRun || online || !Legal) return;
+                if (HighStakes) return;   // V2 (build 141): the leaderboards are this season's (Override)
                 // V2: only once the player has answered the online age question and agreed to the terms (Multiplayer).
                 if (!Online.AgeCheck.Ready) return;
                 if (mode == Mode.Programming && !ranCode) return;   // no program: nothing to post
@@ -1149,6 +1167,7 @@ namespace Protobot.Game {
         }
 
         public SkillsScore Evaluate() {
+            if (HighStakes) return EvaluateHighStakes();   // V2 (build 141)
             if (online && onlineMidfield != null) {   // V2: a match: each Alliance's score
                 var (red, blue) = onlineMidfield();
                 return OverrideScoring.Evaluate(field, pins.Where(p => p != null).ToList(), cups.Where(c => c != null).ToList(),
@@ -1224,6 +1243,10 @@ namespace Protobot.Game {
             // The robot only slides along its wall: the arrow that points most along it moves it.
             var along = Vector2.Dot(move, WallTangent);
             if (Mathf.Abs(along) > 0.3f) SlideBy(Mathf.Sign(along) * step);
+            if (HighStakes) {   // V2 (build 141): it needn't touch the wall: the other arrows move it to or from it
+                var across = Vector2.Dot(move, FromLeft(StartQuadrant, Vector2.right));
+                if (Mathf.Abs(across) > 0.3f) SetFromWall(FromWall + Mathf.Sign(across) * step);
+            }
             if (dh != 0f) TurnBy(dh);
         }
 
@@ -1241,6 +1264,11 @@ namespace Protobot.Game {
             var tip = field.ToWorld(c + f * (depth / 2f + 4f), height + 1f);
             Overlay.Line(tail, tip, Theme.Dimension, 3f);
             if (Overlay.ToScreen(tip, out var t2) && Overlay.ToScreen(tail, out var t1)) Overlay.Arrowhead(t2, t1, Theme.Dimension, 16f, 12f);
+            if (HighStakes) {   // V2 (build 141): its Starting Line
+                DrawHighStakesSetup();
+                setupTools?.Update();
+                return;
+            }
             // V2: where the robot may start: its Quadrant (in its Alliance's color, lightly filled), labelled.
             var q = StartQuadrant;
             var zone = Red ? new Color(0.95f, 0.3f, 0.3f, 1f) : new Color(0.3f, 0.58f, 1f, 1f);

@@ -10,20 +10,27 @@ public static class GameDefinitionBuilder {
     public static void Build() {
         if (!AssetDatabase.IsValidFolder(Folder))
             AssetDatabase.CreateFolder("Assets/ProtobotRebuilt/Resources", "Games");
-        var path = Folder + "/Override 2026-27.asset";
+        Make("Override", "2026-27", "Override", 0);
+        // V2 (build 141, issue #11): an earlier season, from VEX's official field CAD
+        Make("High Stakes", "2024-25", "High Stakes", 1);
+        AssetDatabase.SaveAssets();
+    }
+
+    private static void Make(string title, string season, string folder, int order) {
+        var path = $"{Folder}/{title} {season}.asset";
         var definition = AssetDatabase.LoadAssetAtPath<GameDefinition>(path);
         if (definition == null) {
             definition = ScriptableObject.CreateInstance<GameDefinition>();
             AssetDatabase.CreateAsset(definition, path);
         }
-        definition.title = "Override";
-        definition.season = "2026-27";
+        definition.title = title;
+        definition.season = season;
         definition.program = "V5RC";
-        definition.field = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Protobot/Field/Override/Override Field.prefab");
-        definition.fieldLight = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Protobot/Field/Override/Override Field (light).prefab");
+        definition.order = order;
+        definition.field = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Protobot/Field/{folder}/{title} Field.prefab");
+        definition.fieldLight = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Protobot/Field/{folder}/{title} Field (light).prefab");
         definition.skillsSeconds = 60f;
         EditorUtility.SetDirty(definition);
-        AssetDatabase.SaveAssets();
         Debug.Log($"[Game] {definition.Name}: field {(definition.field != null)}, light {(definition.fieldLight != null)} -> {path}");
     }
 }

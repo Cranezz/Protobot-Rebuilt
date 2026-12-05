@@ -1,0 +1,1 @@
+var g = Protobot.Game.SkillsGame.Current; var s = g.Evaluate(); return g.state + " pins " + g.Pins.Count + " cups " + g.Cups.Count + " toggles " + g.Toggles.Count + " score " + s.total + " | " + string.Join("; ", s.details);

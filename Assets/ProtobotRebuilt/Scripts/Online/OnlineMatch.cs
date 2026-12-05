@@ -287,7 +287,7 @@ namespace Protobot.Online {
             var games = GameDefinition.All();
             var settings = Protobot.GraphicsQuality.GraphicsSettingsManager.Current;
             var light = settings != null && settings.preset <= Protobot.GraphicsQuality.GraphicsPreset.Low;
-            SkillsGame.Open(games.Length > 0 ? games[0] : null, light, SkillsGame.Mode.Match);
+            SkillsGame.Open(GameDefinition.Current, light, SkillsGame.Mode.Match);   // V2 (build 141): online plays the current season
             game = SkillsGame.Current;
             if (game == null) {
                 ToHost(Msg.Robot, Pack(JsonUtility.ToJson(new RobotPacket { robot = me, name = seat.name, problem = seat.name + "'s robot couldn't be put on the field." })), true);
@@ -1496,7 +1496,7 @@ namespace Protobot.Online {
             var games = GameDefinition.All();
             var settings = Protobot.GraphicsQuality.GraphicsSettingsManager.Current;
             var light = settings != null && settings.preset <= Protobot.GraphicsQuality.GraphicsPreset.Low;
-            SkillsGame.Open(games.Length > 0 ? games[0] : null, light, SkillsGame.Mode.Match);
+            SkillsGame.Open(GameDefinition.Current, light, SkillsGame.Mode.Match);   // V2 (build 141): online plays the current season
             game = SkillsGame.Current;
             if (game == null || !packets.TryGetValue(me, out var mine)) {
                 Interface.Interface.Say("Couldn't rejoin the match: open the same robot and try again", false);

@@ -91,7 +91,10 @@ namespace Protobot.Game {
                 Close();
         }
 
-        private GameDefinition Game => games[0];
+        // V2 (build 141, issue #11): the season played offline (Skills, Programming Skills, Match practice); online play,
+        // the leaderboards and events stay on the current season.
+        private const string GameKey = "V2.Play.Game";
+        private GameDefinition Game => games.FirstOrDefault(g => g.title == PlayerPrefs.GetString(GameKey, "")) ?? games[0];
 
         private void Measure() {
             var manager = FindAnyObjectByType<Builds.BuildsManager>();
@@ -238,9 +241,18 @@ namespace Protobot.Game {
             var (title, line, time, suffix, mode) = section switch {
                 Section.Programming => ("Programming Skills", "One minute and nobody at the controls: the robot's program does the driving.", "1:00", ".Programming", SkillsGame.Mode.Programming),
                 Section.Match => ("Match Practice", "A match on your own: 15 seconds of autonomous, then 1:45 of driving from your Alliance's side.", "0:15 + 1:45", ".Match", SkillsGame.Mode.Match),
-                _ => ("Driver Skills", "One minute on the skills field. You drive, and your best run counts on the leaderboard.", "1:00", "", SkillsGame.Mode.Skills),
+                _ => ("Driver Skills", Game.HighStakes ? "One minute on the skills field. You drive; your best run is kept on this computer (the leaderboard is this season's game)." : "One minute on the skills field. You drive, and your best run counts on the leaderboard.", "1:00", "", SkillsGame.Mode.Skills),
             };
             PageStyle.Heading(content, title, line);
+            if (Game.HighStakes) {   // V2 (build 141): playable, but still being finished (as the controller screen's banner)
+                var wip = Ui.Image(content, "Work in progress", new Color(0.98f, 0.73f, 0.23f, 0.92f), 8f);
+                wip.raycastTarget = false;
+                wip.Size(-1, 34f);
+                var wipText = Ui.Text(wip.transform, "Text", "Work in progress: High Stakes is still being finished. You can play it, but some rules and scoring may change.",
+                    Theme.FontSmall, new Color(0.12f, 0.1f, 0.05f, 1f), Theme.Medium, TextAlignmentOptions.Center);
+                wipText.rectTransform.Fill(10, 0, 10, 0);
+                wipText.raycastTarget = false;
+            }
 
             // The robot, and what this run is.
             var middle = Ui.Rect("Middle", content);
@@ -263,6 +275,17 @@ namespace Protobot.Game {
             var facts = Ui.Rect("Facts", middle);
             Ui.Column(facts, 6f);
             facts.Size(380f, -1f, 0f);
+            if (games.Length > 1) {   // V2 (build 141): earlier seasons
+                PageStyle.Label(facts, "Game");
+                var index = System.Array.IndexOf(games, Game);
+                PageStyle.Pills(facts, games.Select(g => g.title + " " + g.season).ToArray(), index, i => {
+                    PlayerPrefs.SetString(GameKey, games[i].title);
+                    nav = null;
+                    foreach (Transform child in transform) Destroy(child.gameObject);
+                    Build();
+                });
+                Ui.Rect("Gap", facts).Size(-1, 6f);
+            }
             PageStyle.Fact(facts, "Robot", robotName);
             PageStyle.Fact(facts, "Parts", parts.ToString(CultureInfo.InvariantCulture));
             PageStyle.Fact(facts, "Time", time);

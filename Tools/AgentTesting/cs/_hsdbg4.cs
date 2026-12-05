@@ -1,0 +1,1 @@
+var g = Protobot.Game.SkillsGame.Current; var s = g.score; var e = g.Evaluate(); return "score " + s.total + " items " + s.items.Count + " details " + s.details.Count + " | evaluate " + e.total + " items " + e.items.Count + " state " + g.state + " mode " + g.mode;

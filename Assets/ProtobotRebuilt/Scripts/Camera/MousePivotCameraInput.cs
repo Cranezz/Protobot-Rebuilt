@@ -70,7 +70,80 @@ namespace Protobot {
                 Pan();
             }
 
-            ZoomScroll();
+            if (!TrackPadScroll())  // V2 (build 141, issue #15): two-finger scroll orbits/pans, pinch zooms
+                ZoomScroll();
+        }
+
+        // V2 (build 141, issue #15): laptop track pads. Two fingers send scroll events: as the wheel they zoomed, so the
+        // view could only be turned with a held button. In track pad mode two-finger scroll orbits, Shift+two-finger pans
+        // and a pinch (Windows sends it as Ctrl+scroll) or Ctrl/Cmd+two-finger scroll zooms. Auto (the default) tells a
+        // track pad from a wheel by its events: once this computer has sent a sideways scroll in fractions of a notch (a
+        // track pad; a mouse wheel goes in whole notches and only up/down), fractional scrolls count as the track pad and
+        // whole notches still zoom, so a mouse plugged in beside it works as before.
+        public enum TrackPadMode { Auto, Off, On }
+        public const string TrackPadKey = "V2.Camera.TrackPad";
+        public static TrackPadMode TrackPad {
+            get => (TrackPadMode)Mathf.Clamp(PlayerPrefs.GetInt(TrackPadKey, 0), 0, 2);
+            set { PlayerPrefs.SetInt(TrackPadKey, (int)value); PlayerPrefs.Save(); }
+        }
+        public static bool TrackPadSeen { get; private set; }
+        // pixels of a mouse drag one notch of two-finger scroll stands for
+        public const float PixelsPerNotch = 60f;
+
+        // A scroll in notches (1 = one click of a wheel) on every platform.
+        public static Vector2 ScrollNotches() {
+            var m = UnityEngine.InputSystem.Mouse.current;
+            if (m == null) return Vector2.zero;
+            var v = m.scroll.ReadValue();
+            if (UnityEngine.InputSystem.InputSystem.settings.scrollDeltaBehavior != UnityEngine.InputSystem.InputSettings.ScrollDeltaBehavior.UniformAcrossAllPlatforms)
+                v /= 120f;
+            return v;
+        }
+
+        static bool Fractional(float notches) => notches != 0 && Mathf.Abs(notches - Mathf.Round(notches)) > 0.01f;
+
+        // Is this scroll from a track pad? (also notes that one is here)
+        public static bool IsTrackPad(Vector2 notches) {
+            if (notches == Vector2.zero) return false;
+            if (Fractional(notches.x)) TrackPadSeen = true;
+            switch (TrackPad) {
+                case TrackPadMode.Off: return false;
+                case TrackPadMode.On: return true;
+                default: return TrackPadSeen && (Fractional(notches.x) || Fractional(notches.y) || notches.x != 0);
+            }
+        }
+
+        static bool CtrlHeld() {
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            return k != null && (k.ctrlKey.isPressed || k.leftCommandKey.isPressed || k.rightCommandKey.isPressed);
+        }
+        static bool ShiftHeld() {
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            return k != null && k.shiftKey.isPressed;
+        }
+
+        // Test hook: a scroll to use instead of the mouse's this frame (notches), and keys.
+        public static Vector2? TestScroll;
+        public static bool TestCtrl, TestShift;
+
+        // True when this frame's scroll was a track pad gesture (handled here).
+        private bool TrackPadScroll() {
+            var n = TestScroll ?? ScrollNotches();
+            if (n == Vector2.zero || !IsTrackPad(n)) return false;
+            if (ScrollClaimed != null && ScrollClaimed()) return true;
+            if (MouseInput.overUI || !MouseInput.withinScreen) return true;
+            if (CtrlHeld() || TestCtrl) {
+                // a pinch: zoom by its vertical part, as far as the wheel goes per notch
+                var z = Mathf.Abs(n.y) >= Mathf.Abs(n.x) ? n.y : n.x;
+                updateZoom?.Invoke(z * 120f * zoomSensitvity);
+                return true;
+            }
+            var drag = n * PixelsPerNotch;
+            if (ShiftHeld() || TestShift)
+                updatePan?.Invoke(drag * panSensitivity);
+            else
+                updateOrbit?.Invoke(new Vector2(drag.y * invertOrbitValue * orbitSensitivity, drag.x * orbitSensitivity));
+            return true;
         }
 
         public void Orbit() {

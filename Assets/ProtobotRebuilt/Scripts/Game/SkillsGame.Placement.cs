@@ -130,6 +130,10 @@ namespace Protobot.Game {
         /// <summary>Seats the robot against its Quadrant's wall and keeps its footprint inside the Quadrant.</summary>
         public void SnapToWall() {
             if (field == null) return;
+            if (HighStakes) {   // V2 (build 141): across its Starting Line instead
+                SnapToLine();
+                return;
+            }
             var q = StartQuadrant;
             var c = ToLeft(q, new Vector2(x, y));
             var offsets = Offsets(HeadingOf(ToLeft(q, Dir(heading))), depth, width);
