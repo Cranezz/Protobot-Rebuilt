@@ -2,7 +2,7 @@
 // and SubmitSkillsRun.js add them: never bought, can't be traded or cashed out) and spent on cases; a case's roll
 // happens here, never in the app. Kept in the player's protected data "locker" ({ gears, owned: [ids], ... }): only Cloud
 // Code writes it.
-//   action "get":  returns { gears, owned, cases }
+//   action "get":  returns { gears, owned, counts, cases }   (counts: how many of each skin)
 //   action "open": params.box = a case id: takes its price, rolls a rarity by the case's odds, then an item of that
 //                  rarity in the case; one already owned gives Gears back (DUPLICATE). Returns { item, rarity, duplicate,
 //                  refund, gears, owned }.
@@ -15,9 +15,11 @@ const DUPLICATE = { common: 15, rare: 30, epic: 60, legendary: 120, mythic: 250 
 
 const ITEMS = {
   common: ["hat.party.red", "hat.party.blue", "hat.beanie", "aura.white", "aura.red", "aura.blue", "trail.white", "trail.red", "trail.blue", "glow.cyan",
-    "neon.cyan", "neon.red", "neon.white", "finish.stripes", "finish.ocean", "plate.classic", "plate.red", "plate.blue"],
+    "neon.cyan", "neon.red", "neon.white", "finish.stripes", "finish.ocean", "plate.classic", "plate.red", "plate.blue",
+    "color.red", "color.blue", "color.green", "color.yellow", "color.orange", "color.purple", "color.white", "color.black", "color.gray", "color.pink"],
   rare: ["hat.tophat", "hat.cone", "aura.green", "aura.purple", "trail.green", "glow.purple", "glow.orange",
-    "neon.green", "neon.pink", "finish.camo", "finish.carbon", "finish.sunset", "plate.carbon", "plate.neon"],
+    "neon.green", "neon.pink", "finish.camo", "finish.carbon", "finish.sunset", "plate.carbon", "plate.neon",
+    "color.teal", "color.lime", "color.navy", "color.maroon", "color.sky", "color.gold"],
   epic: ["hat.propeller", "hat.wizard", "aura.gold", "trail.gold", "glow.gold",
     "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "plate.flames", "plate.gold"],
   legendary: ["hat.crown", "hat.halo", "aura.rainbow", "trail.rainbow", "glow.rainbow",
@@ -26,7 +28,9 @@ const ITEMS = {
 };
 
 // Build 146: four tiered cases that can give anything (the dearer, the rarer), then one per theme. Odds are percent by
-// rarity (common, rare, epic, legendary, mythic).
+// rarity (common, rare, epic, legendary, mythic). Build 148: skins ("finish.*" patterns and "color.*" plain colors) are
+// counted, not owned once: one skin colors one area of one part, so a case gives several (plain colors many) and a
+// skin already owned adds to its count instead of giving Gears back. Crates ("slots") give several items at once.
 const CASES = {
   bronze: { name: "Bronze case", price: 100, kinds: null, odds: [60, 25, 10, 4, 1] },
   silver: { name: "Silver case", price: 250, kinds: null, odds: [30, 40, 20, 8, 2] },
@@ -34,50 +38,87 @@ const CASES = {
   diamond: { name: "Diamond case", price: 1500, kinds: null, odds: [0, 0, 40, 45, 15] },
   hat: { name: "Hat case", price: 150, kinds: ["hat"], odds: [60, 25, 10, 4, 1] },
   neon: { name: "Neon case", price: 150, kinds: ["neon"], odds: [60, 25, 10, 4, 1] },
-  finish: { name: "Finish case", price: 150, kinds: ["finish"], odds: [60, 25, 10, 4, 1] },
+  finish: { name: "Skin case", price: 150, kinds: ["finish"], odds: [60, 25, 10, 4, 1] },
+  color: { name: "Color case", price: 60, kinds: ["color"], odds: [80, 20, 0, 0, 0] },
   plate: { name: "Name plate case", price: 150, kinds: ["plate"], odds: [60, 25, 10, 4, 1] },
+  pit: { name: "Pit crate", price: 350, slots: [
+    { kinds: ["color"], odds: [80, 20, 0, 0, 0] }, { kinds: ["color"], odds: [80, 20, 0, 0, 0] },
+    { kinds: ["finish"], odds: [60, 25, 10, 4, 1] }, { kinds: null, odds: [60, 25, 10, 4, 1] }] },
+  champion: { name: "Champion crate", price: 1100, slots: [
+    { kinds: ["color"], odds: [60, 40, 0, 0, 0] }, { kinds: ["color"], odds: [60, 40, 0, 0, 0] },
+    { kinds: ["finish"], odds: [30, 40, 20, 8, 2] }, { kinds: ["finish"], odds: [30, 40, 20, 8, 2] },
+    { kinds: null, odds: [30, 40, 20, 8, 2] }, { kinds: null, odds: [0, 30, 45, 20, 5] }] },
 };
 
-function poolOf(box) {
+const SKIN_KINDS = ["finish", "color"];
+function isSkin(id) { return SKIN_KINDS.includes(id.split(".")[0]); }
+// how many of a skin one roll gives: plain colors in bulk, rarer patterns fewer
+function skinCount(id, rarity) {
+  const color = id.startsWith("color.");
+  const range = color ? { common: [6, 10], rare: [4, 6] }[rarity] || [3, 4]
+    : { common: [3, 4], rare: [2, 3], epic: [1, 2] }[rarity] || [1, 1];
+  return range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
+}
+
+function poolOf(kinds) {
   const pool = {};
-  for (const r of RARITIES) pool[r] = ITEMS[r].filter((id) => !box.kinds || box.kinds.includes(id.split(".")[0]));
+  for (const r of RARITIES) pool[r] = ITEMS[r].filter((id) => !kinds || kinds.includes(id.split(".")[0]));
   return pool;
 }
 
-module.exports = async ({ params, context, logger }) => {
-  const data = new DataApi({ accessToken: context.serviceToken });
-  const locker = await read(data, context.projectId, context.playerId);
-  const cases = Object.keys(CASES).map((id) => ({ id, name: CASES[id].name, price: CASES[id].price, odds: CASES[id].odds }));
-  const action = String(params.action || "get");
-  if (action === "get") return { gears: locker.gears, owned: locker.owned, cases };
-  if (action !== "open") return { error: "unknown action" };
-
-  const id = String(params.box || "");
-  const box = CASES[id];
-  if (!box) return { error: "no such case", gears: locker.gears, owned: locker.owned };
-  if (locker.gears < box.price) return { error: "not enough Gears", gears: locker.gears, owned: locker.owned };
-
-  const pool = poolOf(box);
-  let roll = Math.random() * 100;
+// one roll: a rarity by the odds (one the pool has nothing of: the next one down, else up), then an item of it
+function roll(slot) {
+  const pool = poolOf(slot.kinds);
+  let r = Math.random() * 100;
   let at = RARITIES.length - 1;
   for (let i = 0; i < RARITIES.length; i++) {
-    if (roll < box.odds[i]) { at = i; break; }
-    roll -= box.odds[i];
+    if (r < slot.odds[i]) { at = i; break; }
+    r -= slot.odds[i];
   }
-  // a rarity the case has nothing of: the next one down, else the next one up
   let down = at;
   while (down > 0 && pool[RARITIES[down]].length === 0) down--;
   if (pool[RARITIES[down]].length === 0) { down = at; while (down < RARITIES.length - 1 && pool[RARITIES[down]].length === 0) down++; }
   const rarity = RARITIES[down];
   const items = pool[rarity];
-  if (items.length === 0) return { error: "the case is empty", gears: locker.gears, owned: locker.owned };
-  const item = items[Math.floor(Math.random() * items.length)];
+  if (items.length === 0) return null;
+  return { item: items[Math.floor(Math.random() * items.length)], rarity };
+}
 
+module.exports = async ({ params, context, logger }) => {
+  const data = new DataApi({ accessToken: context.serviceToken });
+  const locker = await read(data, context.projectId, context.playerId);
+  const cases = Object.keys(CASES).map((id) => ({ id, name: CASES[id].name, price: CASES[id].price, odds: CASES[id].odds || null, slots: CASES[id].slots ? CASES[id].slots.length : 1 }));
+  const action = String(params.action || "get");
+  const answer = (extra) => Object.assign({ gears: locker.gears, owned: locker.owned, counts: locker.counts }, extra);
+  if (action === "get") return answer({ cases });
+  if (action !== "open") return { error: "unknown action" };
+
+  const id = String(params.box || "");
+  const box = CASES[id];
+  if (!box) return answer({ error: "no such case" });
+  if (locker.gears < box.price) return answer({ error: "not enough Gears" });
+
+  const slots = box.slots || [{ kinds: box.kinds, odds: box.odds }];
+  const got = [];
   locker.gears -= box.price;
-  const duplicate = locker.owned.includes(item);
-  const refund = duplicate ? DUPLICATE[rarity] : 0;
-  locker.gears += refund;
-  if (!duplicate) locker.owned.push(item);
+  for (const slot of slots) {
+    const r = roll(slot);
+    if (!r) continue;
+    if (isSkin(r.item)) {
+      const count = skinCount(r.item, r.rarity);
+      locker.counts[r.item] = (locker.counts[r.item] || 0) + count;
+      const duplicate = locker.owned.includes(r.item);
+      if (!duplicate) locker.owned.push(r.item);
+      got.push({ item: r.item, rarity: r.rarity, duplicate: false, refund: 0, count, total: locker.counts[r.item] });
+    } else {
+      const duplicate = locker.owned.includes(r.item);
+      const refund = duplicate ? DUPLICATE[r.rarity] : 0;
+      locker.gears += refund;
+      if (!duplicate) locker.owned.push(r.item);
+      got.push({ item: r.item, rarity: r.rarity, duplicate, refund, count: 1 });
+    }
+  }
+  if (got.length === 0) return { error: "the case is empty" };
   locker.opened = (locker.opened || 0) + 1;
   try {
     await data.setProtectedItem(context.projectId, context.playerId, { key: "locker", value: locker });
@@ -85,17 +126,21 @@ module.exports = async ({ params, context, logger }) => {
     logger.warning("Locker: couldn't save: " + e.message);
     return { error: "couldn't save it, try again" };
   }
-  logger.info("Case opened", { player: context.playerId, box: id, item, rarity, duplicate });
-  return { item, rarity, duplicate, refund, gears: locker.gears, owned: locker.owned };
+  logger.info("Case opened", { player: context.playerId, box: id, items: got.map((g) => g.item).join(",") });
+  const first = got[0];
+  return answer({ item: first.item, rarity: first.rarity, duplicate: first.duplicate, refund: first.refund, count: first.count, items: got });
 };
 
 async function read(data, projectId, playerId) {
-  const blank = { gears: 0, owned: [], day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
+  const blank = { gears: 0, owned: [], counts: {}, day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
   try {
     const got = await data.getProtectedItems(projectId, playerId, ["locker"]);
     const found = got.data.results.find((r) => r.key === "locker");
     const value = Object.assign(blank, found ? found.value : {});
     if (!Array.isArray(value.owned)) value.owned = [];
+    if (!value.counts || typeof value.counts !== "object") value.counts = {};
+    // skins owned before build 148 count as one each
+    for (const id of value.owned) if (isSkin(id) && !(value.counts[id] > 0)) value.counts[id] = 1;
     value.gears = Math.max(0, Math.round(Number(value.gears) || 0));
     return value;
   } catch (e) {

@@ -33,7 +33,12 @@ if (cmd == "state") {
 if (cmd == "fake") {   // "fake CASE ITEM [dup]": plays the opening for that item without the server (for pictures)
     var w = arg.Split(' ');
     var box = System.Linq.Enumerable.First(Protobot.Online.Cosmetics.Cases, c => c.id == w[0]);
-    var opened = new Protobot.Online.Cosmetics.Opened { item = Protobot.Online.Cosmetics.Find(w[1]), duplicate = w.Length > 2, refund = w.Length > 2 ? 120 : 0 };
+    var dup = w.Length > 2 && w[2] == "dup";
+    var opened = new Protobot.Online.Cosmetics.Opened { item = Protobot.Online.Cosmetics.Find(w[1]), duplicate = dup, refund = dup ? 120 : 0, count = 3 };
+    if (w.Length > 2 && !dup) {   // "fake CRATE ID ID ID...": a crate's items
+        opened.items = new System.Collections.Generic.List<Protobot.Online.Cosmetics.Opened>();
+        for (var i = 1; i < w.Length; i++) opened.items.Add(new Protobot.Online.Cosmetics.Opened { item = Protobot.Online.Cosmetics.Find(w[i]), count = 4 });
+    }
     var e = (System.Collections.IEnumerator)typeof(Protobot.Online.OnlineScreen).GetMethod("Reveal", flags).Invoke(screen, new object[] { box, opened });
     screen.StartCoroutine(e);
     return "revealing " + opened.item.name;

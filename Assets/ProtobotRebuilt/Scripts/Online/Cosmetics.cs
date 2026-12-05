@@ -42,6 +42,11 @@ namespace Protobot.Online {
             public int[] odds = Odds;   // percent by rarity (build 146: the tiered cases give rarer items)
             public Color art = Color.gray;   // the crate's color
             public string tier;   // the tiered cases' word on the crate ("" for a themed case)
+            // build 148: a crate gives one item per slot (each slot its own kinds and odds, as Locker.js)
+            public Kind[][] slotKinds;
+            public int[][] slotOdds;
+            public int Slots => slotOdds?.Length ?? 1;
+            public bool IsCrate => slotOdds != null;
         }
 
         public static readonly int[] Odds = { 60, 25, 10, 4, 1 };              // percent, by rarity (as Locker.js)
@@ -49,6 +54,8 @@ namespace Protobot.Online {
 
         // V2 (build 146): four tiered cases that can give anything (the dearer, the rarer), then one per theme. The same
         // ids, prices, kinds and odds are in Locker.js (cs/_lockercheck.cs).
+        // (crate slot kinds: plain colors are Finish items whose id starts "color.", patterned skins "finish.")
+        private static readonly Kind[] ColorOnly = { Kind.Finish }, SkinOnly = { Kind.Finish };
         public static readonly Case[] Cases = {
             new Case { id = "bronze", name = "Bronze case", price = 100, about = "Anything in the Locker.", art = new Color(0.80f, 0.50f, 0.26f), tier = "BRONZE" },
             new Case { id = "silver", name = "Silver case", price = 250, about = "Anything, rarer.", art = new Color(0.74f, 0.78f, 0.84f), tier = "SILVER",
@@ -59,14 +66,26 @@ namespace Protobot.Online {
                        odds = new[] { 0, 0, 40, 45, 15 } },
             new Case { id = "hat", name = "Hat case", price = 150, about = "Hats only.", kinds = new[] { Kind.Hat }, art = new Color(0.92f, 0.32f, 0.36f), tier = "" },
             new Case { id = "neon", name = "Neon case", price = 150, about = "Neon edges for your whole robot.", kinds = new[] { Kind.Neon }, art = new Color(0.15f, 1f, 0.8f), tier = "" },
-            new Case { id = "finish", name = "Finish case", price = 150, about = "Finishes for your plastic.", kinds = new[] { Kind.Finish }, art = new Color(0.62f, 0.42f, 1f), tier = "" },
+            new Case { id = "finish", name = "Skin case", price = 150, about = "Patterned skins for any part.", kinds = new[] { Kind.Finish }, art = new Color(0.62f, 0.42f, 1f), tier = "" },
+            new Case { id = "color", name = "Color case", price = 60, about = "Plain colors, lots of each.", kinds = new[] { Kind.Finish }, art = new Color(1f, 0.45f, 0.25f), tier = "",
+                       odds = new[] { 80, 20, 0, 0, 0 } },
             new Case { id = "plate", name = "Name plate case", price = 150, about = "Styles for your name plate.", kinds = new[] { Kind.Plate }, art = new Color(0.3f, 0.6f, 1f), tier = "" },
+            // build 148: crates open in stages and give several items
+            new Case { id = "pit", name = "Pit crate", price = 350, about = "4 items: 2 colors, a skin, anything.", art = new Color(0.25f, 0.8f, 0.45f), tier = "PIT",
+                       slotKinds = new[] { ColorOnly, ColorOnly, SkinOnly, null },
+                       slotOdds = new[] { new[] { 80, 20, 0, 0, 0 }, new[] { 80, 20, 0, 0, 0 }, new[] { 60, 25, 10, 4, 1 }, new[] { 60, 25, 10, 4, 1 } } },
+            new Case { id = "champion", name = "Champion crate", price = 1100, about = "6 items, one rare or better for sure.", art = new Color(1f, 0.35f, 0.55f), tier = "CHAMP",
+                       slotKinds = new[] { ColorOnly, ColorOnly, SkinOnly, SkinOnly, null, null },
+                       slotOdds = new[] { new[] { 60, 40, 0, 0, 0 }, new[] { 60, 40, 0, 0, 0 }, new[] { 30, 40, 20, 8, 2 }, new[] { 30, 40, 20, 8, 2 },
+                                          new[] { 30, 40, 20, 8, 2 }, new[] { 0, 30, 45, 20, 5 } } },
         };
 
         private static Item I(string id, string name, Kind kind, Rarity rarity, Color color, bool rainbow = false) =>
             new Item { id = id, name = name, kind = kind, rarity = rarity, color = color, rainbow = rainbow };
         private static Item F(string id, string name, Rarity rarity, int pattern, Color a, Color b, float scale = 1f) =>
             new Item { id = id, name = name, kind = Kind.Finish, rarity = rarity, pattern = pattern, color = a, color2 = b, scale = scale };
+        private static Item C(string id, string name, Rarity rarity, Color color) =>
+            new Item { id = id, name = name, kind = Kind.Finish, rarity = rarity, pattern = 0, color = color, color2 = color };
         private static Item P(string id, string name, Rarity rarity, int pattern, Color a, Color b, Color text, Color edge, bool glowEdge = false, bool rainbowText = false) =>
             new Item { id = id, name = name, kind = Kind.Plate, rarity = rarity, pattern = pattern, color = a, color2 = b, text = text, edge = edge, glowEdge = glowEdge, rainbowText = rainbowText };
 
@@ -131,6 +150,24 @@ namespace Protobot.Online {
             F("finish.galaxy", "Galaxy", Rarity.Legendary, 7, new Color(0.03f, 0.02f, 0.1f), new Color(0.55f, 0.2f, 0.9f)),
             F("finish.lava", "Lava", Rarity.Mythic, 8, new Color(0.08f, 0.05f, 0.05f), new Color(1f, 0.38f, 0.05f)),
 
+            // build 148: plain color skins (lots of each from the Color case)
+            C("color.red", "Red", Rarity.Common, new Color(0.78f, 0.08f, 0.1f)),
+            C("color.blue", "Blue", Rarity.Common, new Color(0.08f, 0.25f, 0.8f)),
+            C("color.green", "Green", Rarity.Common, new Color(0.1f, 0.6f, 0.2f)),
+            C("color.yellow", "Yellow", Rarity.Common, new Color(0.95f, 0.8f, 0.1f)),
+            C("color.orange", "Orange", Rarity.Common, new Color(0.95f, 0.42f, 0.05f)),
+            C("color.purple", "Purple", Rarity.Common, new Color(0.45f, 0.15f, 0.7f)),
+            C("color.white", "White", Rarity.Common, new Color(0.9f, 0.9f, 0.9f)),
+            C("color.black", "Black", Rarity.Common, new Color(0.06f, 0.06f, 0.07f)),
+            C("color.gray", "Gray", Rarity.Common, new Color(0.45f, 0.46f, 0.48f)),
+            C("color.pink", "Pink", Rarity.Common, new Color(0.95f, 0.4f, 0.65f)),
+            C("color.teal", "Teal", Rarity.Rare, new Color(0.05f, 0.6f, 0.6f)),
+            C("color.lime", "Lime", Rarity.Rare, new Color(0.55f, 0.9f, 0.1f)),
+            C("color.navy", "Navy", Rarity.Rare, new Color(0.04f, 0.08f, 0.3f)),
+            C("color.maroon", "Maroon", Rarity.Rare, new Color(0.4f, 0.04f, 0.08f)),
+            C("color.sky", "Sky blue", Rarity.Rare, new Color(0.35f, 0.7f, 1f)),
+            C("color.gold", "Gold", Rarity.Rare, new Color(0.85f, 0.62f, 0.12f)),
+
             // name plates (over a license plate's faces; a banner over the robot when it has none)
             P("plate.classic", "Classic plate", Rarity.Common, 0, new Color(0.06f, 0.06f, 0.07f), Color.black, Color.white, new Color(0.5f, 0.5f, 0.55f)),
             P("plate.red", "Red alliance plate", Rarity.Common, 0, new Color(0.75f, 0.1f, 0.1f), Color.black, Color.white, new Color(1f, 0.85f, 0.85f)),
@@ -146,12 +183,29 @@ namespace Protobot.Online {
 
         public static Item Find(string id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(i => i.id == id);
         public static IEnumerable<Item> Of(Kind kind) => All.Where(i => i.kind == kind);
-        public static IEnumerable<Item> In(Case box) => All.Where(i => box.kinds == null || box.kinds.Contains(i.kind));
+        public static IEnumerable<Item> In(Case box) {
+            if (box.IsCrate) return All;
+            if (box.id == "color") return All.Where(IsPlainColor);
+            if (box.id == "finish") return All.Where(i => i.kind == Kind.Finish && !IsPlainColor(i));
+            return All.Where(i => box.kinds == null || box.kinds.Contains(i.kind));
+        }
+
+        /// <summary>V2 (build 148): skins (patterns and plain colors) go on a part's areas and are counted, not worn.</summary>
+        public static bool IsSkin(Item item) => item != null && item.kind == Kind.Finish;
+        public static bool IsPlainColor(Item item) => item != null && item.id.StartsWith("color.");
+
+        /// <summary>The items one crate slot can give (as Locker.js: kinds by id prefix).</summary>
+        public static IEnumerable<Item> InSlot(Case box, int slot) {
+            if (!box.IsCrate) return In(box);
+            var kinds = box.slotKinds[slot];
+            if (kinds == null) return All;
+            return slot < 2 ? All.Where(IsPlainColor) : All.Where(i => i.kind == Kind.Finish && !IsPlainColor(i));
+        }
 
         public static string KindName(Kind k) => k switch {
-            Kind.Hat => "Hat", Kind.Aura => "Aura", Kind.Trail => "Trail", Kind.Glow => "Underglow", Kind.Neon => "Neon", Kind.Finish => "Finish", _ => "Name plate" };
+            Kind.Hat => "Hat", Kind.Aura => "Aura", Kind.Trail => "Trail", Kind.Glow => "Underglow", Kind.Neon => "Neon", Kind.Finish => "Skin", _ => "Name plate" };
         public static string KindNames(Kind k) => k switch {
-            Kind.Hat => "Hats", Kind.Aura => "Auras", Kind.Trail => "Trails", Kind.Glow => "Glows", Kind.Neon => "Neon", Kind.Finish => "Finishes", _ => "Plates" };
+            Kind.Hat => "Hats", Kind.Aura => "Auras", Kind.Trail => "Trails", Kind.Glow => "Glows", Kind.Neon => "Neon", Kind.Finish => "Skins", _ => "Plates" };
 
         public static Color RarityColor(Rarity r) => r switch {
             Rarity.Common => new Color(0.62f, 0.66f, 0.72f),
@@ -168,12 +222,20 @@ namespace Protobot.Online {
         /// <summary>Items the player owns (last known from the server; kept for when it can't be reached).</summary>
         public static HashSet<string> Owned { get; private set; } = new(PlayerPrefs.GetString(OwnedKey, "").Split(',').Where(s => s.Length > 0));
         public static int Gears { get; private set; } = PlayerPrefs.GetInt(GearsKey, 0);
+        /// <summary>V2 (build 148): how many of each skin the player has (one skin colors one area of one part).</summary>
+        public static Dictionary<string, int> Counts { get; private set; } = LoadCounts();
+        private const string CountsKey = "V2.Cosmetics.Counts";
+        private static Dictionary<string, int> LoadCounts() {
+            try { return JsonConvert.DeserializeObject<Dictionary<string, int>>(PlayerPrefs.GetString(CountsKey, "{}")) ?? new Dictionary<string, int>(); }
+            catch { return new Dictionary<string, int>(); }
+        }
+        public static int CountOf(string id) => Counts.TryGetValue(id, out var n) ? n : Owned.Contains(id) ? 1 : 0;
         public static bool Loaded { get; private set; }
         public static event Action Changed;
 
         /// <summary>What the player wears: one item id per kind (owned items only).</summary>
         public static string Loadout {
-            get => string.Join(",", PlayerPrefs.GetString(LoadoutKey, "").Split(',').Where(id => Owned.Contains(id) && Find(id) != null));
+            get => string.Join(",", PlayerPrefs.GetString(LoadoutKey, "").Split(',').Where(id => Owned.Contains(id) && Find(id) != null && !IsSkin(Find(id))));
             private set => PlayerPrefs.SetString(LoadoutKey, value);
         }
 
@@ -181,7 +243,7 @@ namespace Protobot.Online {
 
         /// <summary>Puts an item on (taking off the one of its kind), or takes it off when it's on.</summary>
         public static void Toggle(Item item) {
-            if (item == null || !Owned.Contains(item.id)) return;
+            if (item == null || !Owned.Contains(item.id) || IsSkin(item)) return;
             var list = Parse(Loadout).ToList();
             var on = list.Any(i => i.id == item.id);
             list.RemoveAll(i => i.kind == item.kind);
@@ -200,7 +262,9 @@ namespace Protobot.Online {
             if (result == null) return;
             if (result.TryGetValue("gears", out var g)) Gears = g.Value<int>();
             if (result.TryGetValue("owned", out var o) && o is JArray list) Owned = new HashSet<string>(list.Select(x => x.ToString()));
+            if (result.TryGetValue("counts", out var c) && c is JObject counts) Counts = counts.Properties().ToDictionary(x => x.Name, x => x.Value.Value<int>());
             PlayerPrefs.SetString(OwnedKey, string.Join(",", Owned));
+            PlayerPrefs.SetString(CountsKey, JsonConvert.SerializeObject(Counts));
             PlayerPrefs.SetInt(GearsKey, Gears);
             Loaded = true;
             Changed?.Invoke();
@@ -224,7 +288,9 @@ namespace Protobot.Online {
             public Item item;
             public bool duplicate;
             public int refund;
+            public int count = 1;        // build 148: skins come several at a time
             public string problem;
+            public List<Opened> items;   // build 148: a crate's items (the first is `item`)
         }
 
         /// <summary>Opens a case (the server takes its price and rolls the item).</summary>
@@ -241,8 +307,14 @@ namespace Protobot.Online {
                 Store(result);
                 var item = Find(result.Value<string>("item"));
                 Builds.ActionLog.Write("online", "case " + box.id + ": " + result.Value<string>("item") + (result.Value<bool>("duplicate") ? " (duplicate)" : ""));
-                return new Opened { item = item, duplicate = result.Value<bool>("duplicate"), refund = result.Value<int>("refund"),
-                                    problem = item == null ? "That item needs a newer version of Protobot" : null };
+                var opened = new Opened { item = item, duplicate = result.Value<bool>("duplicate"), refund = result.Value<int>("refund"),
+                                          count = Math.Max(1, result.Value<int?>("count") ?? 1),
+                                          problem = item == null ? "That item needs a newer version of Protobot" : null };
+                if (result.TryGetValue("items", out var many) && many is JArray got)
+                    opened.items = got.OfType<JObject>().Select(g => new Opened { item = Find(g.Value<string>("item")), duplicate = g.Value<bool>("duplicate"),
+                                                                                    refund = g.Value<int>("refund"), count = Math.Max(1, g.Value<int?>("count") ?? 1) })
+                                      .Where(g => g.item != null).ToList();
+                return opened;
             }
             catch (Exception e) {
                 Debug.LogWarning("[Online] case: " + e.Message);

@@ -106,6 +106,8 @@ namespace Protobot.Online {
             hint.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(400f, 30f));
             var skip = false;
             var raysTurn = 0f;
+            var crate = result.items != null && result.items.Count > 1;   // build 148: a crate's items come out as cards
+            var skin = Cosmetics.IsSkin(item);
 
             try {
                 // 1. The crate drops in.
@@ -176,7 +178,7 @@ namespace Protobot.Online {
                     glow.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.8f, 0.15f, k));
                     rays.color = new Color(art.r, art.g, art.b, Mathf.Lerp(0.58f, 0.12f, k));
                     title.color = new Color(1f, 1f, 1f, 1f - k);
-                    if (window == null && t > 0.2f) {
+                    if (!crate && window == null && t > 0.2f) {
                         // 4. The strip of items (made now, spinning in below).
                         window = Ui.Image(stage, "Window", new Color(0.02f, 0.03f, 0.06f, 0.92f), 16f).rectTransform;
                         window.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(1560f, 280f));
@@ -221,9 +223,150 @@ namespace Protobot.Online {
                 Destroy(bodyImage.gameObject);
                 Destroy(lidImage.gameObject);
                 flash.color = new Color(1f, 1f, 1f, 0f);
-                windowGroup.alpha = 1f;
-                window.localScale = Vector3.one;
+                if (windowGroup != null) {
+                    windowGroup.alpha = 1f;
+                    window.localScale = Vector3.one;
+                }
                 yield return null;
+                if (crate) {
+                    // 4b. A crate deals its items out face down, then turns them over one by one, the best last.
+                    // the same skin rolled twice is one card with both counts
+                    var got = result.items.GroupBy(g => g.item.id)
+                                          .Select(same => Cosmetics.IsSkin(same.First().item)
+                                              ? new Cosmetics.Opened { item = same.First().item, count = same.Sum(g => g.count), duplicate = same.First().duplicate }
+                                              : same.First())
+                                          .Concat(result.items.Where(g => !Cosmetics.IsSkin(g.item)).GroupBy(g => g.item.id).SelectMany(same => same.Skip(1)))
+                                          .OrderBy(g => g.item.rarity).ToList();
+                    backdrop.color = new Color(0.01f, 0.01f, 0.03f, 0.985f);
+                    var n = got.Count;
+                    var perRow = n <= 4 ? n : (n + 1) / 2;
+                    var rowsOf = Mathf.CeilToInt(n / (float)perRow);
+                    const float cw = 236f, ch = 300f, cg = 28f;
+                    var holders = new List<RectTransform>();
+                    var backs = new List<GameObject>();
+                    var fronts = new List<GameObject>();
+                    var slots = new List<Vector2>();
+                    title.text = box.name.ToUpperInvariant() + "  ·  " + result.items.Count + " ITEMS";
+                    title.rectTransform.anchoredPosition = new Vector2(0f, rowsOf > 1 ? 450f : 300f);
+                    for (var i = 0; i < n; i++) {
+                        var row = i / perRow;
+                        var col = i % perRow;
+                        var inRow = Mathf.Min(perRow, n - row * perRow);
+                        slots.Add(new Vector2((col - (inRow - 1) / 2f) * (cw + cg), 40f + ((rowsOf - 1) / 2f - row) * (ch + cg)));
+                        var holder = Ui.Rect("Card " + i, stage);
+                        holder.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(cw, ch));
+                        holder.localScale = Vector3.zero;
+                        var back = Ui.Image(holder, "Back", new Color(art.r * 0.55f, art.g * 0.55f, art.b * 0.55f, 1f), 18f);
+                        back.rectTransform.Fill();
+                        var backEdge = back.gameObject.AddComponent<Outline>();
+                        backEdge.effectColor = new Color(art.r, art.g, art.b, 0.9f);
+                        backEdge.effectDistance = new Vector2(3f, -3f);
+                        var stripe = Ui.Image(back.rectTransform, "Stripe", new Color(1f, 1f, 1f, 0.12f), 0f);
+                        stripe.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(cw, 70f));
+                        Ui.Text(back.rectTransform, "Mark", "?", 110f, new Color(1f, 1f, 1f, 0.85f), Theme.Bold, TextAlignmentOptions.Center).rectTransform.Fill();
+                        var front = Ui.Rect("Front", holder).Fill();
+                        Ui.Column(front, 6f, new RectOffset(0, 0, 0, 0)).childAlignment = TextAnchor.MiddleCenter;
+                        var g = got[i];
+                        ItemTile(front, g.item, 214f, true, null);
+                        var line = Cosmetics.IsSkin(g.item) ? "+" + g.count + (g.count == 1 ? " skin" : " skins")
+                                 : g.duplicate ? "+" + g.refund + " Gears back" : "NEW!";
+                        var tag = Ui.Text(front, "Got", line, 20f, g.duplicate && !Cosmetics.IsSkin(g.item) ? new Color(1f, 0.82f, 0.35f) : Color.white, Theme.Bold, TextAlignmentOptions.Center);
+                        tag.Size(-1, 28f);
+                        front.gameObject.SetActive(false);
+                        holders.Add(holder);
+                        backs.Add(back.gameObject);
+                        fronts.Add(front.gameObject);
+                    }
+                    // dealt out
+                    title.color = new Color(1f, 1f, 1f, 0f);
+                    for (var t = 0f; t < 0.4f + 0.08f * n; t += Step()) {
+                        for (var i = 0; i < n; i++) {
+                            var k = Mathf.Clamp01((t - 0.08f * i) / 0.4f);
+                            holders[i].anchoredPosition = Vector2.Lerp(new Vector2(0f, 40f), slots[i], 1f - Mathf.Pow(1f - k, 3f));
+                            holders[i].localScale = Vector3.one * EaseOutBack(k);
+                            holders[i].localRotation = Quaternion.Euler(0f, 0f, (1f - k) * (i % 2 == 0 ? 25f : -25f));
+                        }
+                        title.color = new Color(1f, 1f, 1f, Mathf.Clamp01(t / 0.4f));
+                        raysTurn += 15f * Time.unscaledDeltaTime;
+                        rays.rectTransform.localRotation = Quaternion.Euler(0f, 0f, raysTurn);
+                        yield return null;
+                    }
+                    for (var i = 0; i < n; i++) { holders[i].anchoredPosition = slots[i]; holders[i].localScale = Vector3.one; holders[i].localRotation = Quaternion.identity; }
+                    hint.text = "Click to turn the next one over";
+                    // turned over one by one
+                    for (var i = 0; i < n; i++) {
+                        var g = got[i];
+                        var gc = Cosmetics.RarityColor(g.item.rarity);
+                        var isBig = g.item.rarity >= Cosmetics.Rarity.Legendary;
+                        var isFancy = g.item.rarity >= Cosmetics.Rarity.Epic;
+                        var last = i == n - 1;
+                        // the card about to turn wobbles; the last one longer, glowing in its rarity's color
+                        var wait = last ? 1.1f : 0.45f;
+                        for (var t = 0f; t < wait; t += Step()) {
+                            var k = t / wait;
+                            holders[i].localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 40f) * (last ? 6f : 3f) * k);
+                            holders[i].localScale = Vector3.one * (1f + 0.06f * k);
+                            if (last) glow.color = new Color(gc.r, gc.g, gc.b, 0.5f * k);
+                            raysTurn += 15f * Time.unscaledDeltaTime;
+                            rays.rectTransform.localRotation = Quaternion.Euler(0f, 0f, raysTurn);
+                            if (t > 0.1f && Pressed()) break;
+                            yield return null;
+                        }
+                        holders[i].localRotation = Quaternion.identity;
+                        Audio.Sounds.Play(Audio.Sounds.Clack, 0.4f);
+                        for (var t = 0f; t < 0.24f; t += Step()) {
+                            var k = t / 0.24f;
+                            var sx = k < 0.5f ? 1f - k * 2f : (k - 0.5f) * 2f;
+                            if (k >= 0.5f && backs[i].activeSelf) { backs[i].SetActive(false); fronts[i].SetActive(true); }
+                            holders[i].localScale = new Vector3(Mathf.Max(0.02f, sx) * 1.06f, 1.06f, 1f);
+                            yield return null;
+                        }
+                        backs[i].SetActive(false);
+                        fronts[i].SetActive(true);
+                        Audio.Sounds.Play(isBig ? Audio.Sounds.CaseJackpot : isFancy ? Audio.Sounds.Fanfare : Audio.Sounds.Tick, isFancy ? 0.55f : 0.4f);
+                        Burst(slots[i], isFancy ? 50 : 18, 300f, isFancy ? 1100f : 650f, new[] { gc, Color.white }, 18f, 0.8f, 300f);
+                        if (isBig) Burst(new Vector2(0f, 320f), 140, 200f, 900f, new[] { gc, Color.white, new Color(1f, 0.85f, 0.3f), new Color(0.3f, 0.8f, 1f) }, 12f, 2.6f, 900f, true);
+                        for (var t = 0f; t < 0.3f; t += Step()) {
+                            var k = t / 0.3f;
+                            holders[i].localScale = Vector3.one * (1f + 0.12f * (1f - k) * EaseOutBack(Mathf.Clamp01(k * 3f)));
+                            flash.color = new Color(gc.r, gc.g, gc.b, isFancy ? Mathf.Clamp01(0.35f - k) : 0f);
+                            stage.anchoredPosition = isBig ? new Vector2(R(-12f, 12f), R(-8f, 8f)) * (1f - k) : Vector2.zero;
+                            yield return null;
+                        }
+                        holders[i].localScale = Vector3.one;
+                        stage.anchoredPosition = Vector2.zero;
+                        flash.color = new Color(1f, 1f, 1f, 0f);
+                    }
+                    // what's next
+                    hint.text = "";
+                    var crateButtons = Ui.Rect("Buttons", stage);
+                    crateButtons.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, rowsOf > 1 ? -400f : -230f), new Vector2(800f, 60f));
+                    Ui.Row(crateButtons, 14f).childAlignment = TextAnchor.MiddleCenter;
+                    var crateDone = false;
+                    void CrateClose(bool again) {
+                        crateDone = true;
+                        Destroy(root.gameObject);
+                        revealing = false;
+                        if (again) OpenCase(box);
+                        else Rebuild();
+                    }
+                    var crateAgain = Ui.Button(crateButtons, "Again", "Open another (" + box.price + ")", () => CrateClose(true), true, 12f, ButtonSize);
+                    crateAgain.Size(300f, 56f);
+                    crateAgain.interactable = Cosmetics.Gears >= box.price;
+                    var crateFinish = Ui.Button(crateButtons, "Done", "Done", () => CrateClose(false), false, 12f, ButtonSize);
+                    crateFinish.targetGraphic.color = new Color(1f, 1f, 1f, 0.12f);
+                    crateFinish.Size(150f, 56f);
+                    var buttonsGroup = crateButtons.gameObject.AddComponent<CanvasGroup>();
+                    for (var t = 0f; !crateDone; t += Step()) {
+                        buttonsGroup.alpha = Mathf.Clamp01(t / 0.3f);
+                        for (var i = 0; i < n; i++) holders[i].anchoredPosition = slots[i] + new Vector2(0f, Mathf.Sin(t * 1.8f + i * 0.9f) * 5f);
+                        raysTurn += 12f * Time.unscaledDeltaTime;
+                        rays.rectTransform.localRotation = Quaternion.Euler(0f, 0f, raysTurn);
+                        if (t > 0.4f && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) CrateClose(false);
+                        yield return null;
+                    }
+                    yield break;
+                }
 
                 // 5. The spin: fast, then slowing onto the item (a tick for every tile under the marker).
                 var width = window.rect.width;
@@ -307,7 +450,8 @@ namespace Protobot.Online {
                 rarity.characterSpacing = 14f;
                 var words = Ui.Text(card, "Words", item.name, 60f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
                 words.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -180f), new Vector2(1100f, 72f));
-                var detail = Ui.Text(card, "Detail", result.duplicate ? "Already in your Locker:  +" + result.refund + " Gears back" : "New! It's in your Locker.",
+                var detail = Ui.Text(card, "Detail", skin ? "+" + result.count + " of this skin  ·  you have " + Cosmetics.CountOf(item.id) + " to put on parts"
+                                                    : result.duplicate ? "Already in your Locker:  +" + result.refund + " Gears back" : "New! It's in your Locker.",
                     24f, new Color(1f, 1f, 1f, 0.7f), null, TextAlignmentOptions.Center);
                 detail.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -232f), new Vector2(900f, 34f));
                 RectTransform stamp = null;
@@ -328,7 +472,7 @@ namespace Protobot.Online {
                     if (again) OpenCase(box);
                     else Rebuild();
                 }
-                if (!result.duplicate) {
+                if (!result.duplicate && !skin) {
                     var wear = Ui.Button(buttons, "Wear", "Wear it", () => {
                         if (Cosmetics.Equipped(item.kind)?.id != item.id) Cosmetics.Toggle(item);
                         Close(false);
@@ -345,7 +489,7 @@ namespace Protobot.Online {
                 var group = card.gameObject.AddComponent<CanvasGroup>();
 
                 // it pops in; the rarity word lands hard; the NEW stamp slams on; a duplicate's Gears fly to the counter
-                var coins = result.duplicate ? Mathf.Clamp(result.refund / 10, 4, 16) : 0;
+                var coins = result.duplicate && !skin ? Mathf.Clamp(result.refund / 10, 4, 16) : 0;
                 for (var t = 0f; !finished; t += Step()) {
                     group.alpha = Mathf.Clamp01(t / 0.2f);
                     picture.rectTransform.localScale = Vector3.one * (t < 0.5f ? EaseOutBack(Mathf.Clamp01(t / 0.5f)) : 1f + Mathf.Sin(t * 2f) * 0.025f);

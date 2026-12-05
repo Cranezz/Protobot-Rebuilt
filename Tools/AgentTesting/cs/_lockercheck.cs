@@ -18,6 +18,7 @@ foreach (var item in Protobot.Online.Cosmetics.All) {
     else if (sr != r) problems.Add(item.id + ": app " + r + ", server " + sr);
     var kind = item.id.Split('.')[0];
     var want = item.kind.ToString().ToLowerInvariant();
+    if (kind == "color" && want == "finish") want = "color";   // build 148: plain color skins
     if (kind != want) problems.Add(item.id + ": id says " + kind + ", kind " + want);
 }
 foreach (var id in server.Keys) if (Protobot.Online.Cosmetics.Find(id) == null) problems.Add("not in the app: " + id);
@@ -25,10 +26,24 @@ System.Func<string, string> Nums = name => { var m = System.Text.RegularExpressi
 if (Nums("ODDS") != string.Join(",", Protobot.Online.Cosmetics.Odds)) problems.Add("odds: server " + Nums("ODDS"));
 if (Nums("DUPLICATE") != string.Join(",", Protobot.Online.Cosmetics.DuplicateGears)) problems.Add("refunds: server " + Nums("DUPLICATE"));
 foreach (var c in Protobot.Online.Cosmetics.Cases) {
+    if (c.IsCrate) {   // build 148: crates: price and each slot's odds, in order
+        var cm = System.Text.RegularExpressions.Regex.Match(js, @"
+\s*" + c.id + @":\s*\{\s*name:[^,]*,\s*price:\s*(\d+),\s*slots:\s*\[(.*?\})\s*\]\s*\}", System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (!cm.Success) { problems.Add("crate not on the server: " + c.id); continue; }
+        if (cm.Groups[1].Value != c.price.ToString()) problems.Add(c.id + " price: server " + cm.Groups[1].Value);
+        var slotOdds = System.Text.RegularExpressions.Regex.Matches(cm.Groups[2].Value, @"odds:\s*\[([^\]]*)\]");
+        if (slotOdds.Count != c.Slots) problems.Add(c.id + ": server " + slotOdds.Count + " slots, app " + c.Slots);
+        for (var i = 0; i < slotOdds.Count && i < c.Slots; i++) {
+            var so = string.Join(",", System.Linq.Enumerable.Select(slotOdds[i].Groups[1].Value.Split(','), x => x.Trim()));
+            if (so != string.Join(",", c.slotOdds[i])) problems.Add(c.id + " slot " + i + " odds: server " + so);
+            if (System.Linq.Enumerable.Sum(c.slotOdds[i]) != 100) problems.Add(c.id + " slot " + i + " odds don't add up");
+        }
+        continue;
+    }
     var m = System.Text.RegularExpressions.Regex.Match(js, @"\n\s*" + c.id + @":\s*\{[^}]*price:\s*(\d+)[^}]*kinds:\s*(null|\[[^\]]*\])[^}]*odds:\s*\[([^\]]*)\]");
     if (!m.Success) { problems.Add("case not on the server: " + c.id); continue; }
     if (m.Groups[1].Value != c.price.ToString()) problems.Add(c.id + " price: server " + m.Groups[1].Value + ", app " + c.price);
-    var kinds = c.kinds == null ? "null" : "[" + string.Join(", ", System.Linq.Enumerable.Select(c.kinds, k => "\"" + k.ToString().ToLowerInvariant() + "\"")) + "]";
+    var kinds = c.kinds == null ? "null" : "[" + string.Join(", ", System.Linq.Enumerable.Select(c.kinds, k => "\"" + (c.id == "color" ? "color" : k.ToString().ToLowerInvariant()) + "\"")) + "]";
     if (m.Groups[2].Value != kinds) problems.Add(c.id + " kinds: server " + m.Groups[2].Value + ", app " + kinds);
     var odds = string.Join(",", System.Linq.Enumerable.Select(m.Groups[3].Value.Split(','), x => x.Trim()));
     if (odds != string.Join(",", c.odds)) problems.Add(c.id + " odds: server " + odds + ", app " + string.Join(",", c.odds));

@@ -64,7 +64,7 @@ namespace Protobot.Online {
             wornGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             wornGrid.constraintCount = 2;
             worn.Size(-1, 4 * 44f);
-            foreach (Cosmetics.Kind kind in System.Enum.GetValues(typeof(Cosmetics.Kind))) WornRow(worn, kind);
+            foreach (Cosmetics.Kind kind in System.Enum.GetValues(typeof(Cosmetics.Kind))) if (kind != Cosmetics.Kind.Finish) WornRow(worn, kind);
 
             // Right: every item of the tab's kind.
             var right = Ui.Rect("Items", body);
@@ -116,7 +116,8 @@ namespace Protobot.Online {
             var list = ListIn(parent);
             var items = Cosmetics.Of(kind).ToList();
             var owned = items.Count(i => Cosmetics.Owned.Contains(i.id));
-            Ui.Text(list, "Count", owned + " of " + items.Count + " · click one you have to wear it", DetailSize, RoomFaint).Size(-1, 30f);
+            var skins = kind == Cosmetics.Kind.Finish;
+            Ui.Text(list, "Count", owned + " of " + items.Count + (skins ? " · skins go on parts: select a part in Build and pick an area in its properties" : " · click one you have to wear it"), DetailSize, RoomFaint).Size(-1, 30f);
             var grid = Ui.Rect("Grid", list);
             var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
             layout.cellSize = new Vector2(176f, 196f);
@@ -126,7 +127,7 @@ namespace Protobot.Online {
             grid.Size(-1, rows * 208f + 8f);
             foreach (var item in items.OrderBy(i => i.rarity)) {
                 var have = Cosmetics.Owned.Contains(item.id);
-                ItemTile(grid, item, 176f, have, have ? () => { Cosmetics.Toggle(item); Rebuild(); } : null);
+                ItemTile(grid, item, 176f, have, have && !skins ? () => { Cosmetics.Toggle(item); Rebuild(); } : null);
             }
         }
 
@@ -150,7 +151,7 @@ namespace Protobot.Online {
             var name = Ui.Text(tile.transform, "Name", locked ? "?  " + item.name : item.name, 16f, locked ? RoomFaint : Color.white, Theme.Medium, TextAlignmentOptions.Center);
             name.textWrappingMode = TextWrappingModes.Normal;
             name.Size(-1, 22f);
-            Ui.Text(tile.transform, "Rarity", worn ? "WEARING" : item.rarity.ToString().ToUpperInvariant(), 12f, worn ? Color.white : color, Theme.Bold, TextAlignmentOptions.Center).Size(-1, 16f);
+            Ui.Text(tile.transform, "Rarity", worn ? "WEARING" : item.rarity.ToString().ToUpperInvariant() + (Cosmetics.IsSkin(item) && owned ? "  ·  ×" + Cosmetics.CountOf(item.id) : ""), 12f, worn ? Color.white : color, Theme.Bold, TextAlignmentOptions.Center).Size(-1, 16f);
             if (click != null) {
                 var button = tile.gameObject.AddComponent<Button>();
                 button.targetGraphic = tile;

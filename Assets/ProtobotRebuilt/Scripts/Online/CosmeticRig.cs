@@ -167,13 +167,8 @@ namespace Protobot.Online {
                     }
                     break;
                 }
-                case Cosmetics.Kind.Finish: {
-                    var material = Cosmetics.FinishFor(item);
-                    foreach (var part in FinishTargets(parts))
-                        foreach (var f in part.GetComponentsInChildren<MeshFilter>())
-                            if (Drawable(f)) AddOverlay(part, f, material, true);
-                    break;
-                }
+                case Cosmetics.Kind.Finish:
+                    break;   // build 148: finishes are skins now, put on a part's areas in the build (Online/PartSkins)
                 case Cosmetics.Kind.Plate: {
                     var plates = parts.Where(p => p != null && LicensePlate.Is(p)).ToList();
                     foreach (var plate in plates) PlateOn(plate, item);

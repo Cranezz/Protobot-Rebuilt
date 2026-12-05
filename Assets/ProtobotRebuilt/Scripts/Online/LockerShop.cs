@@ -63,8 +63,10 @@ namespace Protobot.Online {
             var featured = Cosmetics.Cases[System.DateTime.UtcNow.DayOfYear % Cosmetics.Cases.Length];
             Hero(list, featured, motion);
             Heading(list, "TIERED CASES", "Anything in the Locker. The dearer the case, the rarer the item.");
-            CardRow(list, Cosmetics.Cases.Where(c => !string.IsNullOrEmpty(c.tier)), motion);
-            Heading(list, "THEMED CASES", "One kind each.");
+            CardRow(list, Cosmetics.Cases.Where(c => !string.IsNullOrEmpty(c.tier) && !c.IsCrate), motion);
+            Heading(list, "CRATES", "Several items in one, turned over card by card.");   // V2 (build 148)
+            CardRow(list, Cosmetics.Cases.Where(c => c.IsCrate), motion);
+            Heading(list, "THEMED CASES", "One kind each. Skins and colors come several at a time.");
             CardRow(list, Cosmetics.Cases.Where(c => string.IsNullOrEmpty(c.tier)), motion);
             var note = Ui.Text(list, "Note", "Gears come only from playing and can't be bought, traded or cashed out. The odds are on every case. A duplicate gives Gears back: 15 common, 30 rare, 60 epic, 120 legendary, 250 mythic.",
                 14f, RoomFaint, null, TextAlignmentOptions.Center);
@@ -160,7 +162,7 @@ namespace Protobot.Online {
             // badge and item count
             var badge = Ui.Image(rect, "Badge", new Color(0f, 0f, 0f, 0.45f), 12f).rectTransform;
             At(badge, null, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -14f), new Vector2(110f, 26f));
-            var tierWord = string.IsNullOrEmpty(box.tier) ? "THEMED" : "TIER " + (System.Array.IndexOf(Cosmetics.Cases, box) + 1);
+            var tierWord = box.IsCrate ? box.Slots + " ITEMS" : string.IsNullOrEmpty(box.tier) ? "THEMED" : "TIER " + (System.Array.IndexOf(Cosmetics.Cases, box) + 1);
             var bt = Ui.Text(badge, "Label", tierWord, 12f, new Color(art.r * 0.5f + 0.5f, art.g * 0.5f + 0.5f, art.b * 0.5f + 0.5f), Theme.Bold, TextAlignmentOptions.Center);
             bt.characterSpacing = 4f;
             bt.rectTransform.Fill();
@@ -206,6 +208,7 @@ namespace Protobot.Online {
 
         private void OddsBar(RectTransform parent, Cosmetics.Case box, Vector2 anchorMin, Vector2 anchorMax, Vector2 position, Vector2 size) {
             var items = Cosmetics.In(box).ToList();
+            var odds = box.IsCrate ? box.slotOdds[box.slotOdds.Length - 1] : box.odds;   // a crate: its best slot's
             var holder = Ui.Rect("Odds", parent);
             At(holder, null, anchorMin, anchorMax, new Vector2(0f, 0f), position, size);
             var bar = Ui.Rect("Bar", holder);
@@ -219,11 +222,11 @@ namespace Protobot.Online {
             labelRow.childForceExpandWidth = false;
             labelRow.childControlWidth = true;
             for (var r = 0; r < 5; r++) {
-                if (box.odds[r] <= 0 || !items.Any(i => (int)i.rarity == r)) continue;
+                if (odds[r] <= 0 || !items.Any(i => (int)i.rarity == r)) continue;
                 var color = Cosmetics.RarityColor((Cosmetics.Rarity)r);
-                Ui.Image(bar, "R" + r, color, 3f).Size(-1, 6f, box.odds[r]);
-                var label = Ui.Text(labels, "R" + r, box.odds[r] + "%", 12f, color, Theme.Bold, TextAlignmentOptions.Center);
-                label.Size(-1, 16f, box.odds[r]);
+                Ui.Image(bar, "R" + r, color, 3f).Size(-1, 6f, odds[r]);
+                var label = Ui.Text(labels, "R" + r, odds[r] + "%", 12f, color, Theme.Bold, TextAlignmentOptions.Center);
+                label.Size(-1, 16f, odds[r]);
                 label.overflowMode = TextOverflowModes.Overflow;
             }
         }

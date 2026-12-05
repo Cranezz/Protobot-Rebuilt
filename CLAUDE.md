@@ -2212,6 +2212,18 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   on Transform): the owner wants colors to come from cases (plain colors in bulk, patterns = the finishes) and applied in
   the properties panel per area; not built yet. Test `cs/_selpart.cs` (Temp/selpart.txt: id prefix or "none").
 
+- Build 148 (skins and crates, NOT released): `Online/PartSkins` (self-made): a part's skins are its "skins:" token (area
+  index, item id, original material per slot); `Apply/Remove(part, areas, skin)` (one undo step, refused when none are
+  left), `Used(id)`/`Left(id)` = `Cosmetics.CountOf` - parts wearing it; `LateUpdate` re-applies on token changes (plain
+  colors on a Lit copy, patterns through `Shaders/Finish.shader` with bounds set per material; it now casts shadows).
+  Skins = `Kind.Finish` items (`Cosmetics.IsSkin`; plain colors "color.*", `IsPlainColor`); counts in Locker.js's
+  locker.counts (`Cosmetics.Counts`, PlayerPrefs `V2.Cosmetics.Counts`), a skin rolled again adds to its count (no refund).
+  `PartProperties.SkinTray` (an area's Change: owned skins with counts, This area / All N areas, Take off, Open the Shop).
+  Cases add "color" (60, 80/20 common/rare) and crates (`Case.slotKinds/slotOdds`, `IsCrate`): "pit" 350 (color, color,
+  skin, any) and "champion" 1100 (6 slots); Locker.js v3 answers `items` (one per slot) and `counts`. `LockerOpening.Reveal`:
+  a crate deals face-down cards and turns them over best last (same skin merged into one card), a skin shows "+N";
+  `LockerShop` has a Crates row (badge "N ITEMS", odds bar = the best slot's). Finishes no longer draw on the robot from
+  the loadout (`CosmeticRig`). Tests `cs/_skin.cs`, `_skinsave.cs`, `_lockercheck.cs`, `lock.sh "fake CRATE ID ID ..."`.
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

@@ -157,6 +157,9 @@ Shader "Protobot/Finish"
             }
             ENDHLSL
         }
+        // build 148: as a part's own material (skins) it casts shadows and writes depth like the parts round it
+        UsePass "Universal Render Pipeline/Lit/SHADOWCASTER"
+        UsePass "Universal Render Pipeline/Lit/DEPTHONLY"
     }
     Fallback Off
 }
