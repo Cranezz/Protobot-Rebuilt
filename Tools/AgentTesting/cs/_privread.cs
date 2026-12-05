@@ -2,6 +2,6 @@
 System.IO.File.WriteAllText("Temp/privread.txt", "reading");
 Protobot.Online.Accounts.LoadReplay(Protobot.Online.OnlineServices.PlayerId).ContinueWith(t => {
     var r = t.Result;
-    System.IO.File.WriteAllText("Temp/privread.txt", r == null ? "none" : "score " + r.score + " cloaked " + r.cloaked + " parts " + r.build.parts.Length);
+    System.IO.File.WriteAllText("Temp/privread.txt", r == null ? "none" : "score " + r.score + " cloaked " + r.cloaked + " parts " + r.build.parts.Length + " program " + (string.IsNullOrEmpty(r.build.code) ? "none" : r.build.code));
 });
 return "started";

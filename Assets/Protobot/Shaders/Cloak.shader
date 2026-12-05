@@ -7,11 +7,11 @@ Shader "Protobot/Cloak"
     Properties
     {
         _EdgeColor ("Edge color", Color) = (0.55, 0.85, 1, 1)
-        _Tint ("Tint", Color) = (0.75, 0.9, 1, 1)
-        _Bend ("Bend", Range(0, 0.1)) = 0.04
-        _EdgePower ("Edge power", Range(0.5, 8)) = 2.5
-        _EdgeStrength ("Edge strength", Range(0, 2)) = 0.7
-        _Ripple ("Ripple", Range(0, 1)) = 0.35
+        _Tint ("Tint", Color) = (0.97, 0.99, 1, 1)
+        _Bend ("Bend", Range(0, 0.1)) = 0.01
+        _EdgePower ("Edge power", Range(0.5, 8)) = 5
+        _EdgeStrength ("Edge strength", Range(0, 2)) = 0.3
+        _Ripple ("Ripple", Range(0, 1)) = 0.12
     }
     SubShader
     {

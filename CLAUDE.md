@@ -2160,8 +2160,10 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   shared replays when it changes. `ReplayViewer.Open(replay, fromLeaderboard)`: no Save button for leaderboard replays;
   Save replay… writes `Coarse` when private/cloaked. Local Replays/ files stay whole. Tests `Tools/AgentTesting/priv.sh`
   (`cs/_private.cs`: open PATH cloak|full / coarse OUT / check PATH / state / shot / close), `cs/_privtoggle.cs` +
-  `_privread.cs` (the switch and the player's shared replay's flag). Not done: Field view mode, the program (`build.code`)
-  still in cloaked leaderboard replays.
+  `_privread.cs` (the switch and the player's shared replay's flag). Build 144: the cloak is lighter (tint 0.97, bend 0.01, edge
+  0.3 at power 5, ripple 0.12: the user wanted it more see-through) and a private player's leaderboard replays leave
+  out the program (`StoreReplay` clears `build.code` on the copy it uploads; the local one keeps it; `cs/_privcode.cs`).
+  Not done: Field view mode.
 
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),

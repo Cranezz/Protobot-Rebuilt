@@ -286,10 +286,16 @@ namespace Protobot.Online {
         // the whole robot stays in it, the leaderboard is never simplified, but every viewer draws it cloaked).
         private static async Task StoreReplay(Game.ReplayFile replay, bool programming) {
             var was = replay.cloaked;
+            var code = replay.build != null ? replay.build.code : null;
             replay.cloaked = Game.ReplayPrivacy.Private;
+            // a private robot's program stays on this computer (Programming Skills replays kept it for moderators)
+            if (replay.cloaked && replay.build != null) replay.build.code = null;
             string text;
             try { text = Convert.ToBase64String(Game.Replays.ToBytes(replay)); }
-            finally { replay.cloaked = was; }
+            finally {
+                replay.cloaked = was;
+                if (replay.build != null) replay.build.code = code;
+            }
             if (text.Length > ReplayLimit) {
                 Debug.LogWarning("[Online] replay too big to share: " + text.Length);
                 return;
