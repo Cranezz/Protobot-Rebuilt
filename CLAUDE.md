@@ -2088,6 +2088,10 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     power 1: holding the tower let the base hang and read the keys backwards), `cs/_corners.cs` (bore vs shaft corners),
     `cs/_sqturn.cs`, `_poses.cs`, `_simgears.cs`, `_couplings.cs`. Regressions: Clawbot OBJ import (U lifts its arm),
     cascade chain lift, winch with pawl unchanged.
+  - Released 2026-12-05 as v2.0.0-beta.2.140 (Windows + Mac, with build 139's changes; delta from 138; #13 #14 #12 closed).
+    Release lesson: Playtest remembers run in background from before Play and puts it back when Play ends, so a value
+    remembered as on turned it on again before the build: run `cs/_ribfix.cs` (setting and remembered value off, keep
+    the build number) after the last Play, then build.
 
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
