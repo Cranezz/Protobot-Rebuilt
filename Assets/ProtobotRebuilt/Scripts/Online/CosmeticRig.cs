@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Protobot.Game;
 using Protobot.Motion;
+using TMPro;
 using UnityEngine;
 
 namespace Protobot.Online {
@@ -26,9 +27,26 @@ namespace Protobot.Online {
         private bool spinsOnZ;
         public string loadout;
         public int partCount;
+        private List<GameObject> parts;
+        private string plateName;
 
-        /// <summary>Shows a loadout on a robot (its parts as built); replaces what that robot had.</summary>
-        public static CosmeticRig Show(int robot, IEnumerable<GameObject> parts, string loadout) {
+        // V2 (build 146): copies of parts' meshes drawn over them (neon edges, finishes) and name plate panels, each
+        // following one part (its sim copy while simulated).
+        private class Overlay {
+            public GameObject part;
+            public Transform source, self;
+            public Renderer sourceRenderer, renderer;
+            public bool scaled = true;
+        }
+        private readonly List<Overlay> overlays = new();
+        private Transform banner;
+        private float bannerHeight;
+        /// <summary>Which way the banner faces (the Locker's turntable view); null: toward the main camera.</summary>
+        public Vector3? faceDirection;
+
+        /// <summary>Shows a loadout on a robot (its parts as built); replaces what that robot had. <paramref name="name"/>:
+        /// the player's name, on a name plate banner when the robot has no license plate.</summary>
+        public static CosmeticRig Show(int robot, IEnumerable<GameObject> parts, string loadout, string name = null) {
             Clear(robot);
             var list = parts.Where(p => p != null).ToList();
             var items = Cosmetics.Parse(loadout).ToList();
@@ -36,6 +54,8 @@ namespace Protobot.Online {
             var rig = new GameObject("Cosmetics " + robot).AddComponent<CosmeticRig>();
             rig.loadout = loadout;
             rig.partCount = list.Count;
+            rig.parts = list;
+            rig.plateName = string.IsNullOrWhiteSpace(name) ? "ROBOT" : name;
             if (!rig.Measure(list)) {
                 Destroy(rig.gameObject);
                 return null;
@@ -133,6 +153,86 @@ namespace Protobot.Online {
                     trail = go.transform;
                     break;
                 }
+                case Cosmetics.Kind.Neon: {
+                    var material = Cosmetics.NeonFor(item);
+                    var count = 0;
+                    foreach (var part in parts) {
+                        if (part == null || Interface.AssemblyOrder.IsFastener(part)) continue;
+                        foreach (var f in part.GetComponentsInChildren<MeshFilter>()) {
+                            if (count >= 600) break;   // (a huge robot: the biggest parts come first anyway)
+                            if (!Drawable(f)) continue;
+                            AddOverlay(part, f, material, false);
+                            count++;
+                        }
+                    }
+                    break;
+                }
+                case Cosmetics.Kind.Finish: {
+                    var material = Cosmetics.FinishFor(item);
+                    foreach (var part in FinishTargets(parts))
+                        foreach (var f in part.GetComponentsInChildren<MeshFilter>())
+                            if (Drawable(f)) AddOverlay(part, f, material, true);
+                    break;
+                }
+                case Cosmetics.Kind.Plate: {
+                    var plates = parts.Where(p => p != null && LicensePlate.Is(p)).ToList();
+                    foreach (var plate in plates) PlateOn(plate, item);
+                    if (plates.Count == 0) {
+                        banner = NamePlate.Make(item, plateName, 7f, 1.6f).transform;
+                        banner.SetParent(transform, false);
+                        bannerHeight = hat != null ? 7.5f : 2.5f;
+                    }
+                    break;
+                }
+            }
+        }
+
+        private static bool Drawable(MeshFilter f) =>
+            f.sharedMesh != null && f.TryGetComponent<MeshRenderer>(out var r) && r.enabled && f.gameObject.layer != 11 && f.gameObject.layer != 2
+            && f.GetComponent<TMP_Text>() == null;
+
+        /// <summary>What a plastic finish goes on: the polycarbonate pieces, else the plates.</summary>
+        public static List<GameObject> FinishTargets(IEnumerable<GameObject> parts) {
+            string Id(GameObject p) => p != null && p.TryGetComponent<SavedObject>(out var s) && s.id != null ? s.id : "";
+            var list = parts.Where(p => Id(p).StartsWith("POLY")).ToList();
+            if (list.Count == 0) list = parts.Where(p => Id(p).StartsWith("PLTE") || Id(p).StartsWith("BSPT")).ToList();
+            return list;
+        }
+
+        private void AddOverlay(GameObject part, MeshFilter source, Material material, bool finish) {
+            var go = new GameObject("Overlay " + part.name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = source.sharedMesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            var count = source.sharedMesh.subMeshCount;
+            renderer.sharedMaterials = Enumerable.Repeat(material, Mathf.Max(1, count)).ToArray();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            if (finish) Cosmetics.FitFinish(renderer, source.sharedMesh, source.transform.lossyScale);
+            overlays.Add(new Overlay { part = part, source = source.transform, self = go.transform, sourceRenderer = source.GetComponent<Renderer>(), renderer = renderer });
+        }
+
+        // A name plate panel over each face of a license plate (its two biggest sides), with its text.
+        private void PlateOn(GameObject plate, Cosmetics.Item item) {
+            var filter = plate.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) return;
+            var b = filter.sharedMesh.bounds;
+            var scale = plate.transform.lossyScale;
+            var size = Vector3.Scale(b.size, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+            var thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
+            int wide = thin == 0 ? (size.y >= size.z ? 1 : 2) : thin == 1 ? (size.x >= size.z ? 0 : 2) : (size.x >= size.y ? 0 : 1);
+            var tall = 3 - thin - wide;
+            var axis = new[] { Vector3.right, Vector3.up, Vector3.forward };
+            var text = plate.TryGetComponent<LicensePlate>(out var lp) && lp.Text.Length > 0 ? lp.Text : plateName;
+            var anchor = new GameObject("Plate anchor");
+            anchor.transform.SetParent(transform, false);
+            overlays.Add(new Overlay { part = plate, source = plate.transform, self = anchor.transform, sourceRenderer = plate.GetComponent<Renderer>(), scaled = false });
+            foreach (var side in new[] { 1f, -1f }) {
+                var panel = NamePlate.Make(item, text, size[wide] * 0.96f, size[tall] * 0.92f);
+                panel.transform.SetParent(anchor.transform, false);
+                var centre = Vector3.Scale(b.center, scale);
+                panel.transform.localPosition = centre + axis[thin] * side * (size[thin] / 2f + 0.03f);
+                panel.transform.localRotation = Quaternion.LookRotation(-axis[thin] * side, axis[tall]);
             }
         }
 
@@ -192,6 +292,28 @@ namespace Protobot.Online {
             if (glow != null) {
                 glow.SetPositionAndRotation(new Vector3(middle.x, floor - 0.05f, middle.z), yaw);
                 glow.localScale = new Vector3(footprint.x * 0.75f + 3f, 1f, footprint.y * 0.75f + 3f);
+            }
+            foreach (var o in overlays) {
+                if (o.part == null || o.source == null) continue;
+                var simulated = Sandbox.Simulated(o.part);
+                if (simulated) {
+                    var at = Sandbox.SimPoint(o.part, o.source.position);
+                    var f = Sandbox.SimDirection(o.part, o.source.forward);
+                    var u = Sandbox.SimDirection(o.part, o.source.up);
+                    o.self.SetPositionAndRotation(at, Quaternion.LookRotation(f, u));
+                }
+                else o.self.SetPositionAndRotation(o.source.position, o.source.rotation);
+                if (o.scaled) o.self.localScale = o.source.lossyScale;
+                // in the build, a part hidden (dragged, culled, deleted) hides what's drawn over it
+                var shown = simulated || (o.sourceRenderer == null || (o.sourceRenderer.enabled && !o.sourceRenderer.forceRenderingOff)) && o.part.activeInHierarchy;
+                if (o.self.gameObject.activeSelf != shown) o.self.gameObject.SetActive(shown);
+            }
+            if (banner != null) {
+                var top = At(topLocal) + Vector3.up * (bannerHeight + Mathf.Sin(t * 1.6f) * 0.2f);
+                var cam = Camera.main;
+                var look = faceDirection ?? (cam != null ? top - cam.transform.position : heading);
+                look.y = 0f;
+                banner.SetPositionAndRotation(top, look.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(look) : yaw);
             }
             if (trail != null) trail.SetPositionAndRotation(new Vector3(middle.x, floor + 0.05f, middle.z), Quaternion.LookRotation(Vector3.up, heading.sqrMagnitude > 1e-6f ? heading : Vector3.forward));
         }
@@ -284,7 +406,7 @@ namespace Protobot.Online {
                     Clear(me);
                     return;
                 }
-                Show(me, parts, loadout);
+                Show(me, parts, loadout, OnlineServices.Name);
             }
 
             private static IEnumerable<GameObject> Mine(int me) =>

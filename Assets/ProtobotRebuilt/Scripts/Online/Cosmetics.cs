@@ -18,7 +18,7 @@ namespace Protobot.Online {
     /// match Locker.js (cs/_lockercheck.cs).
     /// </summary>
     public static class Cosmetics {
-        public enum Kind { Hat, Aura, Trail, Glow }
+        public enum Kind { Hat, Aura, Trail, Glow, Neon, Finish, Plate }   // V2 (build 146): neon edges, plastic finishes, name plates
         public enum Rarity { Common, Rare, Epic, Legendary, Mythic }
 
         public class Item {
@@ -27,24 +27,48 @@ namespace Protobot.Online {
             public Rarity rarity;
             public Color color = Color.white;
             public bool rainbow;
+            // build 146: a finish's or name plate's second color and pattern (Shaders/Finish.shader), a name plate's text
+            // and edge colors, and what animates (neon: pulse / flow)
+            public Color color2 = Color.black, text = Color.white, edge = Color.clear;
+            public int pattern;
+            public float scale = 1f;
+            public bool pulse, flow, glowEdge, rainbowText;
         }
 
         public class Case {
             public string id, name, about;
             public int price;
             public Kind[] kinds;   // null: every kind
+            public int[] odds = Odds;   // percent by rarity (build 146: the tiered cases give rarer items)
+            public Color art = Color.gray;   // the crate's color
+            public string tier;   // the tiered cases' word on the crate ("" for a themed case)
         }
 
         public static readonly int[] Odds = { 60, 25, 10, 4, 1 };              // percent, by rarity (as Locker.js)
         public static readonly int[] DuplicateGears = { 15, 30, 60, 120, 250 };
 
+        // V2 (build 146): four tiered cases that can give anything (the dearer, the rarer), then one per theme. The same
+        // ids, prices, kinds and odds are in Locker.js (cs/_lockercheck.cs).
         public static readonly Case[] Cases = {
-            new Case { id = "gear", name = "Gear case", price = 100, about = "Any hat, aura, trail or underglow." },
-            new Case { id = "hat", name = "Hat case", price = 150, about = "Hats only.", kinds = new[] { Kind.Hat } },
+            new Case { id = "bronze", name = "Bronze case", price = 100, about = "Anything in the Locker.", art = new Color(0.80f, 0.50f, 0.26f), tier = "BRONZE" },
+            new Case { id = "silver", name = "Silver case", price = 250, about = "Anything, rarer.", art = new Color(0.74f, 0.78f, 0.84f), tier = "SILVER",
+                       odds = new[] { 30, 40, 20, 8, 2 } },
+            new Case { id = "gold", name = "Gold case", price = 600, about = "Rare or better.", art = new Color(1f, 0.76f, 0.22f), tier = "GOLD",
+                       odds = new[] { 0, 30, 45, 20, 5 } },
+            new Case { id = "diamond", name = "Diamond case", price = 1500, about = "Epic or better.", art = new Color(0.45f, 0.92f, 1f), tier = "DIAMOND",
+                       odds = new[] { 0, 0, 40, 45, 15 } },
+            new Case { id = "hat", name = "Hat case", price = 150, about = "Hats only.", kinds = new[] { Kind.Hat }, art = new Color(0.92f, 0.32f, 0.36f), tier = "" },
+            new Case { id = "neon", name = "Neon case", price = 150, about = "Neon edges for your whole robot.", kinds = new[] { Kind.Neon }, art = new Color(0.15f, 1f, 0.8f), tier = "" },
+            new Case { id = "finish", name = "Finish case", price = 150, about = "Finishes for your plastic.", kinds = new[] { Kind.Finish }, art = new Color(0.62f, 0.42f, 1f), tier = "" },
+            new Case { id = "plate", name = "Name plate case", price = 150, about = "Styles for your name plate.", kinds = new[] { Kind.Plate }, art = new Color(0.3f, 0.6f, 1f), tier = "" },
         };
 
         private static Item I(string id, string name, Kind kind, Rarity rarity, Color color, bool rainbow = false) =>
             new Item { id = id, name = name, kind = kind, rarity = rarity, color = color, rainbow = rainbow };
+        private static Item F(string id, string name, Rarity rarity, int pattern, Color a, Color b, float scale = 1f) =>
+            new Item { id = id, name = name, kind = Kind.Finish, rarity = rarity, pattern = pattern, color = a, color2 = b, scale = scale };
+        private static Item P(string id, string name, Rarity rarity, int pattern, Color a, Color b, Color text, Color edge, bool glowEdge = false, bool rainbowText = false) =>
+            new Item { id = id, name = name, kind = Kind.Plate, rarity = rarity, pattern = pattern, color = a, color2 = b, text = text, edge = edge, glowEdge = glowEdge, rainbowText = rainbowText };
 
         private static readonly Color Red = new(1f, 0.22f, 0.2f), Blue = new(0.2f, 0.5f, 1f), Green = new(0.25f, 1f, 0.4f),
             Purple = new(0.7f, 0.3f, 1f), Gold = new(1f, 0.75f, 0.2f), Cyan = new(0.2f, 0.95f, 1f), Orange = new(1f, 0.5f, 0.1f);
@@ -83,14 +107,51 @@ namespace Protobot.Online {
             I("glow.orange", "Orange underglow", Kind.Glow, Rarity.Rare, Orange),
             I("glow.gold", "Gold underglow", Kind.Glow, Rarity.Epic, Gold),
             I("glow.rainbow", "Rainbow underglow", Kind.Glow, Rarity.Legendary, Color.white, true),
+
+            // V2 (build 146): neon edges round every part of the robot
+            I("neon.cyan", "Cyan neon", Kind.Neon, Rarity.Common, Cyan),
+            I("neon.red", "Red neon", Kind.Neon, Rarity.Common, Red),
+            I("neon.white", "White neon", Kind.Neon, Rarity.Common, new Color(0.85f, 0.9f, 1f)),
+            I("neon.green", "Green neon", Kind.Neon, Rarity.Rare, Green),
+            I("neon.pink", "Pink neon", Kind.Neon, Rarity.Rare, new Color(1f, 0.3f, 0.75f)),
+            I("neon.gold", "Gold neon", Kind.Neon, Rarity.Epic, Gold),
+            new Item { id = "neon.pulse", name = "Pulse neon", kind = Kind.Neon, rarity = Rarity.Epic, color = Purple, pulse = true },
+            I("neon.rainbow", "Rainbow neon", Kind.Neon, Rarity.Legendary, Color.white, true),
+            new Item { id = "neon.plasma", name = "Plasma", kind = Kind.Neon, rarity = Rarity.Mythic, color = Color.white, flow = true },
+
+            // plastic finishes (on polycarbonate pieces; the plates when a robot has none)
+            F("finish.stripes", "Racing stripes", Rarity.Common, 1, new Color(0.85f, 0.12f, 0.12f), new Color(0.9f, 0.9f, 0.9f), 1.2f),
+            F("finish.ocean", "Ocean fade", Rarity.Common, 2, new Color(0.05f, 0.2f, 0.6f), new Color(0.1f, 0.85f, 0.8f)),
+            F("finish.camo", "Camo", Rarity.Rare, 4, new Color(0.3f, 0.38f, 0.2f), new Color(0.16f, 0.13f, 0.08f)),
+            F("finish.carbon", "Carbon fiber", Rarity.Rare, 3, new Color(0.06f, 0.06f, 0.07f), new Color(0.28f, 0.28f, 0.31f), 0.6f),
+            F("finish.sunset", "Sunset fade", Rarity.Rare, 2, new Color(1f, 0.55f, 0.1f), new Color(0.55f, 0.1f, 0.6f)),
+            F("finish.hex", "Hex grid", Rarity.Epic, 5, new Color(0.05f, 0.06f, 0.08f), new Color(0.1f, 0.9f, 1f), 0.8f),
+            F("finish.marble", "Marble", Rarity.Epic, 9, new Color(0.92f, 0.92f, 0.9f), new Color(0.35f, 0.35f, 0.38f)),
+            F("finish.holo", "Holographic", Rarity.Legendary, 6, new Color(0.8f, 0.82f, 0.9f), Color.white),
+            F("finish.galaxy", "Galaxy", Rarity.Legendary, 7, new Color(0.03f, 0.02f, 0.1f), new Color(0.55f, 0.2f, 0.9f)),
+            F("finish.lava", "Lava", Rarity.Mythic, 8, new Color(0.08f, 0.05f, 0.05f), new Color(1f, 0.38f, 0.05f)),
+
+            // name plates (over a license plate's faces; a banner over the robot when it has none)
+            P("plate.classic", "Classic plate", Rarity.Common, 0, new Color(0.06f, 0.06f, 0.07f), Color.black, Color.white, new Color(0.5f, 0.5f, 0.55f)),
+            P("plate.red", "Red alliance plate", Rarity.Common, 0, new Color(0.75f, 0.1f, 0.1f), Color.black, Color.white, new Color(1f, 0.85f, 0.85f)),
+            P("plate.blue", "Blue alliance plate", Rarity.Common, 0, new Color(0.1f, 0.3f, 0.85f), Color.black, Color.white, new Color(0.85f, 0.9f, 1f)),
+            P("plate.carbon", "Carbon plate", Rarity.Rare, 3, new Color(0.06f, 0.06f, 0.07f), new Color(0.28f, 0.28f, 0.31f), Color.white, new Color(0.7f, 0.7f, 0.75f)),
+            P("plate.neon", "Neon sign", Rarity.Rare, 0, new Color(0.03f, 0.03f, 0.06f), Color.black, new Color(0.3f, 1f, 1f), Cyan, true),
+            P("plate.flames", "Flames", Rarity.Epic, 2, new Color(1f, 0.85f, 0.1f), new Color(0.85f, 0.1f, 0.05f), Color.white, new Color(1f, 0.5f, 0.1f), true),
+            P("plate.gold", "Gold plate", Rarity.Epic, 0, new Color(1f, 0.72f, 0.18f), Color.black, new Color(0.15f, 0.1f, 0.02f), new Color(1f, 0.9f, 0.55f), true),
+            P("plate.holo", "Holo plate", Rarity.Legendary, 6, new Color(0.8f, 0.82f, 0.9f), Color.white, new Color(0.1f, 0.1f, 0.2f), Color.white, true),
+            P("plate.rainbow", "Rainbow plate", Rarity.Legendary, 0, new Color(0.05f, 0.05f, 0.08f), Color.black, Color.white, Color.white, true, true),
+            P("plate.galaxy", "Galaxy plate", Rarity.Mythic, 7, new Color(0.03f, 0.02f, 0.1f), new Color(0.55f, 0.2f, 0.9f), Color.white, new Color(0.75f, 0.5f, 1f), true, true),
         };
 
         public static Item Find(string id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(i => i.id == id);
         public static IEnumerable<Item> Of(Kind kind) => All.Where(i => i.kind == kind);
         public static IEnumerable<Item> In(Case box) => All.Where(i => box.kinds == null || box.kinds.Contains(i.kind));
 
-        public static string KindName(Kind k) => k switch { Kind.Hat => "Hat", Kind.Aura => "Aura", Kind.Trail => "Trail", _ => "Underglow" };
-        public static string KindNames(Kind k) => k switch { Kind.Hat => "Hats", Kind.Aura => "Auras", Kind.Trail => "Trails", _ => "Underglows" };
+        public static string KindName(Kind k) => k switch {
+            Kind.Hat => "Hat", Kind.Aura => "Aura", Kind.Trail => "Trail", Kind.Glow => "Underglow", Kind.Neon => "Neon", Kind.Finish => "Finish", _ => "Name plate" };
+        public static string KindNames(Kind k) => k switch {
+            Kind.Hat => "Hats", Kind.Aura => "Auras", Kind.Trail => "Trails", Kind.Glow => "Glows", Kind.Neon => "Neon", Kind.Finish => "Finishes", _ => "Plates" };
 
         public static Color RarityColor(Rarity r) => r switch {
             Rarity.Common => new Color(0.62f, 0.66f, 0.72f),
@@ -224,6 +285,52 @@ namespace Protobot.Online {
             m.SetFloat("_Intensity", intensity);
             materials[key] = m;
             return m;
+        }
+
+        /// <summary>V2 (build 146): neon edges (Shaders/Neon.shader through Resources/Cosmetics/Neon).</summary>
+        public static Material NeonFor(Item item, float intensity = 1.6f) {
+            var key = "neon|" + item.id + "|" + intensity;
+            if (materials.TryGetValue(key, out var m) && m != null) return m;
+            var source = Resources.Load<Material>("Cosmetics/Neon");
+            if (source == null) { var shader = Shader.Find("Protobot/Neon"); if (shader == null) return null; source = new Material(shader); }
+            m = new Material(source) { name = "Neon " + item.id };
+            m.SetColor("_Color", item.color);
+            m.SetFloat("_Intensity", intensity);
+            m.SetFloat("_Rainbow", item.rainbow ? 1f : 0f);
+            m.SetFloat("_Pulse", item.pulse ? 3f : 0f);
+            m.SetFloat("_Flow", item.flow ? 1f : 0f);
+            materials[key] = m;
+            return m;
+        }
+
+        /// <summary>V2 (build 146): a finish or a name plate's back (Shaders/Finish.shader through Resources/Cosmetics/Finish).
+        /// The part's box goes in per renderer (<see cref="FitFinish"/>).</summary>
+        public static Material FinishFor(Item item) => FinishFor(item.id, item.pattern, item.color, item.color2, item.scale);
+
+        public static Material FinishFor(string id, int pattern, Color a, Color b, float scale = 1f) {
+            var key = "finish|" + id;
+            if (materials.TryGetValue(key, out var m) && m != null) return m;
+            var source = Resources.Load<Material>("Cosmetics/Finish");
+            if (source == null) { var shader = Shader.Find("Protobot/Finish"); if (shader == null) return null; source = new Material(shader); }
+            m = new Material(source) { name = "Finish " + id };
+            m.SetColor("_ColorA", a);
+            m.SetColor("_ColorB", b);
+            m.SetFloat("_Pattern", pattern);
+            m.SetFloat("_Scale", scale);
+            materials[key] = m;
+            return m;
+        }
+
+        /// <summary>Tells a finish drawn on this renderer its mesh's box and how many inches an object unit is.</summary>
+        public static void FitFinish(Renderer renderer, Mesh mesh, Vector3 lossyScale) {
+            if (renderer == null || mesh == null) return;
+            var b = mesh.bounds;
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            block.SetVector("_BoundsMin", b.min);
+            block.SetVector("_BoundsMax", b.max);
+            block.SetFloat("_Unit", Mathf.Max(Mathf.Abs(lossyScale.x), Mathf.Abs(lossyScale.y), Mathf.Abs(lossyScale.z), 1e-4f));
+            renderer.SetPropertyBlock(block);
         }
 
         /// <summary>A plain lit material for hats.</summary>

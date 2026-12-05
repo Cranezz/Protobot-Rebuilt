@@ -13,7 +13,7 @@ if (cmd == "page") {
 }
 if (cmd == "tab") {
     var f = typeof(Protobot.Online.OnlineScreen).GetField("lockerTab", flags);
-    var names = new[] { "cases", "hat", "aura", "trail", "glow" };
+    var names = new[] { "cases", "hat", "aura", "trail", "glow", "neon", "finish", "plate" };
     f.SetValue(screen, System.Enum.ToObject(f.FieldType, System.Array.IndexOf(names, arg)));
     typeof(Protobot.Online.OnlineScreen).GetMethod("Rebuild", flags).Invoke(screen, null);
     return "tab " + arg;
@@ -30,7 +30,25 @@ if (cmd == "state") {
     return "gears " + Protobot.Online.Cosmetics.Gears + " loaded " + Protobot.Online.Cosmetics.Loaded + " owned [" + string.Join(",", Protobot.Online.Cosmetics.Owned) + "] loadout [" + Protobot.Online.Cosmetics.Loadout + "] rigs [" + rigs + "] dialogs " + Protobot.Interface.Dialog.OpenCount
         + (words != null ? " reveal: " + words.GetComponent<TMPro.TextMeshProUGUI>().text : "");
 }
+if (cmd == "fake") {   // "fake CASE ITEM [dup]": plays the opening for that item without the server (for pictures)
+    var w = arg.Split(' ');
+    var box = System.Linq.Enumerable.First(Protobot.Online.Cosmetics.Cases, c => c.id == w[0]);
+    var opened = new Protobot.Online.Cosmetics.Opened { item = Protobot.Online.Cosmetics.Find(w[1]), duplicate = w.Length > 2, refund = w.Length > 2 ? 120 : 0 };
+    var e = (System.Collections.IEnumerator)typeof(Protobot.Online.OnlineScreen).GetMethod("Reveal", flags).Invoke(screen, new object[] { box, opened });
+    screen.StartCoroutine(e);
+    return "revealing " + opened.item.name;
+}
+if (cmd == "record") { var w = arg.Split(' '); Protobot.Builds.FrameRecorder.Record("C:/Dev/ProtobotRebuiltV2/Video/shots/" + w[0], float.Parse(w[1], System.Globalization.CultureInfo.InvariantCulture)); return "recording"; }
+if (cmd == "frame") return "frame " + Protobot.Builds.FrameRecorder.Frame;
+if (cmd == "wearset") { foreach (var id in arg.Split(' ')) { var it = Protobot.Online.Cosmetics.Find(id); if (it != null && Protobot.Online.Cosmetics.Equipped(it.kind)?.id != id) Protobot.Online.Cosmetics.Toggle(it); } if (screen != null) typeof(Protobot.Online.OnlineScreen).GetMethod("Rebuild", flags).Invoke(screen, null); return "loadout " + Protobot.Online.Cosmetics.Loadout; }
+if (cmd == "done") {
+    var root = UnityEngine.GameObject.Find("Case Opening");
+    if (root == null) return "no opening";
+    foreach (var b in root.GetComponentsInChildren<UnityEngine.UI.Button>()) if (b.name == "Done") { b.onClick.Invoke(); return "done"; }
+    return "no Done button yet";
+}
 if (cmd == "shot") { UnityEngine.ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath("Temp/" + arg + ".png")); return "ok"; }
+if (cmd == "scroll") { foreach (var sr in screen.GetComponentsInChildren<UnityEngine.UI.ScrollRect>()) sr.verticalNormalizedPosition = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); return "scrolled"; }
 if (cmd == "closedialogs") { Protobot.Interface.Dialog.CloseAll(); return "closed"; }
 if (cmd == "close") { Protobot.Online.OnlineWindow.Close(); return "closed"; }
 return "?";

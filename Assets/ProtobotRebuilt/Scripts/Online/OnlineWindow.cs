@@ -336,7 +336,7 @@ namespace Protobot.Online {
             }
             if (page == Page.Servers && !loading && refreshAt > 0f && t > refreshAt && !InputEvents.TextInput.IsTyping) Refresh();
             LiveUpdate();   // V2 (build 88)
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && Dialog.OpenCount == 0 && !Popup.IsOpen && !InputEvents.TextInput.IsTyping) {
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && Dialog.OpenCount == 0 && !Popup.IsOpen && !InputEvents.TextInput.IsTyping && !revealing) {   // (build 146: not while a case opens)
                 if (page == Page.EventHost || page == Page.Event) Show(Page.Events);   // V2 (build 88)
                 else if (page == Page.Host || page == Page.Leaderboard || page == Page.Account || page == Page.Events || page == Page.Locker) Show(Page.Servers);
                 else if (page == Page.Servers) BackToMenu();

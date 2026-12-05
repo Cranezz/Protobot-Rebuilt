@@ -141,9 +141,12 @@ namespace Protobot.Custom {
         /// <summary>V2: a picture of an object on the picture layer seen from a given way (camera rotation).</summary>
         public static Texture2D RenderView(GameObject stage, Quaternion view, string name) => RenderObject(stage, false, name, view);
 
+        /// <summary>V2 (build 146): the same at another size (the Locker's item pictures and crates are shown big).</summary>
+        public static Texture2D RenderView(GameObject stage, Quaternion view, string name, int size) => RenderObject(stage, false, name, view, size);
+
         public const int PictureLayer = Layer;
 
-        private static Texture2D RenderObject(GameObject stage, bool silhouette, string name, Quaternion? view = null) {
+        private static Texture2D RenderObject(GameObject stage, bool silhouette, string name, Quaternion? view = null, int pictureSize = 0) {
             var renderers = stage.GetComponentsInChildren<Renderer>(true).Where(r => r.gameObject.layer == Layer && r.enabled).ToList();
             if (renderers.Count == 0) return null;
             var bounds = renderers[0].bounds;
@@ -196,7 +199,7 @@ namespace Protobot.Custom {
                 light.cullingMask = 1 << Layer;
                 light.transform.rotation = Quaternion.Euler(45f, -20f, 0f);
             }
-            var size = silhouette ? 128 : Size;
+            var size = silhouette ? 128 : pictureSize > 0 ? pictureSize : Size;
             var target = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGB32);
             target.antiAliasing = 4;
             camera.targetTexture = target;

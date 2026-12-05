@@ -2186,6 +2186,22 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   wear / state / shot / closedialogs / close), `cs/_trailinfo.cs`, `cs/_simgo.cs` (start/stop Simulate), `t_gamectl.cs`
   sticks. Not tested: two copies seeing each other's cosmetics, Gears from a real match.
 
+- Build 146 (the owner's asks, NOT released): the shop and the case opening redone, three new kinds. `Cosmetics.Kind` adds
+  Neon (an additive fresnel overlay of every non-fastener part, `Shaders/Neon.shader` via `NeonFor`), Finish (a patterned
+  overlay on POLY pieces, else plates: `Shaders/Finish.shader`, patterns 0-9 in inches, `FinishFor`/`FitFinish`) and Plate
+  (`Online/NamePlate.Make`: your name on both faces of each LicensePlate, else a floating banner); overlays re-draw the
+  part's mesh with polygon offset and follow it (sim-aware) in `CosmeticRig`. 59 items. Cases (`Case.odds`, `art`, `tier`):
+  tiered Bronze/Silver/Gold/Diamond 100/250/600/1500 (odds 60/25/10/4/1, 30/40/20/8/2, 0/30/45/20/5, 0/0/40/45/15) and
+  themed hat/neon/finish/plate 150; Locker.js rolls by the case's odds (an empty rarity falls back down, then up), published
+  v2. `Online/LockerOpening.cs`: the `Reveal` coroutine (crate drop, charge, burst, a 50-tile strip, landing, result card;
+  skippable), `CaseFx` textures, `CaseArt.Crate` (512 px renders of a crate: panels, gold caps/feet/latch, glowing seam,
+  emblem; body and lid apart for the burst). `Online/LockerShop.cs`: the Shop tab over the whole page (`GearsChip`, pill
+  `TabBar` with owned counts, featured hero = `Cases[DayOfYear % 8]`, card rows, `ShopMotion` rays/bob/sweep, `ShopCard`
+  hover). `Thumbnails.RenderView(..., size)`. Sounds `CaseCharge/CaseBurst/CaseJackpot`. Tests: `lock.sh` (`cs/_locker.cs`
+  adds tab neon|finish|plate, fake CASE ITEM [dup], record NAME SECS, frame, done, scroll N), `cs/_closelaunch.cs` (the
+  home menu covers the Multiplayer screen in screenshots), `cs/_lockercheck.cs` (ids, odds per case), `cs/_cosmats.cs`.
+  Preview video and stills: C:/Dev/ProtobotRebuiltV2/Video/out ("Shop and case opening (build 146).mp4").
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

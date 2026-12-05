@@ -462,7 +462,7 @@ namespace Protobot.Online {
             // V2 (Phase C): the other players' cosmetics on their robots.
             foreach (var p in packets.Values)
                 if (p.robot != me && !string.IsNullOrEmpty(p.cosmetics))
-                    CosmeticRig.Show(p.robot, remoteParts.Where(r => r != null && r.TryGetComponent<NetPart>(out var t) && t.robot == p.robot), p.cosmetics);
+                    CosmeticRig.Show(p.robot, remoteParts.Where(r => r != null && r.TryGetComponent<NetPart>(out var t) && t.robot == p.robot), p.cosmetics, NameFilter.Shown(p.name));
             // Screws find their holes in the physics steps.
             Debug.Log("[Match] loaded " + remoteParts.Count + " parts of the other robots");
             for (var i = 0; i < 10; i++) yield return new WaitForFixedUpdate();

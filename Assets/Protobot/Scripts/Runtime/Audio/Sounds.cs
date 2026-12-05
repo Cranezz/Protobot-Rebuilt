@@ -11,7 +11,7 @@ namespace Protobot.Audio
     {
         const int Rate = 44100;
 
-        static AudioClip intro, air, motorLoop, motorStrain, fanfare, saw, drill, spray, clack, tick, error, pop, pickup, release, metalHit, plasticHit, trash, freeze;
+        static AudioClip caseCharge, caseBurst, caseJackpot, intro, air, motorLoop, motorStrain, fanfare, saw, drill, spray, clack, tick, error, pop, pickup, release, metalHit, plasticHit, trash, freeze;
 
         // ---------------------------------------------------------------- tools
 
@@ -140,6 +140,41 @@ namespace Protobot.Audio
             var v = Note(523.25f, 0f, 0.16f) + Note(659.25f, 0.11f, 0.16f) + Note(783.99f, 0.22f, 0.16f)
                     + 0.6f * (Note(523.25f, 0.34f, 0.76f) + Note(659.25f, 0.34f, 0.76f) + Note(783.99f, 0.34f, 0.76f) + Note(1046.5f, 0.34f, 0.76f));
             return v * 0.22f;
+        });
+
+        /// <summary>V2 (build 146, case opening): a rising hum and rattle while the case shakes (1.6 s).</summary>
+        public static AudioClip CaseCharge => caseCharge ??= Make("Case charge", 1.6f, (t, noise) =>
+        {
+            var k = t / 1.6f;
+            var f = 90f + 420f * k * k;
+            var hum = Mathf.Sin(t * Mathf.PI * 2f * f * (1f + 0.02f * Mathf.Sin(t * 40f))) + 0.4f * Mathf.Sin(t * Mathf.PI * 4f * f);
+            var rattle = noise.Band(0.5f, 0.2f) * (0.5f + 0.5f * Mathf.Sign(Mathf.Sin(t * Mathf.PI * 2f * (8f + 30f * k))));
+            return (hum * 0.18f + rattle * 0.12f) * k * k * Mathf.Clamp01(t / 0.1f);
+        });
+
+        /// <summary>V2: the case bursting open: a low boom, a burst of noise and a bright sparkle (1 s).</summary>
+        public static AudioClip CaseBurst => caseBurst ??= Make("Case burst", 1f, (t, noise) =>
+        {
+            var boom = Mathf.Sin(t * Mathf.PI * 2f * (110f - 60f * t)) * Mathf.Exp(-t * 5f);
+            var burst = noise.White() * Mathf.Exp(-t * 9f);
+            var sparkle = (Mathf.Sin(t * Mathf.PI * 2f * 2093f) + Mathf.Sin(t * Mathf.PI * 2f * 2637f)) * Mathf.Exp(-t * 6f) * Mathf.Clamp01((t - 0.05f) * 20f);
+            return boom * 0.5f + burst * 0.3f + sparkle * 0.08f;
+        });
+
+        /// <summary>V2: a legendary or mythic item: a fast rising arpeggio and a shimmering chord (1.8 s).</summary>
+        public static AudioClip CaseJackpot => caseJackpot ??= Make("Case jackpot", 1.8f, (t, noise) =>
+        {
+            float Note(float f, float start, float length) {
+                var local = t - start;
+                if (local < 0f || local > length) return 0f;
+                var env = Mathf.Clamp01(local / 0.006f) * Mathf.Exp(-local * (length > 0.5f ? 2.2f : 10f));
+                return (Mathf.Sin(local * Mathf.PI * 2f * f) + 0.25f * Mathf.Sin(local * Mathf.PI * 4f * f * 1.003f)) * env;
+            }
+            float[] up = { 523.25f, 659.25f, 783.99f, 1046.5f, 1318.5f, 1568f };
+            var v = 0f;
+            for (var i = 0; i < up.Length; i++) v += Note(up[i], i * 0.06f, 0.2f);
+            v += 0.55f * (Note(1046.5f, 0.4f, 1.4f) + Note(1318.5f, 0.4f, 1.4f) + Note(1568f, 0.4f, 1.4f) + Note(2093f, 0.42f, 1.38f));
+            return v * 0.2f;
         });
 
         /// <summary>A small click for settings changing (angle steps, flipping a side, a menu button).</summary>

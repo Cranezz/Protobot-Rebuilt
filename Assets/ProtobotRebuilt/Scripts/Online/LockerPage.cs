@@ -12,7 +12,7 @@ namespace Protobot.Online {
     // Open: the server rolls, then a strip of items spins and stops on what it gave), and every item by kind (owned ones
     // put on with a click, the rest locked).
     public partial class OnlineScreen {
-        private enum LockerTab { Cases, Hat, Aura, Trail, Glow }
+        private enum LockerTab { Cases, Hat, Aura, Trail, Glow, Neon, Finish, Plate }   // (index - 1 = the Kind)
         private LockerTab lockerTab = LockerTab.Cases;
         private string lockerProblem;
         private bool lockerLoading, opening;
@@ -27,16 +27,18 @@ namespace Protobot.Online {
 
         private void LockerPage() {
             if (!Cosmetics.Loaded && !lockerLoading && lockerProblem == null) LoadLocker();
-            var head = Row(52f);
-            Ui.Text(head, "Heading", "Locker", TitleSize, Color.white, Theme.Medium).Size(-1, 52f, 1f);
-            var gears = OnlineWindow.GlassPanel(head, "Gears", new Color(1f, 0.75f, 0.2f, 0.16f), 12f).rectTransform;
-            Ui.Row(gears, 10f, new RectOffset(18, 18, 0, 0)).childAlignment = TextAnchor.MiddleCenter;
-            gears.Size(230f, 48f);
-            gears.GetComponent<LayoutElement>().flexibleWidth = 0f;   // (a rounded Image asks to stretch)
-            Ui.Text(gears, "Amount", "<b>" + Cosmetics.Gears.ToString("N0") + "</b>  Gears", 26f, new Color(1f, 0.85f, 0.45f), Theme.Medium, TextAlignmentOptions.Center).Size(-1, 48f, 1f);
-            Ui.Tip(gears, "Gears", null, null);
-            Ui.Text(content, "Sub", lockerProblem ?? "Gears come only from playing: 25 a match, 25 more for a win, 50 for your first match of the day, 15 a skills run.",
-                SubSize, lockerProblem != null ? new Color(1f, 0.6f, 0.56f) : RoomDim).Size(-1, 30f);
+            // V2 (build 146): title and Gears on top, a pill tab bar under it; the shop takes the whole page, the item tabs
+            // show the robot on its stand beside them.
+            var head = Row(56f);
+            Ui.Text(head, "Heading", lockerTab == LockerTab.Cases ? "Shop" : "Locker", TitleSize, Color.white, Theme.Bold).Size(-1, 56f, 1f);
+            if (lockerProblem != null) Ui.Text(head, "Problem", lockerProblem, DetailSize, new Color(1f, 0.6f, 0.56f)).Size(420f, 56f);
+            GearsChip(head);
+            TabBar(content);
+            if (lockerTab == LockerTab.Cases) {
+                StopPreview();
+                ShopPage(content);
+                return;
+            }
 
             var body = Ui.Rect("Body", content);
             Ui.Row(body, 22f).childForceExpandHeight = true;
@@ -55,23 +57,20 @@ namespace Protobot.Online {
             lockerView.raycastTarget = false;
             StartPreview();
             Caps(left, "WEARING", RoomFaint);
-            foreach (var kind in new[] { Cosmetics.Kind.Hat, Cosmetics.Kind.Aura, Cosmetics.Kind.Trail, Cosmetics.Kind.Glow }) WornRow(left, kind);
+            var worn = Ui.Rect("Worn", left);
+            var wornGrid = worn.gameObject.AddComponent<GridLayoutGroup>();
+            wornGrid.cellSize = new Vector2(256f, 38f);
+            wornGrid.spacing = new Vector2(12f, 6f);
+            wornGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            wornGrid.constraintCount = 2;
+            worn.Size(-1, 4 * 44f);
+            foreach (Cosmetics.Kind kind in System.Enum.GetValues(typeof(Cosmetics.Kind))) WornRow(worn, kind);
 
-            // Right: cases and every item.
+            // Right: every item of the tab's kind.
             var right = Ui.Rect("Items", body);
             Ui.Column(right, 12f);
             right.Size(-1, -1, 1f);
-            var tabs = Ui.Rect("Tabs", right);
-            Ui.Row(tabs, 8f);
-            tabs.Size(-1, 48f);
-            foreach (var tab in new[] { LockerTab.Cases, LockerTab.Hat, LockerTab.Aura, LockerTab.Trail, LockerTab.Glow }) {
-                var label = tab == LockerTab.Cases ? "Cases" : Cosmetics.KindNames((Cosmetics.Kind)((int)tab - 1));
-                var b = Ui.Button(tabs, label, label, () => { lockerTab = tab; Rebuild(); }, false, 10f, DetailSize + 1f);
-                b.targetGraphic.color = lockerTab == tab ? new Color(0.157f, 0.522f, 0.957f, 0.55f) : new Color(1f, 1f, 1f, 0.07f);
-                b.Size(-1, 48f, 1f);
-            }
-            if (lockerTab == LockerTab.Cases) CasesTab(right);
-            else ItemsTab(right, (Cosmetics.Kind)((int)lockerTab - 1));
+            ItemsTab(right, (Cosmetics.Kind)((int)lockerTab - 1));
         }
 
         private async void LoadLocker() {
@@ -84,63 +83,20 @@ namespace Protobot.Online {
         private void WornRow(RectTransform parent, Cosmetics.Kind kind) {
             var item = Cosmetics.Equipped(kind);
             var row = Ui.Image(parent, kind.ToString(), OnlineWindow.GlassRow, 8f, true).rectTransform;
-            Ui.Row(row, 12f, new RectOffset(14, 8, 0, 0)).childAlignment = TextAnchor.MiddleLeft;
-            row.Size(-1, 44f);
-            Ui.Text(row, "Kind", Cosmetics.KindName(kind), DetailSize, RoomFaint).Size(120f, 44f);
-            Ui.Text(row, "Item", item != null ? item.name : "Nothing", DetailSize + 1f, item != null ? Cosmetics.RarityColor(item.rarity) : RoomFaint, Theme.Medium).Size(-1, 44f, 1f);
+            Ui.Row(row, 8f, new RectOffset(10, 4, 0, 0)).childAlignment = TextAnchor.MiddleLeft;
+            Ui.Text(row, "Kind", Cosmetics.KindName(kind), DetailSize - 3f, RoomFaint).Size(78f, 38f);
+            Ui.Text(row, "Item", item != null ? item.name : "Nothing", DetailSize - 2f, item != null ? Cosmetics.RarityColor(item.rarity) : RoomFaint, Theme.Medium).Size(-1, 38f, 1f);
             if (item == null) return;
-            var off = Ui.Button(row, "Off", "Take off", () => { Cosmetics.Toggle(item); Rebuild(); }, false, 8f, DetailSize - 1f);
+            var off = Ui.Button(row, "Off", "×", () => { Cosmetics.Toggle(item); Rebuild(); }, false, 6f, DetailSize);
             off.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
-            off.Size(110f, 34f);
+            off.Size(30f, 30f);
+            Ui.Tip(off, "Take off", null, null);
         }
 
         // ------------------------------------------------------------------ cases
 
-        private void CasesTab(RectTransform parent) {
-            var row = Ui.Rect("Cases", parent);
-            Ui.Row(row, 16f).childForceExpandHeight = true;
-            row.Size(-1, 300f);
-            row.GetComponent<LayoutElement>().flexibleHeight = 1f;
-            foreach (var box in Cosmetics.Cases) CaseCard(row, box);
-            var note = Ui.Text(parent, "Note", "Gears can't be bought, traded or cashed out. A duplicate gives Gears back (15 common, 30 rare, 60 epic, 120 legendary, 250 mythic).",
-                DetailSize - 1f, RoomFaint);
-            note.textWrappingMode = TextWrappingModes.Normal;
-            note.Size(-1, 44f);
-        }
-
-        private void CaseCard(RectTransform parent, Cosmetics.Case box) {
-            var card = OnlineWindow.GlassPanel(parent, box.name, OnlineWindow.GlassDeep, 14f).rectTransform;
-            Ui.Column(card, 8f, new RectOffset(22, 22, 20, 20));
-            card.Size(-1, -1, 1f);
-            Ui.Text(card, "Name", box.name, 30f, Color.white, Theme.Medium).Size(-1, 40f);
-            Ui.Text(card, "About", box.about + " " + Cosmetics.In(box).Count() + " items.", DetailSize, RoomDim).Size(-1, 26f);
-            Ui.Rect("Space", card).Size(-1, 6f);
-            Caps(card, "ODDS", RoomFaint);
-            var items = Cosmetics.In(box).ToList();
-            for (var r = 0; r < 5; r++) {
-                var rarity = (Cosmetics.Rarity)r;
-                var count = items.Count(i => i.rarity == rarity);
-                if (count == 0) continue;
-                var line = Ui.Rect(rarity.ToString(), card);
-                Ui.Row(line, 10f).childAlignment = TextAnchor.MiddleLeft;
-                line.Size(-1, 26f);
-                var dot = Ui.Image(line, "Dot", Cosmetics.RarityColor(rarity), 6f);
-                dot.Size(12f, 12f);
-                Ui.Text(line, "Rarity", rarity + "  <alpha=#80>(" + count + ")", DetailSize, Cosmetics.RarityColor(rarity), Theme.Medium).Size(-1, 26f, 1f);
-                Ui.Text(line, "Odds", Cosmetics.Odds[r] + "%", DetailSize, Color.white, Theme.Medium, TextAlignmentOptions.MidlineRight).Size(70f, 26f);
-            }
-            Ui.Rect("Space", card).Size(-1, 4f).GetComponent<LayoutElement>().flexibleHeight = 1f;
-            var short_ = box.price - Cosmetics.Gears;
-            var open = Ui.Button(card, "Open", "x", () => OpenCase(box), true, 12f, ButtonSize);
-            open.GetComponentInChildren<TextMeshProUGUI>().text = opening ? "Opening…"
-                : short_ > 0 ? "<b>" + box.price + " Gears</b>  <alpha=#B0><size=16>(" + short_ + " more)</size>"
-                : "<b>Open</b>  <alpha=#C0>" + box.price + " Gears";
-            open.Size(-1, 60f);
-            open.interactable = !opening && short_ <= 0 && Cosmetics.Loaded;
-        }
-
         private async void OpenCase(Cosmetics.Case box) {
-            if (opening) return;
+            if (opening || revealing) return;
             opening = true;
             Rebuild();
             var result = await Cosmetics.Open(box);
@@ -152,89 +108,6 @@ namespace Protobot.Online {
                 return;
             }
             StartCoroutine(Reveal(box, result));
-        }
-
-        // The strip of items spinning past a marker and stopping on what the server rolled.
-        private IEnumerator Reveal(Cosmetics.Case box, Cosmetics.Opened result) {
-            var dialog = OnlineWindow.GlassDialog(box.name, new Vector2(980f, 560f));
-            Ui.Column(dialog.Body, 14f);
-            var window = Ui.Image(dialog.Body, "Window", new Color(0f, 0f, 0f, 0.35f), 12f).rectTransform;
-            window.Size(-1, 230f);
-            window.gameObject.AddComponent<RectMask2D>();
-            var strip = Ui.Rect("Strip", window);
-            strip.anchorMin = strip.anchorMax = new Vector2(0f, 0.5f);
-            strip.pivot = new Vector2(0f, 0.5f);
-            const float tile = 170f, gap = 12f;
-            const int count = 44, target = 38;
-            var pool = Cosmetics.In(box).ToList();
-            var rng = new System.Random();
-            Cosmetics.Item Pick() {
-                var roll = rng.Next(100);
-                for (var r = 0; r < 5; r++) {
-                    if (roll < Cosmetics.Odds[r]) {
-                        var of = pool.Where(i => (int)i.rarity == r).ToList();
-                        if (of.Count > 0) return of[rng.Next(of.Count)];
-                    }
-                    roll -= Cosmetics.Odds[r];
-                }
-                return pool[rng.Next(pool.Count)];
-            }
-            for (var i = 0; i < count; i++) ItemTile(strip, i == target ? result.item : Pick(), tile, false, null);
-            strip.sizeDelta = new Vector2(count * (tile + gap), tile);
-            var horizontal = strip.gameObject.AddComponent<HorizontalLayoutGroup>();
-            horizontal.spacing = gap;
-            horizontal.childControlWidth = horizontal.childControlHeight = true;
-            horizontal.childForceExpandWidth = horizontal.childForceExpandHeight = false;
-            horizontal.childAlignment = TextAnchor.MiddleLeft;
-            var marker = Ui.Image(window, "Marker", new Color(1f, 0.85f, 0.4f), 2f);
-            marker.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            marker.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4f, 220f));
-            var words = Ui.Text(dialog.Body, "Words", "", 30f, Color.white, Theme.Medium, TextAlignmentOptions.Center);
-            words.Size(-1, 44f);
-            var detail = Ui.Text(dialog.Body, "Detail", "", SubSize, RoomDim, null, TextAlignmentOptions.Center);
-            detail.Size(-1, 30f);
-            var buttons = Ui.Rect("Buttons", dialog.Body);
-            Ui.Row(buttons, 12f).childAlignment = TextAnchor.MiddleCenter;
-            buttons.Size(-1, 56f);
-
-            yield return null;
-            var width = window.rect.width;
-            var end = -(target * (tile + gap) + tile / 2f) + width / 2f + Random.Range(-tile * 0.35f, tile * 0.35f);
-            var startX = width * 0.5f;
-            var seconds = 5f;
-            var lastTile = -1;
-            for (var t = 0f; t < seconds && dialog != null; t += Time.unscaledDeltaTime) {
-                var k = 1f - Mathf.Pow(1f - t / seconds, 4f);   // fast, then slowing to a stop
-                var x = Mathf.Lerp(startX, end, k);
-                strip.anchoredPosition = new Vector2(x, 0f);
-                var under = Mathf.FloorToInt((width / 2f - x) / (tile + gap));
-                if (under != lastTile) {
-                    lastTile = under;
-                    Audio.Sounds.Play(Audio.Sounds.Tick, 0.35f);
-                }
-                yield return null;
-            }
-            if (dialog == null) yield break;
-            strip.anchoredPosition = new Vector2(end, 0f);
-            var item = result.item;
-            Audio.Sounds.Play(Audio.Sounds.Fanfare, item.rarity >= Cosmetics.Rarity.Epic ? 0.6f : 0.35f);
-            words.text = "<color=#" + ColorUtility.ToHtmlStringRGB(Cosmetics.RarityColor(item.rarity)) + ">" + item.rarity + "</color>  " + item.name;
-            detail.text = result.duplicate ? "You already have it: +" + result.refund + " Gears back" : "New! It's in your Locker.";
-            if (!result.duplicate) {
-                var wear = Ui.Button(buttons, "Wear", "Wear it", () => {
-                    if (Cosmetics.Equipped(item.kind)?.id != item.id) Cosmetics.Toggle(item);
-                    dialog.Close();
-                    Rebuild();
-                }, true, 10f, ButtonSize);
-                wear.Size(200f, 52f);
-            }
-            var again = Ui.Button(buttons, "Again", "Open another", () => { dialog.Close(); OpenCase(box); }, false, 10f, ButtonSize);
-            again.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-            again.Size(220f, 52f);
-            again.interactable = Cosmetics.Gears >= box.price;
-            var done = Ui.Button(buttons, "Done", "Done", () => { dialog.Close(); Rebuild(); }, false, 10f, ButtonSize);
-            done.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-            done.Size(140f, 52f);
         }
 
         // ------------------------------------------------------------------ items
@@ -291,6 +164,35 @@ namespace Protobot.Online {
             GameObject stage;
             var view = Quaternion.Euler(24f, -30f, 0f);
             if (item.kind == Cosmetics.Kind.Hat) stage = Cosmetics.MakeHat(item);
+            else if (item.kind == Cosmetics.Kind.Plate) {
+                stage = new GameObject("Icon " + item.id);
+                var plate = NamePlate.Make(item, "1234A", 6f, 2.4f);
+                plate.transform.SetParent(stage.transform, false);
+                plate.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);   // its face toward the picture's camera
+                foreach (var tmp in plate.GetComponentsInChildren<TMP_Text>()) tmp.ForceMeshUpdate();
+                view = Quaternion.Euler(12f, 160f, 0f);
+            }
+            else if (item.kind == Cosmetics.Kind.Neon || item.kind == Cosmetics.Kind.Finish) {
+                // a C-channel-like bracket (neon) or a plastic panel (finish)
+                stage = new GameObject("Icon " + item.id);
+                var mesh = item.kind == Cosmetics.Kind.Neon ? IconBracket() : IconPanel();
+                var go = new GameObject("Shape");
+                go.transform.SetParent(stage.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.AddComponent<MeshRenderer>();
+                if (item.kind == Cosmetics.Kind.Neon) {
+                    renderer.sharedMaterial = Cosmetics.Lit(new Color(0.22f, 0.23f, 0.26f), 0.3f, 0.5f);
+                    var glowGo = new GameObject("Neon");
+                    glowGo.transform.SetParent(stage.transform, false);
+                    glowGo.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    glowGo.AddComponent<MeshRenderer>().sharedMaterial = Cosmetics.NeonFor(item, 2.4f);
+                }
+                else {
+                    renderer.sharedMaterial = Cosmetics.FinishFor(item);
+                    Cosmetics.FitFinish(renderer, mesh, Vector3.one);
+                }
+                view = Quaternion.Euler(30f, -32f, 0f);
+            }
             else {
                 stage = new GameObject("Icon " + item.id);
                 var go = new GameObject("Shape");
@@ -317,13 +219,47 @@ namespace Protobot.Online {
             }
             foreach (var t in stage.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Custom.Thumbnails.PictureLayer;
             stage.transform.position = new Vector3(0f, -30000f, 0f);
-            var texture = Custom.Thumbnails.RenderView(stage, view, item.id);
+            var texture = Custom.Thumbnails.RenderView(stage, view, item.id, 320);
             Object.DestroyImmediate(stage);   // (now: several icons are made in one frame, at the same place)
             if (texture != null) itemIcons[item.id] = texture;
             return texture;
         }
 
-        private static Mesh iconRing, iconDisc, iconStreak;
+        private static Mesh iconRing, iconDisc, iconStreak, iconBracket, iconPanel;
+        private static Mesh IconBracket() => iconBracket ??= BoxesMesh("Icon bracket", new[] {
+            (new Vector3(0f, 0f, 0f), new Vector3(5f, 0.12f, 1f)),          // web
+            (new Vector3(0f, 0.5f, -0.44f), new Vector3(5f, 1f, 0.12f)),    // flanges
+            (new Vector3(0f, 0.5f, 0.44f), new Vector3(5f, 1f, 0.12f)),
+        });
+        private static Mesh IconPanel() => iconPanel ??= BoxesMesh("Icon panel", new[] { (Vector3.zero, new Vector3(5f, 0.1f, 3.4f)) });
+
+        // Boxes (centre, size) in inches joined into one mesh with flat faces.
+        private static Mesh BoxesMesh(string name, (Vector3 centre, Vector3 size)[] boxes) {
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var t = new List<int>();
+            foreach (var (c, size) in boxes)
+                foreach (var axis in new[] { Vector3.right, Vector3.up, Vector3.forward })
+                    foreach (var sign in new[] { 1f, -1f }) {
+                        var normal = axis * sign;
+                        var u = Vector3.Cross(normal, Mathf.Abs(normal.y) > 0.5f ? Vector3.forward : Vector3.up);
+                        var w = Vector3.Cross(normal, u);
+                        var half = size / 2f;
+                        var centre = c + Vector3.Scale(normal, half);
+                        var hu = Vector3.Scale(u, half).magnitude;
+                        var hw = Vector3.Scale(w, half).magnitude;
+                        var b = v.Count;
+                        v.Add(centre - u * hu - w * hw); v.Add(centre + u * hu - w * hw); v.Add(centre + u * hu + w * hw); v.Add(centre - u * hu + w * hw);
+                        for (var i = 0; i < 4; i++) n.Add(normal);
+                        t.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+                    }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
         private static Mesh IconRing() => iconRing ??= FlatMesh(48, (i, n, outer) => {
             var a = i * Mathf.PI * 2f / n;
             return (new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (outer ? 1.25f : 0.75f), new Vector2(i / (float)n, outer ? 1f : 0f));
@@ -378,7 +314,7 @@ namespace Protobot.Online {
                 lockerStand.GetComponent<MeshRenderer>().sharedMaterial = Cosmetics.Lit(new Color(0.3f, 0.32f, 0.36f));
                 parts.Add(lockerStand);
             }
-            CosmeticRig.Show(PreviewRig, parts, Cosmetics.Loadout);
+            CosmeticRig.Show(PreviewRig, parts, Cosmetics.Loadout, OnlineServices.Name);
             var any = false;
             foreach (var p in parts)
                 foreach (var r in p.GetComponentsInChildren<Renderer>()) {
@@ -401,6 +337,7 @@ namespace Protobot.Online {
             var aspect = rect.width / rect.height;
             var from = Quaternion.Euler(0f, lockerYaw, 0f) * new Vector3(0f, 0.4f, 1f);
             lockerCamera.FitBox(lockerBox, from, aspect);
+            if (CosmeticRig.Rigs.TryGetValue(PreviewRig, out var rig) && rig != null) rig.faceDirection = -from;
             var w = Mathf.Clamp(Mathf.RoundToInt(rect.width), 64, 1024);
             lockerTexture = lockerCamera.Render(new Color(0f, 0f, 0f, 0f), w, Mathf.RoundToInt(w / aspect), lockerTexture);
             lockerView.texture = lockerTexture;

@@ -25,10 +25,13 @@ System.Func<string, string> Nums = name => { var m = System.Text.RegularExpressi
 if (Nums("ODDS") != string.Join(",", Protobot.Online.Cosmetics.Odds)) problems.Add("odds: server " + Nums("ODDS"));
 if (Nums("DUPLICATE") != string.Join(",", Protobot.Online.Cosmetics.DuplicateGears)) problems.Add("refunds: server " + Nums("DUPLICATE"));
 foreach (var c in Protobot.Online.Cosmetics.Cases) {
-    var m = System.Text.RegularExpressions.Regex.Match(js, @"\n\s*" + c.id + @":\s*\{[^}]*price:\s*(\d+)[^}]*kinds:\s*(null|\[[^\]]*\])");
+    var m = System.Text.RegularExpressions.Regex.Match(js, @"\n\s*" + c.id + @":\s*\{[^}]*price:\s*(\d+)[^}]*kinds:\s*(null|\[[^\]]*\])[^}]*odds:\s*\[([^\]]*)\]");
     if (!m.Success) { problems.Add("case not on the server: " + c.id); continue; }
     if (m.Groups[1].Value != c.price.ToString()) problems.Add(c.id + " price: server " + m.Groups[1].Value + ", app " + c.price);
     var kinds = c.kinds == null ? "null" : "[" + string.Join(", ", System.Linq.Enumerable.Select(c.kinds, k => "\"" + k.ToString().ToLowerInvariant() + "\"")) + "]";
     if (m.Groups[2].Value != kinds) problems.Add(c.id + " kinds: server " + m.Groups[2].Value + ", app " + kinds);
+    var odds = string.Join(",", System.Linq.Enumerable.Select(m.Groups[3].Value.Split(','), x => x.Trim()));
+    if (odds != string.Join(",", c.odds)) problems.Add(c.id + " odds: server " + odds + ", app " + string.Join(",", c.odds));
+    if (System.Linq.Enumerable.Sum(c.odds) != 100) problems.Add(c.id + " odds don't add up to 100");
 }
 return problems.Count == 0 ? "ok " + server.Count + " items, " + Protobot.Online.Cosmetics.Cases.Length + " cases" : string.Join("\n", problems);
