@@ -2224,6 +2224,13 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   a crate deals face-down cards and turns them over best last (same skin merged into one card), a skin shows "+N";
   `LockerShop` has a Crates row (badge "N ITEMS", odds bar = the best slot's). Finishes no longer draw on the robot from
   the loadout (`CosmeticRig`). Tests `cs/_skin.cs`, `_skinsave.cs`, `_lockercheck.cs`, `lock.sh "fake CRATE ID ID ..."`.
+- Build 149 (colorful menus, NOT released): `V2 Interface/Chunky` (`Make`: a face Image over a darker "Lip" that it sinks onto
+  while pressed, `ChunkyPress`; `Nav`: a menu row with a colored icon tile, filled when chosen; `StyleOf(label)` = each page's
+  color and icon on every screen; white 64 px glyphs from inside distances: Trophy, Calendar, Person, Chest, Back, Robot,
+  Picture, Gear, plus LaunchRestyle's now-internal Play/People/Replay/Chat). Used by `OnlineWindow.NavButton`,
+  `PageStyle.NavButton`, the shop's `OpenButton` (green, returns its holder), the case opening's buttons, the room's
+  Ready/Start and the Play page's Set up the field. `LaunchRestyle.Tile`: the home menu rows' icons on colored tiles.
+  Headings 34 bold. `lock.sh "show PAGE"` (OnlineScreen.Page) for screenshots.
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

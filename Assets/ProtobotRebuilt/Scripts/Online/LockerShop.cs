@@ -121,9 +121,9 @@ namespace Protobot.Online {
             At(caps.rectTransform, null, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(442f, -186f), new Vector2(300f, 20f));
             for (var i = 0; i < best.Count; i++) MiniItem(hero, best[i], new Vector2(442f + i * 90f, -210f), 78f, motion, i * 0.7f);
 
-            OddsBar(hero, box, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(442f, 34f), new Vector2(-760f, 26f));
+            OddsBar(hero, box, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(442f, 34f), new Vector2(-800f, 26f));
             var open = OpenButton(hero, box, 26f);
-            At(open, null, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-30f, 26f), new Vector2(300f, 70f));
+            At(open, null, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-30f, 26f), new Vector2(300f, 76f));
 
             var shine = Picture(At(hero, "Shine", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(260f, 120f)), CaseFx.Shine);
             shine.color = new Color(1f, 1f, 1f, 0.08f);
@@ -183,7 +183,7 @@ namespace Protobot.Online {
 
             OddsBar(rect, box, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(18f, 74f), new Vector2(-36f, 22f));
             var open = OpenButton(rect, box, 20f);
-            At(open, null, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(-32f, 50f));
+            At(open, null, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(-32f, 56f));
 
             var hover = card.gameObject.AddComponent<ShopCard>();
             hover.glow = glow;
@@ -234,16 +234,22 @@ namespace Protobot.Online {
         private RectTransform OpenButton(RectTransform parent, Cosmetics.Case box, float fontSize) {
             var need = box.price - Cosmetics.Gears;
             var can = !opening && !revealing && need <= 0 && Cosmetics.Loaded;
-            var button = Ui.Button(parent, "Open", "", () => OpenCase(box), true, 14f);
-            button.targetGraphic.color = new Color(0.16f, 0.55f, 1f);
+            // V2 (build 149): a chunky green button on a darker lip (the holder is what callers place)
+            var holder = Ui.Rect("Open", parent);
+            var lipImage = Ui.Image(holder, "Lip", Chunky.Darker(OpenGreen), 12f);
+            lipImage.rectTransform.Fill();
+            var button = Ui.Button(holder, "Face", "", () => OpenCase(box), true, 14f);
+            button.targetGraphic.color = OpenGreen;
             if (need > 0 || !can) button.onClick.RemoveAllListeners();
             var rect = (RectTransform)button.transform;
+            rect.Fill(0f, 0f, 0f, Chunky.Lip);
             var short_ = need > 0;
             if (short_) {
                 button.targetGraphic.color = new Color(0.1f, 0.11f, 0.15f, 0.95f);
                 var edge = button.gameObject.AddComponent<Outline>();
                 edge.effectColor = new Color(1f, 0.82f, 0.38f, 0.35f);
                 edge.effectDistance = new Vector2(1.5f, -1.5f);
+                lipImage.color = new Color(0.04f, 0.045f, 0.06f, 0.95f);
             }
             var iconSize = fontSize * 1.3f;
             var line = Ui.Rect("Line", rect);
@@ -261,8 +267,10 @@ namespace Protobot.Online {
                 var sub = Ui.Text(rect, "Need", need.ToString("N0") + " more Gears to open", fontSize * 0.55f, new Color(1f, 1f, 1f, 0.5f), Theme.Medium, TextAlignmentOptions.Center);
                 At(sub.rectTransform, null, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -fontSize * 0.62f), new Vector2(0f, fontSize));
             }
-            return rect;
+            return holder;
         }
+
+        private static readonly Color OpenGreen = new(0.2f, 0.74f, 0.36f);
 
         private static Texture2D GearIcon() => Icon(Cosmetics.Find("hat.gear"));
 

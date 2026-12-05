@@ -76,27 +76,14 @@ namespace Protobot.Interface {
 
         /// <summary>The Multiplayer screen's menu buttons.</summary>
         public static void NavButton(RectTransform nav, string label, bool selected, Action click) {
-            var button = Ui.Button(nav, label, label, click, false, 10f, Theme.FontTitle);
-            button.Size(-1, 50f);
-            ((Image)button.targetGraphic).color = selected ? Selected : Unselected;
-            var text = button.GetComponentInChildren<TextMeshProUGUI>();
-            text.alignment = TextAlignmentOptions.MidlineLeft;
-            text.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.85f);
-            var layout = button.GetComponent<HorizontalLayoutGroup>();
-            if (layout != null) {
-                layout.padding = new RectOffset(18, 12, 0, 0);
-                layout.childAlignment = TextAnchor.MiddleLeft;
-            }
-            if (selected) {
-                var bar = Ui.Image(button.transform, "Bar", Theme.Accent, 2f);
-                bar.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-                bar.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(4f, 26f));
-            }
+            // V2 (build 149): chunky colored rows, as the Multiplayer screen's.
+            var (color, icon) = Chunky.StyleOf(label);
+            Chunky.Nav(nav, label, selected, click, color, icon);
         }
 
         /// <summary>A heading and its line at the top of the card.</summary>
         public static void Heading(RectTransform content, string title, string line) {
-            Ui.Text(content, "Heading", title, 28f, Color.white, Theme.Medium).Size(-1, 38f);
+            Ui.Text(content, "Heading", title, 34f, Color.white, Theme.Bold).Size(-1, 44f);
             var sub = Ui.Text(content, "Line", line, Theme.FontBody, Dim);
             sub.textWrappingMode = TextWrappingModes.Normal;
             sub.Size(-1, 26f);

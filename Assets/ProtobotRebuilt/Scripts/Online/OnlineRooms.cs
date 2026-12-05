@@ -326,7 +326,7 @@ namespace Protobot.Online {
             change.Size(210f, 68f);
             change.onClick.AddListener(() => RobotMenu((RectTransform)change.transform));
             Ui.Tip(change, "Your robot", null, "One of your builds, or the sample " + SampleRobot + ". It needs a V5 Brain: on the field the robot is the Brain and everything connected to it.");
-            var readyButton = Ui.Button(bar, "Ready", myReady ? "Not ready" : "Ready", () => {
+            var readyButton = Chunky.Make(bar, "Ready", myReady ? "Not ready" : "Ready", () => {
                 if (!myReady && mySeat < 0) {
                     Interface.Interface.Say("Pick a seat first", false);
                     return;
@@ -336,15 +336,14 @@ namespace Protobot.Online {
                     return;
                 }
                 MatchSessions.Set(MatchSessions.ReadyKey, myReady ? "0" : "1");
-            }, !myReady, 12f, 24f);
-            if (myReady) readyButton.targetGraphic.color = new Color(0.19f, 0.64f, 0.42f, 0.6f);
+            }, myReady ? Chunky.Gray : Chunky.Green, 24f, 68f);   // V2 (build 149): chunky
             readyButton.Size(200f, 68f);
             var waiting = Waiting(session);
             if (session.IsHost) {
-                var start = Ui.Button(bar, "Start", "Start match", () => {
+                var start = Chunky.Make(bar, "Start", "Start match", () => {
                     var problem = OnlineMatch.HostStart();
                     if (problem != null) Interface.Interface.Say(problem, false);
-                }, true, 12f, 24f);
+                }, Chunky.Blue, 24f, 68f);
                 start.Size(230f, 68f);
                 start.interactable = waiting == null;
             }

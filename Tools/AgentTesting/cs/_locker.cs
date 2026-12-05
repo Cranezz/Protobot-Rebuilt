@@ -11,6 +11,7 @@ if (cmd == "page") {
     screen.Show(Protobot.Online.OnlineScreen.Page.Locker);
     return "locker";
 }
+if (cmd == "show") { screen.Show((Protobot.Online.OnlineScreen.Page)System.Enum.Parse(typeof(Protobot.Online.OnlineScreen.Page), arg)); return "page " + arg; }
 if (cmd == "tab") {
     var f = typeof(Protobot.Online.OnlineScreen).GetField("lockerTab", flags);
     var names = new[] { "cases", "hat", "aura", "trail", "glow", "neon", "finish", "plate" };

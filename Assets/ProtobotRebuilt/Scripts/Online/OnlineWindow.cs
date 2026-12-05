@@ -483,29 +483,14 @@ namespace Protobot.Online {
         }
 
         private void NavButton(string label, bool selected, Action click) {
-            var button = Ui.Button(nav, label, label, click, false, 10f, Theme.FontTitle);
-            button.Size(-1, 50f);
-            var image = (Image)button.targetGraphic;
-            image.color = selected ? new Color(0.157f, 0.522f, 0.957f, 0.42f) : new Color(1f, 1f, 1f, 0.06f);
-            var text = button.GetComponentInChildren<TextMeshProUGUI>();
-            text.alignment = TextAlignmentOptions.MidlineLeft;
-            text.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.85f);
-            var layout = button.GetComponent<HorizontalLayoutGroup>();
-            if (layout != null) {
-                layout.padding = new RectOffset(18, 12, 0, 0);
-                layout.childAlignment = TextAnchor.MiddleLeft;
-            }
-            if (selected) {
-                var bar = Ui.Image(button.transform, "Bar", Theme.Accent, 2f);
-                bar.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-                bar.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(4f, 26f));
-            }
-            if (click == null) button.interactable = false;
+            // V2 (build 149): chunky colored rows (Interface/Chunky), each page its own color and icon.
+            var (color, icon) = Chunky.StyleOf(label);
+            Chunky.Nav(nav, label, selected, click, color, icon);
         }
 
         private TextMeshProUGUI Heading(string text, string sub = null) {
-            var title = Ui.Text(content, "Heading", text, 28f, Color.white, Theme.Medium);
-            title.Size(-1, 38f);
+            var title = Ui.Text(content, "Heading", text, 34f, Color.white, Theme.Bold);   // V2 (build 149): bigger, bold
+            title.Size(-1, 44f);
             if (sub != null) {
                 var line = Ui.Text(content, "Sub", sub, Theme.FontBody, new Color(1f, 1f, 1f, 0.65f));
                 line.textWrappingMode = TextWrappingModes.Normal;

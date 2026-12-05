@@ -350,12 +350,11 @@ namespace Protobot.Online {
                         if (again) OpenCase(box);
                         else Rebuild();
                     }
-                    var crateAgain = Ui.Button(crateButtons, "Again", "Open another (" + box.price + ")", () => CrateClose(true), true, 12f, ButtonSize);
-                    crateAgain.Size(300f, 56f);
+                    var crateAgain = Chunky.Make(crateButtons, "Again", "Open another  " + box.price.ToString("N0"), () => CrateClose(true), Chunky.Green, ButtonSize + 2f, 62f);
+                    crateAgain.Size(300f, 62f);
                     crateAgain.interactable = Cosmetics.Gears >= box.price;
-                    var crateFinish = Ui.Button(crateButtons, "Done", "Done", () => CrateClose(false), false, 12f, ButtonSize);
-                    crateFinish.targetGraphic.color = new Color(1f, 1f, 1f, 0.12f);
-                    crateFinish.Size(150f, 56f);
+                    var crateFinish = Chunky.Make(crateButtons, "Done", "Done", () => CrateClose(false), Chunky.Gray, ButtonSize + 2f, 62f);
+                    crateFinish.Size(160f, 62f);
                     var buttonsGroup = crateButtons.gameObject.AddComponent<CanvasGroup>();
                     for (var t = 0f; !crateDone; t += Step()) {
                         buttonsGroup.alpha = Mathf.Clamp01(t / 0.3f);
@@ -462,7 +461,7 @@ namespace Protobot.Online {
                     stamp.localRotation = Quaternion.Euler(0f, 0f, -14f);
                 }
                 var buttons = Ui.Rect("Buttons", card);
-                buttons.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -310f), new Vector2(800f, 60f));
+                buttons.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -310f), new Vector2(800f, 64f));
                 Ui.Row(buttons, 14f).childAlignment = TextAnchor.MiddleCenter;
                 var finished = false;
                 void Close(bool again) {
@@ -473,19 +472,17 @@ namespace Protobot.Online {
                     else Rebuild();
                 }
                 if (!result.duplicate && !skin) {
-                    var wear = Ui.Button(buttons, "Wear", "Wear it", () => {
+                    var wear = Chunky.Make(buttons, "Wear", "Wear it", () => {
                         if (Cosmetics.Equipped(item.kind)?.id != item.id) Cosmetics.Toggle(item);
                         Close(false);
-                    }, true, 12f, ButtonSize);
-                    wear.Size(210f, 56f);
+                    }, Chunky.Blue, ButtonSize + 2f, 62f);
+                    wear.Size(210f, 62f);
                 }
-                var again = Ui.Button(buttons, "Again", "Open another (" + box.price + ")", () => Close(true), false, 12f, ButtonSize);
-                again.targetGraphic.color = new Color(1f, 1f, 1f, 0.12f);
-                again.Size(290f, 56f);
+                var again = Chunky.Make(buttons, "Again", "Open another  " + box.price.ToString("N0"), () => Close(true), Chunky.Green, ButtonSize + 2f, 62f);
+                again.Size(300f, 62f);
                 again.interactable = Cosmetics.Gears >= box.price;
-                var done = Ui.Button(buttons, "Done", "Done", () => Close(false), false, 12f, ButtonSize);
-                done.targetGraphic.color = new Color(1f, 1f, 1f, 0.12f);
-                done.Size(150f, 56f);
+                var done = Chunky.Make(buttons, "Done", "Done", () => Close(false), Chunky.Gray, ButtonSize + 2f, 62f);
+                done.Size(160f, 62f);
                 var group = card.gameObject.AddComponent<CanvasGroup>();
 
                 // it pops in; the rarity word lands hard; the NEW stamp slams on; a duplicate's Gears fly to the counter

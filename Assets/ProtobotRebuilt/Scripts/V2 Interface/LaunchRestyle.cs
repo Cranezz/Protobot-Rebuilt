@@ -200,6 +200,31 @@ namespace Protobot.Interface {
             }
             SetIcon(rows.FirstOrDefault(r => r.name == "Replay Button"), ReplaySprite());
             SetIcon(rows.FirstOrDefault(r => r.name == "Discord Button"), ChatSprite());
+            foreach (var row in rows) Tile(row);
+        }
+
+        // V2 (build 149): each row's icon on a colored rounded tile, like app icons (the owner wanted more color).
+        private static readonly Dictionary<string, Color> TileColors = new() {
+            { "Create New Button", Chunky.Green }, { "Open Button", Chunky.Teal }, { "Play Game Button", Chunky.Red },
+            { "Multiplayer Button", Chunky.Blue }, { "Replay Button", Chunky.Purple }, { "Report Bugs Button", Chunky.Orange },
+            { "Patch Notes Button", Chunky.Gold }, { "Discord Button", new Color(0.36f, 0.4f, 0.95f) }, { "Credits", Chunky.Gray },
+        };
+
+        private static void Tile(RectTransform row) {
+            if (row.Find("Icon Tile") != null || !(row.Find("Icon") is RectTransform icon) || !TileColors.TryGetValue(row.name, out var color)) return;
+            var tile = Ui.Image(row, "Icon Tile", color, 7f);
+            var rect = tile.rectTransform;
+            // a square on the icon's middle, as tall as the icon
+            var size = icon.rect.size;
+            var middle = (Vector2)icon.localPosition + (new Vector2(0.5f, 0.5f) - icon.pivot) * size;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            var side = Mathf.Min(size.x, size.y) + 6f;
+            rect.sizeDelta = new Vector2(side, side);
+            rect.localPosition = middle;
+            rect.SetSiblingIndex(icon.GetSiblingIndex());
+            icon.localScale = Vector3.one * 0.72f;   // the glyph inside the tile, the tile where the icon was
+            rect.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            if (icon.TryGetComponent(out Image image)) image.color = Color.white;
         }
 
         private static void SetIcon(RectTransform row, Sprite sprite) {
@@ -212,7 +237,7 @@ namespace Protobot.Interface {
         private static Sprite replaySprite, chatSprite;
 
         // A white 64 px glyph from an inside-distance function (pixels, negative outside), anti-aliased.
-        private static Sprite Glyph(string name, System.Func<Vector2, float> inside) {
+        internal static Sprite Glyph(string name, System.Func<Vector2, float> inside) {
             const int size = 64;
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = name };
             var pixels = new Color32[size * size];
@@ -225,7 +250,7 @@ namespace Protobot.Interface {
         }
 
         // Watch a replay: a ring going round (an arrowhead on it) with a play triangle inside.
-        private static Sprite ReplaySprite() => replaySprite != null ? replaySprite : replaySprite = Glyph("Replay icon", p => {
+        internal static Sprite ReplaySprite() => replaySprite != null ? replaySprite : replaySprite = Glyph("Replay icon", p => {
             var c = new Vector2(32f, 32f);
             var d = p - c;
             var ring = 4f - Mathf.Abs(d.magnitude - 25f);
@@ -242,7 +267,7 @@ namespace Protobot.Interface {
         });
 
         // Join the Discord: a speech bubble with three dots.
-        private static Sprite ChatSprite() => chatSprite != null ? chatSprite : chatSprite = Glyph("Chat icon", p => {
+        internal static Sprite ChatSprite() => chatSprite != null ? chatSprite : chatSprite = Glyph("Chat icon", p => {
             // A rounded rectangle 52 x 36 (corners 10) above a small tail at its bottom left.
             var q = new Vector2(Mathf.Abs(p.x - 32f), Mathf.Abs(p.y - 36f)) - new Vector2(26f - 10f, 18f - 10f);
             var box = 10f - (Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f));
@@ -259,7 +284,7 @@ namespace Protobot.Interface {
         private static Sprite play, peopleSprite;
 
         // Two people (heads and shoulders), for Multiplayer.
-        private static Sprite PeopleSprite() {
+        internal static Sprite PeopleSprite() {
             if (peopleSprite != null) return peopleSprite;
             const int size = 64;
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "People icon" };
@@ -281,7 +306,7 @@ namespace Protobot.Interface {
         }
 
         // Inside distance (pixels, negative outside) of a head over shoulders centred at x = at.x.
-        private static float Person(Vector2 p, Vector2 at, float scale) {
+        internal static float Person(Vector2 p, Vector2 at, float scale) {
             var head = 9f * scale - Vector2.Distance(p, new Vector2(at.x, 40f * scale + 6f));
             var shoulderCentre = new Vector2(at.x, 8f);
             var body = 17f * scale - Vector2.Distance(p, shoulderCentre);
@@ -291,7 +316,7 @@ namespace Protobot.Interface {
         }
 
         // A white play triangle, like the menu's other glyphs.
-        private static Sprite PlaySprite() {
+        internal static Sprite PlaySprite() {
             if (play != null) return play;
             const int size = 64;
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Play icon" };

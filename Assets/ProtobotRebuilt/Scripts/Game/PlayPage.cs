@@ -312,8 +312,8 @@ namespace Protobot.Game {
                 FindAnyObjectByType<Builds.BuildsManager>()?.OpenBuild();
             }, 48f);
             Ui.Rect("Space", bottom).Size(-1, -1, 1f);
-            var go = Ui.Button(bottom, "Start", "Set up the field", () => SetUp(mode), true, 10f, Theme.FontTitle);
-            go.Size(220f, 48f);
+            var go = Chunky.Make(bottom, "Start", "Set up the field", () => SetUp(mode), Chunky.Green, 22f, 58f);   // V2 (build 149): chunky
+            go.Size(250f, 58f);
             go.interactable = problem == null;
         }
 
