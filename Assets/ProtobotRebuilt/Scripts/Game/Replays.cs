@@ -30,6 +30,9 @@ namespace Protobot.Game {
         public ReplayObject[] objects = new ReplayObject[0];
         public int frames;
         public string data;   // base64: the samples (Replays.Encode)
+        // V2 (Phase B, ReplayPrivacy): the player keeps their robot private: drawn cloaked; coarse = no build, each robot
+        // body only as its rough shape (ReplayObject.shape).
+        public bool cloaked, coarse;
 
         public string Title => (string.IsNullOrEmpty(robot) ? "Robot" : robot) + " · " + score + " points";
     }
@@ -46,6 +49,7 @@ namespace Protobot.Game {
         public int spawn;
         public bool robot;
         public ReplayProxy[] proxies = new ReplayProxy[0];
+        public ReplayShape shape;   // V2 (Phase B): a coarse replay's robot body (no proxies then)
     }
 
     [Serializable]

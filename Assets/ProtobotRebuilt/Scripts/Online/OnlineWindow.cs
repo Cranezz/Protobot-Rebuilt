@@ -709,7 +709,7 @@ namespace Protobot.Online {
                 return;
             }
             watched[key] = replay;
-            Game.ReplayViewer.Open(replay);
+            Game.ReplayViewer.Open(replay, true);   // V2 (Phase B): leaderboard replays can't be saved
         }
 
         // ---- account (V2: Online/Accounts)
@@ -883,6 +883,15 @@ namespace Protobot.Online {
             if (!guest) {
                 var boardRow = Row(36f);
                 ToolOptions.Switch(boardRow, "Show my match stats and rating on the Protobot Discord's stats boards", Accounts.OnDiscordBoards, v => Accounts.OnDiscordBoards = v);
+            }
+
+            // V2 (Phase B): private robot in replays (Game/ReplayPrivacy).
+            if (!AgeCheck.Under13) {
+                var privateRow = Row(36f);
+                ToolOptions.Switch(privateRow, "Keep my robot private in replays", Game.ReplayPrivacy.Private, v => Game.ReplayPrivacy.Private = v);
+                var privateNote = Ui.Text(Row(22f), "Note", "Leaderboard replays show it cloaked (what it did, not what it's made of); replays you save to send carry only its rough shape. Scores still count.",
+                    Theme.FontSmall, new Color(1f, 1f, 1f, 0.55f), Theme.Regular);
+                privateNote.Size(-1, 22f, 1f);
             }
 
             // V2: your data: read the policy and terms, or delete everything kept online about you.

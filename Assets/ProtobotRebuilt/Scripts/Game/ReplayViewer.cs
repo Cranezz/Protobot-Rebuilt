@@ -37,7 +37,7 @@ namespace Protobot.Game {
             public float[] angle;
         }
         private GameField field;
-        private bool ownField, fromOnline;
+        private bool ownField, fromOnline, fromLeaderboard;
         private SkillsGame game;
         private Transform root;
         private Transform[] objects;
@@ -56,7 +56,8 @@ namespace Protobot.Game {
 
         private static readonly float[] Speeds = { 0.25f, 0.5f, 1f, 2f, 4f };
 
-        public static void Open(ReplayFile replay) {
+        /// <summary>V2 (Phase B): `fromLeaderboard`: a leaderboard replay, which can't be saved from the viewer.</summary>
+        public static void Open(ReplayFile replay, bool fromLeaderboard = false) {
             if (replay == null) return;
             if (Active) Instance.Close();
             var definition = GameDefinition.All().FirstOrDefault(d => d.title == replay.game) ?? GameDefinition.All().FirstOrDefault();
@@ -71,6 +72,7 @@ namespace Protobot.Game {
             var viewer = new GameObject("Replay Viewer").AddComponent<ReplayViewer>();
             Instance = viewer;
             viewer.replay = replay;
+            viewer.fromLeaderboard = fromLeaderboard;
             viewer.StartCoroutine(viewer.Load(definition));
         }
 
@@ -155,6 +157,11 @@ namespace Protobot.Game {
                         foreach (var m in r.sharedMaterials) if (m != null) materials.TryAdd(m.name.Replace(" (Instance)", ""), m);
                     }
 
+            // V2 (Phase B): a private robot is drawn cloaked (the cloak reads the camera's opaque copy).
+            var cloaked = replay.cloaked || replay.coarse;
+            var cloak = cloaked ? ReplayPrivacy.Cloak : null;
+            if (cloaked) ReplayPrivacy.CameraCopy(true);
+
             root = new GameObject("Replay").transform;
             root.SetParent(field.transform, false);
             objects = new Transform[replay.objects.Length];
@@ -163,6 +170,15 @@ namespace Protobot.Game {
                 var o = replay.objects[i];
                 var holder = new GameObject(o.robot ? "Robot body" : "Piece").transform;
                 holder.SetParent(root, false);
+                if (o.robot && replay.coarse) {   // V2 (Phase B): only its rough shape
+                    var shapeMesh = ReplayPrivacy.MeshOf(o.shape);
+                    if (shapeMesh != null) {
+                        var shapeObject = new GameObject("Shape");
+                        shapeObject.transform.SetParent(holder, false);
+                        shapeObject.AddComponent<MeshFilter>().sharedMesh = shapeMesh;
+                        shapeObject.AddComponent<MeshRenderer>().sharedMaterial = cloak != null ? cloak : Plain();
+                    }
+                }
                 foreach (var proxy in o.proxies) {
                     Mesh mesh = null;
                     Material[] mats = null;
@@ -178,6 +194,7 @@ namespace Protobot.Game {
                     if (mesh == null && !string.IsNullOrEmpty(proxy.mesh)) meshes.TryGetValue(proxy.mesh, out mesh);
                     if (mesh == null) continue;
                     mats ??= proxy.materials.Select(n => materials.TryGetValue(n, out var m) ? m : null).Where(m => m != null).ToArray();
+                    if (o.robot && cloak != null) mats = Enumerable.Repeat(cloak, Mathf.Max(1, mesh.subMeshCount)).ToArray();   // V2 (Phase B)
                     var copy = new GameObject("Mesh");
                     copy.transform.SetParent(holder, false);
                     copy.transform.localPosition = proxy.p;
@@ -188,10 +205,27 @@ namespace Protobot.Game {
                 }
                 objects[i] = holder;
                 holder.gameObject.SetActive(false);
-                if (o.robot && o.proxies.Length > most) {
-                    most = o.proxies.Length;
+                var size = replay.coarse ? (o.shape != null ? o.shape.x * o.shape.y * o.shape.z : 0) : o.proxies.Length;
+                if (o.robot && size > most) {
+                    most = size;
                     follow = i;
                 }
+            }
+            // V2 (Phase B): a cloaked robot (a private leaderboard replay: the file has the whole robot) is drawn as each
+            // body's rough shape, cloaked: its parts' own edges would outline every hole and bolt.
+            if (replay.cloaked && !replay.coarse) {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (var i = 0; i < objects.Length; i++) {
+                    if (!replay.objects[i].robot || objects[i] == null) continue;
+                    var shapeMesh = ReplayPrivacy.MeshOf(ReplayPrivacy.ShapeOf(objects[i]));
+                    foreach (var r in objects[i].GetComponentsInChildren<MeshRenderer>(true)) r.enabled = false;
+                    if (shapeMesh == null) continue;
+                    var shapeObject = new GameObject("Shape");
+                    shapeObject.transform.SetParent(objects[i], false);
+                    shapeObject.AddComponent<MeshFilter>().sharedMesh = shapeMesh;
+                    shapeObject.AddComponent<MeshRenderer>().sharedMaterial = cloak != null ? cloak : Plain();
+                }
+                Debug.Log("V2 replay: cloaked shapes in " + watch.ElapsedMilliseconds + " ms");
             }
             foreach (var part in made)
                 if (part != null) {
@@ -201,7 +235,7 @@ namespace Protobot.Game {
 
             samples = Replays.Decode(replay);
             riding = Smooth(samples, replay.objects, follow);
-            title.text = replay.Title + (string.IsNullOrEmpty(replay.player) ? "" : "  ·  " + replay.player) + (string.IsNullOrEmpty(replay.date) ? "" : "  ·  " + replay.date);
+            title.text = replay.Title + (cloaked ? "  ·  private robot" : "") + (string.IsNullOrEmpty(replay.player) ? "" : "  ·  " + replay.player) + (string.IsNullOrEmpty(replay.date) ? "" : "  ·  " + replay.date);
             ready = true;
             Show(0f);
             if (follow >= 0 && PivotCamera.Main != null) {
@@ -372,6 +406,8 @@ namespace Protobot.Game {
         public void Close() {
             if (Instance == this) Instance = null;
             if (root != null) Destroy(root.gameObject);
+            ReplayPrivacy.CameraCopy(false);   // V2 (Phase B)
+            ReplayPrivacy.ForgetMeshes();
             foreach (var r in hiddenBuild) if (r != null) r.enabled = true;
             hiddenBuild.Clear();
             if (ownField) {
@@ -462,9 +498,13 @@ namespace Protobot.Game {
             Ui.Tip(cameraButton, "Camera", "F", "Follow the robot, or a free camera (orbit and pan as usual).");
             var space = Ui.Rect("Space", buttons);
             space.Size(-1, 34f, 1f);
-            var save = Ui.Button(buttons, "Save", "Save replay…", SaveCopy, false, 6f);
-            save.Size(140f, 34f);
-            Ui.Tip(save, "Save replay", null, "Keeps this replay as a file you can open later (File > Open replay…) or send to someone.");
+            // V2 (Phase B): leaderboard replays can't be saved; a private robot is saved as its rough shape only.
+            if (!fromLeaderboard) {
+                var save = Ui.Button(buttons, "Save", "Save replay…", SaveCopy, false, 6f);
+                save.Size(140f, 34f);
+                Ui.Tip(save, "Save replay", null, "Keeps this replay as a file you can open later (File > Open replay…) or send to someone."
+                                                  + (SavesCoarse ? " Your robot is private (Profile), so the file has only its rough shape, drawn cloaked." : ""));
+            }
             var close = Ui.Button(buttons, "Close", "Close", Close, false, 6f);
             close.Size(90f, 34f);
             Ui.Tip(close, "Close", "Esc", null);
@@ -477,10 +517,20 @@ namespace Protobot.Game {
             InputEvents.TextInput.AfterFileWindow();
             if (string.IsNullOrEmpty(path)) return;
             try {
-                System.IO.File.WriteAllBytes(path, Replays.ToBytes(replay));
+                var file = SavesCoarse && !replay.coarse ? ReplayPrivacy.Coarse(replay, objects) : replay;   // V2 (Phase B)
+                System.IO.File.WriteAllBytes(path, Replays.ToBytes(file));
                 Interface.Interface.Announce("Saved the replay: " + System.IO.Path.GetFileName(path));
             }
             catch (Exception e) { Interface.Interface.Say("Couldn't save the replay: " + e.Message, false); }
+        }
+
+        // V2 (Phase B): a saved copy is coarse when the player keeps their robot private or the replay is cloaked.
+        private bool SavesCoarse => ReplayPrivacy.Private || replay.cloaked || replay.coarse;
+
+        private static Material plain;
+        private static Material Plain() {
+            if (plain == null) plain = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = new Color(0.45f, 0.5f, 0.55f) };
+            return plain;
         }
 
         private class Scrub : MonoBehaviour, IPointerDownHandler, IDragHandler {

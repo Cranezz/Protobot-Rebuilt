@@ -104,6 +104,9 @@ The goal is one screen to get into a match and one screen to set up.
 
 ## 4. Phase B: private replays
 
+**Done in build 143** (not released): the private switch, cloaked leaderboard replays (drawn as rough shapes), coarse
+saved files, no saving from the leaderboard. Field view was left out.
+
 The real leak isn't the camera: a replay file carries the whole build (ObjectData + custom parts), so anyone with
 the file has the robot. Options per player (Profile > Replays, and asked before a skills run is posted):
 

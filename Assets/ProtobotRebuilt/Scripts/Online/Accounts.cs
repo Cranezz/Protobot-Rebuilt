@@ -277,16 +277,38 @@ namespace Protobot.Online {
             try {
                 var mine = await LeaderboardsService.Instance.GetPlayerScoreAsync(Board(programming));
                 if (mine == null || (int)Math.Round(mine.Score) != replay.score) return;   // not the best: the best's replay stays
-                var text = Convert.ToBase64String(Game.Replays.ToBytes(replay));
-                if (text.Length > ReplayLimit) {
-                    Debug.LogWarning("[Online] replay too big to share: " + text.Length);
-                    return;
-                }
-                await Unity.Services.CloudSave.CloudSaveService.Instance.Data.Player.SaveAsync(new Dictionary<string, object> { { programming ? ProgrammingReplayKey : ReplayKey, text } },
-                    new Unity.Services.CloudSave.Models.Data.Player.SaveOptions(new Unity.Services.CloudSave.Models.Data.Player.PublicWriteAccessClassOptions()));
-                Builds.ActionLog.Write("online", "replay shared (" + text.Length / 1024 + " KB)");
+                await StoreReplay(replay, programming);
             }
             catch (Exception e) { Debug.LogWarning("[Online] replay: " + e.Message); }
+        }
+
+        // V2 (Phase B): the replay as the player's shared one, cloaked when they keep their robot private (ReplayPrivacy:
+        // the whole robot stays in it, the leaderboard is never simplified, but every viewer draws it cloaked).
+        private static async Task StoreReplay(Game.ReplayFile replay, bool programming) {
+            var was = replay.cloaked;
+            replay.cloaked = Game.ReplayPrivacy.Private;
+            string text;
+            try { text = Convert.ToBase64String(Game.Replays.ToBytes(replay)); }
+            finally { replay.cloaked = was; }
+            if (text.Length > ReplayLimit) {
+                Debug.LogWarning("[Online] replay too big to share: " + text.Length);
+                return;
+            }
+            await Unity.Services.CloudSave.CloudSaveService.Instance.Data.Player.SaveAsync(new Dictionary<string, object> { { programming ? ProgrammingReplayKey : ReplayKey, text } },
+                new Unity.Services.CloudSave.Models.Data.Player.SaveOptions(new Unity.Services.CloudSave.Models.Data.Player.PublicWriteAccessClassOptions()));
+            Builds.ActionLog.Write("online", "replay shared (" + text.Length / 1024 + " KB" + (Game.ReplayPrivacy.Private ? ", cloaked" : "") + ")");
+        }
+
+        /// <summary>V2 (Phase B): the private switch changed: the player's replays already on the leaderboards follow it.</summary>
+        public static async Task UpdateReplayPrivacy() {
+            if (!OnlineServices.SignedIn || AgeCheck.Under13) return;
+            foreach (var programming in new[] { false, true })
+                try {
+                    var replay = await LoadReplay(OnlineServices.PlayerId, programming);
+                    if (replay == null || replay.cloaked == Game.ReplayPrivacy.Private) continue;
+                    await StoreReplay(replay, programming);
+                }
+                catch (Exception e) { Debug.LogWarning("[Online] replay privacy: " + e.Message); }
         }
 
         /// <summary>A player's best run's replay, or null (none shared, or offline).</summary>

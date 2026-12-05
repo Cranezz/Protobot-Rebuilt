@@ -2147,6 +2147,22 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     `_preload.cs` (each spot), `_mproom.cs` (quick/sample/ready/leave/state), `_mpcap.cs`. Test rooms need a build number
     real players don't have (build 142 vs released 141). Not yet tried by hand: Sit here, Create room, Change robot popup.
 
+- Build 143 (Phase B of `Docs/Arena plan.md`, NOT released): private replays. `Game/ReplayPrivacy` (Profile switch "Keep my
+  robot private in replays", PlayerPrefs `V2.Replay.Private`; under 13 not shown). `ReplayFile.cloaked` (the whole robot
+  kept, drawn cloaked: the leaderboard is never simplified) and `coarse` (no build/custom parts/program; each robot body
+  only `ReplayObject.shape`: `ReplayShape` = 1/2" cells in the body's frame (up to 120 a side), enclosed cells filled, bits
+  gzipped base64). `ReplayPrivacy.ShapeOf(body)` (from the viewer's body holders), `MeshOf` (shared corners, Taubin
+  smoothing, cached by bits), `Coarse(full, bodies)`. A cloaked replay is drawn as those shapes too (the parts' own edges
+  outlined every hole through the cloak; ~0.4 s on open). Cloak = `Assets/Protobot/Shaders/Cloak.shader` ("Protobot/Cloak",
+  samples `_CameraOpaqueTexture` bent by the view-space normal, rim, ripple) through `Resources/Replays/Cloak.mat`
+  (`cs/_cloakmat.cs` makes it); `ReplayPrivacy.CameraCopy(on)` sets the main camera's `requiresColorOption` only while a
+  cloaked replay plays. `Accounts.StoreReplay` writes `cloaked` = the switch; `UpdateReplayPrivacy` re-saves the player's
+  shared replays when it changes. `ReplayViewer.Open(replay, fromLeaderboard)`: no Save button for leaderboard replays;
+  Save replay… writes `Coarse` when private/cloaked. Local Replays/ files stay whole. Tests `Tools/AgentTesting/priv.sh`
+  (`cs/_private.cs`: open PATH cloak|full / coarse OUT / check PATH / state / shot / close), `cs/_privtoggle.cs` +
+  `_privread.cs` (the switch and the player's shared replay's flag). Not done: Field view mode, the program (`build.code`)
+  still in cloaked leaderboard replays.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so
