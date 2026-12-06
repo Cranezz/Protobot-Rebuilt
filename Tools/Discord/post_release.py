@@ -1,7 +1,7 @@
 """Announces a big Protobot release in #releases: a short post (the headlines, not the whole notes) that pings Update
 Pings and is published to servers following the channel.
 
-    python -I Tools/Discord/post_release.py 70 [--no-ping] [--video FILE.mp4]
+    python -I Tools/Discord/post_release.py 70 [--no-ping] [--video FILE.mp4] [--image FILE.png]
     python -I Tools/Discord/post_release.py 73 --short      a bug-fix build: one line, no ping, the notes on GitHub
 
 Big releases (new features, a new beta) get the headlines post with an Update Pings mention; bug-fix builds get a
@@ -51,7 +51,7 @@ def headlines(text):
 
 
 def main():
-    args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--video"]
+    args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] not in ("--video", "--image")]
     if not args or not args[0].isdigit():
         sys.exit(__doc__)
     build = int(args[0])
@@ -92,7 +92,14 @@ def main():
         print("edited the post for", label)
         return
     video = next((sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--video" and i + 1 < len(sys.argv)), None)
-    if video:
+    image = next((sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--image" and i + 1 < len(sys.argv)), None)
+    if image:
+        # The release's thumbnail (the owner's wish: one per big release), shown big in the embed.
+        if os.path.getsize(image) > 10_000_000:
+            sys.exit("The picture is over Discord's 10 MB limit")
+        embed["image"] = {"url": "attachment://thumbnail.png"}
+        m = call_with_file("POST", f"/channels/{channel}/messages", message, image, "thumbnail.png", "image/png")
+    elif video:
         if os.path.getsize(video) > 10_000_000:
             sys.exit("The video is over Discord's 10 MB limit for this server: use the 720p copy")
         m = call_with_file("POST", f"/channels/{channel}/messages", message, video, "Protobot " + label + " trailer.mp4")

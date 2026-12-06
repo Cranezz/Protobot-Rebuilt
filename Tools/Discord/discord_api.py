@@ -49,14 +49,14 @@ def call(method, path, body=None, reason=None, ok404=False):
     raise RuntimeError(f"{method} {path}: gave up after retries")
 
 
-def call_with_file(method, path, body, file_path, file_name=None):
+def call_with_file(method, path, body, file_path, file_name=None, content_type="video/mp4"):
     """A message with one attached file (multipart: payload_json + files[0])."""
     headers = {"Authorization": "Bot " + token(), "User-Agent": "DiscordBot (protobot-setup, 1.0)"}
     for attempt in range(4):
         with open(file_path, "rb") as f:
             r = _session.request(method, API + path, headers=headers, timeout=300,
                                  data={"payload_json": json.dumps(body)},
-                                 files={"files[0]": (file_name or os.path.basename(file_path), f, "video/mp4")})
+                                 files={"files[0]": (file_name or os.path.basename(file_path), f, content_type)})
         if r.status_code == 429:
             time.sleep(float(r.json().get("retry_after", 1.0)) + 0.25)
             continue

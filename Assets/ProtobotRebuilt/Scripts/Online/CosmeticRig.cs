@@ -100,6 +100,16 @@ namespace Protobot.Online {
             var any = false;
             var box = new Bounds();
             float biggest = -1f;
+            // V2 (build 160): never a part a shaft turns (the Clawbot's arm was its biggest part: the hat and name
+            // plate swung far off the robot when the arm moved; a wheel would spin them).
+            var turning = new HashSet<GameObject>();
+            try {
+                foreach (var rotor in Motion.GearTrain.Current())
+                    if (!rotor.fixedToFrame) foreach (var p in rotor.parts) if (p != null) turning.Add(p);
+            }
+            catch (System.Exception e) { Debug.LogWarning("[Cosmetics] rotors: " + e.Message); }
+            float biggestStill = -1f;
+            GameObject still = null;
             foreach (var part in parts)
                 foreach (var f in part.GetComponentsInChildren<MeshFilter>(true)) {
                     if (f.sharedMesh == null || f.GetComponent<MeshRenderer>() == null) continue;
@@ -116,7 +126,12 @@ namespace Protobot.Online {
                         biggest = volume;
                         anchor = part;
                     }
+                    if (volume > biggestStill && !turning.Contains(part)) {
+                        biggestStill = volume;
+                        still = part;
+                    }
                 }
+            if (still != null) anchor = still;
             if (!any || anchor == null) return false;
             anchorStart = anchor.transform.position;
             anchorStartRot = anchor.transform.rotation;
