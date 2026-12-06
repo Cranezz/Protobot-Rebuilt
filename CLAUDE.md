@@ -2252,6 +2252,9 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   renderers while simulating (neon drew nothing in Simulate). Pictures: `cs/_dressup.cs` (skins + 3 charms on the open
   build), `_overlays.cs`, `_notnow.cs`, `_homerow.cs`.
 
+- Build 152 (NOT released): the owner wanted the original home menu back: `LaunchRestyle.Tile`/`TileColors` (builds 149-151's
+  colored rows and icon tiles) removed; the rows are the original's again.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so
