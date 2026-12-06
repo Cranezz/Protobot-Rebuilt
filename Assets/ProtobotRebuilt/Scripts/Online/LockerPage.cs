@@ -56,6 +56,7 @@ namespace Protobot.Online {
             lockerView = view.gameObject.AddComponent<RawImage>();
             lockerView.raycastTarget = false;
             StartPreview();
+            if (lockerStand != null) NoRobotCard(viewHolder);
             Caps(left, "WEARING", RoomFaint);
             var worn = Ui.Rect("Worn", left);
             var wornGrid = worn.gameObject.AddComponent<GridLayoutGroup>();
@@ -338,6 +339,7 @@ namespace Protobot.Online {
 
         private void LockerFrame() {
             if (lockerView == null || lockerCamera == null) return;
+            WatchLockerRobot();
             lockerYaw += Time.unscaledDeltaTime * 18f;
             var rect = lockerView.rectTransform.rect;
             if (rect.width < 10f || rect.height < 10f) return;
@@ -348,6 +350,32 @@ namespace Protobot.Online {
             var w = Mathf.Clamp(Mathf.RoundToInt(rect.width), 64, 1024);
             lockerTexture = lockerCamera.Render(new Color(0f, 0f, 0f, 0f), w, Mathf.RoundToInt(w / aspect), lockerTexture);
             lockerView.texture = lockerTexture;
+        }
+
+        // V2 (build 153): with no build open the stand is a plain block: a card over it opens a robot to dress up.
+        private void NoRobotCard(RectTransform holder) {
+            var card = OnlineWindow.GlassPanel(holder, "No robot", new Color(0.06f, 0.07f, 0.09f, 0.82f), 14f).rectTransform;
+            card.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(400f, 196f));
+            var column = Ui.Column(card, 10f, new RectOffset(22, 22, 20, 20));
+            column.childAlignment = TextAnchor.UpperCenter;
+            column.childForceExpandHeight = false;
+            Ui.Text(card, "Title", "No robot open", DetailSize + 4f, Color.white, Theme.Bold, TMPro.TextAlignmentOptions.Center).Size(-1, 30f);
+            var words = Ui.Text(card, "Words", "Open one of your builds to see what you wear on it.", DetailSize - 2f, RoomFaint, null, TMPro.TextAlignmentOptions.Center);
+            words.textWrappingMode = TMPro.TextWrappingModes.Normal;
+            words.Size(-1, 26f);
+            Interface.Chunky.Make(card, "Open", "Open a robot…", () => { ChooseRobot(); robotWatchAt = 0f; }, Interface.Chunky.Blue, 18f, 48f, 11f).Size(-1, 48f);
+            var sample = Ui.Button(card, "Sample", "Use the sample robot (" + SampleRobot + ")", () => { UseSample(); robotWatchAt = 0f; }, false, 8f, DetailSize - 3f);
+            sample.targetGraphic.color = new Color(1f, 1f, 1f, 0.06f);
+            sample.Size(-1, 32f);
+        }
+
+        private float robotWatchAt;
+
+        // A robot opened while the Locker shows the empty stand puts it on the stand.
+        private void WatchLockerRobot() {
+            if (lockerStand == null || Time.unscaledTime < robotWatchAt) return;
+            robotWatchAt = Time.unscaledTime + 0.5f;
+            if (PartsManager.FindLoadedObjects().Any(p => p != null && p.activeInHierarchy && !p.IsDeleted())) Rebuild();
         }
 
         private void StopPreview() {

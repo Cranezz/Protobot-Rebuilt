@@ -2255,6 +2255,11 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
 - Build 152 (NOT released): the owner wanted the original home menu back: `LaunchRestyle.Tile`/`TileColors` (builds 149-151's
   colored rows and icon tiles) removed; the rows are the original's again.
 
+- Build 153 (NOT released): the Locker's item tabs show `LockerPage.NoRobotCard` over the empty stand when no build is
+  open (Open a robot… = `ChooseRobot`, Use the sample robot = `UseSample`; `WatchLockerRobot` rebuilds the page once a
+  part loads). Name plates are 3D (`NamePlate.Make`: one mesh, sub-mesh 0 the face finish, 1 the edge; `ShapeOf(id, w, h)`
+  per style: outline, raised rim, bolts, text box; `Depth` 0.03 slab, text `Lift` 0.012; Earcut caps, mitred `Inset`).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so
