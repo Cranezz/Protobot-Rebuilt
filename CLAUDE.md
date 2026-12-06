@@ -2702,3 +2702,17 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   `_cadsources.cs` (the chooser). Import reports carry the imported file (`CadCustomList.AddOriginal`: original/<name>, an OBJ's
   .mtl and a glTF's buffers beside it; switch "Include the CAD file I imported", on by default; left out past 150 MB or
   when it wouldn't fit the 9.5 MB report; PRIVACY.md says so). A one-mate test file: a copy of a .pbcad with one "fixed" mate added to assembly.json.
+
+- Build 161 (a player's double reverse four-bar tore apart when dragged in build mode, bug report + #help):
+  `Linkage.Follow` trailed bodies as a tree, so a closed loop (any four-bar) was left open: dragging the lift opened 7"
+  gaps at its joints. `Linkage.Relax` closes the loops after the trail: damped Gauss-Newton (Levenberg-Marquardt) on
+  each pin's point and a point 1" along its axis, 6 variables per free body scaled by mass, bodies ordered outward from
+  the fixed ones, connector bodies (all pins on one line: joint screws) taken out and trailed after, sparse Cholesky
+  (`SolveSymmetric`); ~10 ms a drag frame on the player's lift, worst gap 0.005". `Analyze` also makes shafts axles:
+  a GearTrain rotor's shaft pins its bearing parts (or joins them when `fixedToFrame`), so an HS shaft without collars
+  is a pivot. `ShaftPinsOff`/`RelaxOff` = the old ways (tests), `LastRelax`, `RelaxInfo`.
+  `GroupOutlineSelectionResponse` skips parts deleted while outlined (NullReferenceException on every click) and clears
+  before redrawing. `CosmeticRig.Measure` anchors on the biggest non-turning part of the robot's frame body (the biggest
+  connected group, `Linkage.Analyze`): a hat followed a lift bar on joint screws or a loose plate. Tests
+  `cs/_open6b4b.cs`, `_mech6.cs`, `_body6.cs`, `_turn6.cs`, `_drag6.cs` (a real MovementManager drag, gaps after),
+  `_oldway.cs`, `_linkreg.cs` (tensioners/pawls unchanged), `_r6.cs` (offscreen render).

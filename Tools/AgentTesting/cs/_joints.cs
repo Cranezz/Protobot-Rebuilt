@@ -1,9 +1,8 @@
-// (Play, sandbox) Every simulated body: mass, max angular speed, angular velocity, its joints (to what, motions, drives).
 var sb = new System.Text.StringBuilder();
-foreach (var rb in UnityEngine.Object.FindObjectsByType<Rigidbody>(FindObjectsSortMode.None)) {
-  if (rb.gameObject.layer != 16) continue;
-  sb.AppendLine(rb.name + "#" + rb.GetInstanceID() + " m " + rb.mass.ToString("F3") + " maxw " + rb.maxAngularVelocity + " w " + rb.angularVelocity.ToString("F2") + " kin " + rb.isKinematic + " children " + rb.transform.childCount);
-  foreach (var j in rb.GetComponents<ConfigurableJoint>())
-    sb.AppendLine("   joint -> " + (j.connectedBody != null ? j.connectedBody.name + "#" + j.connectedBody.GetInstanceID() : "world") + " ax " + j.axis.ToString("F2") + " angX " + j.angularXMotion + " angYZ " + j.angularYMotion + "/" + j.angularZMotion + " lin " + j.xMotion + j.yMotion + j.zMotion + " driveX spring " + j.angularXDrive.positionSpring + " damp " + j.angularXDrive.positionDamper + " max " + j.angularXDrive.maximumForce + " tv " + j.targetAngularVelocity.ToString("F2") + " friction? " + j.enableCollision);
+foreach (var p in Protobot.PartsManager.FindLoadedObjects()) {
+  if (p == null || !Protobot.Motion.Linkage.IsJoint(p)) continue;
+  sb.Append(p.transform.position.ToString("F1") + ":");
+  foreach (var n in Protobot.GroupManager.Neighbours(p)) { var so = n.GetComponent<Protobot.SavedObject>(); var r = n.GetComponent<UnityEngine.Renderer>(); sb.Append(" " + (so != null ? so.id.Split('-')[0] : n.name) + (r != null ? r.bounds.center.ToString("F1") : "") + (Protobot.Motion.Linkage.IsGrounded(n) ? "G" : "")); }
+  sb.AppendLine();
 }
 return sb.ToString();

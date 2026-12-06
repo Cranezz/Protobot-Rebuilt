@@ -96,6 +96,9 @@ namespace Protobot.Online {
 
         // The robot's box (from its meshes: a part's renderer may be off while it's simulated), kept in the frame of its
         // biggest part.
+        /// <summary>What the last Measure chose (tests).</summary>
+        public string Measured;
+
         private bool Measure(List<GameObject> parts) {
             var any = false;
             var box = new Bounds();
@@ -110,6 +113,7 @@ namespace Protobot.Online {
             catch (System.Exception e) { Debug.LogWarning("[Cosmetics] rotors: " + e.Message); }
             float biggestStill = -1f;
             GameObject still = null;
+            var boxes = new List<(GameObject part, Bounds box)>();
             foreach (var part in parts)
                 foreach (var f in part.GetComponentsInChildren<MeshFilter>(true)) {
                     if (f.sharedMesh == null || f.GetComponent<MeshRenderer>() == null) continue;
@@ -119,8 +123,7 @@ namespace Protobot.Online {
                     var partBox = new Bounds(m.MultiplyPoint3x4(b.center), Vector3.zero);
                     for (var c = 0; c < 8; c++)
                         partBox.Encapsulate(m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1))));
-                    if (!any) { box = partBox; any = true; }
-                    else box.Encapsulate(partBox);
+                    boxes.Add((part, partBox));
                     var volume = partBox.size.x * partBox.size.y * partBox.size.z;
                     if (volume > biggest) {
                         biggest = volume;
@@ -132,6 +135,53 @@ namespace Protobot.Online {
                     }
                 }
             if (still != null) anchor = still;
+            // V2 (build 161): the size is the robot the anchor is part of: loose parts lying about the build (a spare
+            // gear 2 feet away, game pieces) put the hat in mid-air beside the robot.
+            // (the biggest group of parts fastened together: a loose plate lying under it isn't the robot)
+            HashSet<GameObject> robot = null;
+            try {
+                var seen = new HashSet<GameObject>();
+                foreach (var part in parts) {
+                    if (part == null || seen.Contains(part)) continue;
+                    var group = new HashSet<GameObject>(part.GetConnectedObjects(true));
+                    group.Add(part);
+                    seen.UnionWith(group);
+                    if (robot == null || group.Count > robot.Count) robot = group;
+                }
+            }
+            catch (System.Exception e) { Debug.LogWarning("[Cosmetics] group: " + e.Message); robot = null; }
+            if (robot != null && robot.Count < 2) robot = null;
+            if (robot != null && (anchor == null || !robot.Contains(anchor))) {
+                var best = -1f;
+                foreach (var (part, partBox) in boxes) {
+                    if (!robot.Contains(part) || turning.Contains(part)) continue;
+                    var volume = partBox.size.x * partBox.size.y * partBox.size.z;
+                    if (volume > best) { best = volume; anchor = part; }
+                }
+            }
+            // V2 (build 161): and the anchor is on the robot's frame: the body (Linkage: parts held tight together) with
+            // the most parts. A lift's bar on joint screws was the biggest part: the hat swung off and the trail went
+            // under the floor as the lift moved.
+            if (robot != null)
+                try {
+                    var mechanism = Motion.Linkage.Analyze(robot);
+                    var frame = mechanism.bodies.OrderByDescending(b => b.objects.Count).FirstOrDefault();
+                    if (frame != null && mechanism.bodies.Count > 1) {
+                        var inFrame = new HashSet<GameObject>(frame.objects);
+                        var best = -1f;
+                        foreach (var (part, partBox) in boxes) {
+                            if (!inFrame.Contains(part) || turning.Contains(part)) continue;
+                            var volume = partBox.size.x * partBox.size.y * partBox.size.z;
+                            if (volume > best) { best = volume; anchor = part; }
+                        }
+                    }
+                }
+                catch (System.Exception e) { Debug.LogWarning("[Cosmetics] frame: " + e.Message); }
+            foreach (var (part, partBox) in boxes) {
+                if (robot != null && !robot.Contains(part)) continue;
+                if (!any) { box = partBox; any = true; }
+                else box.Encapsulate(partBox);
+            }
             if (!any || anchor == null) return false;
             anchorStart = anchor.transform.position;
             anchorStartRot = anchor.transform.rotation;
@@ -140,6 +190,7 @@ namespace Protobot.Online {
             centerLocal = inverse * (box.center - anchorStart);
             bottomLocal = inverse * (new Vector3(box.center.x, box.min.y, box.center.z) - anchorStart);
             footprint = new Vector2(box.size.x, box.size.z);
+            Measured = anchor.name + " at " + anchor.transform.position.ToString("F1") + " box " + box.center.ToString("F1") + " size " + box.size.ToString("F1") + " robot " + (robot?.Count ?? 0);
             return true;
         }
 

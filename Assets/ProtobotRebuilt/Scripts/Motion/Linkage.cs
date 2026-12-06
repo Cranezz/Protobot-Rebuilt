@@ -209,8 +209,25 @@ namespace Protobot.Motion {
             }
             var pinned = new List<(GameObject screw, GameObject part, Vector3 point, Vector3 axis)>();
             var chains = new List<GameObject>();
+            // V2 (build 161): a shaft is an axle: what's locked on it turns with it, the parts it turns in (bearings)
+            // pivot on it. It was a ConnectingPart like a screw: held nothing without two collars, or fused everything
+            // on it into one body (a player's lift had its upper bars on a shaft through the carriage: not attached).
+            var shafts = new HashSet<GameObject>();
+            if (!ShaftPinsOff) foreach (var rotor in GearTrain.Current()) {
+                if (rotor.shaft == null || rotor.shaft.GetComponent<Shaft>() == null) continue;
+                // A shaft held by fewer than two collars isn't in a moved part's group: what's locked on it stands for it.
+                var axle = set.Contains(rotor.shaft) ? rotor.shaft : rotor.parts.FirstOrDefault(set.Contains);
+                if (axle == null) continue;
+                if (axle == rotor.shaft) shafts.Add(rotor.shaft);
+                foreach (var part in rotor.parts) if (set.Contains(part)) Union(axle, part);
+                foreach (var (part, point) in rotor.bearings) {
+                    if (!set.Contains(part) || rotor.parts.Contains(part)) continue;
+                    if (rotor.fixedToFrame) Union(axle, part);
+                    else pinned.Add((axle, part, rotor.start + rotor.axis * Vector3.Dot(point - rotor.start, rotor.axis), rotor.axis));
+                }
+            }
             foreach (var obj in set) {
-                if (obj.GetComponent<ConnectingPart>() == null) continue;
+                if (obj.GetComponent<ConnectingPart>() == null || shafts.Contains(obj)) continue;
                 // V2: a chain doesn't hold its sprockets together (one on a swinging arm, a tensioner's idler, turn
                 // apart from the rest): it goes with one of them (below).
                 if (obj.GetComponent<ChainLoop>() != null) {
@@ -367,6 +384,238 @@ namespace Protobot.Motion {
                     queue.Enqueue(body);
                 }
             }
+            // V2 (build 161): the trail above is a tree: a closed loop (any four-bar) was left open at the last joint
+            // it reached (a player's double four-bar tore 6" off its tower when one bar was turned). Close the loops.
+            var fixedBodies = new HashSet<Body>(moved);
+            if (still != null) fixedBodies.UnionWith(still);
+            if (!RelaxOff) Relax(mechanism, fixedBodies);
+        }
+
+        /// <summary>Tests: the old ways (shafts as plain connecting parts; loops left open).</summary>
+        public static bool ShaftPinsOff, RelaxOff;
+
+        /// <summary>The last loop closing: Gauss-Newton steps taken and the widest gap left (inches; tests).</summary>
+        public static (int passes, float gap) LastRelax;
+        public static string RelaxInfo = "";
+
+        /// <summary>Moves the free bodies as little as it can (heavy ones less) so every pin's point and axis agree on
+        /// both its bodies: damped Gauss-Newton, minimum-norm steps (as SketchSolver), each pin two points (the pin
+        /// point and one an inch along its axis). A mechanism that can't close (locked) ends at its nearest fit.</summary>
+        public static void Relax(Mechanism mechanism, ICollection<Body> fixedBodies, float tolerance = 0.002f) {
+            LastRelax = (0, 0f);
+            bool Free(Body b) => !b.grounded && !fixedBodies.Contains(b);
+            // A free connector (a joint screw: a body whose pins all sit on one line) isn't solved for: its parts get
+            // pins of their own to each other, and it trails the first of them afterwards (half the work on a lift).
+            var connectors = new List<(Body body, Pin pin, Body to)>();
+            var allPins = new List<Pin>(mechanism.pins);
+            foreach (var body in mechanism.bodies) {
+                if (!Free(body)) continue;
+                var own = allPins.Where(p => p.a == body || p.b == body).ToList();
+                if (own.Count < 2) continue;
+                var first = own[0];
+                if (own.Any(p => Mathf.Abs(Vector3.Dot(p.axis, first.axis)) < 0.995f || Vector3.ProjectOnPlane(p.point - first.point, first.axis).magnitude > 0.05f)) continue;
+                var others = own.Select(p => p.Other(body)).Distinct().ToList();
+                if (others.Contains(body)) continue;
+                foreach (var p in own) allPins.Remove(p);
+                for (var i = 1; i < others.Count; i++) allPins.Add(new Pin { a = others[0], b = others[i], point = first.point, axis = first.axis });
+                connectors.Add((body, first, others[0]));
+            }
+            var pins = allPins.Where(p => Free(p.a) || Free(p.b)).ToList();
+            if (pins.Count == 0) { TrailConnectors(); return; }
+            // Variables: per free body a move v and a turn w (radians) about its middle now.
+            // (in order outward from the fixed bodies, so the solve's matrix fills in little)
+            var index = new Dictionary<Body, int>();
+            var bodies = new List<Body>();
+            var near = new Dictionary<Body, List<Body>>();
+            foreach (var pin in pins) {
+                if (!near.TryGetValue(pin.a, out var la)) near[pin.a] = la = new List<Body>();
+                if (!near.TryGetValue(pin.b, out var lb)) near[pin.b] = lb = new List<Body>();
+                la.Add(pin.b);
+                lb.Add(pin.a);
+            }
+            var queue = new Queue<Body>();
+            void Visit(Body b) { if (Free(b) && !index.ContainsKey(b)) { index[b] = bodies.Count; bodies.Add(b); queue.Enqueue(b); } }
+            foreach (var pin in pins) {
+                if (!Free(pin.a)) Visit(pin.b);
+                if (!Free(pin.b)) Visit(pin.a);
+            }
+            foreach (var pin in pins) {
+                Visit(pin.a);
+                while (queue.Count > 0) foreach (var next in near[queue.Dequeue()]) Visit(next);
+            }
+            // Weights: mass ~ parts in the body, turning ~ mass x (its pins' spread from its middle)^2.
+            var moveScale = new double[bodies.Count];
+            var turnScale = new double[bodies.Count];
+            for (var i = 0; i < bodies.Count; i++) {
+                var b = bodies[i];
+                double sum = 0; var n = 0;
+                foreach (var pin in mechanism.pins) if (pin.a == b || pin.b == b) { sum += (pin.point - b.center).sqrMagnitude; n++; }
+                double m = Mathf.Max(1f, b.objects.Count), k2 = System.Math.Max(1.0, n > 0 ? sum / n : 1.0);
+                moveScale[i] = 1.0 / System.Math.Sqrt(m);
+                turnScale[i] = 1.0 / System.Math.Sqrt(m * k2);
+            }
+            var rows = pins.Count * 6;
+            var e = new double[rows];
+            // Each row: up to two bodies' 6 columns (scaled), sign folded in.
+            var rowBody = new int[rows, 2];
+            var rowJ = new double[rows, 2, 6];
+            var rowsOf = new List<int>[bodies.Count];
+            for (var i = 0; i < bodies.Count; i++) rowsOf[i] = new List<int>();
+            for (var r = 0; r < rows; r++) { rowBody[r, 0] = rowBody[r, 1] = -1; }
+            for (var q = 0; q < pins.Count; q++)
+                for (var j = 0; j < 6; j++) {
+                    var r = q * 6 + j;
+                    if (Free(pins[q].a)) rowsOf[index[pins[q].a]].Add(r);
+                    if (Free(pins[q].b)) rowsOf[index[pins[q].b]].Add(r);
+                }
+
+            float Residuals() {
+                var worst = 0f;
+                for (var q = 0; q < pins.Count; q++) {
+                    var pin = pins[q];
+                    for (var k = 0; k < 2; k++) {
+                        var point = k == 0 ? pin.point : pin.point + pin.axis;
+                        var pa = pin.a.Map(point);
+                        var pb = pin.b.Map(point);
+                        if (k == 1) {
+                            // A screw can face either way: compare with the axis point on its nearer side.
+                            var other = pin.b.Map(pin.point - pin.axis);
+                            if ((other - pa).sqrMagnitude < (pb - pa).sqrMagnitude) pb = other;
+                        }
+                        var d = pb - pa;
+                        worst = Mathf.Max(worst, d.magnitude);
+                        var r = q * 6 + k * 3;
+                        e[r] = d.x; e[r + 1] = d.y; e[r + 2] = d.z;
+                        for (var side = 0; side < 2; side++) {
+                            var body = side == 0 ? pin.a : pin.b;
+                            var at = side == 0 ? pa : pb;
+                            var sign = side == 0 ? -1.0 : 1.0;
+                            for (var c = 0; c < 3; c++) rowBody[r + c, side] = Free(body) ? index[body] : -1;
+                            if (!Free(body)) continue;
+                            var bi = index[body];
+                            var arm = at - body.Map(body.center);
+                            for (var c = 0; c < 3; c++) {
+                                // d(point)/d(move) = identity; d(point)/d(turn about axis j) = e_j x arm.
+                                for (var j = 0; j < 3; j++) rowJ[r + c, side, j] = c == j ? sign * moveScale[bi] : 0.0;
+                                for (var j = 0; j < 3; j++) {
+                                    var ej = j == 0 ? Vector3.right : j == 1 ? Vector3.up : Vector3.forward;
+                                    var col = Vector3.Cross(ej, arm);
+                                    rowJ[r + c, side, 3 + j] = sign * col[c] * turnScale[bi];
+                                }
+                            }
+                        }
+                    }
+                }
+                return worst;
+            }
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double fillMs = 0, solveMs = 0;
+            var worstNow = Residuals();
+            var step = 0;
+            var nv = bodies.Count * 6;
+            var H = new double[nv * nv];
+            var g = new double[nv];
+            var x = new double[nv];
+            var damping = 1e-3;
+            for (; step < 40 && worstNow > tolerance; step++) {
+                // Levenberg-Marquardt in the weighted variables: (J^T J + mu I) x = -J^T e (mu keeps the free ways still).
+                System.Array.Clear(H, 0, H.Length);
+                System.Array.Clear(g, 0, g.Length);
+                for (var r = 0; r < rows; r++)
+                    for (var s1 = 0; s1 < 2; s1++) {
+                        var b1 = rowBody[r, s1];
+                        if (b1 < 0) continue;
+                        for (var j = 0; j < 6; j++) {
+                            var v = rowJ[r, s1, j];
+                            if (v == 0) continue;
+                            g[b1 * 6 + j] += v * e[r];
+                            var rowStart = (b1 * 6 + j) * nv;
+                            for (var s2 = 0; s2 < 2; s2++) {
+                                var b2 = rowBody[r, s2];
+                                if (b2 < 0) continue;
+                                for (var k = 0; k < 6; k++) H[rowStart + b2 * 6 + k] += v * rowJ[r, s2, k];
+                            }
+                        }
+                    }
+                fillMs += clock.Elapsed.TotalMilliseconds; clock.Restart();
+                var before = bodies.Select(b => (b.turn, b.shift)).ToArray();
+                var after = float.MaxValue;
+                for (var tries = 0; tries < 8; tries++) {
+                    var L = (double[])H.Clone();
+                    for (var i = 0; i < nv; i++) { L[i * nv + i] += damping; x[i] = -g[i]; }
+                    var solvedNow = SolveSymmetric(L, x, nv);
+                    solveMs += clock.Elapsed.TotalMilliseconds; clock.Restart();
+                    if (!solvedNow) { damping *= 10; continue; }
+                    for (var bi = 0; bi < bodies.Count; bi++) {
+                        var b = bodies[bi];
+                        b.Set(before[bi].turn, before[bi].shift, false);
+                        var middle = b.Map(b.center);
+                        var move = new Vector3((float)x[bi * 6], (float)x[bi * 6 + 1], (float)x[bi * 6 + 2]) * (float)moveScale[bi];
+                        var turnVector = new Vector3((float)x[bi * 6 + 3], (float)x[bi * 6 + 4], (float)x[bi * 6 + 5]) * (float)turnScale[bi];
+                        var angle = turnVector.magnitude;
+                        var turn = angle > 1e-9f ? Quaternion.AngleAxis(angle * Mathf.Rad2Deg, turnVector / angle) * b.turn : b.turn;
+                        b.Set(turn, middle + move - turn * b.center, false);
+                    }
+                    after = Residuals();
+                    if (after < worstNow) { damping = System.Math.Max(1e-9, damping * 0.3); break; }
+                    damping *= 4;
+                }
+                if (after >= worstNow) {
+                    for (var bi = 0; bi < bodies.Count; bi++) bodies[bi].Set(before[bi].turn, before[bi].shift, false);
+                    Residuals();
+                    break;
+                }
+                worstNow = after;
+            }
+            LastRelax = (step, worstNow);
+            RelaxInfo = "rows " + rows + " bodies " + bodies.Count + " connectors " + connectors.Count + " fill " + fillMs.ToString("F0") + " solve " + solveMs.ToString("F0") + " other " + clock.Elapsed.TotalMilliseconds.ToString("F0");
+            foreach (var b in bodies) b.Set(b.turn, b.shift);
+            TrailConnectors();
+
+            void TrailConnectors() {
+                for (var i = connectors.Count - 1; i >= 0; i--) Trail(connectors[i].body, connectors[i].pin, connectors[i].to);
+            }
+        }
+
+        /// <summary>Solves A x = b (A symmetric positive definite, n x n row by row, its lower half read and
+        /// overwritten): Cholesky, right-looking, skipping zeros (a linkage's matrix is mostly empty). x is left in b.</summary>
+        private static bool SolveSymmetric(double[] L, double[] b, int n) {
+            var nonZero = new int[n];
+            for (var k = 0; k < n; k++) {
+                var d = L[k * n + k];
+                if (d <= 1e-14) return false;
+                d = System.Math.Sqrt(d);
+                L[k * n + k] = d;
+                var count = 0;
+                for (var i = k + 1; i < n; i++) {
+                    var v = L[i * n + k];
+                    if (v == 0) continue;
+                    L[i * n + k] = v / d;
+                    nonZero[count++] = i;
+                }
+                for (var a = 0; a < count; a++) {
+                    var i = nonZero[a];
+                    var lik = L[i * n + k];
+                    var row = i * n;
+                    for (var c = 0; c <= a; c++) {
+                        var j = nonZero[c];
+                        L[row + j] -= lik * L[j * n + k];
+                    }
+                }
+            }
+            for (var i = 0; i < n; i++) {
+                var s = b[i];
+                var row = i * n;
+                for (var k = 0; k < i; k++) { var v = L[row + k]; if (v != 0) s -= v * b[k]; }
+                b[i] = s / L[row + i];
+            }
+            for (var i = n - 1; i >= 0; i--) {
+                var s = b[i];
+                for (var k = i + 1; k < n; k++) { var v = L[k * n + i]; if (v != 0) s -= v * b[k]; }
+                b[i] = s / L[i * n + i];
+            }
+            return true;
         }
 
         // ------------------------------------------------------------------ moving with the Move and Transform tools

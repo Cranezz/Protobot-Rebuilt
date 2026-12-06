@@ -14,11 +14,14 @@ namespace Protobot.SelectionSystem {
 
         public void SetSelectionDisplay() {
             if (selectionObjectLink.active) {
+                // V2 (build 161): redrawn on every undo step, so take the old outlines off first (the group changes).
+                ClearDisplay();
                 SetDisplay(selectionObjectLink.obj);
             }
         }
 
         public void SetDisplay(GameObject obj) {
+            if (obj == null) return;
             var connectedObjs = obj.GetConnectedObjects(false);
 
             for (int i = 0; i < connectedObjs.Count; i++) {
@@ -35,6 +38,8 @@ namespace Protobot.SelectionSystem {
 
         public void ClearDisplay() {
             for (int i = 0; i < outlinedObjs.Count; i++) {
+                // V2 (build 161): a part deleted while outlined is gone (NullReferenceException on every click).
+                if (outlinedObjs[i] == null) continue;
                 outlinedObjs[i].DisableOutline();
             }
             outlinedObjs.Clear();

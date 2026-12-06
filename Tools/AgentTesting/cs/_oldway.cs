@@ -1,0 +1,1 @@
+Protobot.Motion.Linkage.RelaxOff = System.IO.File.ReadAllText("Temp/oldway.txt").Trim() == "1"; Protobot.Motion.Linkage.ShaftPinsOff = Protobot.Motion.Linkage.RelaxOff; return "old way " + Protobot.Motion.Linkage.RelaxOff;
