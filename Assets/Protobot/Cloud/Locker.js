@@ -91,9 +91,22 @@ function roll(slot) {
   return { item: items[Math.floor(Math.random() * items.length)], rarity };
 }
 
+// build 158: the developer's accounts (Cloud Save private custom "secrets"/"devAccounts": player ids, commas) have
+// unlimited Gears: their count is topped up to DEV_GEARS whenever the Locker is read or a case is opened.
+const DEV_GEARS = 1000000;
+async function isDev(data, projectId, playerId) {
+  try {
+    const s = await data.getPrivateCustomItems(projectId, "secrets", ["devAccounts"]);
+    const found = s.data.results.find((r) => r.key === "devAccounts");
+    return String(found ? found.value : "").split(",").map((x) => x.trim()).includes(playerId);
+  } catch (e) { return false; }
+}
+
 module.exports = async ({ params, context, logger }) => {
   const data = new DataApi({ accessToken: context.serviceToken });
   const locker = await read(data, context.projectId, context.playerId);
+  const dev = await isDev(data, context.projectId, context.playerId);
+  if (dev) locker.gears = Math.max(locker.gears, DEV_GEARS);
   const cases = Object.keys(CASES).map((id) => ({ id, name: CASES[id].name, price: CASES[id].price, odds: CASES[id].odds || null, slots: CASES[id].slots ? CASES[id].slots.length : 1 }));
   const action = String(params.action || "get");
   const answer = (extra) => Object.assign({ gears: locker.gears, owned: locker.owned, counts: locker.counts }, extra);
@@ -127,6 +140,7 @@ module.exports = async ({ params, context, logger }) => {
     }
   }
   if (got.length === 0) return { error: "the case is empty" };
+  if (dev) locker.gears = Math.max(locker.gears, DEV_GEARS);
   locker.opened = (locker.opened || 0) + 1;
   try {
     // build 156: with the write lock: a payout landing meanwhile makes this fail instead of being undone

@@ -14,6 +14,9 @@ namespace Protobot.Online {
     public partial class OnlineScreen {
         private enum LockerTab { Cases, Hat, Aura, Trail, Glow, Neon, Finish, Plate, Charm }   // (index - 1 = the Kind)
         private LockerTab lockerTab = LockerTab.Cases;
+
+        /// <summary>V2 (build 158): the home menu's Shop (cases) or Inventory (the first kind of item).</summary>
+        public void SetLockerTab(bool shop) => lockerTab = shop ? LockerTab.Cases : LockerTab.Hat;
         private string lockerProblem;
         private bool lockerLoading, opening;
         private RawImage lockerView;

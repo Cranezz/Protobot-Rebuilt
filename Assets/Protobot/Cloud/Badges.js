@@ -6,6 +6,8 @@
 // Badges:
 //   "beta"  Beta tester: played Protobot for 10 minutes during its beta (the app counts the time). Earnable while
 //           BETA_OPEN is true: set it to false and redeploy when the beta ends; badges already given stay.
+//   "dev"   Developer (build 158): given to the players listed in Cloud Save private custom "secrets"/"devAccounts"
+//           (player ids, commas) whenever their badges are read; can't be claimed.
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 
 const BETA_OPEN = true;
@@ -19,6 +21,15 @@ module.exports = async ({ params, context, logger }) => {
     const found = got.data.results.find((r) => r.key === "badges");
     if (found && Array.isArray(found.value)) badges = found.value.filter((b) => typeof b === "string");
   } catch (e) { badges = []; }
+  try {
+    const s = await data.getPrivateCustomItems(context.projectId, "secrets", ["devAccounts"]);
+    const found = s.data.results.find((r) => r.key === "devAccounts");
+    const devs = String(found ? found.value : "").split(",").map((x) => x.trim());
+    if (devs.includes(context.playerId) && !badges.includes("dev")) {
+      badges.unshift("dev");
+      await data.setProtectedItem(context.projectId, context.playerId, { key: "badges", value: badges });
+    }
+  } catch (e) { logger.warning("Badges: dev check failed: " + e.message); }
   const award = typeof params.award === "string" ? params.award.trim().toLowerCase() : "";
   if (award && !badges.includes(award)) {
     const can = EARNABLE[award];

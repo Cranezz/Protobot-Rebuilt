@@ -13,6 +13,19 @@ namespace Protobot.Interface {
     // "Report an Issue" opening the bug report (with the session's log) instead of the original project's GitHub.
     public class LaunchRestyle : MonoBehaviour {
         private Transform launch, splashPanel;
+        private RectTransform cornerLinks, discordRow;
+
+        // Join the Discord: just under the window's bottom edge, in its middle, shown with it.
+        private void PlaceDiscord() {
+            if (discordRow == null || !(splashPanel is RectTransform window)) return;
+            var shown = window.gameObject.activeInHierarchy;
+            if (discordRow.gameObject.activeSelf != shown) discordRow.gameObject.SetActive(shown);
+            if (!shown) return;
+            var corners = new Vector3[4];
+            window.GetWorldCorners(corners);
+            var bottom = (corners[0] + corners[3]) * 0.5f;
+            discordRow.position = bottom - window.up * (10f * window.lossyScale.y);
+        }   // V2 (build 158): Report a bug, Patch notes, Credits, bottom right of the screen
         private GameObject creditsPanel, recentBuilds;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -111,6 +124,67 @@ namespace Protobot.Interface {
                 credits.text += "\n<line-height=125%>\n<line-height=100%><size=100%>Protobot Rebuilt V2:<line-height=100%>\n<size=65%>Crane | 11777C\n"
                                 + "Parts: VEX-CAD library · Field: VEX Robotics\nUnity · DOTween · Velopack\n"
                                 + "<size=55%>Not affiliated with or endorsed by VEX Robotics or the REC Foundation. VEX and V5 are trademarks of Innovation First, Inc.";
+            Arrange(buttons);
+        }
+
+        // V2 (build 158, the owner's menu): the window lists Play (back to building), Open file, Multiplayer, Inventory
+        // and Shop; Report a bug, Patch notes and Credits sit in the screen's bottom right corner; Join the Discord right
+        // under the window. Play game is left out (the top bar's Play has it) and so is Watch a replay (File > Open replay…).
+        private void Arrange(Button[] buttons) {
+            Button Find(string name) => buttons.FirstOrDefault(b => b != null && b.name == name);
+            var close = buttons.FirstOrDefault(b => b.name == "Close Button" && b.transform.parent.name == "Splash Screen");
+            var create = Find("Create New Button");
+            if (create != null) {
+                var label = create.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.text = "Play";
+                SetIcon((RectTransform)create.transform, PlaySprite());
+                create.onClick = new Button.ButtonClickedEvent();
+                create.onClick.AddListener(() => { if (close != null) close.onClick.Invoke(); });
+                Ui.Tip(create, "Play", null, "Go to build mode with the build you have open.");
+            }
+            var open = Find("Open Button");
+            if (open != null && open.GetComponentInChildren<TMP_Text>(true) is TMP_Text openLabel) openLabel.text = "Open file";
+            var playGame = Find("Play Game Button");
+            if (playGame != null) playGame.gameObject.SetActive(false);
+            var inventory = Find("Inventory Button");
+            if (inventory != null) SetIcon((RectTransform)inventory.transform, Chunky.Chest());
+            var shop = Find("Shop Button");
+            if (shop != null) SetIcon((RectTransform)shop.transform, Chunky.Gear());
+            // Join the Discord: under the window, in its middle
+            var discord = Find("Discord Button");
+            if (discord != null && splashPanel != null) {
+                // (the window masks its children: the button is the window's sibling, kept under it by PlaceDiscord)
+                var rt = discordRow = (RectTransform)discord.transform;
+                rt.SetParent(splashPanel.parent, false);
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 1f);
+                var label = discord.GetComponentInChildren<TMP_Text>(true);
+                var height = open != null ? ((RectTransform)open.transform).rect.height : 20f;
+                rt.sizeDelta = new Vector2(label != null ? label.preferredWidth + 52f : 200f, height);
+                SetIcon(rt, ChatSprite());
+                PlaceDiscord();
+            }
+            // the small links: a column in the screen's bottom right corner, shown with the menu
+            cornerLinks = Ui.Rect("Corner Links", launch);
+            cornerLinks.anchorMin = cornerLinks.anchorMax = cornerLinks.pivot = new Vector2(1f, 0f);
+            cornerLinks.anchoredPosition = new Vector2(-28f, 24f);
+            var y = 0f;
+            var widest = 0f;
+            foreach (var name in new[] { "Credits", "Patch Notes Button", "Report Bugs Button" }) {
+                var b = Find(name);
+                if (b == null) continue;
+                var rt = (RectTransform)b.transform;
+                rt.SetParent(cornerLinks, false);
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f);
+                var label = b.GetComponentInChildren<TMP_Text>(true);
+                var width = label != null ? label.preferredWidth + 52f : rt.sizeDelta.x;
+                rt.sizeDelta = new Vector2(width, rt.sizeDelta.y);
+                rt.anchoredPosition = new Vector2(0f, y);
+                y += rt.sizeDelta.y + 4f;
+                widest = Mathf.Max(widest, width);
+            }
+            cornerLinks.sizeDelta = new Vector2(widest, y);
+            cornerLinks.gameObject.SetActive(splashPanel != null && splashPanel.gameObject.activeInHierarchy);
         }
 
         private static void Restyle(Button button) {
@@ -153,6 +227,8 @@ namespace Protobot.Interface {
             if (splashPanel != null) {
                 var shown = splashPanel.gameObject.activeInHierarchy;
                 if (shown && !menuShown) ChooseBackground();
+                if (cornerLinks != null && cornerLinks.gameObject.activeSelf != shown) cornerLinks.gameObject.SetActive(shown);
+                PlaceDiscord();
                 menuShown = shown;
                 Online.ViewHider.Set(this, shown);
             }
@@ -178,9 +254,9 @@ namespace Protobot.Interface {
         // V2 (polish): the menu's rows evenly spaced in one order (the original's last rows were 20 px apart, the
         // added ones 25), and their own icons for Watch a replay and Join the Discord (both had the folder's).
         private static readonly string[] MenuOrder = {
-            "Create New Button", "Open Button", "Play Game Button", "Multiplayer Button", "Replay Button",
-            "Report Bugs Button", "Patch Notes Button", "Discord Button", "Credits",
+            "Create New Button", "Open Button", "Multiplayer Button", "Inventory Button", "Shop Button",   // V2 (build 158)
         };
+        private float buildsBaseY = float.NaN;
 
         private void LayOutMenu() {
             Transform list = null;
@@ -192,14 +268,20 @@ namespace Protobot.Interface {
                 rows.Add((RectTransform)row.transform);
             }
             if (rows.Count == 0) return;
-            const float Top = -30f, Bottom = -215f;
-            var step = rows.Count > 1 ? (Top - Bottom) / (rows.Count - 1) : 0f;
+            // V2 (build 158): rows at the original's spacing; the recent builds come up under the last one
+            const float Top = -30f, Step = 23.1f;
+            var Bottom = Top - (rows.Count - 1) * Step;
+            var step = Step;
+            if (list != null && list.parent != null && list.parent.Find("Builds Menu") is RectTransform recent) {
+                if (float.IsNaN(buildsBaseY)) buildsBaseY = recent.anchoredPosition.y;
+                var at = new Vector2(recent.anchoredPosition.x, buildsBaseY + (Bottom + 215f));
+                if (recent.anchoredPosition != at) recent.anchoredPosition = at;
+            }
             for (var i = 0; i < rows.Count; i++) {
                 var at = new Vector2(rows[i].anchoredPosition.x, Top - i * step);
                 if (rows[i].anchoredPosition != at) rows[i].anchoredPosition = at;
             }
-            SetIcon(rows.FirstOrDefault(r => r.name == "Replay Button"), ReplaySprite());
-            SetIcon(rows.FirstOrDefault(r => r.name == "Discord Button"), ChatSprite());
+
         }
 
         private static void SetIcon(RectTransform row, Sprite sprite) {

@@ -1,0 +1,1 @@
+var c = Resources.FindObjectsOfTypeAll<RectTransform>().FirstOrDefault(t => t.name == "Corner Links" && t.gameObject.scene.IsValid()); return "corner active " + (c != null && c.gameObject.activeInHierarchy);

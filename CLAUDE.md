@@ -2291,6 +2291,14 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
 - Build 157 (NOT released, the owner: builders should get a taste of crates): playtime Gears 10 per 5 minutes, 120 a day
   (Presence.js `PLAY_GEARS`/`PLAY_DAY_CAP`), Workbench crate "workbench" 120 Gears (color, color, skin; Locker.js and
   `Cosmetics.Cases`): an hour a day opens one. `Cosmetics.In(crate)` = the union of its slots' items (counts/previews).
+- Build 158 (NOT released): home menu (the owner's layout, `LaunchRestyle.Arrange`): Play (the Create New row relabelled:
+  closes the menu into build mode), Open file, Multiplayer, Inventory / Shop (`OnlineWindow.OpenLocker(shop)`,
+  `OnlineScreen.SetLockerTab`); Play game hidden, Watch a replay removed (GameUi no longer makes it); Report a bug /
+  Patch notes / Credits in "Corner Links" (screen bottom right, shown with the menu); Join the Discord is the window's
+  sibling kept under its bottom edge (`PlaceDiscord`: the window masks its children); recent builds come up under the
+  last row. Dev badge "dev" (`Badges.Dev`, orange chip): Badges.js gives it to Cloud Save private custom
+  "secrets"/"devAccounts" (player ids, commas; set to the owner's account "cranez"); Locker.js tops those players'
+  Gears up to `DEV_GEARS` 1,000,000 on every read/open. Find an account's id: `cs/_findacct.cs` (Temp/findacct_q.txt).
 
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),

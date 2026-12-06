@@ -37,10 +37,11 @@ namespace Protobot.Online {
         public static IEnumerable<string> Parse(string text) =>
             (text ?? "").Split(',').Select(b => b.Trim().ToLowerInvariant()).Where(Known);
 
-        public static bool Known(string id) => id == Beta;
+        public static bool Known(string id) => id == Beta || id == Dev;   // V2 (build 158): dev
 
-        public static string Title(string id) => id == Beta ? "Beta tester" : id;
-        public static string About(string id) => id == Beta ? "Played Protobot during its beta." : "";
+        public const string Dev = "dev";   // V2 (build 158): the developer (given by Badges.js to "devAccounts")
+        public static string Title(string id) => id == Beta ? "Beta tester" : id == Dev ? "Developer" : id;
+        public static string About(string id) => id == Beta ? "Played Protobot during its beta." : id == Dev ? "Makes Protobot." : "";
 
         /// <summary>The beta's still on: this is a beta version.</summary>
         public static bool BetaOpen => Builds.BuildInfo.Beta > 0;
@@ -132,10 +133,11 @@ namespace Protobot.Online {
         // ------------------------------------------------------------------ drawing them
 
         private static readonly Color BetaColor = new(0.55f, 0.36f, 0.96f, 1f);
+        private static readonly Color DevColor = new(0.95f, 0.42f, 0.12f, 1f);   // V2 (build 158)
 
         /// <summary>A small badge chip ("BETA TESTER") for a row beside a name.</summary>
         public static RectTransform Chip(Transform parent, string id, float height = 20f) {
-            var chip = Ui.Image(parent, "Badge " + id, BetaColor, height / 2f);
+            var chip = Ui.Image(parent, "Badge " + id, id == Dev ? DevColor : BetaColor, height / 2f);
             var label = Ui.Text(chip.transform, "Label", Title(id).ToUpperInvariant(), height * 0.55f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
             label.characterSpacing = 4f;
             label.textWrappingMode = TextWrappingModes.NoWrap;

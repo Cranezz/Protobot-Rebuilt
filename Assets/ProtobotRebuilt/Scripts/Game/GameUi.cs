@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using Protobot.GraphicsQuality;
@@ -123,19 +123,25 @@ namespace Protobot.Game {
                 if (close != null) close.onClick.Invoke();
                 Online.OnlineWindow.Open();
             });
-            // V2: replays (yours, or a .pbr file someone sent) from the home menu.
-            var replay = Object.Instantiate(open.gameObject, open.transform.parent);
-            replay.name = "Replay Button";
-            ((RectTransform)replay.transform).anchoredPosition = ((RectTransform)open.transform).anchoredPosition + new Vector2(0f, -75f);
-            var replayLabel = replay.GetComponentInChildren<TextMeshProUGUI>(true);
-            if (replayLabel != null) replayLabel.text = "Watch a replay";
-            var replayButton = replay.GetComponent<Button>();
-            replayButton.onClick = new Button.ButtonClickedEvent();
-            replayButton.onClick.AddListener(() => Replays.OpenFile(() => { if (close != null) close.onClick.Invoke(); }));
+            // V2 (build 158, the owner's menu): Inventory and Shop (the Locker's two halves) under Multiplayer; Watch a
+            // replay is gone from the menu (File > Open replay… still opens one).
+            foreach (var (name, text, shop) in new[] { ("Inventory Button", "Inventory", false), ("Shop Button", "Shop", true) }) {
+                var row = Object.Instantiate(open.gameObject, open.transform.parent);
+                row.name = name;
+                var rowLabel = row.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (rowLabel != null) rowLabel.text = text;
+                var rowButton = row.GetComponent<Button>();
+                rowButton.onClick = new Button.ButtonClickedEvent();
+                var toShop = shop;
+                rowButton.onClick.AddListener(() => {
+                    if (close != null) close.onClick.Invoke();
+                    Online.OnlineWindow.OpenLocker(toShop);
+                });
+            }
             // The recent builds list moves down to make room (it has space left at the bottom).
             // (V2: 20 more for Join the Discord)
             if (open.transform.parent.parent.Find("Builds Menu") is RectTransform recent) recent.anchoredPosition += new Vector2(0f, -80f);
-            var y = ((RectTransform)open.transform).anchoredPosition.y - 100f;   // V2: under Watch a replay
+            var y = ((RectTransform)open.transform).anchoredPosition.y - 100f;
             // V2: the official Discord server, with the other small links.
             var notesButton = open.transform.parent.Find("Patch Notes Button");
             if (notesButton != null && open.transform.parent.Find("Discord Button") == null) {

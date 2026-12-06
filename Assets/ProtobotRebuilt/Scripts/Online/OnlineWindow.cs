@@ -41,6 +41,14 @@ namespace Protobot.Online {
             AgeCheck.Ensure(() => { if (screen != null) screen.Refresh(true); }, () => { if (screen != null) screen.BackToMenu(); });
         }
 
+        /// <summary>V2 (build 158): the Locker from the home menu: the Shop (cases and crates) or the Inventory (your items).</summary>
+        public static void OpenLocker(bool shop) {
+            if (screen == null) screen = OnlineScreen.Create();
+            screen.SetLockerTab(shop);
+            screen.Show(OnlineScreen.Page.Locker);
+            AgeCheck.Ensure(() => { if (screen != null) screen.Refresh(true); }, () => { if (screen != null) screen.BackToMenu(); });
+        }
+
         /// <summary>V2: the Profile page (the home menu's profile card).</summary>
         public static void OpenProfile() {
             if (screen == null) screen = OnlineScreen.Create();
