@@ -2300,6 +2300,16 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   "secrets"/"devAccounts" (player ids, commas; set to the owner's account "cranez"); Locker.js tops those players'
   Gears up to `DEV_GEARS` 1,000,000 on every read/open. Find an account's id: `cs/_findacct.cs` (Temp/findacct_q.txt).
 
+- Build 159 (NOT released, the owner's list): tooltips fit their words (`Tooltip`: title no wrap, key chip hidden without
+  a shortcut, width up to 420). Custom parts carry `CustomPartData.origin` ("" made here / "build" / "cad" / "others":
+  `AddFromBuild(part, origin)`; CadImporter "cad", replays/online/Build together "others" never saved to the library);
+  the parts list's Custom tab shows only `CustomParts.Listed` (218 CAD-test parts were moved to Recently deleted).
+  Parts list category "Charms" (`PartsCatalog.Charms`: owned charms, a Shop tile (action "shop"), "Not yours yet";
+  pills 5 a row, `V2.PartsCategory4`). Cups in games: a solid hull on `Sandbox.CupSolidLayer` 21 (touches only the robot)
+  and the hollow wedges on `CupWallLayer` 22 (everything else); `Sandbox.ElementMask` = 18|21|22 for queries (a C-channel
+  corner tunnelled through the thin wedges and the cup stayed stuck on the drivetrain). Test `Tools/AgentTesting/pinround.sh`
+  (ROUTE env, `cs/_pinfix.cs`, `_pindiag.cs`).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

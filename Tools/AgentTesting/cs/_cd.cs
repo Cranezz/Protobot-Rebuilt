@@ -1,0 +1,1 @@
+var g = Protobot.Game.SkillsGame.Current; var f = g.GetType().GetField("countdown", System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public); return "countdown " + f?.GetValue(g) + " dt " + Time.deltaTime + " enabled " + g.enabled + " frame " + Time.frameCount + " paused " + UnityEditor.EditorApplication.isPaused;

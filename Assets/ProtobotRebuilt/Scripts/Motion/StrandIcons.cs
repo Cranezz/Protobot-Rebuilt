@@ -15,6 +15,16 @@ namespace Protobot.Motion {
                 return charm != null ? Protobot.Online.OnlineScreen.Icon(charm) : null;
             }
             if (made.TryGetValue(action, out var texture) && texture != null) return texture;
+            if (action == "shop") {   // V2 (build 159): the Charms tab's Shop tile: a gold Gear
+                var glyph = Protobot.Interface.Chunky.Gear().texture;
+                var pixels = glyph.GetPixels32();
+                for (var i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, 196, 60, pixels[i].a);
+                texture = new Texture2D(glyph.width, glyph.height, TextureFormat.RGBA32, false) { name = "Shop icon" };
+                texture.SetPixels32(pixels);
+                texture.Apply();
+                made[action] = texture;
+                return texture;
+            }
             if (action == "ptube") texture = Tube();
             else if (action == "wire:V5") texture = Cable(false);
             else if (action == "wire:3W" || action == "wire:PW") texture = Cable(true);

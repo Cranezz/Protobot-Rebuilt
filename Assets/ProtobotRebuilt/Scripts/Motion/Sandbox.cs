@@ -31,7 +31,13 @@ namespace Protobot.Motion {
         // V2 (build 115): zip tie intake flaps: they touch game elements only (a real flap bends past the robot's own
         // parts, the floor and the field's walls; a stiff one would jam on them).
         public const int FlapLayer = 20;
-        private static readonly int[] SimLayers = { Layer, GroundLayer, ElementLayer, FieldLayer, FlapLayer };
+        // V2 (build 159): a game's cup is two shapes: a solid one the robot hits (21: robot only) and its hollow wall
+        // (22: everything else, so pins still nest in it). The thin wall wedges let a driving robot's C-channel corner
+        // tunnel into the cup, which then stayed stuck on the drivetrain.
+        public const int CupSolidLayer = 21, CupWallLayer = 22;
+        /// <summary>Every layer a game piece's colliders are on.</summary>
+        public const int ElementMask = (1 << ElementLayer) | (1 << CupSolidLayer) | (1 << CupWallLayer);
+        private static readonly int[] SimLayers = { Layer, GroundLayer, ElementLayer, FieldLayer, FlapLayer, CupSolidLayer, CupWallLayer };
         /// <summary>The floor's height (the field's tiles) instead of the build's lowest point.</summary>
         public static float? FloorHeight;
         /// <summary>Adds the field's colliders and game elements to the simulation (under its root, so they go with it).</summary>
@@ -64,9 +70,11 @@ namespace Protobot.Motion {
         // everything, the field's fixed parts the robot and game elements.
         private static bool Touches(int a, int b) {
             if (a > b) (a, b) = (b, a);
-            if (a == Layer) return b == Layer || b == GroundLayer || b == ElementLayer || b == FieldLayer;
-            if (a == GroundLayer) return b == ElementLayer;
-            if (a == ElementLayer) return b == ElementLayer || b == FieldLayer || b == FlapLayer;
+            if (a == Layer) return b == Layer || b == GroundLayer || b == ElementLayer || b == FieldLayer || b == CupSolidLayer;
+            if (a == GroundLayer) return b == ElementLayer || b == CupWallLayer;
+            if (a == ElementLayer) return b == ElementLayer || b == FieldLayer || b == FlapLayer || b == CupWallLayer;
+            if (a == FieldLayer || a == FlapLayer) return b == CupWallLayer;
+            if (a == CupWallLayer) return b == CupWallLayer;
             return false;
         }
         public static Sandbox Instance => instance;
@@ -112,13 +120,13 @@ namespace Protobot.Motion {
             if (!picking || Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame || MouseInput.overUI) return;
             var view = UnityEngine.Camera.main;
             if (view == null) return;
-            if (Physics.Raycast(view.ScreenPointToRay(MouseInput.Position), out var hit, 5000f, (1 << Layer) | (1 << 18), QueryTriggerInteraction.Ignore)
+            if (Physics.Raycast(view.ScreenPointToRay(MouseInput.Position), out var hit, 5000f, (1 << Layer) | ElementMask, QueryTriggerInteraction.Ignore)
                 && hit.rigidbody != null) {
                 tracked = hit.rigidbody;
                 View = CameraMode.Part;
                 picking = false;
                 lastTarget = null;
-                Interface.Interface.Say("The camera tracks " + (hit.collider.gameObject.layer == 18 ? "that game piece" : "that part of the robot") + "; pick Free to let go", true);
+                Interface.Interface.Say("The camera tracks " + (hit.collider.attachedRigidbody != null && hit.collider.attachedRigidbody.gameObject.layer == 18 ? "that game piece" : "that part of the robot") + "; pick Free to let go", true);
             }
             else Interface.Interface.Say("Nothing to track there: click a part of the robot or a game piece", false);
         }

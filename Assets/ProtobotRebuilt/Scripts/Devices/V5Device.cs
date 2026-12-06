@@ -119,8 +119,8 @@ namespace Protobot.Devices {
         public static Quaternion Rotation(GameObject part) => Quaternion.LookRotation(Dir(part, Vector3.forward), Dir(part, Vector3.up));
 
         /// <summary>What sensors see: the build (and a game's field and pieces), or the simulation's bodies.</summary>
-        public static int Mask => Sandbox.Running ? (1 << 16) | (1 << 17) | (1 << 18) | (1 << 19)
-            : LayerMask.GetMask("Default") | (1 << 18) | (1 << 19);
+        public static int Mask => Sandbox.Running ? (1 << 16) | (1 << 17) | Sandbox.ElementMask | (1 << 19)
+            : LayerMask.GetMask("Default") | Sandbox.ElementMask | (1 << 19);
 
         /// <summary>The floor's color as a sensor sees it (the field's gray foam tiles).</summary>
         public static readonly Color FloorColor = new(0.17f, 0.17f, 0.18f);

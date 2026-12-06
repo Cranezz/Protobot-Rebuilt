@@ -482,6 +482,7 @@ namespace Protobot.CadImport {
                 key = CustomParts.NewKey(), kind = CustomParts.Imported, name = name, source = source,
                 material = "Aluminum", holes = ImportDialog.ScanHoles(local, triangles).ToArray(),
                 weightGrams = CustomParts.Weight(local, triangles, "Aluminum"), created = System.DateTime.Now.Ticks,
+                origin = "cad",   // V2 (build 159): not listed in the parts list's Custom section
             };
             CustomParts.SetMesh(data, local, triangles);
             CustomParts.Add(data);

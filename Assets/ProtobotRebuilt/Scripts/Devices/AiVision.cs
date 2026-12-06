@@ -359,7 +359,7 @@ namespace Protobot.Devices {
         // Seen when a ray from the lens to its middle or either end of its box reaches it before anything else.
         private bool Visible(Vector3 origin, Bounds b, Transform root) {
             var targets = new[] { b.center, b.center + new Vector3(0f, b.extents.y * 0.6f, 0f), b.center - new Vector3(b.extents.x, 0f, b.extents.z) * 0.6f, b.center + new Vector3(b.extents.x, 0f, b.extents.z) * 0.6f };
-            var mask = Pose.Mask | (1 << 18) | (1 << 19);
+            var mask = Pose.Mask | Sandbox.ElementMask | (1 << 19);
             foreach (var t in targets) {
                 var d = t - origin;
                 var length = d.magnitude;

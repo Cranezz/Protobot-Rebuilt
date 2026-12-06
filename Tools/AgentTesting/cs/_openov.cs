@@ -1,0 +1,1 @@
+var def = Resources.LoadAll<Protobot.Game.GameDefinition>("Games").First(d => !d.HighStakes); Protobot.Game.SkillsGame.Open(def, true); return "open " + def.name + " problem " + Protobot.Game.SkillsGame.RobotProblem();

@@ -38,6 +38,10 @@ namespace Protobot.Custom {
         public string sketch;       // polycarbonate: the sketch, to edit it again
         public string finish;       // plastic pieces: what they're cut from (a PlasticMaterials id)
         public long created;
+        // V2 (build 159): where it came from: "" made here (Import part, Polycarbonate), "cad" a body of a CAD import,
+        // "build" carried in a build file opened, "others" another player's robot (a replay, a match, building
+        // together: kept for the session, never saved to the library). The parts list shows "" and "build" only.
+        public string origin;
 
         public string Id => kind + "-" + key;
     }
@@ -93,6 +97,9 @@ namespace Protobot.Custom {
         }
 
         public static IEnumerable<CustomPartData> OfKind(string kind) => All.Where(p => p.kind == kind);
+
+        /// <summary>V2 (build 159): shown in the parts list's Custom section: made here or carried in a build opened.</summary>
+        public static bool Listed(CustomPartData p) => p != null && (string.IsNullOrEmpty(p.origin) || p.origin == "build");
 
         /// <summary>The custom part with this part id ("CUST-1a2b3c4d"), or null.</summary>
         public static CustomPartData Find(string id) {
@@ -154,15 +161,23 @@ namespace Protobot.Custom {
 
         /// <summary>A part carried in a build being opened: into the library, unless it was deleted from it (then it
         /// only serves this build, and stays restorable).</summary>
-        public static void AddFromBuild(CustomPartData part) {
+        public static void AddFromBuild(CustomPartData part, string origin = "build") {
             EnsureLoaded();
+            // V2 (build 159): a part already in the library keeps where it came from; another player's part serves
+            // this session only (replays and matches filled the library and the Custom tab with strangers' parts).
+            var others = origin == "others";
+            if (parts.TryGetValue(part.key, out var had)) {
+                if (others) return;
+                part.origin = had.origin;
+            }
+            else part.origin = others || string.IsNullOrEmpty(part.origin) ? origin : part.origin;
             if (!parts.ContainsKey(part.key) && deleted.ContainsKey(part.key)) {
                 deleted[part.key] = part;
                 meshes.Remove(part.key);
                 CustomPartGenerator.Refresh();
                 return;
             }
-            Add(part);
+            Add(part, !others);
         }
 
         /// <summary>Deletes a part from the library: its file goes to the Deleted folder (Restore brings it back).

@@ -20,9 +20,9 @@ namespace Protobot.Interface {
     //   sizes show at the bottom. Right-click a custom part to edit or remove it.
     // Parts come from PartsCatalog (its sections and families in the order teams use them).
     public class PartsBrowser : MonoBehaviour {
-        private static readonly string[] Categories = { "Recent", "Hardware", "Structure", "Motion", "Electronics", "Pneumatics", "Field", "Custom" };
+        private static readonly string[] Categories = { "Recent", "Hardware", "Structure", "Motion", "Electronics", "Pneumatics", "Field", "Charms", "Custom" };   // V2 (build 159): Charms
         private static readonly string[] CategoryIcons = { null, "SCRW", "CCHL", "GEAR", "MOTR", "PNMT", "OVPN", null };
-        private const string CategoryKey = "V2.PartsCategory3", FoldedKey = "V2.PartsOpen3";   // V2: open families now
+        private const string CategoryKey = "V2.PartsCategory4", FoldedKey = "V2.PartsOpen3";   // V2: open families now
         private const float PanelWidth = 420f, RailWidth = 0f, TileHeight = 104f, PillsHeight = 66f;
         private const int Columns = 3;
         private static readonly Color RailColor = new(0.075f, 0.082f, 0.098f, 1f);
@@ -54,6 +54,11 @@ namespace Protobot.Interface {
 
         private void Build() {
             placement = FindFirstObjectByType<Placement>(FindObjectsInactive.Include);
+            // V2 (build 159): Charms went in before Custom: a saved Custom (7) is 8 now
+            if (!PlayerPrefs.HasKey(CategoryKey) && PlayerPrefs.HasKey("V2.PartsCategory3")) {
+                var old = PlayerPrefs.GetInt("V2.PartsCategory3", 1);
+                PlayerPrefs.SetInt(CategoryKey, old >= 7 ? old + 1 : old);
+            }
             category = Mathf.Clamp(PlayerPrefs.GetInt(CategoryKey, 1), 0, Categories.Length - 1);
             foreach (var key in PlayerPrefs.GetString(FoldedKey, "").Split('|'))
                 if (key.Length > 0) folded.Add(key);
@@ -104,10 +109,10 @@ namespace Protobot.Interface {
             // The categories: two rows of pills under the search box.
             rail = Ui.Rect("Categories", panel).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -92f), new Vector2(inner, PillsHeight));
             var pills = rail.gameObject.AddComponent<GridLayoutGroup>();
-            pills.cellSize = new Vector2((inner - 3 * 6f) / 4f, 30f);
+            pills.cellSize = new Vector2((inner - 4 * 6f) / 5f, 30f);   // V2 (build 159): 5 a row (9 categories)
             pills.spacing = new Vector2(6f, 6f);
             pills.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            pills.constraintCount = 4;
+            pills.constraintCount = 5;
             for (var i = 0; i < Categories.Length; i++) {
                 var index = i;
                 var item = Ui.Image(rail, Categories[i], Theme.Field, 15f, true);
@@ -198,6 +203,7 @@ namespace Protobot.Interface {
 
             GameElementPreferences.Changed += Refresh;
             CustomParts.Changed += OnCustomPartsChanged;
+            Online.Cosmetics.Changed += OnCustomPartsChanged;   // V2 (build 159): charms won show in the Charms tab
             SetCollapsed(PlayerPrefs.GetInt("V2.PartsFolded", 0) == 1);
             SetCategory(category);
         }
@@ -273,6 +279,7 @@ namespace Protobot.Interface {
         private void OnDestroy() {
             GameElementPreferences.Changed -= Refresh;
             CustomParts.Changed -= OnCustomPartsChanged;
+            Online.Cosmetics.Changed -= OnCustomPartsChanged;
         }
 
         private void OnCustomPartsChanged() {
@@ -831,6 +838,10 @@ namespace Protobot.Interface {
             }
             if (node.action != null && node.action.StartsWith("string:")) {   // V2 (build 88): string, routed post to post
                 Motion.StringTool.Begin(node.action.Substring("string:".Length));
+                return;
+            }
+            if (node.action == "shop") {   // V2 (build 159): the Charms tab's Shop tile
+                Online.OnlineWindow.OpenLocker(true);
                 return;
             }
             if (node.action != null && node.action.StartsWith("charm:")) {   // V2 (build 150): a charm, hung where clicked

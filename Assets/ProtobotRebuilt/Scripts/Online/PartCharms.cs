@@ -69,7 +69,7 @@ namespace Protobot.Online {
 
         /// <summary>Why this charm can't be hung now (null: it can).</summary>
         public static string Refusal(Cosmetics.Item charm) {
-            if (charm == null || !Cosmetics.Owned.Contains(charm.id)) return "Win this charm in a case first";
+            if (charm == null || !Cosmetics.Owned.Contains(charm.id)) return "Not yours yet: open the Charm case in the Shop to win it";
             if (Used(charm.id) > 0) return "The " + charm.name + " is already on this robot: take it off there first";
             if (Used() >= MaxPerBuild) return "A robot can carry " + MaxPerBuild + " charms: take one off first";
             return null;

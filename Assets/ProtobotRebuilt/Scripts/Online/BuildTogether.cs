@@ -635,7 +635,7 @@ namespace Protobot.Online {
                 if (!string.IsNullOrEmpty(c.custom)) {
                     try {
                         var custom = JsonUtility.FromJson<Custom.CustomPartData>(c.custom);
-                        if (custom != null && !string.IsNullOrEmpty(custom.key)) Custom.CustomParts.AddFromBuild(custom);
+                        if (custom != null && !string.IsNullOrEmpty(custom.key)) Custom.CustomParts.AddFromBuild(custom, "others");
                     }
                     catch (Exception e) { Debug.LogWarning("[Build together] A custom part: " + e.Message); }
                 }

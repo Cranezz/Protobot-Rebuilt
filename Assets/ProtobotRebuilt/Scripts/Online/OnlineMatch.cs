@@ -434,7 +434,7 @@ namespace Protobot.Online {
                 if (p.robot == me || p.build?.parts == null) continue;
                 if (p.customParts != null)
                     foreach (var c in p.customParts)
-                        if (c != null && !string.IsNullOrEmpty(c.key)) CustomParts.AddFromBuild(c);
+                        if (c != null && !string.IsNullOrEmpty(c.key)) CustomParts.AddFromBuild(c, "others");
                 var turn = BuildToField(p);
                 var center = new Vector3(p.cx, p.floor, p.cz);
                 // Parts first, then what connects them (screws find their holes), like loading a build.
@@ -1013,7 +1013,7 @@ namespace Protobot.Online {
             var bounds = piece.colliders[0].bounds;
             foreach (var c in piece.colliders) bounds.Encapsulate(c.bounds);
             var n = Physics.OverlapBoxNonAlloc(bounds.center, bounds.extents + Vector3.one * 0.25f, overlaps, Quaternion.identity,
-                (1 << Sandbox.Layer) | (1 << Sandbox.ElementLayer), QueryTriggerInteraction.Ignore);
+                (1 << Sandbox.Layer) | Sandbox.ElementMask, QueryTriggerInteraction.Ignore);
             for (var i = 0; i < n; i++) {
                 var rb = overlaps[i].attachedRigidbody;
                 if (rb == null || rb == piece.rb || !byBody.TryGetValue(rb, out var other)) continue;
@@ -1178,7 +1178,7 @@ namespace Protobot.Online {
                     if (c == null) continue;
                     var b = c.bounds;
                     var n = Physics.OverlapBoxNonAlloc(b.center, b.extents + Vector3.one * 0.15f, overlaps, Quaternion.identity,
-                        (1 << Sandbox.Layer) | (1 << Sandbox.FieldLayer) | (1 << Sandbox.ElementLayer), QueryTriggerInteraction.Ignore);
+                        (1 << Sandbox.Layer) | (1 << Sandbox.FieldLayer) | Sandbox.ElementMask, QueryTriggerInteraction.Ignore);
                     for (var i = 0; i < n; i++)
                         if (overlaps[i].attachedRigidbody != k.rb && what(overlaps[i])) return true;
                 }

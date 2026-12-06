@@ -228,10 +228,21 @@ namespace Protobot.Game {
             holder.localPosition = local.GetColumn(3);
             holder.localRotation = local.rotation;
             holder.localScale = local.lossyScale;
+            // V2 (build 159): in a game the robot meets a solid hull and everything else the hollow wall (see Sandbox.CupSolidLayer).
+            var game = layer == Sandbox.ElementLayer;
+            if (game) {
+                var solid = new GameObject("Solid") { layer = Sandbox.CupSolidLayer };
+                solid.transform.SetParent(holder, false);
+                var hull = solid.AddComponent<MeshCollider>();
+                hull.sharedMesh = Hull(mesh);
+                hull.convex = true;
+                hull.sharedMaterial = Plastic;
+                FlexGrip.RegisterElement(hull);
+            }
             for (var band = 0; band < Bands; band++) {
                 var wedge = Wedge(mesh, band, Bands, Around, profile);
                 for (var i = 0; i < Around; i++) {
-                    var go = new GameObject("Wall") { layer = layer };
+                    var go = new GameObject("Wall") { layer = game ? Sandbox.CupWallLayer : layer };
                     go.transform.SetParent(holder, false);
                     go.transform.localRotation = Quaternion.AngleAxis(i * 360f / Around, Vector3.forward);
                     var collider = go.AddComponent<MeshCollider>();

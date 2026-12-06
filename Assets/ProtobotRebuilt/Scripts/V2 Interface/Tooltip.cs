@@ -34,6 +34,8 @@ namespace Protobot.Interface {
             header.Size(-1, 20f);
             title = Ui.Text(header, "Title", "", Theme.FontBody, Theme.Text, Theme.Medium);
             title.Size(-1, 20f, 1f);
+            title.textWrappingMode = TextWrappingModes.NoWrap;   // V2 (build 159): never cut to "Comet t..."
+            title.overflowMode = TextOverflowModes.Overflow;
             keyHolder = Ui.Rect("Keys", header);
             Ui.Row(keyHolder, 4f);
             description = Ui.Text(panel, "Description", "", Theme.FontSmall, Theme.TextDim);
@@ -78,6 +80,8 @@ namespace Protobot.Interface {
             }
             if (!string.IsNullOrEmpty(source.shortcut))
                 Ui.Key(keyHolder, source.shortcut);
+            // V2 (build 159): an empty key holder still took the row's 8 px spacing from the title, which was cut off
+            keyHolder.gameObject.SetActive(!string.IsNullOrEmpty(source.shortcut));
             description.text = source.description ?? "";
             description.gameObject.SetActive(!string.IsNullOrEmpty(source.description));
             panel.gameObject.SetActive(true);
@@ -87,7 +91,7 @@ namespace Protobot.Interface {
             // no room); kept on the screen.
             LayoutRebuilder.ForceRebuildLayoutImmediate(keyHolder);
             var keysWidth = keyHolder.childCount > 0 ? LayoutUtility.GetPreferredWidth(keyHolder) + 8f : 0f;
-            var width = Mathf.Clamp(title.GetPreferredValues(title.text).x + keysWidth + 22f, 48f, 320f);
+            var width = Mathf.Clamp(title.GetPreferredValues(title.text).x + keysWidth + 26f, 48f, 420f);
             var height = 16f + 20f;
             if (description.gameObject.activeSelf) {
                 width = Mathf.Max(width, Mathf.Min(description.GetPreferredValues(description.text).x + 22f, 300f));

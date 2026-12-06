@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -38,7 +38,7 @@ namespace Protobot.Interface {
     }
 
     public static class PartsCatalog {
-        public static readonly string[] Sections = { "Hardware", "Structure", "Motion", "Electronics", "Pneumatics", "Field", "Custom" };
+        public static readonly string[] Sections = { "Hardware", "Structure", "Motion", "Electronics", "Pneumatics", "Field", "Charms", "Custom" };
 
         private static List<CatalogNode> nodes;
         private static Dictionary<string, PartType> types;
@@ -74,6 +74,7 @@ namespace Protobot.Interface {
             Electronics();
             Pneumatics();
             Field();
+            Charms();   // V2 (build 159)
             Custom();
             // Anything not placed above (a new part type) still shows, at the end of its group's section.
             var used = new HashSet<string>(nodes.SelectMany(n => n.Leaves()).Select(l => l.typeId).Where(t => t != null));
@@ -237,11 +238,21 @@ namespace Protobot.Interface {
                                   tip = "Zip ties with their tails left long, as teams make roller and chain intakes. Click a shaft, standoff or roller: a flap "
                                         + "round it, its tail out toward where you clicked. Click a chain or tank tread: a flap on a link every so far apart "
                                         + "(click it again to take them off). Set the flap's length in the bar." }));
-            // V2 (build 150): charms (Online/PartCharms): won in the Locker's cases, hung anywhere on the robot.
-            Add(Group(s, "Charms", null, Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).Select(c => new CatalogNode {
+        }
+
+        // V2 (build 159): charms have their own tab (they were a family in Hardware nobody found): the ones you own as
+        // tiles (click one, then click the robot where it hangs), the Shop, and the rest to win.
+        private static void Charms() {
+            const string s = "Charms";
+            var all = Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).ToList();
+            CatalogNode Node(Online.Cosmetics.Item c, bool owned) => new CatalogNode {
                 section = s, name = c.name, action = "charm:" + c.id,
-                tip = c.rarity + " charm. Purely for looks: it swings from the robot as it moves. Point at the robot and click where it hangs. "
-                      + "Charms come from the Locker's cases (Multiplayer > Locker); a robot carries up to 3." }).ToArray()));
+                tip = owned ? c.rarity + " charm. Click it, then click the robot where it hangs: it swings as the robot moves. A robot carries up to 3."
+                            : c.rarity + " charm. Not yours yet: open the Charm case in the Shop to win it." };
+            foreach (var c in all.Where(c => Online.Cosmetics.Owned.Contains(c.id))) nodes.Add(Node(c, true));
+            nodes.Add(new CatalogNode { section = s, name = "Shop", action = "shop", tip = "Open cases and crates for charms and more (Multiplayer > Shop)." });
+            var locked = all.Where(c => !Online.Cosmetics.Owned.Contains(c.id)).ToList();
+            if (locked.Count > 0) Add(Group(s, "Not yours yet", null, locked.Select(c => Node(c, false)).ToArray()));
         }
 
         private static void Structure() {
@@ -468,7 +479,7 @@ namespace Protobot.Interface {
             var groups = Builds.SavedGroups.Names();
             if (groups.Count > 0)
                 nodes.Add(new CatalogNode { section = s, name = "Saved groups", children = groups.Select(g => new CatalogNode { section = s, name = g, action = "group:" + g, tip = "A saved group of parts: placed in the middle of the view" }).ToList() });
-            foreach (var part in Protobot.Custom.CustomParts.All.OrderByDescending(p => p.created))
+            foreach (var part in Protobot.Custom.CustomParts.All.Where(Protobot.Custom.CustomParts.Listed).OrderByDescending(p => p.created))
                 nodes.Add(new CatalogNode { section = s, name = part.name, customId = part.Id, typeId = part.kind, p1 = part.key,
                     tip = part.kind == Protobot.Custom.CustomParts.Polycarbonate ? "Polycarbonate piece" : "Imported from " + part.source });
         }

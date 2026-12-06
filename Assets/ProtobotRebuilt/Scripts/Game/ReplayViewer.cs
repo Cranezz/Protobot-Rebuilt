@@ -130,7 +130,7 @@ namespace Protobot.Game {
             // The robot's parts, made far below everything, then copied as meshes.
             if (replay.customParts != null)
                 foreach (var c in replay.customParts)
-                    if (c != null && !string.IsNullOrEmpty(c.key)) CustomParts.AddFromBuild(c);
+                    if (c != null && !string.IsNullOrEmpty(c.key)) CustomParts.AddFromBuild(c, "others");
             var made = new GameObject[replay.build.parts.Length];
             var away = new Vector3(0f, -20000f, 0f);
             foreach (var connecting in new[] { false, true })
