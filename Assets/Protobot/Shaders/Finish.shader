@@ -16,6 +16,8 @@ Shader "Protobot/Finish"
         _BoundsMin ("Bounds min", Vector) = (-1, -1, -1, 0)
         _BoundsMax ("Bounds max", Vector) = (1, 1, 1, 0)
         _Unit ("Inches per unit", Float) = 1
+        _OffsetFactor ("Depth offset factor", Float) = -1
+        _OffsetUnits ("Depth offset units", Float) = -2
     }
     SubShader
     {
@@ -27,7 +29,7 @@ Shader "Protobot/Finish"
             ZWrite On
             ZTest LEqual
             Cull Back
-            Offset -1, -2
+            Offset [_OffsetFactor], [_OffsetUnits]   // V2 (build 154): overlays pull forward; name plates (their own mesh) use 0
 
             HLSLPROGRAM
             #pragma vertex Vert

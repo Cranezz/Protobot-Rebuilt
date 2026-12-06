@@ -2260,6 +2260,15 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   part loads). Name plates are 3D (`NamePlate.Make`: one mesh, sub-mesh 0 the face finish, 1 the edge; `ShapeOf(id, w, h)`
   per style: outline, raised rim, bolts, text box; `Depth` 0.03 slab, text `Lift` 0.012; Earcut caps, mitred `Inset`).
 
+- Build 154 (NOT released): on license plates a plate style replaces the plate: `CosmeticRig.PlateOn` makes both panels
+  the plate's full size, `depth` = half its thickness + 0.03 (`NamePlate.Make(..., depth)`), and the plate's own renderers
+  go ShadowsOnly (still "enabled" for the overlay check; their sim copies via `Sandbox.CopiesOf`), put back by `Restore`
+  (run at once in Clear/ClearAll: Destroy waits for the frame's end). Plate text uses `Theme.Bold` and its shared
+  material (an outline's material copy kept a stale dynamic atlas: stray glyphs), and plate materials set
+  `_OffsetFactor/_OffsetUnits` 0 (Finish.shader's polygon offset, for overlays, pulled the face over the text at an
+  angle). Pictures: `cs/_platepics.cs` (Temp/platepics.txt setup SAMPLE / plates / style ID|none / render NAME YAW PITCH
+  DIST [W H] [robot]: renders the main camera to Temp/NAME.png, no screen needed).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

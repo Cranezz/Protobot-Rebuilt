@@ -14,18 +14,26 @@ namespace Protobot.Online {
         private TextMeshPro label;
         private bool rainbow;
 
-        public static GameObject Make(Cosmetics.Item item, string text, float width, float height) {
+        /// <summary><paramref name="depth"/>: how far the slab goes back behind its face (0: the thin default).</summary>
+        public static GameObject Make(Cosmetics.Item item, string text, float width, float height, float depth = 0f) {
             var root = new GameObject("Name plate " + item.id);
             var plate = root.AddComponent<NamePlate>();
             var edgeColor = item.edge.a > 0f ? item.edge : item.text;
             var edgeMaterial = Cosmetics.FinishFor("plate-edge|" + ColorUtility.ToHtmlStringRGB(edgeColor) + (item.glowEdge ? "g" : ""), item.glowEdge ? 5 : 0,
                 item.glowEdge ? edgeColor * 0.6f : edgeColor, edgeColor * 1.4f, 0.5f);
             var faceMaterial = Cosmetics.FinishFor("plate|" + item.id, item.pattern, item.color, item.color2, Mathf.Max(0.3f, height * 0.35f));
+            // V2 (build 154): no depth offset (it's for overlays drawn over a part's own faces): at an angle it pulled the
+            // face in front of the text standing on it
+            foreach (var m in new[] { faceMaterial, edgeMaterial })
+                if (m != null && m.HasProperty("_OffsetFactor")) {
+                    m.SetFloat("_OffsetFactor", 0f);
+                    m.SetFloat("_OffsetUnits", 0f);
+                }
 
             // V2 (build 153): each style is its own 3D plate (the owner wanted styles that change the model): a slab in
             // the style's outline, a raised rim round its face, bolts on some, the text standing on the face.
             var shape = ShapeOf(item.id, width, height);
-            var mesh = Build(shape, height);
+            var mesh = Build(shape, height, depth > 0f ? depth : Depth);
             mesh.name = "Name plate " + item.id;
             plate.made.Add(mesh);
             var go = new GameObject("Plate");
@@ -46,11 +54,11 @@ namespace Protobot.Online {
             tmp.enableAutoSizing = true;
             tmp.fontSizeMin = 0.1f;
             tmp.fontSizeMax = 400f;
-            tmp.fontStyle = FontStyles.Bold;
             tmp.text = Clean(text);
             tmp.color = item.text;
-            tmp.outlineWidth = 0.18f;
-            tmp.outlineColor = new Color32(0, 0, 0, 160);
+            // V2 (build 154): the app's font and its shared material (an outline made a material copy that kept a stale
+            // dynamic atlas: the text turned to stray glyphs once other text added characters)
+            if (Protobot.Interface.Theme.Bold != null) tmp.font = Protobot.Interface.Theme.Bold;
             plate.label = tmp;
             plate.rainbow = item.rainbowText;
             return root;
@@ -283,7 +291,7 @@ namespace Protobot.Online {
             }
         }
 
-        private static Mesh Build(Shape s, float height) {
+        private static Mesh Build(Shape s, float height, float depth) {
             var b = new Builder();
             var outline = s.outline;
             if (Area(outline) < 0f) outline.Reverse();
@@ -296,7 +304,7 @@ namespace Protobot.Online {
                     // the rim is the slab's own edge: the face is inside it, the rim stands round it
                     b.Cap(inner, null, 0f, true, 0);
                     b.Cap(rim, inner, -s.rimHeight, true, 1);
-                    b.Walls(rim, -s.rimHeight, Depth, true, 1);
+                    b.Walls(rim, -s.rimHeight, depth, true, 1);
                     b.Walls(inner, -s.rimHeight, 0f, false, 1);
                 }
                 else {
@@ -306,14 +314,14 @@ namespace Protobot.Online {
                     b.Cap(rim, inner, -s.rimHeight, true, 1);
                     b.Walls(rim, -s.rimHeight, 0f, true, 1);
                     b.Walls(inner, -s.rimHeight, 0f, false, 1);
-                    b.Walls(outline, 0f, Depth, true, 1);
+                    b.Walls(outline, 0f, depth, true, 1);
                 }
             }
             else {
                 b.Cap(outline, null, 0f, true, 0);
-                b.Walls(outline, 0f, Depth, true, 1);
+                b.Walls(outline, 0f, depth, true, 1);
             }
-            b.Cap(outline, null, Depth, false, 1);
+            b.Cap(outline, null, depth, false, 1);
             // bolts: low round heads standing on the face
             foreach (var at in s.bolts) {
                 var head = new List<Vector2>();

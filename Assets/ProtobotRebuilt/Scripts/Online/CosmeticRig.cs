@@ -37,7 +37,10 @@ namespace Protobot.Online {
             public Transform source, self;
             public Renderer sourceRenderer, renderer;
             public bool scaled = true;
+            public List<Renderer> hide;   // V2 (build 154): the license plate's own renderers, hidden under a styled plate
+            public List<Renderer> hiddenCopies;
         }
+        private readonly List<(Renderer renderer, UnityEngine.Rendering.ShadowCastingMode mode)> hidden = new();
         private readonly List<Overlay> overlays = new();
         private Transform banner;
         private float bannerHeight;
@@ -66,13 +69,28 @@ namespace Protobot.Online {
             return rig;
         }
 
+        // V2 (build 154): the plates show again. Run at once by Clear (Destroy waits for the frame's end: a rig shown
+        // straight after would find them hidden and the old one's OnDestroy would then bring them back under it).
+        private void Restore() {
+            foreach (var (r, mode) in hidden) if (r != null) r.shadowCastingMode = mode;
+            hidden.Clear();
+        }
+
+        private void OnDestroy() => Restore();
+
         public static void Clear(int robot) {
-            if (rigs.TryGetValue(robot, out var rig) && rig != null) Destroy(rig.gameObject);
+            if (rigs.TryGetValue(robot, out var rig) && rig != null) {
+                rig.Restore();
+                Destroy(rig.gameObject);
+            }
             rigs.Remove(robot);
         }
 
         public static void ClearAll() {
-            foreach (var rig in rigs.Values) if (rig != null) Destroy(rig.gameObject);
+            foreach (var rig in rigs.Values) if (rig != null) {
+                rig.Restore();
+                Destroy(rig.gameObject);
+            }
             rigs.Clear();
         }
 
@@ -222,9 +240,17 @@ namespace Protobot.Online {
             var text = plate.TryGetComponent<LicensePlate>(out var lp) && lp.Text.Length > 0 ? lp.Text : plateName;
             var anchor = new GameObject("Plate anchor");
             anchor.transform.SetParent(transform, false);
-            overlays.Add(new Overlay { part = plate, source = plate.transform, self = anchor.transform, sourceRenderer = plate.GetComponent<Renderer>(), scaled = false });
+            // V2 (build 154): the style takes the plate's place: the two panels are the plate's full size and meet in its
+            // middle (one solid plate of its thickness), and the VEX plate under them is hidden (shadows only, so the
+            // overlay logic that watches its renderer still sees it as shown).
+            var own = plate.GetComponentsInChildren<Renderer>().Where(r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly).ToList();
+            foreach (var r in own) {
+                hidden.Add((r, r.shadowCastingMode));
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            }
+            overlays.Add(new Overlay { part = plate, source = plate.transform, self = anchor.transform, sourceRenderer = plate.GetComponent<Renderer>(), scaled = false, hide = own });
             foreach (var side in new[] { 1f, -1f }) {
-                var panel = NamePlate.Make(item, text, size[wide] * 0.96f, size[tall] * 0.92f);
+                var panel = NamePlate.Make(item, text, size[wide], size[tall], size[thin] / 2f + 0.03f);
                 panel.transform.SetParent(anchor.transform, false);
                 var centre = Vector3.Scale(b.center, scale);
                 panel.transform.localPosition = centre + axis[thin] * side * (size[thin] / 2f + 0.03f);
@@ -292,6 +318,10 @@ namespace Protobot.Online {
             foreach (var o in overlays) {
                 if (o.part == null || o.source == null) continue;
                 var simulated = Sandbox.Simulated(o.part);
+                if (simulated && o.hide != null && (o.hiddenCopies == null || o.hiddenCopies.Any(c => c == null))) {
+                    o.hiddenCopies = o.hide.SelectMany(Sandbox.CopiesOf).ToList();
+                    foreach (var c in o.hiddenCopies) c.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                }
                 if (simulated) {
                     var at = Sandbox.SimPoint(o.part, o.source.position);
                     var f = Sandbox.SimDirection(o.part, o.source.forward);

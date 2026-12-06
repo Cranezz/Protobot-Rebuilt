@@ -1,0 +1,3 @@
+var s = "";
+foreach (var t in UnityEngine.Object.FindObjectsByType<TMPro.TextMeshPro>(UnityEngine.FindObjectsSortMode.None)) { var r = t.GetComponent<UnityEngine.MeshRenderer>(); var mf = t.GetComponent<UnityEngine.MeshFilter>(); s += (t.transform.parent != null ? t.transform.parent.name : "-") + ": '" + t.text + "' font " + (t.font != null ? t.font.name : "null") + " chars " + t.textInfo.characterCount + " verts " + (mf != null && mf.sharedMesh != null ? mf.sharedMesh.vertexCount : -1) + " size " + t.fontSize + " sd " + t.rectTransform.sizeDelta + " col " + t.color + " mat " + r.sharedMaterial.name + " tex " + (r.sharedMaterial.mainTexture != null ? r.sharedMaterial.mainTexture.name : "null") + " | "; }
+return s;

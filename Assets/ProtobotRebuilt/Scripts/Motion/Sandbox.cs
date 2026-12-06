@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using Protobot.Interface;
 using Protobot.Rendering;
@@ -3107,6 +3107,9 @@ namespace Protobot.Motion {
         }
         /// <summary>V2: the rigid body a build part rides on in the simulation, or null.</summary>
         /// <summary>V2: the build renderer a simulation copy draws (replays record which part it is), or null.</summary>
+        /// <summary>V2: the copies drawing a build renderer while simulating.</summary>
+        public static IEnumerable<Renderer> CopiesOf(Renderer source) => instance == null || source == null ? Enumerable.Empty<Renderer>()
+            : instance.sourceOf.Where(kv => kv.Value == source && kv.Key != null).Select(kv => kv.Key).ToList();
         public static Renderer SourceOf(Renderer copy) => instance != null && copy != null && instance.sourceOf.TryGetValue(copy, out var source) ? source : null;
 
         public static Rigidbody BodyOf(GameObject part) => instance != null && part != null && instance.bodyOf.TryGetValue(part, out var body) ? body.rb : null;
