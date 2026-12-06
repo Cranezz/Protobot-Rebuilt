@@ -399,8 +399,12 @@ namespace Protobot.Interface {
                 Preview(back.rectTransform, part, targets, null, area.color, true);
                 var label = Ui.Text(back.rectTransform, "Label", "Original", 9.5f, Color.white, Theme.Bold, TextAlignmentOptions.Bottom);
                 label.rectTransform.Fill(0, 0, 0, 2);
-                label.outlineWidth = 0.25f;
-                label.outlineColor = Color.black;
+                // V2 (build 159): no outline: TMP's outline threw (no material yet on a text just made under the
+                // panel) and every skin tile after it was never made. A dark strip under the word instead.
+                var strip = Ui.Image(back.rectTransform, "Shade", new Color(0f, 0f, 0f, 0.55f), 0f);
+                strip.raycastTarget = false;
+                strip.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(52f, 13f));
+                label.transform.SetAsLastSibling();
                 back.GetComponent<Button>().onClick.AddListener(() => { Online.PartSkins.Remove(part, targets); shownVersion = -1; });
                 Ui.Tip(back, "Original", null, allAreas ? "Take every skin off this part" : "Its own color: takes the skin off");
             }

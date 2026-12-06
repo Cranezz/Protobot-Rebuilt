@@ -83,7 +83,8 @@ namespace Protobot.Builds {
 
         public string GetFileName() => PathToFileName(buildPath);
         
-        public static string PathToFileName(string path) => (path.Length > 0) ? path.Split('\\')[^1] : "";
+        // V2 (build 159): "/" too (a path written with forward slashes, and every path on a Mac, showed whole as the name).
+        public static string PathToFileName(string path) => !string.IsNullOrEmpty(path) ? path.Split('\\', '/')[^1] : "";
         
         public void Save() => SaveThen(null);
 

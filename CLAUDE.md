@@ -2310,6 +2310,14 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   corner tunnelled through the thin wedges and the cup stayed stuck on the drivetrain). Test `Tools/AgentTesting/pinround.sh`
   (ROUTE env, `cs/_pinfix.cs`, `_pindiag.cs`).
 
+- Build 160 (released 2026-12-06 with builds 142-159, "The Arena update"): playtest fixes: the part panel's skin tiles
+  were never made (TMP `outlineWidth` on a text just made threw: avoid it on new texts); `SceneBuild.GenerateBuild` looks
+  at the build when the saved camera is far from every part (the demo robot sample's camera was 216" off); recent builds
+  keep one spelling per file (`BuildsListUI.Same`); `BuildsManager.PathToFileName` splits on "/" too (the top bar showed
+  whole paths, every path on a Mac); the Shop's Gears chip grows with the number. Playtest helpers: `cs/_recent.cs`
+  (click a recent build), `_btn.cs` (click any button by label), `_tile.cs` (parts list tile), `_grid.cs`, `_camstate.cs`,
+  `_ptpath.cs` (points autosave at Temp/pt). Thumbnail per big release: `Release/Thumbnails/` (the owner's wish).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

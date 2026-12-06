@@ -35,11 +35,10 @@ namespace Protobot.UI {
 
         public void AddPath(string path) {
             var paths = ReadPaths();
-            
-            if (ReadPaths().Contains(path)) {
-                paths.Remove(path);
-            }
-             
+            // V2 (build 159): the same file opened by "C:/..." and "C:\..." was listed twice.
+            path = Same(path);
+            paths.RemoveAll(p => Same(p) == path);
+
             paths.Insert(0, path);
             
             if (paths.Count > sizeLimit)
@@ -54,7 +53,14 @@ namespace Protobot.UI {
             PlayerPrefs.SetString(PrefsKey, String.Join("\n", paths));
         }
 
-        public List<string> ReadPaths() => PlayerPrefs.GetString(PrefsKey).Split("\n").ToList();
+        // V2 (build 159): one spelling per file (slashes) and each file once.
+        private static string Same(string path) {
+            if (string.IsNullOrEmpty(path)) return path;
+            try { return Path.GetFullPath(path).Replace('/', '\\'); } catch { return path; }
+        }
+
+        public List<string> ReadPaths() => PlayerPrefs.GetString(PrefsKey).Split("\n").Select(Same)
+            .GroupBy(p => p.ToLowerInvariant()).Select(g => g.First()).ToList();
 
         public List<string> GetPaths() {
             var paths = ReadPaths();

@@ -1,0 +1,1 @@
+var s = UnityEngine.Object.FindObjectsByType<Protobot.SavedObject>(FindObjectsSortMode.None).First(x => x.id.StartsWith("CCHL")); return "skins " + Protobot.Motion.Dynamics.Token(s.gameObject, "skins") + " left " + Protobot.Online.PartSkins.Left("color.orange");

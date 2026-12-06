@@ -1,1 +1,1 @@
-return UnityEditor.EditorApplication.ExecuteMenuItem("Tools/Protobot/Gather Patch Notes") ? "gathered" : "no menu";
+return UnityEditor.EditorApplication.ExecuteMenuItem("Tools/Protobot/Gather Patch Notes").ToString();

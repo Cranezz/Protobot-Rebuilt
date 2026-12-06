@@ -41,6 +41,20 @@ namespace Protobot.Builds {
 
             Vector3 savedCamPos = new Vector3((float)camData.xPos, (float)camData.yPos, (float)camData.zPos);
             Vector3 savedCamAngle = new Vector3((float)camData.xRot, (float)camData.yRot, (float)camData.zRot);
+            // V2 (build 159): a saved view far from every part (a file saved while the camera was off somewhere, e.g.
+            // round a game's field) opened looking at empty space: look at the build instead.
+            if (buildData.parts != null && buildData.parts.Length > 0) {
+                var points = buildData.parts.Where(p => p.partId != "Error").Select(p => p.GetPos()).ToList();
+                if (points.Count > 0) {
+                    var box = new Bounds(points[0], Vector3.zero);
+                    foreach (var p in points) box.Encapsulate(p);
+                    var reach = Mathf.Max(48f, box.extents.magnitude * 3f);
+                    if (box.SqrDistance(savedCamPos) > reach * reach) {
+                        savedCamPos = box.center;
+                        camData.zoom = -Mathf.Clamp(box.extents.magnitude * 2.5f + 6f, 12f, 200f);
+                    }
+                }
+            }
 
             PivotCamera.Main.SetTransform(savedCamPos, savedCamAngle, (float)camData.zoom);
 

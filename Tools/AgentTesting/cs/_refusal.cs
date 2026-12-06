@@ -1,0 +1,1 @@
+return "refusal: " + typeof(Protobot.Online.PartCharms).GetMethod("Refusal", System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public).Invoke(null, new object[]{ Protobot.Online.Cosmetics.Find("dice") }) + " owned " + string.Join(",", Protobot.Online.Cosmetics.Owned.Where(x=>x.Contains("charm")||x.Contains("dice")));
