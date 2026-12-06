@@ -46,7 +46,7 @@ namespace Protobot.Online {
             }
             try {
                 var answer = await Unity.Services.CloudCode.CloudCodeService.Instance.CallEndpointAsync("RecordMatch", new System.Collections.Generic.Dictionary<string, object> {
-                    { "mine", 7 }, { "theirs", 3 }, { "red", "1" }, { "match", match },
+                    { "mine", 7 }, { "theirs", 3 }, { "red", "1" }, { "match", match }, { "others", "testotherA,testotherB" },   // build 155: the repeat cap
                 });
                 Debug.Log("[Stats] -recordtest " + match + " player " + OnlineServices.PlayerId + ": " + answer);
             }

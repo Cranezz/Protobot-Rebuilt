@@ -21,4 +21,7 @@ ScriptedImporter:
   - Name: red
     ParameterType: 0
     Required: 0
+  - Name: others
+    ParameterType: 0
+    Required: 0
   Source: 0

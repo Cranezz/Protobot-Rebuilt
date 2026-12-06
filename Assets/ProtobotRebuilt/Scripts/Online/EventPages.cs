@@ -507,6 +507,12 @@ namespace Protobot.Online {
                 else Ui.Text(row, "You", state == "done" ? "The event is over." : "The event has started: you can follow it here.", Theme.FontBody, Dim(0.7f)).Size(-1, 42f, 1f);
                 return;
             }
+            // V2 (build 155): the Gears the event paid this player (Events.js ev.gears)
+            var paid = (int?)ev["gears"]?[Online.Events.Me ?? ""] ?? 0;
+            if (state == "done" && paid > 0) {
+                var gearsRow = Row(46f);
+                Ui.Text(gearsRow, "Gears", "You earned " + paid + " Gears in this event.", Theme.FontBody, new Color(1f, 0.82f, 0.3f)).Size(-1, 42f, 1f);
+            }
             var build = (string)ev["settings"]?["robots"] == "build";
             var locked = (bool?)me["locked"] == true;
             var robot = (string)me["robot"];

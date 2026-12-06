@@ -6,6 +6,7 @@
 //   action "open": params.box = a case id: takes its price, rolls a rarity by the case's odds, then an item of that
 //                  rarity in the case; one already owned gives Gears back (DUPLICATE). Returns { item, rarity, duplicate,
 //                  refund, gears, owned }.
+// Build 155: zebra and tiger skins.
 // The item ids must match Online/Cosmetics.cs (cs/_lockercheck.cs compares them).
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 
@@ -19,10 +20,10 @@ const ITEMS = {
     "color.red", "color.blue", "color.green", "color.yellow", "color.orange", "color.purple", "color.white", "color.black", "color.gray", "color.pink",
     "charm.dice", "charm.gear", "charm.cone"],
   rare: ["hat.tophat", "hat.cone", "aura.green", "aura.purple", "trail.green", "glow.purple", "glow.orange",
-    "neon.green", "neon.pink", "finish.camo", "finish.carbon", "finish.sunset", "plate.carbon", "plate.neon",
+    "neon.green", "neon.pink", "finish.camo", "finish.carbon", "finish.sunset", "finish.tiger", "plate.carbon", "plate.neon",
     "color.teal", "color.lime", "color.navy", "color.maroon", "color.sky", "color.gold", "charm.wheel", "charm.pin"],
   epic: ["hat.propeller", "hat.wizard", "aura.gold", "trail.gold", "glow.gold",
-    "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "plate.flames", "plate.gold", "charm.duck"],
+    "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "finish.zebra", "plate.flames", "plate.gold", "charm.duck"],
   legendary: ["hat.crown", "hat.halo", "aura.rainbow", "trail.rainbow", "glow.rainbow",
     "neon.rainbow", "finish.holo", "finish.galaxy", "plate.holo", "plate.rainbow", "charm.trophy"],
   mythic: ["hat.gear", "aura.twin", "trail.comet", "neon.plasma", "finish.lava", "plate.galaxy", "charm.crystal"],

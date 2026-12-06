@@ -35,8 +35,10 @@ module.exports = async ({ params, context, logger }) => {
     } catch (e) { logger.warning("Match record: " + e.message); }
   }
   // V2 (Phase C): Gears: 25 for playing, 25 more for a win (10 for a tie)
+  // V2 (build 155): "others" = the other players' ids: the same players pay Gears REPEAT_CAP times a day at most
   let gears = null;
-  try { gears = await earnGears(data, projectId, playerId, 25 + (mine > theirs ? 25 : mine === theirs ? 10 : 0), "match"); }
+  const others = String(params.others || "").split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9]{1,64}$/.test(x) && x !== playerId).sort();
+  try { gears = await earnGears(data, projectId, playerId, 25 + (mine > theirs ? 25 : mine === theirs ? 10 : 0), "match", others.join(",")); }
   catch (e) { logger.warning("Gears: " + e.message); }
   logger.info("Match recorded", { "player": playerId, "mine": mine, "theirs": theirs });
   return { recorded: true, stats, gears };
@@ -44,8 +46,10 @@ module.exports = async ({ params, context, logger }) => {
 
 // V2 (Phase C): Gears for playing, into the player's protected "locker" (Locker.js spends them). Per day (UTC): at most
 // EARN_CAP from matches and skills runs (stops farming in private rooms), the first match of the day gives FIRST_BONUS.
-const EARN_CAP = 500, FIRST_BONUS = 50;
-async function earnGears(data, projectId, playerId, amount, kind) {
+// V2 (build 155): matches against exactly the same players pay REPEAT_CAP times a day (locker.met: that day's counts by
+// the sorted ids of the others); later ones still count in the stats.
+const EARN_CAP = 500, FIRST_BONUS = 50, REPEAT_CAP = 3;
+async function earnGears(data, projectId, playerId, amount, kind, group) {
   const blank = { gears: 0, owned: [], day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
   let locker = blank;
   try {
@@ -56,14 +60,23 @@ async function earnGears(data, projectId, playerId, amount, kind) {
   if (!Array.isArray(locker.owned)) locker.owned = [];
   const today = new Date().toISOString().slice(0, 10);
   if (locker.day !== today) { locker.day = today; locker.earnedToday = 0; locker.skillsToday = 0; }
-  let give = amount;
-  if (kind === "match" && locker.firstMatchDay !== today) { locker.firstMatchDay = today; give += FIRST_BONUS; }
+  if (!locker.met || locker.met.day !== today) locker.met = { day: today, groups: {} };
+  let repeat = false;
+  if (kind === "match" && group) {
+    const seen = locker.met.groups[group] || 0;
+    if (seen >= REPEAT_CAP) repeat = true;
+    else locker.met.groups[group] = seen + 1;
+    const keys = Object.keys(locker.met.groups);
+    if (keys.length > 60) delete locker.met.groups[keys[0]];
+  }
+  let give = repeat ? 0 : amount;
+  if (kind === "match" && !repeat && locker.firstMatchDay !== today) { locker.firstMatchDay = today; give += FIRST_BONUS; }
   if (kind === "skills") { locker.skillsToday += 1; if (locker.skillsToday > 10) give = 0; }
   give = Math.max(0, Math.min(give, EARN_CAP - locker.earnedToday));
   locker.earnedToday += give;
   locker.gears = Math.max(0, Math.round(Number(locker.gears) || 0)) + give;
   await data.setProtectedItem(projectId, playerId, { key: "locker", value: locker });
-  return { earned: give, gears: locker.gears };
+  return repeat ? { earned: 0, gears: locker.gears, repeat: true } : { earned: give, gears: locker.gears };
 }
 
 async function readStats(data, projectId, playerId) {
@@ -82,4 +95,5 @@ module.exports.params = {
   theirs: { type: "NUMERIC", required: true },
   match: { type: "STRING", required: false },
   red: { type: "STRING", required: false },
+  others: { type: "STRING", required: false },
 };

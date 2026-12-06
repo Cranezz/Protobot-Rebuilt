@@ -225,6 +225,9 @@ namespace Protobot.Online {
             try {
                 var args = new Dictionary<string, object> { { "mine", mine }, { "theirs", theirs }, { "red", red ? "1" : "0" } };
                 if (!string.IsNullOrEmpty(OnlineMatch.MatchId)) args["match"] = OnlineMatch.MatchId;
+                // V2 (build 155): who else played (the same players pay Gears 3 times a day)
+                var session = MatchSessions.Current;
+                if (session != null) args["others"] = string.Join(",", session.Players.Select(p => p.Id).Where(id => id != session.CurrentPlayer?.Id));
                 var json = await CloudCodeService.Instance.CallEndpointAsync("RecordMatch", args);
                 Builds.ActionLog.Write("online", "match recorded " + mine + " to " + theirs);
                 // V2 (Phase C): the Gears the match paid

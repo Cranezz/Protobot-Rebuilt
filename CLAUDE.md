@@ -2269,6 +2269,16 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   angle). Pictures: `cs/_platepics.cs` (Temp/platepics.txt setup SAMPLE / plates / style ID|none / render NAME YAW PITCH
   DIST [W H] [robot]: renders the main camera to Temp/NAME.png, no screen needed).
 
+- Build 155 (NOT released): skins Zebra (Epic) and Tiger (Rare) = Finish.shader pattern 10 (animal stripes); Gears
+  farming cap: `RecordMatch.js` (v6) takes `others` (the other players' ids, sent by `Accounts.RecordMatch` from
+  `MatchSessions.Current`) and pays a group of the same players `REPEAT_CAP` 3 times a day (locker.met {day, groups});
+  the answer's `gears.repeat` makes `Cosmetics.Earned` say so. Events' Gears: `Events.js` (v4) `EventGearsOf` in Finish
+  (4+ players: 300 / 150 / 50 to everyone who played a non-bye match, `ev.gears`), paid once by `AddChampion` ->
+  `PayEventGears`; `EventPages.YourPart` shows "You earned N Gears". Locker.js v5. Tests: offline with a fake Cloud Save
+  (node, see the build 155 notes in Docs/Arena plan.md), live with the test app `-batchmode -nographics -profile NAME
+  -age-test adult -recordtest ID` (now sends others "testotherA,testotherB": the 4th run pays 0, repeat true);
+  `cs/_skinpics.cs` (a skin on the open build's metal for pictures, no counts used).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

@@ -150,6 +150,16 @@ Shader "Protobot/Finish"
                     albedo = lerp(b, a, smoothstep(0.0, 0.25, vein));
                     shine = 0.55;
                 }
+                else if (pattern == 10) {
+                    // build 155: animal stripes (zebra, tiger): bands across the part's length, wobbled and forked by noise,
+                    // thick in the middle and thinning to points
+                    float w = Fbm(uv * 0.3) * 3.0 + sin(uv.y * 0.7) * 0.6;
+                    float band = sin((uv.x * 1.6 + uv.y * 0.35 + w) * 3.14159);
+                    float width = 0.35 + 0.45 * Fbm(uv * 0.15 + 7.0);
+                    float stripe = smoothstep(width - 0.08, width + 0.08, band);
+                    albedo = lerp(a, b, stripe);
+                    shine = 0.25;
+                }
                 Light light = GetMainLight();
                 float diffuse = saturate(dot(n, light.direction));
                 float3 hv = normalize(light.direction + v);

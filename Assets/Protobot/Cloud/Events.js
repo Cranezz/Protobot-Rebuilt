@@ -127,7 +127,35 @@ async function Index(data, project, ev, now, logger) {
   return [];
 }
 
+// V2 (build 155): Gears for an event (4+ players, so a host and a friend can't farm it): the champion EVENT_GEARS[0],
+// the runner-up [1], everyone else who played a match (not only byes) [2]. Outside the daily cap of matches. Worked out
+// in Finish (saved with the event as ev.gears: player id -> Gears, the event page shows it), paid once by AddChampion.
+const EVENT_GEARS = [300, 150, 50], EVENT_GEARS_PLAYERS = 4;
+function EventGearsOf(ev, final) {
+  if (ev.players.length < EVENT_GEARS_PLAYERS) return null;
+  const loser = final.winner === final.a ? final.b : final.a;
+  const pay = {};
+  for (const round of ev.rounds) for (const m of round)
+    if (m.state === "done" && m.note !== "bye" && m.a && m.b) for (const id of [m.a, m.b]) pay[id] = EVENT_GEARS[2];
+  if (loser) pay[loser] = EVENT_GEARS[1];
+  if (final.winner) pay[final.winner] = EVENT_GEARS[0];
+  return pay;
+}
+async function PayEventGears(data, project, ev, logger) {
+  for (const id of Object.keys(ev.gears || {})) {
+    if (!/^[A-Za-z0-9]{1,64}$/.test(id)) continue;
+    try {
+      const got = await data.getProtectedItems(project, id, ["locker"]);
+      const found = got.data.results.find((r) => r.key === "locker");
+      const locker = Object.assign({ gears: 0, owned: [] }, found ? found.value : {});
+      locker.gears = Math.max(0, Math.round(Number(locker.gears) || 0)) + ev.gears[id];
+      await data.setProtectedItem(project, id, { key: "locker", value: locker });
+    } catch (e) { logger.warning("Event Gears for " + id + ": " + e.message); }
+  }
+}
+
 async function AddChampion(data, project, ev, logger) {
+  await PayEventGears(data, project, ev, logger);   // V2 (build 155)
   const final = ev.rounds[ev.rounds.length - 1][0];
   const loser = final.winner === final.a ? final.b : final.a;
   const winner = PlayerOf(ev, final.winner);
@@ -230,6 +258,7 @@ function Finish(ev, m, winner, sa, sb, note, now) {
     ev.state = "done";
     ev.endedAt = now;
     ev.champion = winner;
+    ev.gears = EventGearsOf(ev, m);   // V2 (build 155)
     Log(ev, now, NameOf(ev, winner) + " wins the event!");
     return;
   }

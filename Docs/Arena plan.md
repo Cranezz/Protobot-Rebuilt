@@ -131,7 +131,10 @@ Gears: 25 a match, 25 more for a win (10 for a tie), 50 for the first match of t
 a day), at most 500 a day; written by `RecordMatch.js` / `SubmitSkillsRun.js` into the protected "locker" item.
 30 items: hats (procedural models), auras, trails, underglows (`Online/Cosmetics.cs`, `Shaders/Glow.shader`). What a
 robot wears is per player (not per build: `V2.Cosmetics.Loadout`) and goes in the `RobotPacket`. Not done: glow on
-the structure, plastic finishes, name plates, the shop, events' Gears, the private-room farming cap.
+the structure, plastic finishes, name plates, the shop, events' Gears, the private-room farming cap. (Builds 146-155 did
+the finishes/skins, name plates, the shop, charms; build 155 the farming cap (matches with exactly the same players pay
+Gears 3 times a day: `RecordMatch.js` REPEAT_CAP, `others` from the app) and events' Gears (4+ players: champion 300,
+runner-up 150, every other player who played a match 50: `Events.js` EVENT_GEARS, paid once when the event ends).)
 
 - **Currency** ("Bolts" is VSim's; ours needs its own name), earned only by playing:
   - online match played, more for a win

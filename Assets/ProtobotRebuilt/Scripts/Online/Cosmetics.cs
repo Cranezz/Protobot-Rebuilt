@@ -145,8 +145,10 @@ namespace Protobot.Online {
             F("finish.camo", "Camo", Rarity.Rare, 4, new Color(0.3f, 0.38f, 0.2f), new Color(0.16f, 0.13f, 0.08f)),
             F("finish.carbon", "Carbon fiber", Rarity.Rare, 3, new Color(0.06f, 0.06f, 0.07f), new Color(0.28f, 0.28f, 0.31f), 0.6f),
             F("finish.sunset", "Sunset fade", Rarity.Rare, 2, new Color(1f, 0.55f, 0.1f), new Color(0.55f, 0.1f, 0.6f)),
+            F("finish.tiger", "Tiger", Rarity.Rare, 10, new Color(0.95f, 0.5f, 0.08f), new Color(0.05f, 0.04f, 0.03f), 0.9f),   // build 155
             F("finish.hex", "Hex grid", Rarity.Epic, 5, new Color(0.05f, 0.06f, 0.08f), new Color(0.1f, 0.9f, 1f), 0.8f),
             F("finish.marble", "Marble", Rarity.Epic, 9, new Color(0.92f, 0.92f, 0.9f), new Color(0.35f, 0.35f, 0.38f)),
+            F("finish.zebra", "Zebra", Rarity.Epic, 10, new Color(0.9f, 0.9f, 0.88f), new Color(0.04f, 0.04f, 0.05f)),   // build 155
             F("finish.holo", "Holographic", Rarity.Legendary, 6, new Color(0.8f, 0.82f, 0.9f), Color.white),
             F("finish.galaxy", "Galaxy", Rarity.Legendary, 7, new Color(0.03f, 0.02f, 0.1f), new Color(0.55f, 0.2f, 0.9f)),
             F("finish.lava", "Lava", Rarity.Mythic, 8, new Color(0.08f, 0.05f, 0.05f), new Color(1f, 0.38f, 0.05f)),
@@ -340,6 +342,8 @@ namespace Protobot.Online {
             PlayerPrefs.SetInt(GearsKey, Gears);
             Changed?.Invoke();
             if (announce && earned > 0) Interface.Interface.Announce("+" + earned + " Gears (" + Gears + " in your Locker)");
+            // V2 (build 155): the same players pay Gears 3 times a day (RecordMatch.js REPEAT_CAP)
+            else if (announce && gears.Value<bool?>("repeat") == true) Interface.Interface.Say("No Gears this time: matches with the same players pay Gears 3 times a day", false);
             return earned;
         }
 
