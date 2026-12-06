@@ -2716,3 +2716,24 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   connected group, `Linkage.Analyze`): a hat followed a lift bar on joint screws or a loose plate. Tests
   `cs/_open6b4b.cs`, `_mech6.cs`, `_body6.cs`, `_turn6.cs`, `_drag6.cs` (a real MovementManager drag, gaps after),
   `_oldway.cs`, `_linkreg.cs` (tensioners/pawls unchanged), `_r6.cs` (offscreen render).
+
+- Band rollers (build 162, the user's ask: rubber bands hooked into sprocket teeth gaps and stretched to another sprocket
+  on the same shaft, optionally twisted): `Motion/BandRoller.cs` (part "BNDR-<ElasticKind key>", made at start-up like
+  zip ties; token "roller:kind|every|twist|bLocal": the part sits on the first sprocket's middle, bLocal = the second's
+  middle in the first's space; sprockets found by place through `ChainLoop.AllSprockets`). `RimOf(sprocket)`: middle,
+  axle, tooth tip (`ChainLoop.SprocketTeeth`), teeth, gap-bottom radius (`root`: the lowest of the outline's highest
+  points per eighth of a tooth, cached per mesh), rim faces. `PlanOf`: a band in every `every`th gap of the first,
+  to the second's gap nearest it plus `twist` teeth (straight bands: the twist makes an hourglass); each band a flat
+  strip (two strands) from a hook down the first's outer face, along its gap, across, through the second's gap, a hook
+  down its outer face; stretch = strand / `ElasticKind.flat`, refused past `maxStretch`. It follows its sprockets every
+  frame (in the sim through `Sandbox.SimPoint`), so it turns with the shaft. `BandRollerTool` (parts list Motion >
+  Rubber bands & tubing > Rubber band roller): hover a sprocket = the roller to the one other sprocket on its line
+  (`Partners`, up to 14"), click makes it; several: click one then the other; bar: band (‹ ›), A band every N teeth,
+  Twist; `BandRollerEditor` = the bar for a selected roller (undo `RollerElement`). Sim (`Sandbox.Rollers.cs`): each
+  band's span is a capsule on the first sprocket's body, `FlapLayer`, `FlexGrip.RegisterFlap`. Prices: one band each
+  (`PartPrices.Share`). On the demo robot with HS 30T sprockets 6" apart (15 #64, roots at 1.75") it acts as its 3"
+  flex wheels did on the same test (one way kicks a lying pin out, the other pulls it against the tray and lifts it);
+  normal 24Ts (root 1.38") were too small to reach the pin before the tray. Tests `cs/_roll.cs` (rig / make / change /
+  info / undo / redo / save / load), `_rollswap.cs` (the demo robot's flex wheels -> two sprockets, Temp/rollid.txt),
+  `_rollpin.cs` (pin vs roller during t_flap.cs runs), `_rollpairs.cs`, `_rollray.cs` (the tool's hover pick),
+  `_rolloff.cs`. Also: `VEX Prices.txt` had a backspace character in the 4" zip tie rule (unpriced since build 114).

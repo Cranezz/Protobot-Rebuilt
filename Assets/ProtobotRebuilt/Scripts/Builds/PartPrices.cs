@@ -84,6 +84,7 @@ namespace Protobot.Builds {
                 var m = Regex.Match(s ?? "", @"[\d.]+");
                 return m.Success && float.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0f;
             }
+            if (part != null && part.TryGetComponent(out Motion.BandRoller roller) && roller.Shape != null) return Mathf.Max(1, roller.Shape.Count);   // V2 (build 162): its bands
             switch (rule.stock) {
                 case "holes": {
                     var holes = Number(parts.Last());

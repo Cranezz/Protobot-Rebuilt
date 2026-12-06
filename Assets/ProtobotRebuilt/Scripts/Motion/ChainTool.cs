@@ -41,6 +41,7 @@ namespace Protobot.Motion {
             if (Sandbox.Running) return;
             if (active != null) Destroy(active.gameObject);
             if (Placement.IsPlacing) Placement.Instance.StopPlacing();
+            BandRollerTool.Stop();   // V2 (build 162)
             MotorControls.Release();
             foreach (var manager in FindObjectsByType<SelectionSystem.SelectionManager>(FindObjectsSortMode.None)) manager.ClearCurrent();
             active = Ui.Rect("Chain Tool", Interface.Interface.Root).Fill().gameObject.AddComponent<ChainTool>();

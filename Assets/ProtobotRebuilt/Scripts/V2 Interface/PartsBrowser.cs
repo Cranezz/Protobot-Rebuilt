@@ -848,6 +848,10 @@ namespace Protobot.Interface {
                 Online.PartCharms.BeginPlacing(Online.Cosmetics.Find(node.action.Substring(6)));
                 return;
             }
+            if (node.action == "bandroller") {   // V2 (build 162): a rubber band roller between two sprockets
+                Motion.BandRollerTool.Begin();
+                return;
+            }
             if (node.action == "ziptie" || node.action == "zipflap") {   // V2 (build 114): zip ties; (build 115) intake flaps
                 Motion.ZipTieTool.Begin(node.action == "zipflap");
                 return;

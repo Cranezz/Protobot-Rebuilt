@@ -169,7 +169,7 @@ namespace Protobot.Interface {
         // the saw) are left out too; Hidden keeps them from coming back at the end of a section.
         private static readonly HashSet<string> Hidden = new() {
             "OVSG", "OVTG", "OVAG",   // V2: duplicates of OVGL's goals
-            "BAND", "PTUB", "WIRE", "STRG", "ZIPT",   // V2: bands, tubing, cables and zip ties are made by their tools (listed as actions)
+            "BAND", "PTUB", "WIRE", "STRG", "ZIPT", "BNDR",   // V2 (162: band rollers): bands, tubing, cables and zip ties are made by their tools (listed as actions)
             "CHAN", "VXCCHANNELSTOCK", "VXANGLESTOCK", "VXPLATESTOCK", "VXSLIDEASSEMBLYP", "VXSTANDOFFVEX", "VXV5ELECTRONICS",
             "WSHR", "VXCHAIN9P", "VXGUSSETSVEX",   // V2: replaced by the new washers, made by the Chain tool, the original's gussets
         };
@@ -359,7 +359,11 @@ namespace Protobot.Interface {
             Add(Group(s, "Rubber bands & tubing", "SPCR", new[] { new CatalogNode { section = s, name = "Rubber band", action = "band:V64", iconType = "SPCR",
                                   tip = "A rubber band round two or more posts (a standoff, screw, shaft, spacer, a hole or any edge): two clicks make it, Shift+click "
                                         + "adds more. Its size (#32, #64, #117B), bands side by side and wraps are in the bar; click a band to set how far it's stretched. "
-                                        + "It pulls in the simulation as hard as a real one stretched that far." } }
+                                        + "It pulls in the simulation as hard as a real one stretched that far." },
+                                  // V2 (build 162): bands from sprocket to sprocket round a shaft, an intake roller
+                                  new CatalogNode { section = s, name = "Rubber band roller", action = "bandroller", iconType = "SPCR",
+                                  tip = "An intake roller of rubber bands: click a sprocket and the bands go from its teeth to the other sprocket on the same shaft "
+                                        + "(a band every so many teeth, straight across or twisted round). They turn with the shaft and grip game pieces in the simulation." } }
                 .Concat(Protobot.Motion.ElasticKind.All.Where(k => k.tubing).Select(Band))));
             // V2: VEX's linear slide (the truck seats in a slide member and slides along it: Motion/SlideTruck), then
             // the original's slide pieces.

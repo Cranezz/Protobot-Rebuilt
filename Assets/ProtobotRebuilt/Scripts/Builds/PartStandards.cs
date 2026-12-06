@@ -119,7 +119,7 @@ namespace Protobot.Builds {
             var type = id.Split('-')[0];
             var rest = id.Length > type.Length ? id.Substring(type.Length + 1) : "";
             switch (type) {
-                case "CHAN": case "BAND": case "PTUB": case "WIRE": case "STRG": case "ZIPT": return Role.Strand;
+                case "CHAN": case "BAND": case "PTUB": case "WIRE": case "STRG": case "ZIPT": case "BNDR": return Role.Strand;
                 case "CUST": case "POLY": return Role.Custom;
                 case "BLOK": case "CGOL": case "FELD": case "LOAD": case "LGOL": case "PUBA": case "RING": case "DISC": case "SAKE": return Role.GameElement;
             }
@@ -175,6 +175,7 @@ namespace Protobot.Builds {
             if (type == "WIRE") return "made with the wiring tool (Electronics > Wiring)";
             if (type == "STRG") return "made with the String tool (Motion > String, winches and pulleys)";
             if (type == "ZIPT") return "made with the zip tie tool (Hardware > Zip ties)";
+            if (type == "BNDR") return "made with the band roller tool (Motion > Rubber bands & tubing)";
             if (type.StartsWith("VXCHAIN") && Has(u, "LINK")) return "a chain link: the Chain tool lays them";
             // VEX-CAD's copy of a part the original has (with its behaviour), listed as the original's:
             if (type == "VXHARDWARE" && Regex.IsMatch(u, @"(HEX|STAR) SCREW$")) return "VEX's screw model: the original's screws (Hardware > Screws) carry the screw behaviour";

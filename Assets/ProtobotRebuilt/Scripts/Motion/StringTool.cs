@@ -33,6 +33,7 @@ namespace Protobot.Motion {
             ChainTool.Stop();
             TubeTool.Stop();
             ElasticTool.Stop();
+            BandRollerTool.Stop();   // V2 (build 162)
             foreach (var manager in FindObjectsByType<SelectionSystem.SelectionManager>(FindObjectsSortMode.None)) manager.ClearCurrent();
             active = Ui.Rect("String Tool", Interface.Interface.Root).Fill().gameObject.AddComponent<StringTool>();
             active.kind = StringKind.Of(key ?? lastKind);

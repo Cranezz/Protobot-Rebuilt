@@ -10,6 +10,7 @@ namespace Protobot.Tools {
         // turn tools leave them alone.
         public bool isValid => objectLink.active && (requiredTags.Contains(objectLink.obj.tag) || requiredTags.Count == 0)
                                && objectLink.obj.GetComponentInParent<Motion.PneumaticTube>() == null && objectLink.obj.GetComponentInParent<Motion.ElasticBand>() == null
-                               && objectLink.obj.GetComponentInParent<Motion.ZipTie>() == null;   // V2 (build 114): and zip ties
+                               && objectLink.obj.GetComponentInParent<Motion.ZipTie>() == null   // V2 (build 114): and zip ties
+                               && objectLink.obj.GetComponentInParent<Motion.BandRoller>() == null;   // V2 (build 162): and band rollers
     }
 }

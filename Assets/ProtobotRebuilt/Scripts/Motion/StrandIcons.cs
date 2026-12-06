@@ -30,6 +30,7 @@ namespace Protobot.Motion {
             else if (action == "wire:3W" || action == "wire:PW") texture = Cable(true);
             else if (action.StartsWith("band:")) texture = Band(ElasticKind.Of(action.Substring(5)));
             else if (action == "ziptie" || action == "zipflap") texture = Tie(action == "zipflap");   // V2 (build 114; 115 flaps)
+            else if (action == "bandroller") texture = Roller();   // V2 (build 162)
             else if (action.StartsWith("string:")) texture = Rope();   // V2 (build 88)
             else return null;
             texture.name = "Icon " + action;
@@ -172,6 +173,34 @@ namespace Protobot.Motion {
         }
 
         // V2 (build 88): string over a green VEX pulley, a knot on one end, the other hanging.
+        // V2 (build 162): a rubber band roller: two sprockets seen side on, orange bands from one to the other with a twist.
+        private static Texture2D Roller() {
+            var metal = new Color(0.72f, 0.74f, 0.78f, 1f);
+            var edge = new Color(0.4f, 0.42f, 0.46f, 1f);
+            var band = new Color(0.98f, 0.42f, 0.12f, 1f);
+            Vector2 left = new(28f, 64f), right = new(100f, 64f);
+            const float Rx = 11f, Ry = 40f;
+            float Ellipse(Vector2 p, Vector2 c) => Mathf.Sqrt(Mathf.Pow((p.x - c.x) / Rx, 2f) + Mathf.Pow((p.y - c.y) / Ry, 2f));
+            return Paint(p => {
+                var c = new Color(0f, 0f, 0f, 0f);
+                // the far sprocket, then the bands, then the near one over them
+                var e = Ellipse(p, right);
+                c = Over(c, edge, (1.06f - e) * 30f);
+                c = Over(c, metal, (0.96f - e) * 30f);
+                for (var i = -3; i <= 3; i++) {
+                    var y0 = left.y + i * 11f;
+                    var y1 = right.y + i * 11f - 9f;
+                    var d = Segment(p, new Vector2(left.x, y0), new Vector2(right.x, y1));
+                    c = Over(c, band, 3.2f - d + 0.5f);
+                }
+                e = Ellipse(p, left);
+                c = Over(c, edge, (1.06f - e) * 30f);
+                c = Over(c, metal, (0.96f - e) * 30f);
+                c = Over(c, edge, (0.22f - e) * 30f);
+                return c;
+            });
+        }
+
         private static Texture2D Rope() {
             var rope = new Color(0.93f, 0.92f, 0.88f, 1f);
             var edge = new Color(0.45f, 0.46f, 0.5f, 1f);

@@ -47,6 +47,7 @@ namespace Protobot.Motion {
             TubeTool.Stop();
             StringTool.Stop();
             ElasticTool.Stop();
+            BandRollerTool.Stop();   // V2 (build 162)
             foreach (var manager in FindObjectsByType<SelectionSystem.SelectionManager>(FindObjectsSortMode.None)) manager.ClearCurrent();
             active = Ui.Rect("Zip Tie Tool", Interface.Interface.Root).Fill().gameObject.AddComponent<ZipTieTool>();
             ToolBlock.Push();

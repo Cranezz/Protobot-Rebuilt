@@ -83,6 +83,7 @@ namespace Protobot.Game {
                 }
                 if (p.TryGetComponent(out Motion.ElasticBand band)) foreach (var post in band.posts) Link(p.gameObject, post.part);
                 if (p.TryGetComponent(out Motion.ZipTie tie)) foreach (var post in tie.posts) Link(p.gameObject, post.part);   // V2 (build 114)
+                if (p.TryGetComponent(out Motion.BandRoller roller)) { Link(p.gameObject, roller.a); Link(p.gameObject, roller.b); }   // V2 (build 162)
                 if (p.TryGetComponent(out Motion.PneumaticTube tube)) foreach (var node in tube.nodes) Link(p.gameObject, node.part);
             }
             try {

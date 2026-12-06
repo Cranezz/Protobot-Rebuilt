@@ -728,7 +728,8 @@ namespace Protobot.Motion {
             var parts = FindObjectsByType<SavedObject>(FindObjectsSortMode.None)
                         .Where(s => s.gameObject.activeInHierarchy && !s.gameObject.IsDeleted() && s.GetComponent<ChainLoop>() == null && s.GetComponent<ElasticBand>() == null && s.GetComponent<PneumaticTube>() == null
                                     && s.GetComponent<StringLine>() == null   // V2 (build 88): strings follow their parts (MakeStrings)
-                                    && s.GetComponent<ZipTie>() == null)   // V2 (build 114): zip ties hold their parts (TieRide, MakeTies)
+                                    && s.GetComponent<ZipTie>() == null   // V2 (build 114): zip ties hold their parts (TieRide, MakeTies)
+                                    && s.GetComponent<BandRoller>() == null)   // V2 (build 162): band rollers ride on their sprockets (MakeRollers)
                         .Select(s => s.gameObject).ToList();
             if (parts.Count == 0) throw new System.Exception("there's nothing in the build");
             var cylinders = parts.Select(p => p.GetComponent<PneumaticCylinder>()).Where(c => c != null && c.enabled && c.Rod != null).ToList();
@@ -908,6 +909,7 @@ namespace Protobot.Motion {
             MakeElastics();   // V2
             MakeTies();   // V2 (build 114)
             MakeFlaps();   // V2 (build 115)
+            MakeRollers();   // V2 (build 162)
             MakeClaws(clawParts);   // V2 (V5 Claw)
             FindShifts(rotors, cylinders);   // V2 (build 128): gears a cylinder shifts (a PTO)
             MakeTrains(rotors);

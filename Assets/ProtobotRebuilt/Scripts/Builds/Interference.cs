@@ -23,7 +23,7 @@ namespace Protobot.Builds {
 
         private static bool Skipped(GameObject part) {
             if (part.GetComponent<Screw>() != null || part.GetComponent<ChainLoop>() != null || part.GetComponent<ElasticBand>() != null
-                || part.GetComponent<PneumaticTube>() != null || part.GetComponent<StringLine>() != null || part.GetComponent<ZipTie>() != null) return true;
+                || part.GetComponent<PneumaticTube>() != null || part.GetComponent<StringLine>() != null || part.GetComponent<ZipTie>() != null || part.GetComponent<BandRoller>() != null) return true;
             var id = part.GetComponent<SavedObject>()?.id ?? "";
             return id.StartsWith("NUT") || Game.SkillsGame.IsGameElement(id);
         }

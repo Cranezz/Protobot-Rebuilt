@@ -37,6 +37,7 @@ namespace Protobot.Motion {
             if (active != null) Destroy(active.gameObject);
             if (Placement.IsPlacing) Placement.Instance.StopPlacing();
             ChainTool.Stop();
+            BandRollerTool.Stop();   // V2 (build 162)
             TubeTool.Stop();
             StringTool.Stop();   // V2 (build 88)
             foreach (var manager in FindObjectsByType<SelectionSystem.SelectionManager>(FindObjectsSortMode.None)) manager.ClearCurrent();
