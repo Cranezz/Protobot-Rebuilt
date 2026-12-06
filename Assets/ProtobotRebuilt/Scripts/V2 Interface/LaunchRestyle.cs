@@ -217,7 +217,7 @@ namespace Protobot.Interface {
             if (row.Find("Icon Tile") != null || !(row.Find("Icon") is RectTransform icon) || !TileColors.TryGetValue(row.name, out var color)) return;
             const float Pad = 2f, LipHeight = 3f;
             var fill = Ui.Rect("Row Fill", row);
-            fill.Fill(-Pad - 4f, -Pad, -Pad, -Pad);
+            fill.Fill(-Pad - 4f, 0.5f, -Pad, 0.5f);   // (a hair of gap between rows)
             fill.SetAsFirstSibling();
             fill.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             var lip = Ui.Image(fill, "Lip", Chunky.Darker(color), 8f);
@@ -249,17 +249,21 @@ namespace Protobot.Interface {
                 words.color = Color.white;
                 words.fontStyle |= FontStyles.Bold;
             }
-            var tile = Ui.Image(row, "Icon Tile", new Color(1f, 1f, 1f, 0.24f), 6f);
+            var tile = Ui.Image(row, "Icon Tile", new Color(1f, 1f, 1f, 0.24f), 3.5f);
             var rect = tile.rectTransform;
-            // a square on the icon's middle, as tall as the icon
+            // V2 (build 151): a square inside the button's face (it stuck out above and below), the glyph centred in it
             var size = icon.rect.size;
+            var rowHeight = row.rect.height;
             var middle = (Vector2)icon.localPosition + (new Vector2(0.5f, 0.5f) - icon.pivot) * size;
+            middle.y = (0.5f - row.pivot.y) * rowHeight + LipHeight / 2f;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-            var side = Mathf.Min(size.x, size.y) + 6f;
+            var side = Mathf.Max(10f, rowHeight - LipHeight - 2f);
             rect.sizeDelta = new Vector2(side, side);
             rect.localPosition = middle;
             rect.SetSiblingIndex(icon.GetSiblingIndex());
-            icon.localScale = Vector3.one * 0.72f;   // the glyph inside the tile, the tile where the icon was
+            var scale = Mathf.Min(0.62f, (side - 4f) / Mathf.Max(1f, size.y));   // (the sprite has room round its glyph)
+            icon.localScale = Vector3.one * scale;
+            icon.localPosition = middle - (new Vector2(0.5f, 0.5f) - icon.pivot) * size * scale;
             rect.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             if (icon.TryGetComponent(out Image image)) image.color = Color.white;
         }

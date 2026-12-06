@@ -109,6 +109,7 @@ namespace Protobot.Interface {
 
         private void Fill(GameObject part) {
             for (var i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
+            pending.Clear();
             var renderer = part.GetComponent<Renderer>();
             var areas = Areas(renderer);
             var skins = Online.PartSkins.Of(part);
@@ -285,6 +286,13 @@ namespace Protobot.Interface {
                 ring.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(54f, 54f));
                 var swatch = Swatch(ring.rectTransform, skin != null ? skin : null, a.color, 46f);
                 swatch.raycastTarget = false;
+                if (skin != null && !Online.Cosmetics.IsPlainColor(skin) && swatch.transform.Find("Pattern") is Transform pattern) {
+                    var raw = pattern.GetComponent<RawImage>();   // the part wearing it, zoomed in (V2 build 151)
+                    var areaSlots = a.slots.ToList();
+                    var areaSkin = skin;
+                    raw.uvRect = new Rect(0.3f, 0.3f, 0.4f, 0.4f);
+                    pending.Add((raw, () => Portrait(part, areaSlots, areaSkin, false, 128)));
+                }
                 var label = Ui.Text(holder, "Name", a.name, 11f, chosen ? Color.white : Theme.TextDim, chosen ? Theme.Bold : Theme.Medium, TextAlignmentOptions.Top);
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.overflowMode = TextOverflowModes.Ellipsis;
@@ -357,7 +365,7 @@ namespace Protobot.Interface {
             }
 
             // the tiles scroll past two and a half rows
-            const float tile = 52f;
+            const float tile = 58f;
             var perRow = Mathf.Max(1, Mathf.FloorToInt((Width - 20f - 20f + 6f) / (tile + 6f)));
             var count = owned.Count + 1;
             var rows = (count + perRow - 1) / perRow;
@@ -383,16 +391,16 @@ namespace Protobot.Interface {
             layout.constraintCount = perRow;
 
             var wears = slots.Select(sk => sk.id).ToHashSet();
-            // Original: takes the skin off
+            // Original: takes the skin off. Every tile is a render of this part wearing it (V2 build 151: the owner wanted
+            // to see exactly how it looks on the part, not an icon), made a few a frame.
             {
                 var chosen = onId == null && !(allAreas && wears.Count > 0);
                 var back = SkinTile(grid, "Original", chosen, new Color(1f, 1f, 1f, 0.5f), true);
-                var sw = Swatch(back.rectTransform, null, area.color, 32f);
-                sw.raycastTarget = false;
-                var slash = Ui.Image(sw.rectTransform, "Slash", new Color(1f, 1f, 1f, 0.85f));
-                slash.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(3f, 38f));
-                slash.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
-                slash.raycastTarget = false;
+                Preview(back.rectTransform, part, targets, null, area.color, true);
+                var label = Ui.Text(back.rectTransform, "Label", "Original", 9.5f, Color.white, Theme.Bold, TextAlignmentOptions.Bottom);
+                label.rectTransform.Fill(0, 0, 0, 2);
+                label.outlineWidth = 0.25f;
+                label.outlineColor = Color.black;
                 back.GetComponent<Button>().onClick.AddListener(() => { Online.PartSkins.Remove(part, targets); shownVersion = -1; });
                 Ui.Tip(back, "Original", null, allAreas ? "Take every skin off this part" : "Its own color: takes the skin off");
             }
@@ -401,9 +409,8 @@ namespace Protobot.Interface {
                 var usable = left > 0 || wears.Contains(item.id);
                 var rarity = Online.Cosmetics.RarityColor(item.rarity);
                 var back = SkinTile(grid, item.id, item.id == onId, rarity, usable);
-                var sw = Swatch(back.rectTransform, item, item.color, Online.Cosmetics.IsPlainColor(item) ? 34f : 42f);
-                sw.raycastTarget = false;
-                if (!usable) sw.color = new Color(sw.color.r, sw.color.g, sw.color.b, 0.3f);
+                var pic = Preview(back.rectTransform, part, targets, item, item.color, false);
+                if (!usable) pic.color = new Color(1f, 1f, 1f, 0.3f);
                 var badge = Ui.Image(back.rectTransform, "Count", new Color(0f, 0f, 0f, 0.7f), 7f);
                 badge.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-2f, 2f), new Vector2(22f, 14f));
                 badge.raycastTarget = false;
@@ -411,9 +418,42 @@ namespace Protobot.Interface {
                 n.rectTransform.Fill();
                 var b = back.GetComponent<Button>();
                 b.interactable = usable;
-                var chosen = item;
-                b.onClick.AddListener(() => { Online.PartSkins.Apply(part, targets, chosen); shownVersion = -1; });
+                var chosenItem = item;
+                b.onClick.AddListener(() => { Online.PartSkins.Apply(part, targets, chosenItem); shownVersion = -1; });
                 Ui.Tip(back, item.name, null, item.rarity + (Online.Cosmetics.IsPlainColor(item) ? " color" : " skin") + " · " + Mathf.Max(0, left) + " left of " + Online.Cosmetics.CountOf(item.id));
+            }
+        }
+
+        private readonly List<(RawImage image, System.Func<Texture2D> make)> pending = new();
+
+        // A tile's picture: the part as it would look with the skin on those areas (a flat color until it's rendered).
+        private RawImage Preview(RectTransform parent, GameObject part, List<int> targets, Online.Cosmetics.Item item, Color color, bool original) {
+            var pic = Ui.Rect("Picture", parent).Fill(2, 2, 2, 2).gameObject.AddComponent<RawImage>();
+            pic.raycastTarget = false;
+            pic.uvRect = new Rect(0.12f, 0.12f, 0.76f, 0.76f);
+            var slotsCopy = targets.ToList();
+            System.Func<Texture2D> make = () => Portrait(part, slotsCopy, item, original, 128);
+            var key = PortraitKey(part, slotsCopy, item, original);
+            if (key != null && portraits.TryGetValue(key, out var ready) && ready != null) pic.texture = ready;
+            else {
+                pic.texture = Texture2D.whiteTexture;
+                pic.color = new Color(color.r, color.g, color.b, 0.0f);
+                pending.Add((pic, make));
+            }
+            return pic;
+        }
+
+        private void LateUpdate() {
+            if (pending.Count == 0) return;
+            var start = Time.realtimeSinceStartup;
+            while (pending.Count > 0 && Time.realtimeSinceStartup - start < 0.012f) {
+                var (image, make) = pending[0];
+                pending.RemoveAt(0);
+                if (image == null) continue;
+                var texture = make();
+                if (texture == null) continue;
+                image.texture = texture;
+                image.color = new Color(1f, 1f, 1f, image.transform.parent.GetComponent<Button>()?.interactable == false ? 0.3f : 1f);
             }
         }
 
@@ -442,75 +482,179 @@ namespace Protobot.Interface {
 
         // ------------------------------------------------------------------ actions
 
+        private static bool moreOpen;
+
+        // Words that make an action a "more" one (folded away), unless the part has few actions.
+        private static readonly string[] Secondary = { "mirror", "save group", "ground", "unground", "run in reverse" };
+
+        // V2 (build 151): fewer buttons (the owner: a motor had too many): the cartridges are one button that steps
+        // red > green > blue, at most four big buttons, the rest under More.
         private void Actions(List<(string label, System.Action action)> options) {
             if (options.Count == 0) {
                 var none = Ui.Text(body, "None", "Nothing to do with this part here.", 13f, Theme.TextDim, null, TextAlignmentOptions.Center);
                 none.Size(-1, 40f);
                 return;
             }
+            var list = options.Where(o => !o.label.Contains("cartridge (")).ToList();
+            var motor = shownPart != null ? shownPart.GetComponent<MotorDrive>() : null;
+            if (motor != null && motor.HasCartridge) {
+                var rpm = motor.Rpm;
+                var next = MotorDrive.Cartridges[(System.Array.IndexOf(MotorDrive.Cartridges, rpm) + 1) % MotorDrive.Cartridges.Length];
+                var name = MotorDrive.CartridgeName(rpm);
+                var m = motor;
+                list.Insert(Mathf.Min(1, list.Count), (char.ToUpperInvariant(name[0]) + name.Substring(1) + " · " + rpm + " rpm cartridge", () => m.SetCartridge(next)));
+            }
+            var primary = new List<(string label, System.Action action)>();
+            var more = new List<(string label, System.Action action)>();
+            foreach (var o in list) {
+                var l = o.label.ToLowerInvariant();
+                var low = list.Count > 4 && Secondary.Any(w => l.StartsWith(w));
+                if (low || primary.Count >= 4) more.Add(o);
+                else primary.Add(o);
+            }
+            if (primary.Count == 0 && more.Count > 0) { primary.AddRange(more); more.Clear(); }
+
             var grid = Ui.Rect("Actions", body);
             var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
-            const float h = 50f;
+            const float h = 54f;
             layout.cellSize = new Vector2((Width - 20f - 8f) / 2f, h);
             layout.spacing = new Vector2(8f, 8f);
             layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             layout.constraintCount = 2;
-            var rows = (options.Count + 1) / 2;
+            var rows = (primary.Count + 1) / 2;
             grid.Size(-1, rows * h + (rows - 1) * 8f);
-            foreach (var (label, action) in options) {
+            foreach (var (label, action) in primary) {
                 var act = action;
-                var shortLabel = label.TrimEnd('…');
-                var paren = shortLabel.IndexOf(" (");
-                if (paren > 0) shortLabel = shortLabel.Substring(0, paren);
-                if (shortLabel.Length > 0) shortLabel = char.ToUpperInvariant(shortLabel[0]) + shortLabel.Substring(1);
                 var (accent, icon) = Icons.For(label);
-                var b = Chunky.Nav(grid, shortLabel, false, () => { act(); shownVersion = -1; }, accent, icon, h);
+                var b = Chunky.Nav(grid, Shorten(label), false, () => { act(); shownVersion = -1; }, accent, icon, h);
                 var face = (RectTransform)b.transform.Find("Face");
                 var text = face.Find("Label").GetComponent<TextMeshProUGUI>();
-                text.fontSize = 13.5f;
+                text.fontSize = 14f;
                 text.textWrappingMode = TextWrappingModes.Normal;
                 text.overflowMode = TextOverflowModes.Ellipsis;
                 text.lineSpacing = -8f;
-                text.rectTransform.Fill(48f, 0f, 8f, 0f);
+                text.rectTransform.Fill(50f, 0f, 8f, 0f);
                 var tileRect = (RectTransform)face.Find("Tile");
-                tileRect.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(32f, 32f));
-                if (tileRect.Find("Icon") is RectTransform glyph) glyph.Fill(6f, 6f, 6f, 6f);
-                Ui.Tip(b, label);
+                tileRect.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(34f, 34f));
+                if (tileRect.Find("Icon") is RectTransform glyph) glyph.Fill(7f, 7f, 7f, 7f);
+                Ui.Tip(b, label.EndsWith("rpm cartridge") ? "Cartridge" : label, null, label.EndsWith("rpm cartridge") ? "Click for the next one: red 100 rpm > green 200 rpm > blue 600 rpm" : null);
                 if (face.Find("Shine") is Transform shine) Destroy(shine.gameObject);
             }
+            if (more.Count == 0) return;
+
+            // More: a quiet row that opens a list of small one-line buttons
+            var toggle = Ui.Image(body, "More", new Color(1f, 1f, 1f, moreOpen ? 0.07f : 0.04f), 9f, true);
+            toggle.Size(-1, 32f);
+            var tb = toggle.gameObject.AddComponent<Button>();
+            tb.onClick.AddListener(() => { moreOpen = !moreOpen; shownVersion = -1; });
+            var tt = Ui.Text(toggle.rectTransform, "Label", (moreOpen ? "Less" : "More…") + "   <color=#8A93A6>" + string.Join(" · ", more.Select(o => Shorten(o.label))) + "</color>", 12.5f, Theme.Text, Theme.Bold);
+            tt.richText = true;
+            tt.textWrappingMode = TextWrappingModes.NoWrap;
+            tt.overflowMode = TextOverflowModes.Ellipsis;
+            tt.rectTransform.Fill(12f, 0f, 12f, 0f);
+            tt.raycastTarget = false;
+            if (!moreOpen) return;
+            var small = Ui.Rect("More list", body);
+            var sl = small.gameObject.AddComponent<GridLayoutGroup>();
+            sl.cellSize = new Vector2((Width - 20f - 8f) / 2f, 34f);
+            sl.spacing = new Vector2(8f, 6f);
+            sl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            sl.constraintCount = 2;
+            var smallRows = (more.Count + 1) / 2;
+            small.Size(-1, smallRows * 34f + (smallRows - 1) * 6f);
+            foreach (var (label, action) in more) {
+                var act = action;
+                var (accent, icon) = Icons.For(label);
+                var row = Ui.Image(small, label, new Color(0.12f, 0.13f, 0.17f, 0.95f), 8f, true);
+                var button = row.gameObject.AddComponent<Button>();
+                button.transition = Selectable.Transition.ColorTint;
+                var colors = button.colors;
+                colors.highlightedColor = new Color(1.5f, 1.5f, 1.5f);
+                button.colors = colors;
+                button.onClick.AddListener(() => { act(); shownVersion = -1; });
+                var glyph = Ui.Image(row.rectTransform, "Icon", accent);
+                glyph.sprite = icon;
+                glyph.preserveAspect = true;
+                glyph.raycastTarget = false;
+                glyph.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(16f, 16f));
+                var t = Ui.Text(row.rectTransform, "Label", Shorten(label), 12.5f, Theme.Text, Theme.Medium);
+                t.textWrappingMode = TextWrappingModes.NoWrap;
+                t.overflowMode = TextOverflowModes.Ellipsis;
+                t.rectTransform.Fill(34f, 0f, 8f, 0f);
+                t.raycastTarget = false;
+                Ui.Tip(row, label);
+            }
+        }
+
+        private static string Shorten(string label) {
+            if (label.EndsWith(" rpm cartridge")) return label.Substring(0, label.Length - " cartridge".Length);
+            var shortLabel = label.TrimEnd('…');
+            var paren = shortLabel.IndexOf(" (");
+            if (paren > 0) shortLabel = shortLabel.Substring(0, paren);
+            return shortLabel.Length > 0 ? char.ToUpperInvariant(shortLabel[0]) + shortLabel.Substring(1) : shortLabel;
         }
 
         // ------------------------------------------------------------------ the part's picture
 
         private static readonly Dictionary<string, Texture2D> portraits = new();
 
-        // A render of the part as it is now (its skins and colors), in its own frame, as the parts list pictures it.
-        private static Texture2D Portrait(GameObject part) {
-            var renderers = part.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled && r.gameObject.activeInHierarchy
+        private static List<MeshRenderer> PortraitRenderers(GameObject part) =>
+            part.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled && r.gameObject.activeInHierarchy
                 && r.gameObject.layer != 11 && r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null).ToList();
+
+        private static string PortraitKey(GameObject part, List<int> slots, Online.Cosmetics.Item item, bool original) {
+            var renderers = PortraitRenderers(part);
             if (renderers.Count == 0) return null;
-            var key = part.GetInstanceID() + "|" + string.Join(",", renderers.SelectMany(r => r.sharedMaterials).Select(m => m != null ? m.GetInstanceID() : 0))
-                      + "|" + string.Join(",", renderers.Select(r => r.GetComponent<MeshFilter>().sharedMesh.GetInstanceID()));
+            return part.GetInstanceID() + "|" + string.Join(",", renderers.SelectMany(r => r.sharedMaterials).Select(m => m != null ? m.GetInstanceID() : 0))
+                   + "|" + string.Join(",", renderers.Select(r => r.GetComponent<MeshFilter>().sharedMesh.GetInstanceID()))
+                   + (slots != null ? "|" + string.Join(",", slots) + "|" + (original ? "orig" : item?.id) : "");
+        }
+
+        // A render of the part as it is now (its skins and colors), in its own frame, as the parts list pictures it; with
+        // slots, those areas of its own renderer wear the item (or their own material back, `original`).
+        private static Texture2D Portrait(GameObject part, List<int> slots = null, Online.Cosmetics.Item item = null, bool original = false, int size = 256) {
+            if (part == null) return null;
+            var renderers = PortraitRenderers(part);
+            if (renderers.Count == 0) return null;
+            var key = PortraitKey(part, slots, item, original);
             if (portraits.TryGetValue(key, out var cached) && cached != null) return cached;
-            if (portraits.Count > 24) {
+            if (portraits.Count > 120) {
                 foreach (var t in portraits.Values) if (t != null) Destroy(t);
                 portraits.Clear();
             }
+            var made = new List<Material>();
             var stage = new GameObject("Portrait Stage");
             stage.transform.position = new Vector3(0f, -40000f, 0f);
             var inverse = Quaternion.Inverse(part.transform.rotation);
+            var own = part.GetComponent<Renderer>();
             foreach (var r in renderers) {
                 var copy = new GameObject("Copy") { layer = Custom.Thumbnails.PictureLayer };
                 copy.transform.SetParent(stage.transform, false);
                 copy.transform.localPosition = inverse * (r.transform.position - part.transform.position);
                 copy.transform.localRotation = inverse * r.transform.rotation;
                 copy.transform.localScale = r.transform.lossyScale;
-                copy.AddComponent<MeshFilter>().sharedMesh = r.GetComponent<MeshFilter>().sharedMesh;
-                copy.AddComponent<MeshRenderer>().sharedMaterials = r.sharedMaterials;
+                var mesh = r.GetComponent<MeshFilter>().sharedMesh;
+                copy.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var materials = r.sharedMaterials.ToArray();
+                if (slots != null && r == own)
+                    foreach (var i in slots) {
+                        if (i >= materials.Length) continue;
+                        var source = Online.PartSkins.OriginalOf(r, i) ?? materials[i];
+                        if (original) { materials[i] = source; continue; }
+                        if (item == null) continue;
+                        var m = Online.PartSkins.MaterialFor(item, source, mesh, r.transform.lossyScale);
+                        if (m == null) continue;
+                        made.Add(m);
+                        materials[i] = m;
+                    }
+                copy.AddComponent<MeshRenderer>().sharedMaterials = materials;
             }
             Texture2D texture = null;
-            try { texture = Custom.Thumbnails.RenderView(stage, Quaternion.Euler(28f, -35f, 0f), "Part portrait", 256); }
-            finally { DestroyImmediate(stage); }
+            try { texture = Custom.Thumbnails.RenderView(stage, Quaternion.Euler(28f, -35f, 0f), "Part portrait", size); }
+            finally {
+                DestroyImmediate(stage);
+                foreach (var m in made) Destroy(m);
+            }
             portraits[key] = texture;
             return texture;
         }

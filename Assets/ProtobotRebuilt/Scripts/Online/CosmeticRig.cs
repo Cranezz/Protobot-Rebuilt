@@ -182,8 +182,9 @@ namespace Protobot.Online {
             }
         }
 
+        // V2 (build 151): while simulating the build's renderers are off (the sandbox draws copies): neon drew nothing.
         private static bool Drawable(MeshFilter f) =>
-            f.sharedMesh != null && f.TryGetComponent<MeshRenderer>(out var r) && r.enabled && f.gameObject.layer != 11 && f.gameObject.layer != 2
+            f.sharedMesh != null && f.TryGetComponent<MeshRenderer>(out var r) && (r.enabled || Sandbox.Running) && f.gameObject.layer != 11 && f.gameObject.layer != 2
             && f.GetComponent<TMP_Text>() == null;
 
         /// <summary>What a plastic finish goes on: the polycarbonate pieces, else the plates.</summary>

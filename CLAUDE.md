@@ -2244,6 +2244,14 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   `Icons.For(label)` glyphs. Tests `cs/_charm.cs` (own / hang / place / stop / catalog / cam), `_charmunder.cs`,
   `_proptab.cs` (Temp/proptab.txt 0|1), `_selpart.cs`, `lock.sh "shot NAME"`.
 
+- Build 151 (the owner's review of 150, NOT released): `PartProperties` palette tiles are renders of the part wearing the
+  skin (`Portrait(part, slots, item, original, size)`, `PartSkins.MaterialFor` = the material a skin puts on an area,
+  also used by `PartSkins.Show`; made a few a frame in LateUpdate from `pending`, cached by `PortraitKey`); Actions: the
+  cartridge options become one button stepping `MotorDrive.Cartridges`, at most 4 big buttons, `Secondary` words fold
+  under More. Home rows' icon tiles fit inside the face (`LaunchRestyle.Tile`). `CosmeticRig.Drawable` takes disabled
+  renderers while simulating (neon drew nothing in Simulate). Pictures: `cs/_dressup.cs` (skins + 3 charms on the open
+  build), `_overlays.cs`, `_notnow.cs`, `_homerow.cs`.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

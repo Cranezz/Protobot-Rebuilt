@@ -156,27 +156,33 @@ namespace Protobot.Online {
                 if (item == null) continue;   // a skin from a newer version
                 if (!originals.ContainsKey((renderer, s.index))) originals[(renderer, s.index)] = materials[s.index];
                 var source = originals[(renderer, s.index)];
-                Material m;
-                if (Cosmetics.IsPlainColor(item) && source != null && source.shader.name.Contains("Lit")) {
-                    m = new Material(source) { name = "Skin " + item.id };
-                    SetColor(m, item.color);
-                }
-                else {
-                    var finish = Cosmetics.FinishFor(item);
-                    if (finish == null) continue;
-                    m = new Material(finish) { name = "Skin " + item.id };
-                    if (mesh != null) {
-                        var b = mesh.bounds;
-                        m.SetVector("_BoundsMin", b.min);
-                        m.SetVector("_BoundsMax", b.max);
-                        var scale = saved.transform.lossyScale;
-                        m.SetFloat("_Unit", Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f));
-                    }
-                }
+                var m = MaterialFor(item, source, mesh, saved.transform.lossyScale);
+                if (m == null) continue;
                 materials[s.index] = m;
                 changed = true;
             }
             if (changed) renderer.sharedMaterials = materials;
+        }
+
+        /// <summary>V2 (build 151): the material a skin puts on an area whose own material is `source` (a plain color on a
+        /// Lit copy, a pattern through the finish shader sized to the mesh). The part panel renders previews with it.</summary>
+        public static Material MaterialFor(Cosmetics.Item item, Material source, Mesh mesh, Vector3 scale) {
+            Material m;
+            if (Cosmetics.IsPlainColor(item) && source != null && source.shader.name.Contains("Lit")) {
+                m = new Material(source) { name = "Skin " + item.id };
+                SetColor(m, item.color);
+                return m;
+            }
+            var finish = Cosmetics.FinishFor(item);
+            if (finish == null) return null;
+            m = new Material(finish) { name = "Skin " + item.id };
+            if (mesh != null) {
+                var b = mesh.bounds;
+                m.SetVector("_BoundsMin", b.min);
+                m.SetVector("_BoundsMax", b.max);
+                m.SetFloat("_Unit", Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f));
+            }
+            return m;
         }
 
         private static List<Slot> Parse(string token) {
