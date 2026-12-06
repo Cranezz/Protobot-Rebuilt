@@ -99,6 +99,7 @@ module.exports = async ({ params, context, logger }) => {
   const id = String(params.box || "");
   const box = CASES[id];
   if (!box) return answer({ error: "no such case" });
+  if (locker.unread) return answer({ error: "couldn't read your Locker, try again" });   // build 156
   if (locker.gears < box.price) return answer({ error: "not enough Gears" });
 
   const slots = box.slots || [{ kinds: box.kinds, odds: box.odds }];
@@ -124,7 +125,8 @@ module.exports = async ({ params, context, logger }) => {
   if (got.length === 0) return { error: "the case is empty" };
   locker.opened = (locker.opened || 0) + 1;
   try {
-    await data.setProtectedItem(context.projectId, context.playerId, { key: "locker", value: locker });
+    // build 156: with the write lock: a payout landing meanwhile makes this fail instead of being undone
+    await data.setProtectedItem(context.projectId, context.playerId, locker.lock ? { key: "locker", value: locker, writeLock: locker.lock } : { key: "locker", value: locker });
   } catch (e) {
     logger.warning("Locker: couldn't save: " + e.message);
     return { error: "couldn't save it, try again" };
@@ -140,6 +142,7 @@ async function read(data, projectId, playerId) {
     const got = await data.getProtectedItems(projectId, playerId, ["locker"]);
     const found = got.data.results.find((r) => r.key === "locker");
     const value = Object.assign(blank, found ? found.value : {});
+    Object.defineProperty(value, "lock", { value: found ? found.writeLock : undefined, enumerable: false });   // build 156
     if (!Array.isArray(value.owned)) value.owned = [];
     if (!value.counts || typeof value.counts !== "object") value.counts = {};
     // skins owned before build 148 count as one each
@@ -147,6 +150,7 @@ async function read(data, projectId, playerId) {
     value.gears = Math.max(0, Math.round(Number(value.gears) || 0));
     return value;
   } catch (e) {
+    Object.defineProperty(blank, "unread", { value: true, enumerable: false });   // build 156: never saved over
     return blank;
   }
 }

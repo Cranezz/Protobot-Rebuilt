@@ -24,4 +24,7 @@ ScriptedImporter:
   - Name: board
     ParameterType: 0
     Required: 0
+  - Name: gears
+    ParameterType: 0
+    Required: 0
   Source: 0

@@ -484,6 +484,7 @@ namespace Protobot.Online {
             [KickKey] = new(""),
             [BadgesKey] = new(Badges.Text),
             [VoiceKey] = new(Voice.CanHear ? "1" : "0"),
+            [Ranked.RankKey] = new(Ranked.Enabled ? Ranked.KeyText(Ranked.Mine) : ""),   // V2 (build 156): hidden until ranked opens
         };
 
         public static string RobotName() {

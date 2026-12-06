@@ -1348,6 +1348,7 @@ namespace Protobot.Online {
                 // V2: a crossed-out speaker when they can't hear voice chat (under 13, or voice chat off).
                 var player = session?.Players.FirstOrDefault(p => p.Id == seat.playerId);
                 if (player != null) Badges.Beside(name, MatchSessions.Get(player, MatchSessions.BadgesKey));   // V2: badges
+                if (player != null) Ranked.Beside(name, MatchSessions.Get(player, Ranked.RankKey));   // V2 (build 156): hidden until ranked opens
                 if (player != null && !MatchSessions.CanHear(player))   // just before the name
                     OnlineWindow.CantHearIcon(row, seat.robot == match.me ? "You can't hear voice chat" : seat.name + " can't hear voice chat", 22f, Theme.TextDim)
                         .SetSiblingIndex(name.transform.GetSiblingIndex());

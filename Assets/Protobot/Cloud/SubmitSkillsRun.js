@@ -72,14 +72,21 @@ module.exports = async ({ params, context, logger }) => {
 // V2 (Phase C): Gears for playing, into the player's protected "locker" (Locker.js spends them). Per day (UTC): at most
 // EARN_CAP from matches and skills runs (stops farming in private rooms), the first match of the day gives FIRST_BONUS.
 const EARN_CAP = 500, FIRST_BONUS = 50;
+// V2 (build 156): written with the locker's write lock (a case opened or playtime paid at the same moment isn't undone;
+// tried again on a clash), and a locker that can't be read is never overwritten (it wiped the player's Gears and items).
 async function earnGears(data, projectId, playerId, amount, kind) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try { return await earnGearsOnce(data, projectId, playerId, amount, kind); }
+    catch (e) { if (!(e && e.response && (e.response.status === 409 || e.response.status === 412))) throw e; }
+  }
+  throw new Error("the locker was busy");
+}
+async function earnGearsOnce(data, projectId, playerId, amount, kind) {
   const blank = { gears: 0, owned: [], day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
-  let locker = blank;
-  try {
-    const got = await data.getProtectedItems(projectId, playerId, ["locker"]);
-    const found = got.data.results.find((r) => r.key === "locker");
-    locker = Object.assign(blank, found ? found.value : {});
-  } catch (e) { locker = blank; }
+  const got = await data.getProtectedItems(projectId, playerId, ["locker"]);
+  const found = got.data.results.find((r) => r.key === "locker");
+  const lock = found ? found.writeLock : undefined;
+  const locker = Object.assign(blank, found ? found.value : {});
   if (!Array.isArray(locker.owned)) locker.owned = [];
   const today = new Date().toISOString().slice(0, 10);
   if (locker.day !== today) { locker.day = today; locker.earnedToday = 0; locker.skillsToday = 0; }
@@ -89,7 +96,7 @@ async function earnGears(data, projectId, playerId, amount, kind) {
   give = Math.max(0, Math.min(give, EARN_CAP - locker.earnedToday));
   locker.earnedToday += give;
   locker.gears = Math.max(0, Math.round(Number(locker.gears) || 0)) + give;
-  await data.setProtectedItem(projectId, playerId, { key: "locker", value: locker });
+  await data.setProtectedItem(projectId, playerId, lock ? { key: "locker", value: locker, writeLock: lock } : { key: "locker", value: locker });
   return { earned: give, gears: locker.gears };
 }
 

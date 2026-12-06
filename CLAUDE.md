@@ -2279,6 +2279,16 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   -age-test adult -recordtest ID` (now sends others "testotherA,testotherB": the 4th run pays 0, repeat true);
   `cs/_skinpics.cs` (a skin on the open build's metal for pictures, no counts used).
 
+- Build 156 (NOT released): playtime Gears (`Presence.js` param `gears` "1" from `Presence.Beat`: 5 per 5 minutes of
+  heartbeat time, `PLAY_DAY_CAP` 60 a day, protected "playtime" {day, seconds, paid}; old apps without the param get
+  none), bot matches (`Accounts.RecordMatch(..., bots: true)` -> RecordMatch.js `bots` "1": `BOT_SHARE` 0.4 of a match's
+  Gears, one a minute, no stats), Gears writes use Cloud Save writeLock and retry on 409/412 (`earnGears` /
+  `earnGearsOnce`, Locker.js `read` keeps `lock`; a failed read used to write a blank locker). Ranked, built and hidden
+  (`Online/Ranked.cs` `Enabled` false, RecordMatch.js `RANKED_OPEN` false; design in `Docs/Arena plan.md` section 7):
+  tiers Iron..Grandmaster x 3 divisions + Champion, `Ranked.Icon` / `Beside` (player property "rank" beside names in the
+  room, Players window, lobby, own Profile name), MMR + rank points + placements in protected "rank", `RankStep`
+  exported for node tests. Icon sheet: `cs/_rankicons.cs` (Temp/rankicons.png, works in Edit mode).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

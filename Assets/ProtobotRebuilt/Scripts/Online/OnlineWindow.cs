@@ -759,6 +759,7 @@ namespace Protobot.Online {
             var myName = Ui.Text(nameLine, "Name", me, 24f, Color.white, Theme.Medium);
             myName.Size(-1, 32f, 1f);
             Badges.Beside(myName, Badges.Text);
+            Ranked.Beside(myName, Ranked.Enabled ? Ranked.KeyText(Ranked.Mine) : null);   // V2 (build 156): hidden until ranked opens
             Ui.Text(whoText, "Status", guest ? "Guest on this computer" : "Account · " + Accounts.Username, Theme.FontSmall, new Color(1f, 1f, 1f, 0.6f)).Size(-1, 22f);
             // V2: a player under 13 (children's privacy law): what that means here.
             if (child) {
@@ -964,6 +965,7 @@ namespace Protobot.Online {
                 var name = Ui.Text(row, "Name", who + (player.Id == session.Host ? "  · host" : "") + (player.Id == me ? "  · you" : ""), Theme.FontBody + 1f, Color.white, Theme.Medium);
                 name.Size(-1, 40f, 1f);
                 Badges.Beside(name, MatchSessions.Get(player, MatchSessions.BadgesKey));   // V2
+                Ranked.Beside(name, MatchSessions.Get(player, Ranked.RankKey));   // V2 (build 156): hidden until ranked opens
                 if (!MatchSessions.CanHear(player))   // just before the name
                     OnlineWindow.CantHearIcon(row, player.Id == me ? "You can't hear voice chat" : who + " can't hear voice chat").SetSiblingIndex(name.transform.GetSiblingIndex());
                 var robot = MatchSessions.Get(player, MatchSessions.RobotKey);

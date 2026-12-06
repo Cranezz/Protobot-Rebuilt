@@ -419,6 +419,7 @@ namespace Protobot.Online {
             var name = Ui.Text(nameLine, "Name", who, 34f, Color.white, Theme.Medium);
             name.Size(-1, 44f, 1f);
             Badges.Beside(name, MatchSessions.Get(player, MatchSessions.BadgesKey));
+            Ranked.Beside(name, MatchSessions.Get(player, Ranked.RankKey));   // V2 (build 156): hidden until ranked opens
             var tags = (mine ? "You" : "") + (player.Id == session.Host ? (mine ? " · host" : "Host") : "");
             var robot = MatchSessions.Get(player, MatchSessions.RobotKey);
             var robotLine = (string.IsNullOrEmpty(robot) ? "<alpha=#80>No robot yet" : robot) + (tags.Length > 0 ? "<alpha=#80>   ·   " + tags : "");

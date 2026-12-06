@@ -173,6 +173,20 @@ can be cashed out or traded. Keep it that way.
 UGS Matchmaker queues (1v1, 2v2) and a rating (the TrueSkill already in `DiscordStats.js` can be the hidden number;
 shown ranks on top). Unlock after 5 online matches with an account, placements, ready timer, rematch and party links.
 
+Build 156: ranked is built but hidden (`RecordMatch.js` `RANKED_OPEN = false`, `Online/Ranked.cs` `Enabled = false`).
+Until there are enough players it is ranked match play against anyone in a room (no Matchmaker queue): a match the
+host marks ranked sends `ranked`, `allies`, `opponents` and this robot's `share` of its alliance's points.
+- Ranks like Valorant's: Iron, Bronze, Silver, Gold, Platinum, Diamond, Master, Grandmaster (3 divisions each, 100 rank
+  points a division) and Champion (2400+). Icons drawn in code (`Ranked.Icon`: shield, hex nut, gem, gear, winged
+  star; 1-3 bars for the division), shown before a player's name (`Ranked.Beside`, player property "rank").
+- A hidden rating (MMR, Elo from 1000, K 32, 64 while placing): the match's change is the win/loss expected from both
+  alliances' average MMR, scaled 0.8-1.2x by your share of your alliance's points (your own play, not your teammate's),
+  at least 5 either way. Rank points move toward where your MMR says you belong (`TargetPoints`), so you climb faster
+  than the base gain while under it and slower while over it. 5 placement matches (placed at most Gold 3, 1500); a
+  promotion shield (the first loss after a promotion can't demote you); never below Iron 1; Champion only demotes to
+  Grandmaster 3. Kept in the protected item "rank" (DeleteMyData removes it).
+- To open it: set both flags true, publish RecordMatch, and give the room a Ranked switch (only between accounts).
+
 ## 8. Phase F: drive team character
 
 A character standing at your alliance station during matches (and in the Locker), customizable: body, colors, shirt

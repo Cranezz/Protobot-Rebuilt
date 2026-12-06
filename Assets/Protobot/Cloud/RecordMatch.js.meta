@@ -24,4 +24,19 @@ ScriptedImporter:
   - Name: others
     ParameterType: 0
     Required: 0
+  - Name: bots
+    ParameterType: 0
+    Required: 0
+  - Name: ranked
+    ParameterType: 0
+    Required: 0
+  - Name: allies
+    ParameterType: 0
+    Required: 0
+  - Name: opponents
+    ParameterType: 0
+    Required: 0
+  - Name: share
+    ParameterType: 1
+    Required: 0
   Source: 0

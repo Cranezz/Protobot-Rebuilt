@@ -18,6 +18,10 @@
 //     (a card with a text box: answers come back through Feedback.js), `!notify <text>`, `!list`, `!stop <id|all>`,
 //     `!help`, `!test ask|notify <text>` (only the developer's own players: "secrets"/"devPlayers"); an optional time after the command (`!ask 2h ...`: default 24 h, at most 7 days). The bot answers each
 //     command as a reply. Only people (and the bot itself, for tests) give commands: other bots and webhooks are ignored.
+// - playtime Gears (V2, build 156): apps that send gears = "1" earn PLAY_GEARS for every PLAY_SECONDS of active use (the
+//   seconds the heartbeat brings), at most PLAY_DAY_CAP a day (UTC). The day's seconds are kept in the player's protected
+//   "playtime" item; Gears go into the protected "locker" (Locker.js), written with its write lock so a case opened at
+//   the same moment isn't undone. Returns gears { earned, gears } when some were paid.
 // Params: areas = { area: seconds since the last heartbeat }, name = the name they play under, account = "1" when signed
 // in to an account, board = "0" when they switched off the Discord stats boards (DiscordStats.js), leaving = "1" when the app is closing (they're no longer counted). Returns { online, latest, messages }
 // (messages: [{ id, kind "ask"|"notify", text }] that are up now).
@@ -254,6 +258,35 @@ async function KeepError(data, project, now, where, e) {
   try { await data.setPrivateCustomItem(project, "presence-stats", { key: "error", value: { at: now, message } }); } catch (x) { /* nothing more to do */ }
 }
 
+// V2 (build 156): Gears for time played.
+const PLAY_GEARS = 5, PLAY_SECONDS = 300, PLAY_DAY_CAP = 60;
+const Locked = (e) => e && e.response && (e.response.status === 409 || e.response.status === 412);
+async function PlayGears(data, project, player, seconds, today) {
+  const got = await data.getProtectedItems(project, player, ["playtime"]);
+  const found = got.data.results.find((r) => r.key === "playtime");
+  let play = found && found.value && typeof found.value === "object" ? found.value : {};
+  if (play.day !== today) play = { day: today, seconds: 0, paid: 0 };
+  play.seconds = (Number(play.seconds) || 0) + seconds;
+  const due = Math.min(PLAY_DAY_CAP, Math.floor(play.seconds / PLAY_SECONDS) * PLAY_GEARS);
+  const give = Math.max(0, due - (Number(play.paid) || 0));
+  let gears = null;
+  if (give > 0) {
+    for (let attempt = 0; attempt < 4 && gears === null; attempt++) {
+      const l = await data.getProtectedItems(project, player, ["locker"]);
+      const lf = l.data.results.find((r) => r.key === "locker");
+      const locker = Object.assign({ gears: 0, owned: [] }, lf ? lf.value : {});
+      locker.gears = Math.max(0, Math.round(Number(locker.gears) || 0)) + give;
+      try {
+        await data.setProtectedItem(project, player, lf && lf.writeLock ? { key: "locker", value: locker, writeLock: lf.writeLock } : { key: "locker", value: locker });
+        gears = { earned: give, gears: locker.gears };
+      } catch (e) { if (!Locked(e)) throw e; }
+    }
+    if (gears) play.paid = (Number(play.paid) || 0) + give;
+  }
+  await data.setProtectedItem(project, player, { key: "playtime", value: play });
+  return gears;
+}
+
 module.exports = async ({ params, context, logger }) => {
   const data = new DataApi({ accessToken: context.serviceToken });
   const project = context.projectId, player = context.playerId, now = Date.now();
@@ -321,9 +354,15 @@ module.exports = async ({ params, context, logger }) => {
     }
   } catch (e) { logger.warning("Presence count: " + e.message); await KeepError(data, project, now, "count", e); online = leaving ? 0 : 1; }
   if (counted) await UpdateDiscord(data, project, online, now, logger);
-  if (leaving) return { online };
+  // V2 (build 156): playtime Gears
+  let gears = null;
+  if (sum > 0 && (params.gears === "1" || params.gears === true)) {
+    try { gears = await PlayGears(data, project, player, sum, today); }
+    catch (e) { logger.warning("Presence gears: " + e.message); }
+  }
+  if (leaving) return gears ? { online, gears } : { online };
   const news = await News(data, project, now, online, logger, player);
-  return { online, latest: news.latest, messages: news.messages };
+  return gears ? { online, latest: news.latest, messages: news.messages, gears } : { online, latest: news.latest, messages: news.messages };
 };
 
 module.exports.params = {
@@ -332,4 +371,5 @@ module.exports.params = {
   account: { type: "STRING", required: false },
   board: { type: "STRING", required: false },
   leaving: { type: "STRING", required: false },
+  gears: { type: "STRING", required: false },
 };

@@ -220,19 +220,33 @@ namespace Protobot.Online {
 
         /// <summary>An online match's result for this player (each player records their own). V2 (build 107): with the
         /// match's id and their alliance, kept for the ratings on the Discord stats boards (Cloud Code DiscordStats.js).</summary>
-        public static async void RecordMatch(int mine, int theirs, bool red = false) {
+        /// <summary>V2 (build 156): <paramref name="bots"/> = a match against the app's bots (to come): Gears only, a
+        /// part of an online match's (RecordMatch.js BOT_SHARE). <paramref name="ranked"/>: the match counts for ranks
+        /// (only while <see cref="Ranked.Enabled"/>); <paramref name="share"/> = this robot's part of its alliance's points
+        /// (NaN: not known, an even part).</summary>
+        public static async void RecordMatch(int mine, int theirs, bool red = false, bool bots = false, bool ranked = false, float share = float.NaN) {
             if (!OnlineServices.SignedIn) return;
             try {
                 var args = new Dictionary<string, object> { { "mine", mine }, { "theirs", theirs }, { "red", red ? "1" : "0" } };
+                if (bots) args["bots"] = "1";
                 if (!string.IsNullOrEmpty(OnlineMatch.MatchId)) args["match"] = OnlineMatch.MatchId;
                 // V2 (build 155): who else played (the same players pay Gears 3 times a day)
                 var session = MatchSessions.Current;
-                if (session != null) args["others"] = string.Join(",", session.Players.Select(p => p.Id).Where(id => id != session.CurrentPlayer?.Id));
+                if (session != null && !bots) args["others"] = string.Join(",", session.Players.Select(p => p.Id).Where(id => id != session.CurrentPlayer?.Id));
+                if (Ranked.Enabled && ranked && session != null && !bots) {
+                    var me = session.CurrentPlayer?.Id;
+                    var players = session.Players.Where(p => p.Id != me && MatchSessions.SeatOf(p) >= 0).ToList();
+                    args["ranked"] = "1";
+                    args["allies"] = string.Join(",", players.Where(p => MatchSessions.SeatIsRed(MatchSessions.SeatOf(p)) == red).Select(p => p.Id));
+                    args["opponents"] = string.Join(",", players.Where(p => MatchSessions.SeatIsRed(MatchSessions.SeatOf(p)) != red).Select(p => p.Id));
+                    if (!float.IsNaN(share)) args["share"] = Mathf.Clamp01(share);
+                }
                 var json = await CloudCodeService.Instance.CallEndpointAsync("RecordMatch", args);
                 Builds.ActionLog.Write("online", "match recorded " + mine + " to " + theirs);
                 // V2 (Phase C): the Gears the match paid
                 var result = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JObject>(json);
                 Cosmetics.Earned(result?["gears"] as Newtonsoft.Json.Linq.JObject, true);
+                Ranked.Recorded(result?["rank"] as Newtonsoft.Json.Linq.JObject);   // V2 (build 156)
             }
             catch (Exception e) { Debug.LogWarning("[Online] match result: " + e.Message); }
         }
