@@ -44,6 +44,10 @@ const CASES = {
   color: { name: "Color case", price: 60, kinds: ["color"], odds: [80, 20, 0, 0, 0] },
   charm: { name: "Charm case", price: 150, kinds: ["charm"], odds: [60, 25, 10, 4, 1] },   // build 150
   plate: { name: "Name plate case", price: 150, kinds: ["plate"], odds: [60, 25, 10, 4, 1] },
+  // build 157: a cheap crate so players who only build get crates too (a day's playtime Gears opens one)
+  workbench: { name: "Workbench crate", price: 120, slots: [
+    { kinds: ["color"], odds: [80, 20, 0, 0, 0] }, { kinds: ["color"], odds: [80, 20, 0, 0, 0] },
+    { kinds: ["finish"], odds: [60, 25, 10, 4, 1] }] },
   pit: { name: "Pit crate", price: 350, slots: [
     { kinds: ["color"], odds: [80, 20, 0, 0, 0] }, { kinds: ["color"], odds: [80, 20, 0, 0, 0] },
     { kinds: ["finish"], odds: [60, 25, 10, 4, 1] }, { kinds: null, odds: [60, 25, 10, 4, 1] }] },

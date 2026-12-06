@@ -72,6 +72,10 @@ namespace Protobot.Online {
             new Case { id = "charm", name = "Charm case", price = 150, about = "Charms that swing from your robot.", kinds = new[] { Kind.Charm }, art = new Color(1f, 0.42f, 0.7f), tier = "" },
             new Case { id = "plate", name = "Name plate case", price = 150, about = "Styles for your name plate.", kinds = new[] { Kind.Plate }, art = new Color(0.3f, 0.6f, 1f), tier = "" },
             // build 148: crates open in stages and give several items
+            // build 157: the cheap crate a day of building pays for (Locker.js "workbench")
+            new Case { id = "workbench", name = "Workbench crate", price = 120, about = "3 items: 2 colors and a skin.", art = new Color(0.85f, 0.6f, 0.32f), tier = "BENCH",
+                       slotKinds = new[] { ColorOnly, ColorOnly, SkinOnly },
+                       slotOdds = new[] { new[] { 80, 20, 0, 0, 0 }, new[] { 80, 20, 0, 0, 0 }, new[] { 60, 25, 10, 4, 1 } } },
             new Case { id = "pit", name = "Pit crate", price = 350, about = "4 items: 2 colors, a skin, anything.", art = new Color(0.25f, 0.8f, 0.45f), tier = "PIT",
                        slotKinds = new[] { ColorOnly, ColorOnly, SkinOnly, null },
                        slotOdds = new[] { new[] { 80, 20, 0, 0, 0 }, new[] { 80, 20, 0, 0, 0 }, new[] { 60, 25, 10, 4, 1 }, new[] { 60, 25, 10, 4, 1 } } },
@@ -196,7 +200,8 @@ namespace Protobot.Online {
         public static Item Find(string id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(i => i.id == id);
         public static IEnumerable<Item> Of(Kind kind) => All.Where(i => i.kind == kind);
         public static IEnumerable<Item> In(Case box) {
-            if (box.IsCrate) return All;
+            // V2 (build 157): a crate holds what its slots can give (the Workbench crate has no hats or charms)
+            if (box.IsCrate) return Enumerable.Range(0, box.slotKinds.Length).SelectMany(s => InSlot(box, s)).Distinct();
             if (box.id == "color") return All.Where(IsPlainColor);
             if (box.id == "finish") return All.Where(i => i.kind == Kind.Finish && !IsPlainColor(i));
             return All.Where(i => box.kinds == null || box.kinds.Contains(i.kind));

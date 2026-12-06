@@ -259,7 +259,7 @@ async function KeepError(data, project, now, where, e) {
 }
 
 // V2 (build 156): Gears for time played.
-const PLAY_GEARS = 5, PLAY_SECONDS = 300, PLAY_DAY_CAP = 60;
+const PLAY_GEARS = 10, PLAY_SECONDS = 300, PLAY_DAY_CAP = 120;   // build 157: 10 a 5 minutes, 120 a day (a Workbench crate)
 const Locked = (e) => e && e.response && (e.response.status === 409 || e.response.status === 412);
 async function PlayGears(data, project, player, seconds, today) {
   const got = await data.getProtectedItems(project, player, ["playtime"]);

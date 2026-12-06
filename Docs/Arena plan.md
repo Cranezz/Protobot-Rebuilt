@@ -173,6 +173,9 @@ can be cashed out or traded. Keep it that way.
 UGS Matchmaker queues (1v1, 2v2) and a rating (the TrueSkill already in `DiscordStats.js` can be the hidden number;
 shown ranks on top). Unlock after 5 online matches with an account, placements, ready timer, rematch and party links.
 
+Build 157: builders earn 10 Gears every 5 minutes (120 a day) and the 120-Gear Workbench crate (2 colors, a skin)
+is there so a day of building opens a crate.
+
 Build 156: ranked is built but hidden (`RecordMatch.js` `RANKED_OPEN = false`, `Online/Ranked.cs` `Enabled = false`).
 Until there are enough players it is ranked match play against anyone in a room (no Matchmaker queue): a match the
 host marks ranked sends `ranked`, `allies`, `opponents` and this robot's `share` of its alliance's points.

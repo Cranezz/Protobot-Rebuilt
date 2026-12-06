@@ -2288,6 +2288,9 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   tiers Iron..Grandmaster x 3 divisions + Champion, `Ranked.Icon` / `Beside` (player property "rank" beside names in the
   room, Players window, lobby, own Profile name), MMR + rank points + placements in protected "rank", `RankStep`
   exported for node tests. Icon sheet: `cs/_rankicons.cs` (Temp/rankicons.png, works in Edit mode).
+- Build 157 (NOT released, the owner: builders should get a taste of crates): playtime Gears 10 per 5 minutes, 120 a day
+  (Presence.js `PLAY_GEARS`/`PLAY_DAY_CAP`), Workbench crate "workbench" 120 Gears (color, color, skin; Locker.js and
+  `Cosmetics.Cases`): an hour a day opens one. `Cosmetics.In(crate)` = the union of its slots' items (counts/previews).
 
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
