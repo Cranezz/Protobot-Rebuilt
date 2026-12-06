@@ -12,7 +12,7 @@ namespace Protobot.Online {
     // Open: the server rolls, then a strip of items spins and stops on what it gave), and every item by kind (owned ones
     // put on with a click, the rest locked).
     public partial class OnlineScreen {
-        private enum LockerTab { Cases, Hat, Aura, Trail, Glow, Neon, Finish, Plate }   // (index - 1 = the Kind)
+        private enum LockerTab { Cases, Hat, Aura, Trail, Glow, Neon, Finish, Plate, Charm }   // (index - 1 = the Kind)
         private LockerTab lockerTab = LockerTab.Cases;
         private string lockerProblem;
         private bool lockerLoading, opening;
@@ -64,7 +64,7 @@ namespace Protobot.Online {
             wornGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             wornGrid.constraintCount = 2;
             worn.Size(-1, 4 * 44f);
-            foreach (Cosmetics.Kind kind in System.Enum.GetValues(typeof(Cosmetics.Kind))) if (kind != Cosmetics.Kind.Finish) WornRow(worn, kind);
+            foreach (Cosmetics.Kind kind in System.Enum.GetValues(typeof(Cosmetics.Kind))) if (kind != Cosmetics.Kind.Finish && kind != Cosmetics.Kind.Charm) WornRow(worn, kind);
 
             // Right: every item of the tab's kind.
             var right = Ui.Rect("Items", body);
@@ -116,8 +116,9 @@ namespace Protobot.Online {
             var list = ListIn(parent);
             var items = Cosmetics.Of(kind).ToList();
             var owned = items.Count(i => Cosmetics.Owned.Contains(i.id));
-            var skins = kind == Cosmetics.Kind.Finish;
-            Ui.Text(list, "Count", owned + " of " + items.Count + (skins ? " · skins go on parts: select a part in Build and pick an area in its properties" : " · click one you have to wear it"), DetailSize, RoomFaint).Size(-1, 30f);
+            var skins = kind == Cosmetics.Kind.Finish || kind == Cosmetics.Kind.Charm;   // (charms: hung in Build too)
+            Ui.Text(list, "Count", owned + " of " + items.Count + (kind == Cosmetics.Kind.Charm ? " · charms hang on your robot: select a part in Build and press Hang a charm"
+                : skins ? " · skins go on parts: select a part in Build and pick an area in its properties" : " · click one you have to wear it"), DetailSize, RoomFaint).Size(-1, 30f);
             var grid = Ui.Rect("Grid", list);
             var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
             layout.cellSize = new Vector2(176f, 196f);
@@ -165,6 +166,11 @@ namespace Protobot.Online {
             GameObject stage;
             var view = Quaternion.Euler(24f, -30f, 0f);
             if (item.kind == Cosmetics.Kind.Hat) stage = Cosmetics.MakeHat(item);
+            else if (item.kind == Cosmetics.Kind.Charm) {   // build 150
+                stage = new GameObject("Icon " + item.id);
+                PartCharms.Model(item).transform.SetParent(stage.transform, false);
+                view = Quaternion.Euler(14f, -28f, 0f);
+            }
             else if (item.kind == Cosmetics.Kind.Plate) {
                 stage = new GameObject("Icon " + item.id);
                 var plate = NamePlate.Make(item, "1234A", 6f, 2.4f);

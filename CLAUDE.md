@@ -2231,6 +2231,19 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   `PageStyle.NavButton`, the shop's `OpenButton` (green, returns its holder), the case opening's buttons, the room's
   Ready/Start and the Play page's Set up the field. `LaunchRestyle.Tile`: the home menu rows' icons on colored tiles.
   Headings 34 bold. `lock.sh "show PAGE"` (OnlineScreen.Page) for screenshots.
+- Build 150 (the owner's asks, NOT released): charms (`Online/PartCharms`: token "charms" = "id@x,y,z|..." in the part's
+  frame, 3 per build (`MaxPerBuild`), each owned charm once; `BeginPlacing(item)` = a see-through ghost following
+  `Under(screen)` (top-face hits move out to the part's nearest side, `HangPoint`), click hangs (one undo step,
+  `CharmElement`), Esc/right-click cancels; drawn swinging (verlet pendulum); procedural `Model(item)`; `Cosmetics.Kind.Charm`,
+  8 items, case "charm" 150; Locker.js v4). Parts list Hardware > Charms (`PartsCatalog`, action "charm:<id>",
+  `StrandIcons.For` = the Locker picture; the family row uses its first charm's). Home menu rows are whole colored
+  buttons (`LaunchRestyle.Tile`: "Row Fill" face + lip behind each row, white bold text, the icon on a lighter square).
+  `PartProperties` redone: hero card (`Portrait`: a render of the part's current renderers in its own frame, cached by
+  materials/meshes; glow of its main color; chips), tabs Style / Actions (PlayerPrefs `V2.Props.Tab`): Style = area
+  swatches + palette (Original first, colors, patterns, counts) + charms tiles; Actions = `Chunky.Nav` tiles with
+  `Icons.For(label)` glyphs. Tests `cs/_charm.cs` (own / hang / place / stop / catalog / cam), `_charmunder.cs`,
+  `_proptab.cs` (Temp/proptab.txt 0|1), `_selpart.cs`, `lock.sh "shot NAME"`.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

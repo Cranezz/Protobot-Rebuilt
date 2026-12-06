@@ -14,7 +14,7 @@ if (cmd == "page") {
 if (cmd == "show") { screen.Show((Protobot.Online.OnlineScreen.Page)System.Enum.Parse(typeof(Protobot.Online.OnlineScreen.Page), arg)); return "page " + arg; }
 if (cmd == "tab") {
     var f = typeof(Protobot.Online.OnlineScreen).GetField("lockerTab", flags);
-    var names = new[] { "cases", "hat", "aura", "trail", "glow", "neon", "finish", "plate" };
+    var names = new[] { "cases", "hat", "aura", "trail", "glow", "neon", "finish", "plate", "charm" };
     f.SetValue(screen, System.Enum.ToObject(f.FieldType, System.Array.IndexOf(names, arg)));
     typeof(Protobot.Online.OnlineScreen).GetMethod("Rebuild", flags).Invoke(screen, null);
     return "tab " + arg;

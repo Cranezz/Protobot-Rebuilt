@@ -16,15 +16,16 @@ const DUPLICATE = { common: 15, rare: 30, epic: 60, legendary: 120, mythic: 250 
 const ITEMS = {
   common: ["hat.party.red", "hat.party.blue", "hat.beanie", "aura.white", "aura.red", "aura.blue", "trail.white", "trail.red", "trail.blue", "glow.cyan",
     "neon.cyan", "neon.red", "neon.white", "finish.stripes", "finish.ocean", "plate.classic", "plate.red", "plate.blue",
-    "color.red", "color.blue", "color.green", "color.yellow", "color.orange", "color.purple", "color.white", "color.black", "color.gray", "color.pink"],
+    "color.red", "color.blue", "color.green", "color.yellow", "color.orange", "color.purple", "color.white", "color.black", "color.gray", "color.pink",
+    "charm.dice", "charm.gear", "charm.cone"],
   rare: ["hat.tophat", "hat.cone", "aura.green", "aura.purple", "trail.green", "glow.purple", "glow.orange",
     "neon.green", "neon.pink", "finish.camo", "finish.carbon", "finish.sunset", "plate.carbon", "plate.neon",
-    "color.teal", "color.lime", "color.navy", "color.maroon", "color.sky", "color.gold"],
+    "color.teal", "color.lime", "color.navy", "color.maroon", "color.sky", "color.gold", "charm.wheel", "charm.pin"],
   epic: ["hat.propeller", "hat.wizard", "aura.gold", "trail.gold", "glow.gold",
-    "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "plate.flames", "plate.gold"],
+    "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "plate.flames", "plate.gold", "charm.duck"],
   legendary: ["hat.crown", "hat.halo", "aura.rainbow", "trail.rainbow", "glow.rainbow",
-    "neon.rainbow", "finish.holo", "finish.galaxy", "plate.holo", "plate.rainbow"],
-  mythic: ["hat.gear", "aura.twin", "trail.comet", "neon.plasma", "finish.lava", "plate.galaxy"],
+    "neon.rainbow", "finish.holo", "finish.galaxy", "plate.holo", "plate.rainbow", "charm.trophy"],
+  mythic: ["hat.gear", "aura.twin", "trail.comet", "neon.plasma", "finish.lava", "plate.galaxy", "charm.crystal"],
 };
 
 // Build 146: four tiered cases that can give anything (the dearer, the rarer), then one per theme. Odds are percent by
@@ -40,6 +41,7 @@ const CASES = {
   neon: { name: "Neon case", price: 150, kinds: ["neon"], odds: [60, 25, 10, 4, 1] },
   finish: { name: "Skin case", price: 150, kinds: ["finish"], odds: [60, 25, 10, 4, 1] },
   color: { name: "Color case", price: 60, kinds: ["color"], odds: [80, 20, 0, 0, 0] },
+  charm: { name: "Charm case", price: 150, kinds: ["charm"], odds: [60, 25, 10, 4, 1] },   // build 150
   plate: { name: "Name plate case", price: 150, kinds: ["plate"], odds: [60, 25, 10, 4, 1] },
   pit: { name: "Pit crate", price: 350, slots: [
     { kinds: ["color"], odds: [80, 20, 0, 0, 0] }, { kinds: ["color"], odds: [80, 20, 0, 0, 0] },

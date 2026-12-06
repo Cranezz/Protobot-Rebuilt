@@ -49,6 +49,10 @@ namespace Protobot.Interface {
             if (part != closedFor) closedFor = null;
             if (closedFor != null) part = null;
 
+            if (Online.PartCharms.Placing != lastPlacing) {
+                lastPlacing = Online.PartCharms.Placing;
+                shownVersion = -1;
+            }
             if (part != null && (part != shownPart || Dynamics.Version != shownVersion)) {
                 shownPart = part;
                 shownVersion = Dynamics.Version;
@@ -72,12 +76,21 @@ namespace Protobot.Interface {
         }
 
         private void Build() {
-            root = Ui.Panel(Interface.Root, "Part Properties", Theme.Panel, 12f).rectTransform;
+            // V2 (build 150): redone (the owner: "needs to be 10 times better"): a dark rounded card with a shadow, a
+            // hero header (a render of the part as it looks now, its name, chips), Style / Actions tabs.
+            var image = Ui.Image(Interface.Root, "Part Properties", new Color(0.07f, 0.075f, 0.1f, 0.97f), 16f, true);
+            root = image.rectTransform;
+            var shadow = image.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.45f);
+            shadow.effectDistance = new Vector2(0f, -5f);
+            var edge = image.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(1f, 1f, 1f, 0.06f);
+            edge.effectDistance = new Vector2(1f, -1f);
             root.anchorMin = root.anchorMax = new Vector2(1f, 0f);
             root.pivot = new Vector2(1f, 0f);
             root.sizeDelta = new Vector2(Width, 200f);
             group = root.gameObject.AddComponent<CanvasGroup>();
-            var column = Ui.Column(root, 8f, new RectOffset(16, 16, 14, 16));
+            var column = Ui.Column(root, 10f, new RectOffset(10, 10, 10, 12));
             column.childControlWidth = column.childControlHeight = true;
             column.childForceExpandWidth = true;
             column.childForceExpandHeight = false;
@@ -87,79 +100,437 @@ namespace Protobot.Interface {
             root.gameObject.SetActive(false);
         }
 
+        private const string TabKey = "V2.Props.Tab";
+        private static int tab = -1;
+        private static int Tab {
+            get => tab >= 0 ? tab : tab = PlayerPrefs.GetInt(TabKey, 0);
+            set { tab = value; PlayerPrefs.SetInt(TabKey, value); }
+        }
+
         private void Fill(GameObject part) {
             for (var i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
-
-            // Header: the part's name, its kind, a close button.
-            var head = Ui.Rect("Head", body);
-            head.Size(-1, 46f);
-            var name = Ui.Text(head, "Name", PartLabels.Short(part), 21f, Color.white, Theme.Bold);
-            name.rectTransform.anchorMin = new Vector2(0f, 0.42f);
-            name.rectTransform.anchorMax = new Vector2(1f, 1f);
-            name.rectTransform.offsetMin = Vector2.zero;
-            name.rectTransform.offsetMax = new Vector2(-36f, 0f);
-            var full = part.TryGetComponent(out Parts_List.PartName partName) ? partName.name : part.name;
-            var sub = Ui.Text(head, "Kind", Fancy(full), 13f, Theme.TextDim);
-            sub.rectTransform.anchorMin = Vector2.zero;
-            sub.rectTransform.anchorMax = new Vector2(1f, 0.42f);
-            sub.rectTransform.offsetMin = Vector2.zero;
-            sub.rectTransform.offsetMax = new Vector2(-36f, 0f);
-            var close = Ui.Button(head, "Close", "×", () => closedFor = shownPart, false, 8f, 20f);
-            ((RectTransform)close.transform).Place(new Vector2(1f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(32f, 32f));
-            Ui.Tip(close, "Hide until another part is selected");
-
-            // Facts: weight, size.
-            var facts = Ui.Rect("Facts", body);
-            facts.Size(-1, 50f);
-            var factRow = Ui.Row(facts, 8f);
-            factRow.childForceExpandWidth = true;
-            factRow.childForceExpandHeight = true;
-            var grams = partName != null ? partName.weightInGrams : 0f;
-            Fact(facts, "WEIGHT", grams > 0f ? (grams / 453.592f).ToString("0.00") + " lb" : "—");
-            var box = Bounds(part);
-            Fact(facts, "SIZE", box.size == Vector3.zero ? "—" : Inch.Format(Round(box.size.x)) + " × " + Inch.Format(Round(box.size.z)) + " × " + Inch.Format(Round(box.size.y)));
-            if (Linkage.IsGrounded(part)) Fact(facts, "STATE", "Grounded");
-
-            // Areas: each material of the part.
             var renderer = part.GetComponent<Renderer>();
             var areas = Areas(renderer);
-            if (areas.Count > 0) {
-                Heading(body, "COLORS & SKINS");
-                var skins = Online.PartSkins.Of(part);
-                foreach (var area in areas) {
-                    var on = skins.FirstOrDefault(sk => area.slots.Contains(sk.index));
-                    AreaRow(body, area, on.id != null ? Online.Cosmetics.Find(on.id) : null, area.name == openArea);
-                    if (area.name == openArea) SkinTray(body, part, area, areas, on.id);
-                }
+            var skins = Online.PartSkins.Of(part);
+            var main = areas.Count > 0 ? areas[0].color : Theme.Accent;
+            if (areas.Count > 0 && skins.FirstOrDefault(sk => areas[0].slots.Contains(sk.index)).id is string mainSkin && Online.Cosmetics.Find(mainSkin) is { } ms)
+                main = ms.color;
+            var box = Bounds(part);
+            Hero(part, main, box, skins);
+
+            var options = PartMenu.OptionsFor(part.GetComponent<SavedObject>(), box.center);
+            Tabs(options.Count);
+            if (Tab == 0) {
+                Colors(part, areas, skins);
+                Charms(part);
+            }
+            else Actions(options);
+        }
+
+        // ------------------------------------------------------------------ header
+
+        private void Hero(GameObject part, Color main, Bounds box, List<Online.PartSkins.Slot> skins) {
+            var tint = Color.Lerp(new Color(0.13f, 0.14f, 0.18f, 1f), new Color(main.r, main.g, main.b, 1f), 0.16f);
+            var card = Ui.Image(body, "Hero", tint, 12f).rectTransform;
+            card.Size(-1, 116f);
+            // a soft glow of the part's color behind its picture
+            var glow = Ui.Rect("Glow", card).Place(new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(58f, 0f), new Vector2(124f, 124f)).gameObject.AddComponent<RawImage>();
+            glow.texture = SoftCircle();
+            var light = main.grayscale < 0.18f ? new Color(0.45f, 0.6f, 0.9f) : Color.Lerp(main, Color.white, 0.35f);   // a dark part glows blue
+            glow.color = new Color(light.r, light.g, light.b, 0.5f);
+            glow.raycastTarget = false;
+            var picture = Ui.Rect("Picture", card).Place(new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(58f, 0f), new Vector2(100f, 100f)).gameObject.AddComponent<RawImage>();
+            picture.texture = Portrait(part);
+            picture.raycastTarget = false;
+            if (picture.texture == null) picture.color = new Color(1f, 1f, 1f, 0f);
+
+            var shortName = PartLabels.Short(part);
+            var name = Ui.Text(card, "Name", shortName, 20f, Color.white, Theme.Bold);
+            name.textWrappingMode = TextWrappingModes.NoWrap;
+            name.overflowMode = TextOverflowModes.Ellipsis;
+            name.rectTransform.anchorMin = new Vector2(0f, 1f);
+            name.rectTransform.anchorMax = new Vector2(1f, 1f);
+            name.rectTransform.pivot = new Vector2(0f, 1f);
+            name.rectTransform.offsetMin = new Vector2(118f, -40f);
+            name.rectTransform.offsetMax = new Vector2(-38f, -12f);
+            var full = part.TryGetComponent(out Parts_List.PartName partName) ? Fancy(partName.name) : Fancy(part.name);
+            var sub = Ui.Text(card, "Kind", full != shortName ? full : Kind(part), 12f, new Color(1f, 1f, 1f, 0.6f));
+            sub.textWrappingMode = TextWrappingModes.NoWrap;
+            sub.overflowMode = TextOverflowModes.Ellipsis;
+            sub.rectTransform.anchorMin = new Vector2(0f, 1f);
+            sub.rectTransform.anchorMax = new Vector2(1f, 1f);
+            sub.rectTransform.pivot = new Vector2(0f, 1f);
+            sub.rectTransform.offsetMin = new Vector2(118f, -60f);
+            sub.rectTransform.offsetMax = new Vector2(-14f, -40f);
+
+            // chips: weight, size, states
+            var chips = Ui.Rect("Chips", card);
+            chips.anchorMin = new Vector2(0f, 1f);
+            chips.anchorMax = new Vector2(1f, 1f);
+            chips.pivot = new Vector2(0f, 1f);
+            chips.offsetMin = new Vector2(118f, -114f);
+            chips.offsetMax = new Vector2(-10f, -66f);
+            var grams = partName != null ? partName.weightInGrams : 0f;
+            var x = 0f;
+            var y = 0f;
+            void Chip(string text, Color color, string tip) {
+                var t = Ui.Text(chips, "Chip", text, 11.5f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+                t.ForceMeshUpdate();
+                var w = Mathf.Max(t.GetPreferredValues(text, 999f, 30f).x, text.Length * 7f) + 18f;
+                if (x > 0f && x + w > Width - 148f) { x = 0f; y += 24f; }
+                Destroy(t.gameObject);
+                var chip = Ui.Image(chips, "Chip", color, 9f, true).rectTransform;
+                chip.anchorMin = chip.anchorMax = chip.pivot = new Vector2(0f, 1f);
+                chip.anchoredPosition = new Vector2(x, -y);
+                chip.sizeDelta = new Vector2(w, 20f);
+                var label = Ui.Text(chip, "Label", text, 11.5f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+                label.rectTransform.Fill();
+                label.raycastTarget = false;
+                if (tip != null) Ui.Tip(chip.GetComponent<Image>(), tip);
+                x += w + 6f;
+            }
+            var chipBack = new Color(0f, 0f, 0f, 0.32f);
+            var size = box.size == Vector3.zero ? null : Inch.Format(Round(box.size.x)) + " × " + Inch.Format(Round(box.size.z)) + " × " + Inch.Format(Round(box.size.y));
+            var list = new List<(string, Color, string)>();
+            if (grams > 0f) list.Add(((grams / 453.592f).ToString("0.00") + " lb", chipBack, "Weight"));
+            if (size != null) list.Add((size, chipBack, "Size (width × depth × height)"));
+            if (Linkage.IsGrounded(part)) list.Add(("Grounded", new Color(0.85f, 0.27f, 0.25f, 0.9f), "Fixed in place: it doesn't move"));
+            if (part.GetComponent<Screw>() != null && Linkage.IsJoint(part)) list.Add(("Joint", new Color(0.55f, 0.36f, 0.95f, 0.9f), "Parts turn on this screw"));
+            if (skins.Count > 0) list.Add(("Skinned", new Color(0.95f, 0.66f, 0.15f, 0.9f), "Wearing a skin from the Locker"));
+            if (Online.PartCharms.Of(part).Count > 0) list.Add(("Charm", new Color(1f, 0.42f, 0.7f, 0.9f), "A charm hangs from it"));
+            foreach (var (text, color, tip) in list) Chip(text, color, tip);
+
+            var close = Ui.Button(card, "Close", "×", () => closedFor = shownPart, false, 14f, 20f);
+            close.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.25f);
+            ((RectTransform)close.transform).Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-8f, -8f), new Vector2(28f, 28f));
+            Ui.Tip(close, "Hide until another part is selected");
+        }
+
+        private static string Kind(GameObject part) {
+            var id = part.GetComponent<SavedObject>()?.id ?? "";
+            var type = id.Split('-')[0];
+            return PartsCatalog.Type(type) is { } t ? t.name.Replace("(Clone)", "").Trim() : id;
+        }
+
+        private void Tabs(int actions) {
+            var bar = Ui.Image(body, "Tabs", new Color(0f, 0f, 0f, 0.3f), 11f).rectTransform;
+            bar.Size(-1, 40f);
+            var row = Ui.Row(bar, 4f, new RectOffset(4, 4, 4, 4));
+            row.childForceExpandWidth = true;
+            row.childForceExpandHeight = true;
+            void One(int index, string label, Sprite icon) {
+                var on = Tab == index;
+                var b = Ui.Image(bar, label, on ? Chunky.Blue : new Color(1f, 1f, 1f, 0f), 8f, true);
+                var button = b.gameObject.AddComponent<Button>();
+                button.transition = Selectable.Transition.ColorTint;
+                var colors = button.colors;
+                colors.highlightedColor = on ? new Color(1.1f, 1.1f, 1.1f) : new Color(1f, 1f, 1f, 1f);
+                button.colors = colors;
+                button.onClick.AddListener(() => { Tab = index; shownVersion = -1; });
+                var inner = Ui.Rect("Inner", b.rectTransform).Fill();
+                var innerRow = Ui.Row(inner, 7f, null, TextAnchor.MiddleCenter);
+                innerRow.childForceExpandWidth = false;
+                var glyph = Ui.Image(inner, "Icon", on ? Color.white : Theme.TextDim);
+                glyph.sprite = icon;
+                glyph.preserveAspect = true;
+                glyph.raycastTarget = false;
+                glyph.Size(16f, 16f);
+                var text = Ui.Text(inner, "Label", label, 14f, on ? Color.white : Theme.TextDim, Theme.Bold, TextAlignmentOptions.Center);
+                text.raycastTarget = false;
+            }
+            One(0, "Style", Icons.Brush());
+            One(1, actions > 0 ? "Actions  " + actions : "Actions", Icons.Bolt());
+        }
+
+        private static void Section(RectTransform parent, string title, string right = null) {
+            var row = Ui.Rect(title, parent);
+            row.Size(-1, 20f);
+            var t = Ui.Text(row, "Title", title, 11.5f, new Color(1f, 1f, 1f, 0.5f), Theme.Bold);
+            t.characterSpacing = 3f;
+            t.rectTransform.Fill(4f, 0f, 0f, 0f);
+            if (right != null) {
+                var r = Ui.Text(row, "Right", right, 11.5f, new Color(1f, 1f, 1f, 0.4f), Theme.Medium, TextAlignmentOptions.MidlineRight);
+                r.richText = true;
+                r.rectTransform.Fill(0f, 0f, 4f, 0f);
+            }
+        }
+
+        // ------------------------------------------------------------------ style: colors and skins
+
+        private void Colors(GameObject part, List<Area> areas, List<Online.PartSkins.Slot> slots) {
+            if (areas.Count == 0) return;
+            var owned = Online.Cosmetics.All.Where(i => Online.Cosmetics.IsSkin(i) && Online.Cosmetics.CountOf(i.id) > 0)
+                .OrderBy(i => Online.Cosmetics.IsPlainColor(i) ? 0 : 1).ThenBy(i => i.rarity).ThenBy(i => i.name).ToList();
+            Section(body, "COLORS", owned.Count > 0 ? owned.Count + " skin" + (owned.Count == 1 ? "" : "s") + " owned" : null);
+            if (openArea == null || areas.All(a => a.name != openArea)) openArea = areas[0].name;
+            var area = areas.First(a => a.name == openArea);
+
+            // each area as a round swatch, the chosen one ringed
+            const float cell = 62f;
+            var perRow = Mathf.FloorToInt((Width - 20f + 4f) / (cell + 4f));
+            var rows = (areas.Count + perRow - 1) / perRow;
+            var strip = Ui.Rect("Areas", body);
+            strip.Size(-1, rows * 76f + (rows - 1) * 4f);
+            var grid = strip.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(cell, 76f);
+            grid.spacing = new Vector2(4f, 4f);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = perRow;
+            foreach (var a in areas) {
+                var on = slots.FirstOrDefault(sk => a.slots.Contains(sk.index));
+                var skin = on.id != null ? Online.Cosmetics.Find(on.id) : null;
+                var chosen = a.name == openArea;
+                var holder = Ui.Rect(a.name, strip);
+                var ring = Ui.Image(holder, "Ring", chosen ? Color.white : new Color(1f, 1f, 1f, 0.12f), 27f, true);
+                ring.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(54f, 54f));
+                var swatch = Swatch(ring.rectTransform, skin != null ? skin : null, a.color, 46f);
+                swatch.raycastTarget = false;
+                var label = Ui.Text(holder, "Name", a.name, 11f, chosen ? Color.white : Theme.TextDim, chosen ? Theme.Bold : Theme.Medium, TextAlignmentOptions.Top);
+                label.textWrappingMode = TextWrappingModes.NoWrap;
+                label.overflowMode = TextOverflowModes.Ellipsis;
+                label.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(cell, 16f));
+                var b = ring.gameObject.AddComponent<Button>();
+                b.transition = Selectable.Transition.ColorTint;
+                var colors = b.colors;
+                colors.highlightedColor = new Color(1f, 1f, 1f, 1f);
+                b.colors = colors;
+                var name = a.name;
+                b.onClick.AddListener(() => { openArea = name; shownVersion = -1; });
+                Ui.Tip(ring, a.name, null, skin != null ? "Wearing " + skin.name : "Its own color");
+            }
+            Palette(part, area, areas, slots, owned);
+        }
+
+        // A round swatch of a color, or a skin's picture clipped round.
+        private static Image Swatch(RectTransform parent, Online.Cosmetics.Item skin, Color original, float size) {
+            var shown = skin != null ? skin.color : original;
+            var swatch = Ui.Image(parent, "Swatch", new Color(shown.r, shown.g, shown.b, 1f), size / 2f);
+            swatch.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size));
+            if (skin != null && !Online.Cosmetics.IsPlainColor(skin)) {
+                swatch.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+                var pic = Ui.Rect("Pattern", swatch.rectTransform).Fill().gameObject.AddComponent<RawImage>();
+                pic.texture = Online.OnlineScreen.Icon(skin);
+                pic.uvRect = new Rect(0.15f, 0.15f, 0.7f, 0.7f);
+                pic.raycastTarget = false;
+            }
+            var shine = Ui.Image(swatch.rectTransform, "Shine", new Color(1f, 1f, 1f, 0.14f), size / 2f);
+            shine.rectTransform.anchorMin = new Vector2(0.18f, 0.5f);
+            shine.rectTransform.anchorMax = new Vector2(0.82f, 0.95f);
+            shine.rectTransform.offsetMin = shine.rectTransform.offsetMax = Vector2.zero;
+            shine.raycastTarget = false;
+            return swatch;
+        }
+
+        private static bool allAreas;
+
+        // The skins the player has, for the chosen area (or all of the part's areas): Original first, then colors, then
+        // patterns; each tile shows how many are left (one copy per part).
+        private void Palette(GameObject part, Area area, List<Area> areas, List<Online.PartSkins.Slot> slots, List<Online.Cosmetics.Item> owned) {
+            var tray = Ui.Image(body, "Palette", new Color(0f, 0f, 0f, 0.28f), 12f).rectTransform;
+            var column = Ui.Column(tray, 8f, new RectOffset(10, 10, 10, 10));
+            column.childForceExpandHeight = false;
+            tray.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var targets = allAreas ? areas.SelectMany(a => a.slots).ToList() : area.slots;
+            var onId = slots.FirstOrDefault(sk => area.slots.Contains(sk.index)).id;
+
+            if (owned.Count == 0) {
+                var none = Ui.Text(tray, "None", "<b>No skins yet.</b> Colors and patterns come from cases in the Locker's Shop: a Color case gives lots of plain colors at a time.", 13f, Theme.TextDim);
+                none.richText = true;
+                none.textWrappingMode = TextWrappingModes.Normal;
+                none.Size(-1, 52f);
+                Chunky.Make(tray, "Shop", "Get colors in the Shop", () => Online.OnlineWindow.OpenPage(Online.OnlineScreen.Page.Locker), Chunky.Gold, 15f, 42f, 10f, new Color(0.2f, 0.13f, 0.02f)).Size(-1, 42f);
+                return;
             }
 
-            // What can be done to it.
-            var options = PartMenu.OptionsFor(part.GetComponent<SavedObject>(), box.center);
-            if (options.Count > 0) {
-                Heading(body, "ACTIONS");
-                var grid = Ui.Rect("Actions", body);
-                var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
-                layout.cellSize = new Vector2((Width - 32f - 8f) / 2f, 34f);
-                layout.spacing = new Vector2(8f, 8f);
-                layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-                layout.constraintCount = 2;
-                var rows = (options.Count + 1) / 2;
-                grid.Size(-1, rows * 34f + (rows - 1) * 8f);
-                foreach (var (label, action) in options) {
-                    var act = action;
-                    var shortLabel = label.TrimEnd('…');
-                    var paren = shortLabel.IndexOf(" (");
-                    if (paren > 0 && !shortLabel.Contains("cartridge")) shortLabel = shortLabel.Substring(0, paren);
-                    if (shortLabel.Length > 0) shortLabel = char.ToUpperInvariant(shortLabel[0]) + shortLabel.Substring(1);
-                    var b = Ui.Button(grid, label, shortLabel, () => { act(); shownVersion = -1; }, false, 8f, 14f);
-                    var text = b.GetComponentInChildren<TextMeshProUGUI>();
-                    text.overflowMode = TextOverflowModes.Ellipsis;
-                    text.textWrappingMode = TextWrappingModes.NoWrap;
-                    Object.Destroy(b.GetComponent<HorizontalLayoutGroup>());
-                    text.rectTransform.Fill(10, 0, 10, 0);
-                    Ui.Tip(b, label);
-                }
+            // header: for which area, and This area / All areas
+            var head = Ui.Rect("Head", tray);
+            head.Size(-1, 26f);
+            var title = Ui.Text(head, "For", allAreas ? "Whole part" : area.name, 13f, Color.white, Theme.Bold);
+            title.rectTransform.Fill(2f, 0f, 150f, 0f);
+            if (areas.Count > 1) {
+                var pills = Ui.Image(head, "Which", new Color(0f, 0f, 0f, 0.3f), 9f).rectTransform;
+                pills.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(146f, 26f));
+                var pillRow = Ui.Row(pills, 2f, new RectOffset(2, 2, 2, 2));
+                pillRow.childForceExpandWidth = pillRow.childForceExpandHeight = true;
+                Pill(pills, "This area", !allAreas, () => { allAreas = false; shownVersion = -1; });
+                Pill(pills, "All " + areas.Count, allAreas, () => { allAreas = true; shownVersion = -1; });
             }
+
+            // the tiles scroll past two and a half rows
+            const float tile = 52f;
+            var perRow = Mathf.Max(1, Mathf.FloorToInt((Width - 20f - 20f + 6f) / (tile + 6f)));
+            var count = owned.Count + 1;
+            var rows = (count + perRow - 1) / perRow;
+            var gridHeight = rows * tile + (rows - 1) * 6f;
+            var view = Ui.Rect("Grid View", tray);
+            view.Size(-1, Mathf.Min(gridHeight, 2.5f * (tile + 6f)));
+            view.gameObject.AddComponent<RectMask2D>();
+            var grid = Ui.Rect("Grid", view);
+            grid.anchorMin = new Vector2(0f, 1f);
+            grid.anchorMax = new Vector2(1f, 1f);
+            grid.pivot = new Vector2(0.5f, 1f);
+            grid.sizeDelta = new Vector2(0f, gridHeight);
+            var scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.content = grid;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 30f;
+            view.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+            var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
+            layout.cellSize = new Vector2(tile, tile);
+            layout.spacing = new Vector2(6f, 6f);
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = perRow;
+
+            var wears = slots.Select(sk => sk.id).ToHashSet();
+            // Original: takes the skin off
+            {
+                var chosen = onId == null && !(allAreas && wears.Count > 0);
+                var back = SkinTile(grid, "Original", chosen, new Color(1f, 1f, 1f, 0.5f), true);
+                var sw = Swatch(back.rectTransform, null, area.color, 32f);
+                sw.raycastTarget = false;
+                var slash = Ui.Image(sw.rectTransform, "Slash", new Color(1f, 1f, 1f, 0.85f));
+                slash.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(3f, 38f));
+                slash.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
+                slash.raycastTarget = false;
+                back.GetComponent<Button>().onClick.AddListener(() => { Online.PartSkins.Remove(part, targets); shownVersion = -1; });
+                Ui.Tip(back, "Original", null, allAreas ? "Take every skin off this part" : "Its own color: takes the skin off");
+            }
+            foreach (var item in owned) {
+                var left = Online.PartSkins.Left(item.id);
+                var usable = left > 0 || wears.Contains(item.id);
+                var rarity = Online.Cosmetics.RarityColor(item.rarity);
+                var back = SkinTile(grid, item.id, item.id == onId, rarity, usable);
+                var sw = Swatch(back.rectTransform, item, item.color, Online.Cosmetics.IsPlainColor(item) ? 34f : 42f);
+                sw.raycastTarget = false;
+                if (!usable) sw.color = new Color(sw.color.r, sw.color.g, sw.color.b, 0.3f);
+                var badge = Ui.Image(back.rectTransform, "Count", new Color(0f, 0f, 0f, 0.7f), 7f);
+                badge.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-2f, 2f), new Vector2(22f, 14f));
+                badge.raycastTarget = false;
+                var n = Ui.Text(badge.rectTransform, "N", "×" + Mathf.Max(0, left), 9.5f, usable ? Color.white : Theme.TextFaint, Theme.Bold, TextAlignmentOptions.Center);
+                n.rectTransform.Fill();
+                var b = back.GetComponent<Button>();
+                b.interactable = usable;
+                var chosen = item;
+                b.onClick.AddListener(() => { Online.PartSkins.Apply(part, targets, chosen); shownVersion = -1; });
+                Ui.Tip(back, item.name, null, item.rarity + (Online.Cosmetics.IsPlainColor(item) ? " color" : " skin") + " · " + Mathf.Max(0, left) + " left of " + Online.Cosmetics.CountOf(item.id));
+            }
+        }
+
+        private static Image SkinTile(RectTransform grid, string name, bool chosen, Color rarity, bool usable) {
+            var back = Ui.Image(grid, name, chosen ? new Color(0.157f, 0.522f, 0.957f, 0.45f) : new Color(1f, 1f, 1f, 0.05f), 10f, true);
+            var edge = back.gameObject.AddComponent<Outline>();
+            edge.effectColor = chosen ? new Color(0.5f, 0.75f, 1f, 1f) : new Color(rarity.r, rarity.g, rarity.b, usable ? 0.55f : 0.15f);
+            edge.effectDistance = new Vector2(1.5f, -1.5f);
+            var b = back.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.ColorTint;
+            var colors = b.colors;
+            colors.highlightedColor = new Color(1.6f, 1.6f, 1.6f, 1f);
+            colors.disabledColor = new Color(1f, 1f, 1f, 0.6f);
+            b.colors = colors;
+            return back;
+        }
+
+        private static void Pill(RectTransform parent, string label, bool on, System.Action click) {
+            var b = Ui.Image(parent, label, on ? Chunky.Blue : new Color(1f, 1f, 1f, 0f), 7f, true);
+            var button = b.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(() => click());
+            var t = Ui.Text(b.rectTransform, "Label", label, 11.5f, on ? Color.white : Theme.TextDim, Theme.Bold, TextAlignmentOptions.Center);
+            t.rectTransform.Fill();
+            t.raycastTarget = false;
+        }
+
+        // ------------------------------------------------------------------ actions
+
+        private void Actions(List<(string label, System.Action action)> options) {
+            if (options.Count == 0) {
+                var none = Ui.Text(body, "None", "Nothing to do with this part here.", 13f, Theme.TextDim, null, TextAlignmentOptions.Center);
+                none.Size(-1, 40f);
+                return;
+            }
+            var grid = Ui.Rect("Actions", body);
+            var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
+            const float h = 50f;
+            layout.cellSize = new Vector2((Width - 20f - 8f) / 2f, h);
+            layout.spacing = new Vector2(8f, 8f);
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = 2;
+            var rows = (options.Count + 1) / 2;
+            grid.Size(-1, rows * h + (rows - 1) * 8f);
+            foreach (var (label, action) in options) {
+                var act = action;
+                var shortLabel = label.TrimEnd('…');
+                var paren = shortLabel.IndexOf(" (");
+                if (paren > 0) shortLabel = shortLabel.Substring(0, paren);
+                if (shortLabel.Length > 0) shortLabel = char.ToUpperInvariant(shortLabel[0]) + shortLabel.Substring(1);
+                var (accent, icon) = Icons.For(label);
+                var b = Chunky.Nav(grid, shortLabel, false, () => { act(); shownVersion = -1; }, accent, icon, h);
+                var face = (RectTransform)b.transform.Find("Face");
+                var text = face.Find("Label").GetComponent<TextMeshProUGUI>();
+                text.fontSize = 13.5f;
+                text.textWrappingMode = TextWrappingModes.Normal;
+                text.overflowMode = TextOverflowModes.Ellipsis;
+                text.lineSpacing = -8f;
+                text.rectTransform.Fill(48f, 0f, 8f, 0f);
+                var tileRect = (RectTransform)face.Find("Tile");
+                tileRect.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(32f, 32f));
+                if (tileRect.Find("Icon") is RectTransform glyph) glyph.Fill(6f, 6f, 6f, 6f);
+                Ui.Tip(b, label);
+                if (face.Find("Shine") is Transform shine) Destroy(shine.gameObject);
+            }
+        }
+
+        // ------------------------------------------------------------------ the part's picture
+
+        private static readonly Dictionary<string, Texture2D> portraits = new();
+
+        // A render of the part as it is now (its skins and colors), in its own frame, as the parts list pictures it.
+        private static Texture2D Portrait(GameObject part) {
+            var renderers = part.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled && r.gameObject.activeInHierarchy
+                && r.gameObject.layer != 11 && r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null).ToList();
+            if (renderers.Count == 0) return null;
+            var key = part.GetInstanceID() + "|" + string.Join(",", renderers.SelectMany(r => r.sharedMaterials).Select(m => m != null ? m.GetInstanceID() : 0))
+                      + "|" + string.Join(",", renderers.Select(r => r.GetComponent<MeshFilter>().sharedMesh.GetInstanceID()));
+            if (portraits.TryGetValue(key, out var cached) && cached != null) return cached;
+            if (portraits.Count > 24) {
+                foreach (var t in portraits.Values) if (t != null) Destroy(t);
+                portraits.Clear();
+            }
+            var stage = new GameObject("Portrait Stage");
+            stage.transform.position = new Vector3(0f, -40000f, 0f);
+            var inverse = Quaternion.Inverse(part.transform.rotation);
+            foreach (var r in renderers) {
+                var copy = new GameObject("Copy") { layer = Custom.Thumbnails.PictureLayer };
+                copy.transform.SetParent(stage.transform, false);
+                copy.transform.localPosition = inverse * (r.transform.position - part.transform.position);
+                copy.transform.localRotation = inverse * r.transform.rotation;
+                copy.transform.localScale = r.transform.lossyScale;
+                copy.AddComponent<MeshFilter>().sharedMesh = r.GetComponent<MeshFilter>().sharedMesh;
+                copy.AddComponent<MeshRenderer>().sharedMaterials = r.sharedMaterials;
+            }
+            Texture2D texture = null;
+            try { texture = Custom.Thumbnails.RenderView(stage, Quaternion.Euler(28f, -35f, 0f), "Part portrait", 256); }
+            finally { DestroyImmediate(stage); }
+            portraits[key] = texture;
+            return texture;
+        }
+
+        private static Texture2D softCircle;
+
+        private static Texture2D SoftCircle() {
+            if (softCircle != null) return softCircle;
+            const int size = 64;
+            softCircle = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Soft circle" };
+            var pixels = new Color32[size * size];
+            for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++) {
+                    var d = new Vector2(x + 0.5f - size / 2f, y + 0.5f - size / 2f).magnitude / (size / 2f);
+                    var a = Mathf.Clamp01(1f - d);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * a * 255));
+                }
+            softCircle.SetPixels32(pixels);
+            softCircle.Apply();
+            return softCircle;
         }
 
         private class Area {
@@ -193,160 +564,188 @@ namespace Protobot.Interface {
 
         private string openArea;
 
-        private void AreaRow(RectTransform parent, Area area, Online.Cosmetics.Item skin, bool open) {
-            var image = Ui.Image(parent, "Area", open ? new Color(0.157f, 0.522f, 0.957f, 0.28f) : Theme.PanelRaised, 8f, true);
-            var row = image.rectTransform;
-            row.Size(-1, 40f);
-            var button = image.gameObject.AddComponent<Button>();
-            button.transition = Selectable.Transition.ColorTint;
-            var colors = button.colors;
-            colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f);
-            button.colors = colors;
-            var name = area.name;
-            button.onClick.AddListener(() => { openArea = openArea == name ? null : name; shownVersion = -1; });
-            var shown = skin != null ? skin.color : area.color;
-            var swatch = Ui.Image(row, "Swatch", new Color(shown.r, shown.g, shown.b, 1f), 6f);
-            swatch.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(26f, 26f));
-            var edge = swatch.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(1f, 1f, 1f, 0.25f);
-            var label = Ui.Text(row, "Name", area.name, 15f, Theme.Text, Theme.Medium);
-            label.rectTransform.anchorMin = Vector2.zero;
-            label.rectTransform.anchorMax = Vector2.one;
-            label.rectTransform.offsetMin = new Vector2(44f, 0f);
-            label.rectTransform.offsetMax = new Vector2(-110f, 0f);
-            if (skin != null && !Online.Cosmetics.IsPlainColor(skin)) {
-                var pic = Ui.Rect("Pattern", swatch.rectTransform).Fill(2, 2, 2, 2).gameObject.AddComponent<RawImage>();
-                pic.texture = Online.OnlineScreen.Icon(skin);
+        private bool charmTray;
+        private Online.Cosmetics.Item lastPlacing;
+
+        // V2 (build 150): the charms hanging from this part as tiles (× takes one off) and a + tile: the charms the
+        // player has, then a click on the robot where it should hang (Online/PartCharms; also from the parts list).
+        private void Charms(GameObject part) {
+            var used = Online.PartCharms.Used();
+            Section(body, "CHARMS", used + " of " + Online.PartCharms.MaxPerBuild + " on this robot");
+            var spots = Online.PartCharms.Of(part);
+            const float tile = 58f;
+            var strip = Ui.Rect("Hung", body);
+            strip.Size(-1, tile);
+            var row = Ui.Row(strip, 6f);
+            row.childControlWidth = row.childControlHeight = false;
+            for (var i = 0; i < spots.Count; i++) {
+                var item = Online.Cosmetics.Find(spots[i].id);
+                if (item == null) continue;
+                var rarity = Online.Cosmetics.RarityColor(item.rarity);
+                var back = Ui.Image(strip, item.id, new Color(rarity.r * 0.25f, rarity.g * 0.25f, rarity.b * 0.25f, 1f), 12f, true);
+                back.rectTransform.sizeDelta = new Vector2(tile, tile);
+                var edge = back.gameObject.AddComponent<Outline>();
+                edge.effectColor = new Color(rarity.r, rarity.g, rarity.b, 0.8f);
+                edge.effectDistance = new Vector2(1.5f, -1.5f);
+                var pic = Ui.Rect("Picture", back.rectTransform).Fill(4, 4, 4, 4).gameObject.AddComponent<RawImage>();
+                pic.texture = Online.OnlineScreen.Icon(item);
                 pic.raycastTarget = false;
+                Ui.Tip(back, item.name, null, item.rarity + " charm · × takes it off");
+                var index = i;
+                var x = Ui.Button(back.rectTransform, "Off", "×", () => { Online.PartCharms.TakeOff(part, index); shownVersion = -1; }, false, 9f, 13f);
+                x.GetComponent<Image>().color = new Color(0.85f, 0.25f, 0.25f, 1f);
+                ((RectTransform)x.transform).Place(new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-6f, -6f), new Vector2(18f, 18f));
+                Ui.Tip(x, "Take the " + item.name + " off");
             }
-            var hex = Ui.Text(row, "Hex", (skin != null ? "<color=#FFD45E>" + skin.name + "</color>" : "Original") + (open ? "   <color=#7FB8FF><b>Done</b></color>" : "   <color=#7FB8FF><b>Change</b></color>"), 13f, Theme.TextDim, Theme.Medium, TextAlignmentOptions.MidlineRight);
-            hex.richText = true;
-            hex.rectTransform.anchorMin = Vector2.zero;
-            hex.rectTransform.anchorMax = Vector2.one;
-            hex.rectTransform.offsetMin = new Vector2(0f, 0f);
-            hex.rectTransform.offsetMax = new Vector2(-12f, 0f);
-        }
-
-        private static bool allAreas;
-
-        // The skins the player has, to put on this area (or all of the part's areas): one copy per part.
-        private void SkinTray(RectTransform parent, GameObject part, Area area, List<Area> areas, string onId) {
-            var tray = Ui.Image(parent, "Skins", Theme.Field, 8f).rectTransform;
-            var column = Ui.Column(tray, 8f, new RectOffset(10, 10, 10, 10));
-            column.childControlWidth = column.childControlHeight = true;
-            column.childForceExpandWidth = true;
-            column.childForceExpandHeight = false;
-            var fit = tray.gameObject.AddComponent<ContentSizeFitter>();
-            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            var targets = allAreas ? areas.SelectMany(a => a.slots).ToList() : area.slots;
-
-            var owned = Online.Cosmetics.All.Where(i => Online.Cosmetics.IsSkin(i) && Online.Cosmetics.CountOf(i.id) > 0)
-                .OrderBy(i => Online.Cosmetics.IsPlainColor(i) ? 0 : 1).ThenBy(i => i.rarity).ThenBy(i => i.name).ToList();
-            if (owned.Count == 0) {
-                var none = Ui.Text(tray, "None", "No skins yet. Open a Color case or a Skin case in the Shop: plain colors come lots at a time.", 13f, Theme.TextDim);
-                none.textWrappingMode = TextWrappingModes.Normal;
-                none.Size(-1, 40f);
-                var shop = Ui.Button(tray, "Shop", "Open the Shop", () => Online.OnlineWindow.OpenPage(Online.OnlineScreen.Page.Locker), true, 8f, 14f);
-                shop.Size(-1, 34f);
+            var placing = Online.PartCharms.Placing;
+            if (placing == null && used < Online.PartCharms.MaxPerBuild) {
+                var add = Ui.Image(strip, "Add", charmTray ? new Color(1f, 0.42f, 0.7f, 0.35f) : new Color(1f, 1f, 1f, 0.05f), 12f, true);
+                add.rectTransform.sizeDelta = new Vector2(tile, tile);
+                var dash = add.gameObject.AddComponent<Outline>();
+                dash.effectColor = new Color(1f, 0.42f, 0.7f, 0.7f);
+                dash.effectDistance = new Vector2(1.5f, -1.5f);
+                var plus = Ui.Text(add.rectTransform, "Plus", charmTray ? "–" : "+", 28f, new Color(1f, 0.6f, 0.82f), Theme.Bold, TextAlignmentOptions.Center);
+                plus.rectTransform.Fill(0, 0, 0, 4);
+                plus.raycastTarget = false;
+                var b = add.gameObject.AddComponent<Button>();
+                b.onClick.AddListener(() => { charmTray = !charmTray; shownVersion = -1; });
+                Ui.Tip(add, charmTray ? "Close" : "Hang a charm", null, "Pick one of your charms, then click the robot where it should hang");
+            }
+            if (spots.Count == 0 && placing == null && !charmTray) {
+                var hint = Ui.Text(strip, "Hint", used < Online.PartCharms.MaxPerBuild ? "Hang a little something from this part." : "This robot already carries 3 charms.", 12f, Theme.TextDim);
+                hint.textWrappingMode = TextWrappingModes.Normal;
+                hint.rectTransform.sizeDelta = new Vector2(Width - 20f - tile - 12f, tile);
+                hint.alignment = TextAlignmentOptions.MidlineLeft;
+            }
+            if (placing != null) {
+                var note = Ui.Image(body, "Placing", new Color(1f, 0.42f, 0.7f, 0.18f), 10f).rectTransform;
+                note.Size(-1, 44f);
+                var t = Ui.Text(note, "Text", "<b>Click the robot</b> where the " + placing.name + " should hang", 13f, Color.white, Theme.Medium);
+                t.richText = true;
+                t.textWrappingMode = TextWrappingModes.Normal;
+                t.rectTransform.Fill(12f, 0f, 96f, 0f);
+                var cancel = Ui.Button(note, "Cancel", "Cancel", () => { Online.PartCharms.StopPlacing(); shownVersion = -1; }, false, 8f, 13f);
+                ((RectTransform)cancel.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(80f, 30f));
                 return;
             }
-
-            // which areas: this one, or all of them (a skin covers every area of one part for one copy)
-            if (areas.Count > 1) {
-                var which = Ui.Rect("Which", tray);
-                which.Size(-1, 30f);
-                var whichRow = Ui.Row(which, 6f);
-                whichRow.childForceExpandWidth = true;
-                whichRow.childForceExpandHeight = true;
-                Ui.Button(which, "This", "This area", () => { allAreas = false; shownVersion = -1; }, !allAreas, 6f, 13f);
-                Ui.Button(which, "All", "All " + areas.Count + " areas", () => { allAreas = true; shownVersion = -1; }, allAreas, 6f, 13f);
+            if (!charmTray) return;
+            var owned = Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).Where(i => Online.Cosmetics.Owned.Contains(i.id)).OrderByDescending(i => i.rarity).ToList();
+            var tray = Ui.Image(body, "Charms", new Color(0f, 0f, 0f, 0.28f), 12f).rectTransform;
+            if (owned.Count == 0) {
+                var column = Ui.Column(tray, 8f, new RectOffset(10, 10, 10, 10));
+                column.childForceExpandHeight = false;
+                tray.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+                var none = Ui.Text(tray, "None", "<b>No charms yet.</b> Open a Charm case in the Locker's Shop (tiered cases and crates can give one too).", 13f, Theme.TextDim);
+                none.richText = true;
+                none.textWrappingMode = TextWrappingModes.Normal;
+                none.Size(-1, 52f);
+                Chunky.Make(tray, "Shop", "Get charms in the Shop", () => Online.OnlineWindow.OpenPage(Online.OnlineScreen.Page.Locker), new Color(1f, 0.42f, 0.7f), 15f, 42f, 10f).Size(-1, 42f);
+                return;
             }
-
-            // the tiles scroll past three rows
-            var view = Ui.Rect("Grid View", tray);
-            view.gameObject.AddComponent<RectMask2D>();
-            var grid = Ui.Rect("Grid", view);
-            grid.anchorMin = new Vector2(0f, 1f);
-            grid.anchorMax = new Vector2(1f, 1f);
-            grid.pivot = new Vector2(0.5f, 1f);
-            var scroll = view.gameObject.AddComponent<ScrollRect>();
-            scroll.content = grid;
-            scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 30f;
-            var catcher = view.gameObject.AddComponent<Image>();
-            catcher.color = new Color(0f, 0f, 0f, 0f);
-            var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
-            const float tile = 58f;
-            layout.cellSize = new Vector2(tile, tile + 14f);
-            layout.spacing = new Vector2(6f, 6f);
-            var perRow = Mathf.Max(1, Mathf.FloorToInt((Width - 32f - 20f + 6f) / (tile + 6f)));
-            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            layout.constraintCount = perRow;
+            const float cell = 58f;
+            var perRow = Mathf.Max(1, Mathf.FloorToInt((Width - 20f - 20f + 6f) / (cell + 6f)));
             var rows = (owned.Count + perRow - 1) / perRow;
-            var gridHeight = rows * (tile + 14f) + (rows - 1) * 6f;
-            grid.sizeDelta = new Vector2(0f, gridHeight);
-            grid.anchoredPosition = Vector2.zero;
-            view.Size(-1, Mathf.Min(gridHeight, 3 * (tile + 14f) + 2 * 6f + 20f));
-            var wears = Online.PartSkins.Of(part).Select(sk => sk.id).ToHashSet();
+            tray.Size(-1, rows * (cell + 16f) + (rows - 1) * 6f + 20f);
+            var grid = tray.gameObject.AddComponent<GridLayoutGroup>();
+            grid.padding = new RectOffset(10, 10, 10, 10);
+            grid.cellSize = new Vector2(cell, cell + 16f);
+            grid.spacing = new Vector2(6f, 6f);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = perRow;
             foreach (var item in owned) {
-                var left = Online.PartSkins.Left(item.id);
-                var usable = left > 0 || wears.Contains(item.id);
+                var refusal = Online.PartCharms.Refusal(item);
                 var rarity = Online.Cosmetics.RarityColor(item.rarity);
-                var cell = Ui.Rect(item.id, grid);
-                var back = Ui.Image(cell, "Tile", item.id == onId ? new Color(0.157f, 0.522f, 0.957f, 0.6f) : new Color(rarity.r * 0.22f, rarity.g * 0.22f, rarity.b * 0.22f, 1f), 8f, true);
-                back.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(tile, tile));
+                var cellRect = Ui.Rect(item.id, tray);
+                var back = Ui.Image(cellRect, "Tile", new Color(rarity.r * 0.22f, rarity.g * 0.22f, rarity.b * 0.22f, 1f), 12f, true);
+                back.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(cell, cell));
                 var edge = back.gameObject.AddComponent<Outline>();
-                edge.effectColor = new Color(rarity.r, rarity.g, rarity.b, usable ? 0.8f : 0.25f);
+                edge.effectColor = new Color(rarity.r, rarity.g, rarity.b, refusal == null ? 0.8f : 0.25f);
                 edge.effectDistance = new Vector2(1.5f, -1.5f);
-                if (Online.Cosmetics.IsPlainColor(item)) {
-                    var chip = Ui.Image(back.rectTransform, "Color", item.color, 18f);
-                    chip.rectTransform.Fill(10, 10, 10, 10);
-                    chip.raycastTarget = false;
-                }
-                else {
-                    var pic = Ui.Rect("Picture", back.rectTransform).Fill(3, 3, 3, 3).gameObject.AddComponent<RawImage>();
-                    pic.texture = Online.OnlineScreen.Icon(item);
-                    pic.raycastTarget = false;
-                }
-                var badge = Ui.Text(back.rectTransform, "Count", "×" + Mathf.Max(0, left), 12f, usable ? Color.white : Theme.TextFaint, Theme.Bold, TextAlignmentOptions.BottomRight);
-                badge.rectTransform.Fill(0, 0, 4, 2);
-                badge.outlineWidth = 0.25f;
-                badge.outlineColor = Color.black;
-                var label = Ui.Text(cell, "Name", item.name, 10f, usable ? Theme.TextDim : Theme.TextFaint, null, TextAlignmentOptions.Top);
-                label.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(tile + 4f, 14f));
+                var pic = Ui.Rect("Picture", back.rectTransform).Fill(4, 4, 4, 4).gameObject.AddComponent<RawImage>();
+                pic.texture = Online.OnlineScreen.Icon(item);
+                pic.raycastTarget = false;
+                if (refusal != null) pic.color = new Color(1f, 1f, 1f, 0.35f);
+                var label = Ui.Text(cellRect, "Name", item.name, 10.5f, refusal == null ? Theme.TextDim : Theme.TextFaint, Theme.Medium, TextAlignmentOptions.Top);
+                label.textWrappingMode = TextWrappingModes.NoWrap;
+                label.overflowMode = TextOverflowModes.Ellipsis;
+                label.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(cell + 4f, 15f));
                 var b = back.gameObject.AddComponent<Button>();
                 b.transition = Selectable.Transition.ColorTint;
-                b.interactable = usable;
+                var colors = b.colors;
+                colors.highlightedColor = new Color(1.6f, 1.6f, 1.6f, 1f);
+                b.colors = colors;
                 var chosen = item;
-                b.onClick.AddListener(() => { Online.PartSkins.Apply(part, targets, chosen); shownVersion = -1; });
-                Ui.Tip(back, item.name, null, item.rarity + (Online.Cosmetics.IsPlainColor(item) ? " color" : " skin") + " · " + Mathf.Max(0, left) + " left of " + Online.Cosmetics.CountOf(item.id));
-            }
-            if (onId != null || (allAreas && wears.Count > 0)) {
-                var off = Ui.Button(tray, "Off", allAreas ? "Take every skin off this part" : "Take the skin off this area", () => { Online.PartSkins.Remove(part, targets); shownVersion = -1; }, false, 6f, 13f);
-                off.Size(-1, 30f);
+                b.onClick.AddListener(() => { charmTray = false; Online.PartCharms.BeginPlacing(chosen); shownVersion = -1; });
+                Ui.Tip(back, item.name, null, refusal ?? item.rarity + " charm · click, then click the robot where it hangs");
             }
         }
 
-        private static void Heading(RectTransform parent, string text) {
-            var t = Ui.Text(parent, text, text, 12f, Theme.TextDim, Theme.Bold);
-            t.characterSpacing = 4f;
-            t.Size(-1, 22f);
-        }
+        // ------------------------------------------------------------------ action icons
 
-        private static void Fact(RectTransform parent, string label, string value) {
-            var box = Ui.Image(parent, label, Theme.Field, 8f).rectTransform;
-            var l = Ui.Text(box, "Label", label, 10f, Theme.TextFaint, Theme.Bold);
-            l.characterSpacing = 3f;
-            l.rectTransform.anchorMin = new Vector2(0f, 0.55f);
-            l.rectTransform.anchorMax = Vector2.one;
-            l.rectTransform.offsetMin = new Vector2(10f, 0f);
-            l.rectTransform.offsetMax = new Vector2(-6f, -4f);
-            var v = Ui.Text(box, "Value", value, 15f, Theme.Text, Theme.Medium);
-            v.rectTransform.anchorMin = Vector2.zero;
-            v.rectTransform.anchorMax = new Vector2(1f, 0.6f);
-            v.rectTransform.offsetMin = new Vector2(10f, 4f);
-            v.rectTransform.offsetMax = new Vector2(-6f, 0f);
+        private static class Icons {
+            private static readonly Dictionary<string, Sprite> made = new();
+
+            private static Sprite Make(string name, System.Func<Vector2, float> inside) =>
+                made.TryGetValue(name, out var s) && s != null ? s : made[name] = LaunchRestyle.Glyph(name + " icon", inside);
+
+            private static float Box(Vector2 p, float cx, float cy, float hx, float hy) => Mathf.Min(hx - Mathf.Abs(p.x - cx), hy - Mathf.Abs(p.y - cy));
+            private static float Circle(Vector2 p, float cx, float cy, float r) => r - (p - new Vector2(cx, cy)).magnitude;
+            private static float Ring(Vector2 p, float cx, float cy, float r, float w) => w - Mathf.Abs((p - new Vector2(cx, cy)).magnitude - r);
+            private static float Tri(Vector2 p, Vector2 a, Vector2 b, Vector2 c) {
+                var sign = Mathf.Sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+                float E(Vector2 u, Vector2 v) {
+                    var d = (v - u).normalized;
+                    return Vector2.Dot(p - u, new Vector2(-d.y, d.x)) * sign;
+                }
+                return Mathf.Min(E(a, b), Mathf.Min(E(b, c), E(c, a)));
+            }
+            private static float Max(params float[] v) => v.Max();
+
+            public static Sprite Play() => Make("Play", p => Tri(p, new(22, 12), new(52, 32), new(22, 52)));
+            public static Sprite Reverse() => Make("Reverse", p => Tri(p, new(42, 12), new(12, 32), new(42, 52)));
+            public static Sprite Stop() => Make("Stop", p => Box(p, 32, 32, 16, 16));
+            public static Sprite Info() => Make("Info", p => Max(Ring(p, 32, 32, 24, 4f), Box(p, 32, 26, 3.5f, 10f), Circle(p, 32, 43, 4.5f)));
+            public static Sprite Lift() => Make("Lift", p => Max(Tri(p, new(32, 56), new(12, 34), new(52, 34)), Box(p, 32, 20, 7f, 15f)));
+            public static Sprite Ground() => Make("Ground", p => Max(Box(p, 32, 48, 4f, 10f), Box(p, 32, 35, 20f, 3.5f), Box(p, 32, 25, 13f, 3.5f), Box(p, 32, 15, 6f, 3.5f)));
+            public static Sprite Joint() => Make("Joint", p => Max(Ring(p, 32, 32, 18f, 4.5f), Circle(p, 32, 32, 6.5f)));
+            public static Sprite Screw() => Make("Screw", p => Mathf.Min(Circle(p, 32, 32, 20f), -Box(p, 32, 32, 13f, 3.5f)));
+            public static Sprite Mirror() => Make("Mirror", p => Max(Box(p, 32, 32, 2f, 25f), Tri(p, new(26, 14), new(26, 50), new(7, 32)), Tri(p, new(38, 14), new(57, 32), new(38, 50))));
+            public static Sprite Chain() => Make("Chain", p => Max(Ring(p, 22, 32, 12f, 4f), Ring(p, 42, 32, 12f, 4f)));
+            public static Sprite Stack() => Make("Stack", p => Max(Box(p, 32, 46, 19f, 5f), Box(p, 32, 32, 19f, 5f), Box(p, 32, 18, 19f, 5f)));
+            public static Sprite Cartridge() => Make("Cartridge", p => Max(Ring(p, 32, 32, 21f, 3.5f), Circle(p, 32, 32, 12f)));
+            public static Sprite Pencil() => Make("Pencil", p => {
+                var c = new Vector2(32f, 32f);
+                var d = p - c;
+                var q = new Vector2(d.x * 0.7071f + d.y * 0.7071f, -d.x * 0.7071f + d.y * 0.7071f) + c;   // turned 45°
+                return Max(Box(q, 32, 36, 7f, 18f), Tri(q, new(25, 18), new(39, 18), new(32, 6)));
+            });
+            public static Sprite Brush() => Make("Drop", p => Max(Circle(p, 32, 24, 16f), Tri(p, new(32, 60), new(17.5f, 31), new(46.5f, 31))));
+            public static Sprite Bolt() => Make("Bolt", p => Max(Tri(p, new(36, 60), new(16, 28), new(34, 28)), Tri(p, new(28, 4), new(48, 36), new(30, 36)), Box(p, 32, 32, 9f, 4f)));
+            public static Sprite Tag() => Make("Tag", p => Max(Box(p, 34, 32, 18f, 14f), Tri(p, new(16, 18), new(16, 46), new(4, 32))) - Mathf.Max(0f, Circle(p, 14, 32, 3.5f)) * 3f);
+
+            /// <summary>An action's color and icon by its words (PartMenu's labels).</summary>
+            public static (Color, Sprite) For(string label) {
+                var l = label.ToLowerInvariant();
+                if (l.Contains("cartridge")) {
+                    var color = l.Contains("red") ? new Color(0.9f, 0.25f, 0.25f) : l.Contains("green") ? new Color(0.25f, 0.75f, 0.35f) : l.Contains("blue") ? new Color(0.25f, 0.5f, 0.95f) : Chunky.Gray;
+                    return (color, Cartridge());
+                }
+                if (l.StartsWith("run forward") || l.StartsWith("extend") || l.StartsWith("open")) return (Chunky.Green, Play());
+                if (l.StartsWith("run in reverse") || l.StartsWith("retract") || l.StartsWith("close")) return (Chunky.Orange, Reverse());
+                if (l == "stop") return (Chunky.Red, Stop());
+                if (l.StartsWith("device info")) return (Chunky.Blue, Info());
+                if (l.StartsWith("mechanism")) return (Chunky.Gold, Lift());
+                if (l.StartsWith("ground")) return (Chunky.Red, Ground());
+                if (l.StartsWith("unground")) return (Chunky.Gray, Ground());
+                if (l.StartsWith("make it a joint")) return (Chunky.Purple, Joint());
+                if (l.StartsWith("fasten tight")) return (Chunky.Teal, Screw());
+                if (l.StartsWith("mirror")) return (Chunky.Teal, Mirror());
+                if (l.StartsWith("save group")) return (Chunky.Purple, Stack());
+                if (l.Contains("chain")) return (Chunky.Gold, Chain());
+                if (l.StartsWith("team number")) return (Chunky.Gold, Tag());
+                if (l.StartsWith("run ")) return (Chunky.Teal, Play());
+                return (Chunky.Blue, Pencil());
+            }
         }
 
         private static float Round(float inches) => Mathf.Round(inches * 16f) / 16f;

@@ -10,6 +10,10 @@ namespace Protobot.Motion {
 
         public static Texture2D For(string action) {
             if (action == null) return null;
+            if (action.StartsWith("charm:")) {   // V2 (build 150): the charm's own picture (made and kept by the Locker)
+                var charm = Protobot.Online.Cosmetics.Find(action.Substring(6));
+                return charm != null ? Protobot.Online.OnlineScreen.Icon(charm) : null;
+            }
             if (made.TryGetValue(action, out var texture) && texture != null) return texture;
             if (action == "ptube") texture = Tube();
             else if (action == "wire:V5") texture = Cable(false);

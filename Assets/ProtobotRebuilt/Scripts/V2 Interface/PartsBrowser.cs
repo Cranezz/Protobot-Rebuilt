@@ -643,7 +643,9 @@ namespace Protobot.Interface {
                 if (part != null) raw.texture = Thumbnails.Get(part);
                 return;
             }
-            if (node.action != null && Motion.StrandIcons.For(node.action) is Texture2D drawn) {   // V2: bands, tubing
+            // V2 (build 150): the Charms family shows its first charm.
+            var drawnAction = node.action ?? (node.IsGroup ? node.Leaves().FirstOrDefault(l => l.action != null && l.action.StartsWith("charm:"))?.action : null);
+            if (drawnAction != null && Motion.StrandIcons.For(drawnAction) is Texture2D drawn) {   // V2: bands, tubing
                 var picture = Ui.Rect("Thumbnail", parent).Fill().gameObject.AddComponent<RawImage>();
                 picture.raycastTarget = false;
                 picture.texture = drawn;
@@ -829,6 +831,10 @@ namespace Protobot.Interface {
             }
             if (node.action != null && node.action.StartsWith("string:")) {   // V2 (build 88): string, routed post to post
                 Motion.StringTool.Begin(node.action.Substring("string:".Length));
+                return;
+            }
+            if (node.action != null && node.action.StartsWith("charm:")) {   // V2 (build 150): a charm, hung where clicked
+                Online.PartCharms.BeginPlacing(Online.Cosmetics.Find(node.action.Substring(6)));
                 return;
             }
             if (node.action == "ziptie" || node.action == "zipflap") {   // V2 (build 114): zip ties; (build 115) intake flaps

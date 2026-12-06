@@ -210,9 +210,46 @@ namespace Protobot.Interface {
             { "Patch Notes Button", Chunky.Gold }, { "Discord Button", new Color(0.36f, 0.4f, 0.95f) }, { "Credits", Chunky.Gray },
         };
 
+        // V2 (build 150): the whole row is a colored button (the owner wanted the color on the button, not just the
+        // icon): a rounded face over a darker lip, white bold words, the icon on a lighter square; lighter under the
+        // mouse, darker while pressed.
         private static void Tile(RectTransform row) {
             if (row.Find("Icon Tile") != null || !(row.Find("Icon") is RectTransform icon) || !TileColors.TryGetValue(row.name, out var color)) return;
-            var tile = Ui.Image(row, "Icon Tile", color, 7f);
+            const float Pad = 2f, LipHeight = 3f;
+            var fill = Ui.Rect("Row Fill", row);
+            fill.Fill(-Pad - 4f, -Pad, -Pad, -Pad);
+            fill.SetAsFirstSibling();
+            fill.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var lip = Ui.Image(fill, "Lip", Chunky.Darker(color), 8f);
+            lip.rectTransform.Fill();
+            lip.raycastTarget = false;
+            var face = Ui.Image(fill, "Face", color, 8f);
+            face.rectTransform.Fill(0f, 0f, 0f, LipHeight);
+            face.raycastTarget = false;
+            var shine = Ui.Image(face.transform, "Shine", new Color(1f, 1f, 1f, 0.08f), 6f);
+            shine.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            shine.rectTransform.anchorMax = Vector2.one;
+            shine.rectTransform.offsetMin = new Vector2(3f, 0f);
+            shine.rectTransform.offsetMax = new Vector2(-3f, -2f);
+            shine.raycastTarget = false;
+            if (row.TryGetComponent(out Button button)) {
+                button.targetGraphic = face;
+                var colors = button.colors;
+                colors.normalColor = Color.white;
+                colors.selectedColor = Color.white;
+                colors.highlightedColor = new Color(1.18f, 1.18f, 1.18f, 1f);
+                colors.pressedColor = new Color(0.82f, 0.82f, 0.82f, 1f);
+                colors.colorMultiplier = 1f;
+                colors.fadeDuration = 0.06f;
+                button.colors = colors;
+                button.transition = Selectable.Transition.ColorTint;
+                if (button.TryGetComponent(out Image own)) own.color = new Color(1f, 1f, 1f, 0f);
+            }
+            foreach (var words in row.GetComponentsInChildren<TMP_Text>(true)) {
+                words.color = Color.white;
+                words.fontStyle |= FontStyles.Bold;
+            }
+            var tile = Ui.Image(row, "Icon Tile", new Color(1f, 1f, 1f, 0.24f), 6f);
             var rect = tile.rectTransform;
             // a square on the icon's middle, as tall as the icon
             var size = icon.rect.size;

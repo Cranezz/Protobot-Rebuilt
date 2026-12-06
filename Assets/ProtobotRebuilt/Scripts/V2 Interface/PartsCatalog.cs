@@ -237,6 +237,11 @@ namespace Protobot.Interface {
                                   tip = "Zip ties with their tails left long, as teams make roller and chain intakes. Click a shaft, standoff or roller: a flap "
                                         + "round it, its tail out toward where you clicked. Click a chain or tank tread: a flap on a link every so far apart "
                                         + "(click it again to take them off). Set the flap's length in the bar." }));
+            // V2 (build 150): charms (Online/PartCharms): won in the Locker's cases, hung anywhere on the robot.
+            Add(Group(s, "Charms", null, Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).Select(c => new CatalogNode {
+                section = s, name = c.name, action = "charm:" + c.id,
+                tip = c.rarity + " charm. Purely for looks: it swings from the robot as it moves. Point at the robot and click where it hangs. "
+                      + "Charms come from the Locker's cases (Multiplayer > Locker); a robot carries up to 3." }).ToArray()));
         }
 
         private static void Structure() {

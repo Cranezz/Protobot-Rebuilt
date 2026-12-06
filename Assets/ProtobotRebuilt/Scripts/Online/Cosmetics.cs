@@ -18,7 +18,7 @@ namespace Protobot.Online {
     /// match Locker.js (cs/_lockercheck.cs).
     /// </summary>
     public static class Cosmetics {
-        public enum Kind { Hat, Aura, Trail, Glow, Neon, Finish, Plate }   // V2 (build 146): neon edges, plastic finishes, name plates
+        public enum Kind { Hat, Aura, Trail, Glow, Neon, Finish, Plate, Charm }   // build 150: charms (PartCharms)   // V2 (build 146): neon edges, plastic finishes, name plates
         public enum Rarity { Common, Rare, Epic, Legendary, Mythic }
 
         public class Item {
@@ -69,6 +69,7 @@ namespace Protobot.Online {
             new Case { id = "finish", name = "Skin case", price = 150, about = "Patterned skins for any part.", kinds = new[] { Kind.Finish }, art = new Color(0.62f, 0.42f, 1f), tier = "" },
             new Case { id = "color", name = "Color case", price = 60, about = "Plain colors, lots of each.", kinds = new[] { Kind.Finish }, art = new Color(1f, 0.45f, 0.25f), tier = "",
                        odds = new[] { 80, 20, 0, 0, 0 } },
+            new Case { id = "charm", name = "Charm case", price = 150, about = "Charms that swing from your robot.", kinds = new[] { Kind.Charm }, art = new Color(1f, 0.42f, 0.7f), tier = "" },
             new Case { id = "plate", name = "Name plate case", price = 150, about = "Styles for your name plate.", kinds = new[] { Kind.Plate }, art = new Color(0.3f, 0.6f, 1f), tier = "" },
             // build 148: crates open in stages and give several items
             new Case { id = "pit", name = "Pit crate", price = 350, about = "4 items: 2 colors, a skin, anything.", art = new Color(0.25f, 0.8f, 0.45f), tier = "PIT",
@@ -179,6 +180,15 @@ namespace Protobot.Online {
             P("plate.holo", "Holo plate", Rarity.Legendary, 6, new Color(0.8f, 0.82f, 0.9f), Color.white, new Color(0.1f, 0.1f, 0.2f), Color.white, true),
             P("plate.rainbow", "Rainbow plate", Rarity.Legendary, 0, new Color(0.05f, 0.05f, 0.08f), Color.black, Color.white, Color.white, true, true),
             P("plate.galaxy", "Galaxy plate", Rarity.Mythic, 7, new Color(0.03f, 0.02f, 0.1f), new Color(0.55f, 0.2f, 0.9f), Color.white, new Color(0.75f, 0.5f, 1f), true, true),
+            // build 150: charms, hung on the robot (PartCharms)
+            I("charm.dice", "Dice", Kind.Charm, Rarity.Common, new Color(0.92f, 0.92f, 0.9f)),
+            I("charm.gear", "Gold gear", Kind.Charm, Rarity.Common, new Color(1f, 0.78f, 0.15f)),
+            I("charm.cone", "Traffic cone", Kind.Charm, Rarity.Common, new Color(1f, 0.45f, 0.1f)),
+            I("charm.wheel", "Tiny wheel", Kind.Charm, Rarity.Rare, new Color(0.2f, 0.62f, 0.36f)),
+            new Item { id = "charm.pin", name = "Mini pin", kind = Kind.Charm, rarity = Rarity.Rare, color = new Color(0.8f, 0.14f, 0.14f), color2 = new Color(1f, 0.84f, 0.1f) },
+            I("charm.duck", "Rubber duck", Kind.Charm, Rarity.Epic, new Color(1f, 0.84f, 0.15f)),
+            I("charm.trophy", "Trophy", Kind.Charm, Rarity.Legendary, new Color(1f, 0.74f, 0.2f)),
+            I("charm.crystal", "Crystal", Kind.Charm, Rarity.Mythic, new Color(0.55f, 0.35f, 1f)),
         };
 
         public static Item Find(string id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(i => i.id == id);
@@ -203,9 +213,9 @@ namespace Protobot.Online {
         }
 
         public static string KindName(Kind k) => k switch {
-            Kind.Hat => "Hat", Kind.Aura => "Aura", Kind.Trail => "Trail", Kind.Glow => "Underglow", Kind.Neon => "Neon", Kind.Finish => "Skin", _ => "Name plate" };
+            Kind.Hat => "Hat", Kind.Aura => "Aura", Kind.Trail => "Trail", Kind.Glow => "Underglow", Kind.Neon => "Neon", Kind.Finish => "Skin", Kind.Charm => "Charm", _ => "Name plate" };
         public static string KindNames(Kind k) => k switch {
-            Kind.Hat => "Hats", Kind.Aura => "Auras", Kind.Trail => "Trails", Kind.Glow => "Glows", Kind.Neon => "Neon", Kind.Finish => "Skins", _ => "Plates" };
+            Kind.Hat => "Hats", Kind.Aura => "Auras", Kind.Trail => "Trails", Kind.Glow => "Glows", Kind.Neon => "Neon", Kind.Finish => "Skins", Kind.Charm => "Charms", _ => "Plates" };
 
         public static Color RarityColor(Rarity r) => r switch {
             Rarity.Common => new Color(0.62f, 0.66f, 0.72f),
@@ -243,7 +253,7 @@ namespace Protobot.Online {
 
         /// <summary>Puts an item on (taking off the one of its kind), or takes it off when it's on.</summary>
         public static void Toggle(Item item) {
-            if (item == null || !Owned.Contains(item.id) || IsSkin(item)) return;
+            if (item == null || !Owned.Contains(item.id) || IsSkin(item) || item.kind == Kind.Charm) return;
             var list = Parse(Loadout).ToList();
             var on = list.Any(i => i.id == item.id);
             list.RemoveAll(i => i.kind == item.kind);
@@ -482,7 +492,7 @@ namespace Protobot.Online {
             return root;
         }
 
-        private static Mesh Cached(string key, Func<Mesh> make) {
+        internal static Mesh Cached(string key, Func<Mesh> make) {
             if (meshes.TryGetValue(key, out var m) && m != null) return m;
             m = make();
             m.name = "Cosmetic " + key;
@@ -591,7 +601,7 @@ namespace Protobot.Online {
         }
 
         /// <summary>A gear standing up (its axle along z), teeth tips at `outer`, roots at `inner`.</summary>
-        private static Mesh GearMesh(float outer, float inner, int teeth, float thick, float hole) {
+        internal static Mesh GearMesh(float outer, float inner, int teeth, float thick, float hole) {
             var outline = new List<Vector2>();
             for (var i = 0; i < teeth; i++) {
                 var a = i * Mathf.PI * 2f / teeth;
