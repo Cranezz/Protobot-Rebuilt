@@ -1,0 +1,1 @@
+var c = Camera.main; return "rect " + c.rect + " physical " + c.usePhysicalProperties + " shift " + c.lensShift + " fov " + c.fieldOfView + " ortho " + c.orthographic + " name " + c.name + " cams " + Camera.allCamerasCount;
