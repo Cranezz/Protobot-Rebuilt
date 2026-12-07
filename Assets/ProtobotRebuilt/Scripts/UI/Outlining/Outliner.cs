@@ -7,7 +7,7 @@ namespace Protobot.Outlining {
     // that carry their own FaceOutline (the hole faces; Easy Performant Outline's Outlinable before) are switched on
     // and off through it, as before.
     public static class Outliner {
-        public static void EnableOutline(this GameObject obj, int colorIndex, int layer = 0, float fillAlpha = 0.1f) {
+        public static void EnableOutline(this GameObject obj, int colorIndex, int layer = 0, float fillAlpha = 0.1f, bool thin = false) {
             var color = OutlineSettings.GetColor(colorIndex);
             if (obj.TryGetComponent(out FaceOutline outlinable)) {
                 outlinable.color = color;
@@ -16,7 +16,7 @@ namespace Protobot.Outlining {
                 return;
             }
             foreach (var renderer in obj.GetComponentsInChildren<Renderer>(true))
-                OutlineFeature.SetOutline(renderer, true, color);
+                OutlineFeature.SetOutline(renderer, true, color, thin);   // V2 (build 165): thin
         }
 
         public static void DisableOutline(this GameObject obj) {

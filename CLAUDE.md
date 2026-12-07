@@ -2766,3 +2766,13 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   measures from the box's middle when no hole is in the middle (VEX's 3" flex wheel has six holes round it: its rim read
   2.43"). 3" wheel: ring off at 2.46" across, 75 -> 37 g. Tests `cs/_flexring.cs` (make ID / ring / chamfer SIZE one|both /
   reload / undo / info), `_sawflex.cs` (begin / click LABEL / keys).
+
+- Build 165 (NOT released): selection: what the selected part is grouped with gets a half-width outline
+  (`OutlineFeature.SetOutline(..., thin)`: mask alpha 0.5, premultiplied; `Outline.shader` lets thin silhouettes reach
+  only its near ring; `Outliner.EnableOutline(..., thin)`), and the selected part itself a soft blue hue
+  (`V2 Interface/SelectionTint`: its meshes drawn again each frame with the Neon overlay shader, intensity 0.45, wash 0.3;
+  set by `GroupOutlineSelectionResponse`). A flex wheel with its outer ring off collides as its hub and spokes in
+  Simulate (`Sandbox.Spokes`: corners welded at 1/250", triangles wholly outside a radius joined into pieces; the radius
+  swept out from 40% of the rim, the smallest giving the most pieces; the hub a 48-sided cylinder to it, each spoke a
+  120-direction hull; cached per mesh; FlexGrip on each): VEX's 3" flex wheel = hub + 12 spokes from 1.8" across
+  (`SpokesOff`, `SpokeInfo()`; tests `cs/_spokesim.cs` cut|info, `_spokedbg.cs`, `flaprun.sh`).

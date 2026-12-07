@@ -1181,6 +1181,12 @@ namespace Protobot.Motion {
 
         private enum WheelKind { None, Traction, Omni, Flex, Mecanum }
 
+        /// <summary>V2 (build 165): tests: a flex wheel with its ring off rolls as a cylinder again.</summary>
+        public static bool SpokesOff;
+
+        /// <summary>V2 (build 165): tests: how many shapes each cut flex wheel got (hub + spokes).</summary>
+        public static string SpokeInfo() => string.Join(", ", SpokeShapes.Where(p => p.Value != null).Select(p => p.Key.Item1.name + ": " + p.Value.Count));
+
         private static readonly Dictionary<(Mesh, Vector3), Mesh> Hulls = new();
         private static Vector3[] directions;
 
@@ -1243,6 +1249,126 @@ namespace Protobot.Motion {
             hull.SetTriangles(triangles, 0);
             hull.RecalculateBounds();
             Hulls[key] = hull;
+            return hull;
+        }
+
+        // V2 (build 165, the owner: a flex wheel with its outer ring off should act as its spokes): its shape is the hub
+        // (a 48-sided cylinder out to where the spokes start) and one convex hull per spoke (the triangles outside the
+        // hub, joined where they share corners), so the spokes flick game pieces as they do on a real one. Cached per
+        // mesh. Null when the spokes can't be told apart (the wheel then rolls as a cylinder).
+        private static readonly Dictionary<(Mesh, Vector3), List<Mesh>> SpokeShapes = new();
+
+        private static List<Mesh> Spokes(Mesh mesh, Vector3 axis) {
+            var key = (mesh, axis);
+            if (SpokeShapes.TryGetValue(key, out var made)) return made;
+            SpokeShapes[key] = null;
+            axis = axis.normalized;
+            var vertices = mesh.vertices;
+            var triangles = mesh.triangles;
+            var center = mesh.bounds.center;
+            float Radius(Vector3 v) => Vector3.ProjectOnPlane(v - center, axis).magnitude;
+            float rim = 0f, low = float.MaxValue, high = float.MinValue;
+            foreach (var v in vertices) {
+                rim = Mathf.Max(rim, Radius(v));
+                var along = Vector3.Dot(v - center, axis);
+                low = Mathf.Min(low, along);
+                high = Mathf.Max(high, along);
+            }
+            // Corners at the same place are one (the model's faces are split for their normals, the saw's caps too).
+            var weld = new Dictionary<Vector3Int, int>();
+            var id = new int[vertices.Length];
+            var radius = new float[vertices.Length];
+            for (var i = 0; i < vertices.Length; i++) {
+                var k = Vector3Int.RoundToInt(vertices[i] * 250f);
+                if (!weld.TryGetValue(k, out var w)) weld[k] = w = weld.Count;
+                id[i] = w;
+                radius[i] = Radius(vertices[i]);
+            }
+            // The spokes come apart at some radius (a hub, often a web round it, joins them inside it): out from 40% of
+            // the rim, the smallest radius giving the most separate pieces.
+            List<List<Vector3>> PiecesFrom(float from) {
+                var parent = Enumerable.Range(0, weld.Count).ToArray();
+                int Find(int x) {
+                    while (parent[x] != x) x = parent[x] = parent[parent[x]];
+                    return x;
+                }
+                var used = new List<int>();
+                for (var t = 0; t < triangles.Length; t += 3) {
+                    if (radius[triangles[t]] < from || radius[triangles[t + 1]] < from || radius[triangles[t + 2]] < from) continue;
+                    used.Add(t);
+                    parent[Find(id[triangles[t + 1]])] = Find(id[triangles[t]]);
+                    parent[Find(id[triangles[t + 2]])] = Find(id[triangles[t]]);
+                }
+                var groups = new Dictionary<int, List<Vector3>>();
+                foreach (var t in used)
+                    for (var c = 0; c < 3; c++) {
+                        var root = Find(id[triangles[t + c]]);
+                        if (!groups.TryGetValue(root, out var list)) groups[root] = list = new List<Vector3>();
+                        list.Add(vertices[triangles[t + c]]);
+                    }
+                var least = used.Count * 3 / 100;
+                return groups.Values.Where(g => g.Count >= Mathf.Max(8, least)).ToList();
+            }
+            List<List<Vector3>> spokes = null;
+            var hub = 0f;
+            for (var from = rim * 0.4f; from < rim - 0.15f; from += 0.05f) {
+                var found = PiecesFrom(from);
+                if (found.Count >= 3 && (spokes == null || found.Count > spokes.Count)) {
+                    spokes = found;
+                    hub = from;
+                }
+            }
+            if (spokes == null || spokes.Count > 32) return null;
+            var shapes = new List<Mesh>();
+            // The hub: a cylinder out to the spokes' roots.
+            var side = Perpendicular(axis);
+            var up = Vector3.Cross(axis, side);
+            var hubPoints = new List<Vector3>();
+            for (var i = 0; i < 48; i++) {
+                var a = i * Mathf.PI * 2f / 48f;
+                var at = center + (side * Mathf.Cos(a) + up * Mathf.Sin(a)) * hub;
+                hubPoints.Add(at + axis * low);
+                hubPoints.Add(at + axis * high);
+            }
+            shapes.Add(PointsHull(hubPoints, mesh.name + " (hub)"));
+            foreach (var spoke in spokes) shapes.Add(PointsHull(SupportPoints(spoke), mesh.name + " (spoke)"));
+            SpokeShapes[key] = shapes;
+            return shapes;
+        }
+
+        // The points of a set farthest along 120 directions (a convex hull PhysX keeps under 256 faces).
+        private static List<Vector3> SupportPoints(List<Vector3> points) {
+            if (directions == null) {
+                const int Count = 120;
+                directions = new Vector3[Count];
+                var golden = Mathf.PI * (3f - Mathf.Sqrt(5f));
+                for (var i = 0; i < Count; i++) {
+                    var y = 1f - 2f * (i + 0.5f) / Count;
+                    var r = Mathf.Sqrt(1f - y * y);
+                    directions[i] = new Vector3(Mathf.Cos(golden * i) * r, y, Mathf.Sin(golden * i) * r);
+                }
+            }
+            var best = new int[directions.Length];
+            var most = new float[directions.Length];
+            for (var d = 0; d < directions.Length; d++) most[d] = float.MinValue;
+            for (var v = 0; v < points.Count; v++)
+                for (var d = 0; d < directions.Length; d++) {
+                    var dot = Vector3.Dot(points[v], directions[d]);
+                    if (dot > most[d]) {
+                        most[d] = dot;
+                        best[d] = v;
+                    }
+                }
+            return best.Distinct().Select(i => points[i]).ToList();
+        }
+
+        private static Mesh PointsHull(List<Vector3> points, string name) {
+            var triangles = new List<int>();
+            for (var i = 0; i + 2 < points.Count; i++) triangles.AddRange(new[] { 0, i + 1, i + 2 });
+            var hull = new Mesh { name = name };
+            hull.SetVertices(points);
+            hull.SetTriangles(triangles, 0);
+            hull.RecalculateBounds();
             return hull;
         }
 
@@ -1710,6 +1836,19 @@ namespace Protobot.Motion {
                         box.size = b.size;
                         box.contactOffset = 0.02f;
                         box.sharedMaterial = Material(0.35f);
+                    }
+                    body.colliders++;
+                    continue;
+                }
+                // V2 (build 165): a flex wheel with its outer ring off: its hub and spokes.
+                if (kind == WheelKind.Flex && !SpokesOff && Tools.FlexWheelCut.RingOff(node) && Spokes(filter.sharedMesh, WheelAxis(node)) is { } spokeShapes) {
+                    foreach (var piece in spokeShapes) {
+                        var spoke = shape.AddComponent<MeshCollider>();
+                        spoke.sharedMesh = piece;
+                        spoke.convex = true;
+                        spoke.contactOffset = 0.02f;
+                        spoke.sharedMaterial = Material(1.2f);
+                        FlexGrip.Register(spoke);
                     }
                     body.colliders++;
                     continue;

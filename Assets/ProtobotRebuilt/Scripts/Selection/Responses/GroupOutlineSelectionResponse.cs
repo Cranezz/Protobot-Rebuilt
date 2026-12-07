@@ -29,11 +29,13 @@ namespace Protobot.SelectionSystem {
                 // V2 (build 147): the part clicked gets the strong blue (color 0); what it's grouped with the lighter one.
                 if (connectedObj == obj) continue;
 
-                connectedObj.EnableOutline(1);
+                // V2 (build 165, the owner: the group's line much thinner, so the part that's selected stands out)
+                connectedObj.EnableOutline(1, thin: true);
                 outlinedObjs.Add(connectedObj);
             }
             obj.EnableOutline(0);
             outlinedObjs.Add(obj);
+            Interface.SelectionTint.Show(obj);   // V2 (build 165): and a blue hue on the part itself
         }
 
         public void ClearDisplay() {
@@ -43,6 +45,7 @@ namespace Protobot.SelectionSystem {
                 outlinedObjs[i].DisableOutline();
             }
             outlinedObjs.Clear();
+            Interface.SelectionTint.Show(null);   // V2 (build 165)
         }
 
         public override void OnSet(ISelection selection) {

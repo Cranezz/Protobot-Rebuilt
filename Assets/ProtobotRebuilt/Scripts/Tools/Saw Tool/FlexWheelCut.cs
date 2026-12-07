@@ -28,13 +28,16 @@ namespace Protobot.Tools {
 
         /// <summary>Where the outer ring starts (its inner radius, part space), 0 if no ring was found. Samples points
         /// over the mesh's faces (by area): the ring covers every angle round the axle, the spokes only some.</summary>
-        public static float RingInner(GameObject part, GearChamfer.Face face) {
-            var mesh = part.GetComponent<MeshFilter>().sharedMesh;
+        public static float RingInner(GameObject part, GearChamfer.Face face) =>
+            RingInner(part.GetComponent<MeshFilter>().sharedMesh, face.center, face.inward, face.radius);
+
+        /// <summary>The same for a mesh round an axle line (Sandbox: on a wheel whose ring is off it's the hub's edge).</summary>
+        public static float RingInner(Mesh mesh, Vector3 center, Vector3 axle, float rim) {
+            var face = new GearChamfer.Face { center = center, inward = axle, radius = rim };
             var vertices = mesh.vertices;
             var triangles = mesh.triangles;
             var axis = face.inward.normalized;
             Perpendicular(axis, out var a, out var b);
-            var rim = face.radius;
             const float bin = 0.02f;
             const int angles = 90;
             var rings = Mathf.CeilToInt(rim / bin) + 1;

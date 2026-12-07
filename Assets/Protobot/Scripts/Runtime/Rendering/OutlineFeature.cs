@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -24,8 +24,9 @@ namespace Protobot.Rendering
         /// <summary>V2: no outlines while set (a saved picture of the robot).</summary>
         public static bool Suppressed;
 
-        /// <summary>Outlines a renderer in <paramref name="color"/>, or stops outlining it.</summary>
-        public static void SetOutline(Renderer renderer, bool on, Color color = default)
+        /// <summary>Outlines a renderer in <paramref name="color"/>, or stops outlining it. V2 (build 165): `thin` draws
+        /// it at half the width (what a selected part is grouped with).</summary>
+        public static void SetOutline(Renderer renderer, bool on, Color color = default, bool thin = false)
         {
             if (!on && (renderer.renderingLayerMask & Layer) == 0)
                 return;  // not outlined: leave it without a property block (keeps it SRP-batched)
@@ -34,7 +35,7 @@ namespace Protobot.Rendering
             else Outlined.Remove(renderer);
             var block = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(block);
-            color.a = 1f;  // the mask leaves out alpha 0 (no colour given)
+            color.a = thin ? 0.5f : 1f;  // the mask leaves out alpha 0 (no colour given); 0.5 = a thin outline
             block.SetColor(ObjectColorId, on ? color : Color.clear);
             renderer.SetPropertyBlock(block);
         }

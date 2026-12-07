@@ -47,8 +47,9 @@ Shader "Hidden/Protobot/OutlineMask"
             half4 Frag(Varyings input) : SV_Target
             {
                 // No colour given (alpha 0): a copy that kept the outline bit without its colour. Draw nothing.
-                clip(_OutlineObjectColor.a - 0.5);
-                return half4(_OutlineObjectColor.rgb, 1);
+                // V2 (build 165): alpha 1 = a full outline, 0.5 = a thin one (premultiplied, so the composite can tell).
+                clip(_OutlineObjectColor.a - 0.25);
+                return half4(_OutlineObjectColor.rgb * _OutlineObjectColor.a, _OutlineObjectColor.a);
             }
             ENDHLSL
         }
