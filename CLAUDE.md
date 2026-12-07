@@ -2757,3 +2757,12 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   together's null reference (a NetworkManager without transport/config is thrown away and made again).
   Tests `cs/_lenhandle.cs` (sel / grab SIDE / move HOLES / let / state / undo), `_fieldsolid.cs`, `_pastebent.cs`,
   `_turngap.cs`, `_pivot.cs`, `_cubepick.cs`, `_length.cs`.
+
+- Build 164 (NOT released): "umbrella" flex wheels (teams cut the tread ring off a flex wheel so its spokes stick out,
+  then chamfer it): the saw's Flex wheel button on any flex wheel (FWHL-, VXWHEELS ... Flex) opens Remove outer ring /
+  Chamfer (`Tools/Saw Tool/FlexWheelCut.cs`: `RingInner` samples points over the faces by area, the ring = the bands from
+  the rim inward covering 85%+ of angles; cut 0.03" inside it by 64 planes (`CutRing`), state "ring:centre,axle,radius;",
+  name "(no outer ring)", replayed in `PartDrilling.ApplySaved`; Chamfer = `GearChamfer` on the rim). `GearChamfer.Faces`
+  measures from the box's middle when no hole is in the middle (VEX's 3" flex wheel has six holes round it: its rim read
+  2.43"). 3" wheel: ring off at 2.46" across, 75 -> 37 g. Tests `cs/_flexring.cs` (make ID / ring / chamfer SIZE one|both /
+  reload / undo / info), `_sawflex.cs` (begin / click LABEL / keys).

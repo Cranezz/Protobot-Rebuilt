@@ -40,6 +40,9 @@ namespace Protobot.Tools {
             var abs = new Vector3(Mathf.Abs(axis.x), Mathf.Abs(axis.y), Mathf.Abs(axis.z));
             axis = abs.x >= abs.y && abs.x >= abs.z ? Vector3.right : abs.y >= abs.z ? Vector3.up : Vector3.forward;
             var middle = hole != null ? hole.transform.localPosition : bounds.center;
+            // V2 (build 164): a part with no hole in its middle (a 3" flex wheel: its six holes are round it) is measured
+            // from its box's middle, on the axle line its holes give.
+            if (hole != null && Vector3.ProjectOnPlane(middle - bounds.center, axis).magnitude > 0.1f) middle = bounds.center;
             float low = float.MaxValue, high = float.MinValue, radius = 0f;
             foreach (var v in vertices) {
                 var along = Vector3.Dot(v - middle, axis);
@@ -116,7 +119,7 @@ namespace Protobot.Tools {
         public static (string message, bool ok) Apply(GameObject part, Side side, float size, Vector3 cameraPosition) {
             var faces = Picked(part, side, cameraPosition);
             if (faces[0].radius > 0f && size >= faces[0].radius * 0.5f)
-                return ("A " + Inch.Format(size) + " chamfer is too big for this gear", false);
+                return ("A " + Inch.Format(size) + " chamfer is too big for this " + (IsGear(part) ? "gear" : "part"), false);
             var before = new ChamferElement(part);
             var saved = part.GetComponent<SavedObject>();
             var done = 0;
@@ -130,7 +133,7 @@ namespace Protobot.Tools {
             StateSystem.AddElement(before);
             StateSystem.AddState(new State(new System.Collections.Generic.List<IElement> { new ChamferElement(part) }));
             Object.FindAnyObjectByType<PartListOutput>()?.CalculatePartsList();
-            return ("Chamfered the teeth " + Inch.Format(size) + " at 45° on " + (done == 2 ? "both faces" : side == Side.Far ? "the far face" : "the near face"), true);
+            return ("Chamfered the " + (IsGear(part) ? "teeth " : "rim ") + Inch.Format(size) + " at 45° on " + (done == 2 ? "both faces" : side == Side.Far ? "the far face" : "the near face"), true);
         }
     }
 

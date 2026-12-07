@@ -48,6 +48,11 @@ namespace Protobot.Tools {
         private Vector3 chamferView;   // V2: where the chosen face is looked at from, in the part's space
         // V2: taking teeth off (GearTeeth): the gear measured when the mode opened, and the teeth clicked.
         private static bool teethMode;
+        // V2 (build 164): a flex wheel's options (FlexWheelCut): chamfer its rim or take its outer ring off.
+        private bool wheelPicked;
+        private static bool ringMode = true;
+        private float ringRadius;
+        private GearChamfer.Face ringFace;
         private GearTeeth.Gear gearTeeth;
         private bool gearMeasured;
         private readonly HashSet<int> pickedTeeth = new();
@@ -863,8 +868,23 @@ namespace Protobot.Tools {
                 var count = on ? Crossed(out _).Count : 1;
                 feedback.Show(on ? "The plane reaches every part it crosses: " + count + (count == 1 ? " part" : " parts") + " (outlined) will be cut" : "Only the picked part is cut", FeedbackDisplay.DisplayType.success);
             });
+            if (FlexWheelCut.IsFlexWheel(part)) {
+                var wheel = Ui.Button(bar, "Flex", "Flex wheel", () => {
+                    chamferView = part.transform.InverseTransformPoint(Overlay.ViewCamera != null ? Overlay.ViewCamera.transform.position : Vector3.zero);
+                    wheelPicked = true;
+                    teethMode = false;
+                    ringRadius = FlexWheelCut.RingOff(part) ? 0f : FlexWheelCut.CutRadius(part, out ringFace);
+                    if (ringRadius <= 0f) ringMode = false;
+                    SetMode(Mode.Chamfer);
+                    Dimension.Close();
+                    CloseEditField();
+                }, false, 5f, Theme.FontSmall);
+                wheel.Size(-1f, 30f);
+                Ui.Tip(wheel, "Flex wheel", null, "Take the outer ring (the tread) off so the spokes stick out, or chamfer the rim at 45°: an \"umbrella\" flex wheel for claws and intakes.");
+            }
             if (GearChamfer.IsGear(part)) {
                 var chamfer = Ui.Button(bar, "Chamfer", "Gear teeth", () => {
+                    wheelPicked = false;
                     // The face toward the camera now stays the chosen one however the view turns.
                     chamferView = part.transform.InverseTransformPoint(Overlay.ViewCamera != null ? Overlay.ViewCamera.transform.position : Vector3.zero);
                     pickedTeeth.Clear();
@@ -1044,6 +1064,28 @@ namespace Protobot.Tools {
             var name = NameOf(part);
             ToolOptions.Note(bar, name.Length > 30 ? name.Substring(0, 29) + "…" : name);
             Ui.Divider(bar, true).Size(1f, 22f);
+            if (wheelPicked) {
+                // V2 (build 164): a flex wheel: take the outer ring off, or chamfer the rim.
+                if (ringRadius > 0f)
+                    ToolOptions.Segmented(bar, new[] { "Remove outer ring", "Chamfer" }, ringMode ? 0 : 1, i => {
+                        ringMode = i == 0;
+                        ToolOptions.Rebuild();
+                    });
+                else ringMode = false;
+                if (ringMode) {
+                    ToolOptions.Note(bar, "Cut at " + Inch.Format(ringRadius * 2f) + " across: the spokes stay");
+                    Ui.Divider(bar, true).Size(1f, 22f);
+                    Ui.Hint(bar, "Enter", "cut", "Esc", "back");
+                    var back = Ui.Button(bar, "Back", "Back to cut", () => SetMode(Mode.Move), false, 5f, Theme.FontSmall);
+                    back.Size(-1f, 30f);
+                    var cut = Ui.Button(bar, "Apply", "Remove ring", ApplyChamfer, true, 5f);
+                    cut.Size(-1f, 30f);
+                    Ui.Tip(cut, "Remove outer ring", "Enter", "Cut the tread ring off along the red circle (one undo step; saved with the build).");
+                    return;
+                }
+                BuildChamferSize(bar);
+                return;
+            }
             // V2: chamfer the teeth, or take some off.
             ToolOptions.Segmented(bar, new[] { "Chamfer", "Take off teeth" }, teethMode ? 1 : 0, i => {
                 teethMode = i == 1;
@@ -1054,6 +1096,10 @@ namespace Protobot.Tools {
                 BuildTeethOptions(bar);
                 return;
             }
+            BuildChamferSize(bar);
+        }
+
+        private void BuildChamferSize(RectTransform bar) {
             ToolOptions.Note(bar, "Chamfer");
             var labels = GearChamfer.Sizes.Select(s => Inch.Format(s)).ToArray();
             var size = Popup.Choice(bar, labels, chamferSize, i => {
@@ -1078,7 +1124,7 @@ namespace Protobot.Tools {
                     feedback.Show("The other face", FeedbackDisplay.DisplayType.success);
                 }, false, 5f, Theme.FontSmall);
                 flip.Size(-1f, 30f);
-                Ui.Tip(flip, "Switch side", null, "Chamfer the gear's other face instead.");
+                Ui.Tip(flip, "Switch side", null, "Chamfer the other face instead.");
             }
             Ui.Divider(bar, true).Size(1f, 22f);
             Ui.Hint(bar, "Enter", "chamfer", "Esc", "back");
@@ -1086,7 +1132,7 @@ namespace Protobot.Tools {
             back.Size(-1f, 30f);
             var apply = Ui.Button(bar, "Apply", "Chamfer", ApplyChamfer, true, 5f);
             apply.Size(-1f, 30f);
-            Ui.Tip(apply, "Chamfer", "Enter", "Cut the bevel into the gear (one undo step; saved with the build).");
+            Ui.Tip(apply, "Chamfer", "Enter", "Cut the bevel into the rim (one undo step; saved with the build).");
         }
 
         private void BuildTeethOptions(RectTransform bar) {
@@ -1182,11 +1228,18 @@ namespace Protobot.Tools {
 
         private void DrawChamfer() {
             if (part == null) return;
-            if (teethMode) {
+            if (teethMode && !wheelPicked) {
                 DrawTeeth();
                 return;
             }
             var t = part.transform;
+            if (wheelPicked && ringMode && ringRadius > 0f) {
+                // V2 (build 164): where the ring comes off, on both faces of the wheel.
+                var red = new Color(1f, 0.35f, 0.3f, 0.95f);
+                foreach (var face in GearChamfer.Faces(part))
+                    Overlay.WorldCircle(t.TransformPoint(face.center), t.TransformDirection(face.inward), ringRadius * t.lossyScale.x, red, 2f);
+                return;
+            }
             var size = GearChamfer.Sizes[chamferSize];
             var color = new Color(1f, 0.35f, 0.3f, 0.95f);
             foreach (var face in GearChamfer.Picked(part, chamferSide, part.transform.TransformPoint(chamferView))) {
@@ -1199,7 +1252,13 @@ namespace Protobot.Tools {
 
         private void ApplyChamfer() {
             if (part == null || mode != Mode.Chamfer) return;
-            if (teethMode) {
+            if (wheelPicked && ringMode) {
+                var (said, worked) = FlexWheelCut.RemoveRing(part);
+                feedback.Show(NameOf(part) + ": " + said, worked ? FeedbackDisplay.DisplayType.success : FeedbackDisplay.DisplayType.alert);
+                if (worked) EndCut();
+                return;
+            }
+            if (teethMode && !wheelPicked) {
                 var (said, worked) = gearMeasured ? GearTeeth.Apply(part, gearTeeth, pickedTeeth) : ("Couldn't find this gear's teeth", false);
                 feedback.Show(NameOf(part) + ": " + said, worked ? FeedbackDisplay.DisplayType.success : FeedbackDisplay.DisplayType.alert);
                 if (worked) {

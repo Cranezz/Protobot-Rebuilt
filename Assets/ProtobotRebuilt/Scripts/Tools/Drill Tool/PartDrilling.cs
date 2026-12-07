@@ -471,6 +471,7 @@ namespace Protobot.Tools {
             foreach (var entry in saved.state.Split(';')) {
                 if (GearChamfer.ApplyEntry(part, entry)) continue;   // chamfered gear teeth
                 if (GearTeeth.ApplyEntry(part, entry)) continue;     // V2: teeth taken off
+                if (FlexWheelCut.ApplyEntry(part, entry)) continue;  // V2 (build 164): a flex wheel's outer ring taken off
                 if (PartBend.TryParse(entry, out _)) continue;        // V2: bends, all at once below
                 if (TryParseCross(entry, out var crossCenter, out var crossAxis, out var crossDiameter)) {   // V2: holes across
                     CrossDrill(part, crossCenter, crossAxis, crossDiameter);
