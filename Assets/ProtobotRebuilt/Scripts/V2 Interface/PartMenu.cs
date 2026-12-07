@@ -129,6 +129,9 @@ namespace Protobot.Interface {
                                                          : ("Make it a joint (parts turn on it)", () => Motion.Linkage.SetJoint(part, true)));
             options.Add(Motion.Linkage.IsGrounded(part) ? ("Unground", () => Motion.Linkage.SetGrounded(part, false))
                                                         : ("Ground (fix in place)", () => Motion.Linkage.SetGrounded(part, true)));
+            // V2 (build 163): a placed C-channel, angle or rail made longer or shorter
+            if (Tools.PartLength.CanChange(part, out _, out _, out _))
+                options.Add(("Change length", () => Tools.PartLength.Edit(part, point)));
             options.Add(("Mirror…", () => Tools.MirrorTool.OpenFor(part)));   // V2: was in the Select tool
             options.Add(("Save group…", () => Builds.SavedGroups.SaveDialog(part)));   // V2: a sub-assembly to place again
             return options;

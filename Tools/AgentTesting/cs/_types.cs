@@ -1,0 +1,1 @@
+return "viewsnap " + (System.Type.GetType("Protobot.Interface.ViewSnap, Assembly-CSharp") != null) + " colors " + (System.Type.GetType("Protobot.Motion.BandColors, Assembly-CSharp") != null) + " compiling " + EditorApplication.isCompiling;

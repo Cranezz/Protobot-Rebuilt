@@ -2737,3 +2737,23 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   info / undo / redo / save / load), `_rollswap.cs` (the demo robot's flex wheels -> two sprockets, Temp/rollid.txt),
   `_rollpin.cs` (pin vs roller during t_flap.cs runs), `_rollpairs.cs`, `_rollray.cs` (the tool's hover pick),
   `_rolloff.cs`. Also: `VEX Prices.txt` had a backspace character in the 4" zip tie rule (unpriced since build 114).
+
+- Build 163 (players' asks from Discord, NOT released): closed linkages turned by hand: `MotorRunner` finds loops
+  (`FindLoops`: the run's group + loose parts touching it, `Linkage.Analyze`; bodies on one rotor driven, still = grounded,
+  the lead rotor's bearing bodies, motors) and solves each step with `Linkage.Follow` in the turned shaft's frame, then
+  re-bases every body onto the robot's frame (the biggest undriven body); a step that opens a joint over `LoopGap` 0.03"
+  (pins of `Linkage.LastConnectors` left out: joint screws are trailed) is refused and put back (a team's 6-bar/4-bar
+  lift: ±40° both ways, gaps <= 0.013"; their motor wasn't on any shaft, so Simulate didn't turn it). Quaternions are
+  normalized (drift made 0.035" false gaps). `TurnDrag` Kind.Joint: a selected part on a joint shows a ring round its
+  pivot (`PivotRing`, `JointOf`: the pin with the fewest hops to the frame); dragging it turns the part about the pin with
+  the loop following (`BeginJoint/TurnJoint/EndJoint`, one undo step). `ViewSnap`: the axis gizmo is a view cube (six
+  labelled faces, edges, corners: 26 views, hover highlight, `Pick`). `LengthHandles` (Tools/PartLength.cs): a selected
+  uncut C-channel/angle/U-channel/rail (Transform tool) has an arrow on each end; dragging snaps a hole at a time, a ghost
+  outline (red = cut off) and "N holes (L) +k" show the new length, letting go swaps the part (`PartLength.Change`, other
+  end kept, one undo step); Esc/right-click cancels; right-click > Change length selects it. Paste ghost of a part with a
+  state (bent, cut, drilled) is its own mesh (`PartClipboard.Copy`). Field parts placed in a build (`SkillsGame.IsFieldPart`)
+  are solid in Simulate (`Sandbox.MakeFieldParts`: a collider per mesh on `FieldLayer`). Band colors (`ElasticBand`
+  token field 7, `BandColors`), bands whose posts ride on simulated bodies follow them (no more floating away), Build
+  together's null reference (a NetworkManager without transport/config is thrown away and made again).
+  Tests `cs/_lenhandle.cs` (sel / grab SIDE / move HOLES / let / state / undo), `_fieldsolid.cs`, `_pastebent.cs`,
+  `_turngap.cs`, `_pivot.cs`, `_cubepick.cs`, `_length.cs`.

@@ -300,6 +300,15 @@ namespace Protobot.Interface {
             new Item { label = "Advanced view", check = AdvancedView.On, action = () => AdvancedView.On = !AdvancedView.On },   // V2 (build 95)
             new Item { label = "Build history (play it back)", check = HistoryView.IsOpen, action = () => { if (HistoryView.IsOpen) HistoryView.Close(); else HistoryView.Open(); } },   // V2 (build 99)
             new Item { divider = true },
+            // V2 (build 163): Onshape's standard views (ViewSnap; clicking the view cube's faces, edges and corners too).
+            new Item { label = "Front view", shortcut = Tools.Keybinds.Label("ViewFront"), action = () => ViewSnap.Snap(Vector3.forward) },
+            new Item { label = "Back view", shortcut = Tools.Keybinds.Label("ViewBack"), action = () => ViewSnap.Snap(Vector3.back) },
+            new Item { label = "Left view", shortcut = Tools.Keybinds.Label("ViewLeft"), action = () => ViewSnap.Snap(Vector3.left) },
+            new Item { label = "Right view", shortcut = Tools.Keybinds.Label("ViewRight"), action = () => ViewSnap.Snap(Vector3.right) },
+            new Item { label = "Top view", shortcut = Tools.Keybinds.Label("ViewTop"), action = () => ViewSnap.Snap(Vector3.up) },
+            new Item { label = "Bottom view", shortcut = Tools.Keybinds.Label("ViewBottom"), action = () => ViewSnap.Snap(Vector3.down) },
+            new Item { label = "Isometric view", shortcut = Tools.Keybinds.Label("ViewIso"), action = () => ViewSnap.Snap(Vector3.one) },
+            new Item { divider = true },
             new Item { label = "Look at the origin", action = () => {
                 // V2 (the original's issue #93): back to the build's middle.
                 if (PivotCamera.Main != null) PivotCamera.Main.MoveFocusPosition(Vector3.zero);

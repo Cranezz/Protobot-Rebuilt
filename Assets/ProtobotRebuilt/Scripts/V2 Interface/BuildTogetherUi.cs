@@ -119,7 +119,9 @@ namespace Protobot.Interface {
                 warnText.textWrappingMode = TextWrappingModes.Normal;
                 warnText.rectTransform.Fill(12, 8, 12, 8);
                 var share = Ui.Button(dialog.Body, "Start sharing", "Start sharing", async () => {
-                    if (SceneBuild.ToBuildData().parts.Length > 0) Versions.Save("Before sharing");   // a backup to go back to
+                    // a backup to go back to (V2 build 163: a failure here doesn't stop sharing)
+                    try { if ((SceneBuild.ToBuildData().parts?.Length ?? 0) > 0) Versions.Save("Before sharing"); }
+                    catch (System.Exception e) { Debug.LogException(e); }
                     var problem = await BuildTogether.Share();
                     if (problem != null) Interface.Say(problem, false);
                     Fill();

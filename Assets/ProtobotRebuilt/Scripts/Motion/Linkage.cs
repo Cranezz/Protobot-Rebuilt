@@ -397,6 +397,9 @@ namespace Protobot.Motion {
         /// <summary>The last loop closing: Gauss-Newton steps taken and the widest gap left (inches; tests).</summary>
         public static (int passes, float gap) LastRelax;
         public static string RelaxInfo = "";
+        /// <summary>V2 (build 163): the joint screws the last Relax trailed instead of solving (their pins may sit up to
+        /// 0.05" off one line, so they're not exact by design).</summary>
+        public static readonly HashSet<Body> LastConnectors = new();
 
         /// <summary>Moves the free bodies as little as it can (heavy ones less) so every pin's point and axis agree on
         /// both its bodies: damped Gauss-Newton, minimum-norm steps (as SketchSolver), each pin two points (the pin
@@ -407,6 +410,7 @@ namespace Protobot.Motion {
             // A free connector (a joint screw: a body whose pins all sit on one line) isn't solved for: its parts get
             // pins of their own to each other, and it trails the first of them afterwards (half the work on a lift).
             var connectors = new List<(Body body, Pin pin, Body to)>();
+            LastConnectors.Clear();
             var allPins = new List<Pin>(mechanism.pins);
             foreach (var body in mechanism.bodies) {
                 if (!Free(body)) continue;
@@ -419,6 +423,7 @@ namespace Protobot.Motion {
                 foreach (var p in own) allPins.Remove(p);
                 for (var i = 1; i < others.Count; i++) allPins.Add(new Pin { a = others[0], b = others[i], point = first.point, axis = first.axis });
                 connectors.Add((body, first, others[0]));
+                LastConnectors.Add(body);
             }
             var pins = allPins.Where(p => Free(p.a) || Free(p.b)).ToList();
             if (pins.Count == 0) { TrailConnectors(); return; }
@@ -554,7 +559,7 @@ namespace Protobot.Motion {
                         var move = new Vector3((float)x[bi * 6], (float)x[bi * 6 + 1], (float)x[bi * 6 + 2]) * (float)moveScale[bi];
                         var turnVector = new Vector3((float)x[bi * 6 + 3], (float)x[bi * 6 + 4], (float)x[bi * 6 + 5]) * (float)turnScale[bi];
                         var angle = turnVector.magnitude;
-                        var turn = angle > 1e-9f ? Quaternion.AngleAxis(angle * Mathf.Rad2Deg, turnVector / angle) * b.turn : b.turn;
+                        var turn = angle > 1e-9f ? Quaternion.Normalize(Quaternion.AngleAxis(angle * Mathf.Rad2Deg, turnVector / angle) * b.turn) : b.turn;   // V2 (build 163): kept unit length
                         b.Set(turn, middle + move - turn * b.center, false);
                     }
                     after = Residuals();

@@ -86,6 +86,15 @@ namespace Protobot.Online {
             return manager;
         }
 
+        /// <summary>V2 (build 163): throws away a network manager that lost its transport or config (made again by
+        /// <see cref="Network"/>).</summary>
+        public static void ResetNetwork() {
+            var old = NetworkManager.Singleton;
+            if (old == null) return;
+            try { if (old.IsListening) old.Shutdown(); } catch (Exception e) { Debug.LogWarning("[Online] Resetting the network: " + e.Message); }
+            UnityEngine.Object.DestroyImmediate(old.gameObject);
+        }
+
         /// <summary>Which session player each network connection is (filled on the host).</summary>
         private static readonly Dictionary<ulong, string> players = new();
 

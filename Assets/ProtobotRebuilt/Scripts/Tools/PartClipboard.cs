@@ -117,7 +117,9 @@ namespace Protobot.Tools {
             foreach (var o in group) rest.Add(Remember(o, part.transform));
             copiedTurn = part.transform.rotation;
             if (groupMesh != null) Destroy(groupMesh);
-            groupMesh = group.Count > 0 ? MeshCombiner.CombineMeshes(new List<GameObject> { part }.Concat(group).ToList(), part.transform.position, part.transform.rotation) : null;
+            // V2 (build 163, a player: "the preview before you paste a bent plate looks straight"): an edited part (bent,
+            // cut, drilled) shows its own shape too, not the plain model its generator makes.
+            groupMesh = group.Count > 0 || !string.IsNullOrEmpty(saved.state) ? MeshCombiner.CombineMeshes(new List<GameObject> { part }.Concat(group).ToList(), part.transform.position, part.transform.rotation) : null;
             Audio.Sounds.Play(Audio.Sounds.Tick);
         }
 

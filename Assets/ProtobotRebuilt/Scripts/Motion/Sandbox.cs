@@ -731,6 +731,10 @@ namespace Protobot.Motion {
                                     && s.GetComponent<ZipTie>() == null   // V2 (build 114): zip ties hold their parts (TieRide, MakeTies)
                                     && s.GetComponent<BandRoller>() == null)   // V2 (build 162): band rollers ride on their sprockets (MakeRollers)
                         .Select(s => s.gameObject).ToList();
+            // V2 (build 163, a player: "the field parts are not physical, you just phase through everything"): field parts
+            // placed in the build (a field, goals, loaders, stakes) are fixed shapes the robot runs into, not robot parts.
+            var fieldParts = parts.Where(p => p.TryGetComponent(out SavedObject fs) && fs.id != null && Game.SkillsGame.IsFieldPart(fs.id)).ToList();
+            parts.RemoveAll(fieldParts.Contains);
             if (parts.Count == 0) throw new System.Exception("there's nothing in the build");
             var cylinders = parts.Select(p => p.GetComponent<PneumaticCylinder>()).Where(c => c != null && c.enabled && c.Rod != null).ToList();
             var nodes = new List<GameObject>(parts);
@@ -872,6 +876,7 @@ namespace Protobot.Motion {
             box.size = new Vector3(4000f, 2f, 4000f);
             box.center = new Vector3(0f, (FloorHeight ?? floor) - 1f, 0f);
             box.sharedMaterial = Material(1f);
+            MakeFieldParts(fieldParts);   // V2 (build 163)
             BuildEnvironment?.Invoke(root);   // V2: a game's field and game elements
             if (Puppet) Physics.simulationMode = SimulationMode.Script;   // V2: positions come from the host
 
@@ -1125,6 +1130,30 @@ namespace Protobot.Motion {
                     if (boxes.Count > 8) return null;
                 }
             return boxes.Count >= 2 ? boxes : null;
+        }
+
+        // V2 (build 163): field parts in the build as fixed colliders on the field layer (their own meshes where they can
+        // be read, else a box per piece); the parts stay drawn as they are.
+        private void MakeFieldParts(List<GameObject> fieldParts) {
+            foreach (var part in fieldParts) {
+                var holder = new GameObject("Field part " + part.name) { layer = FieldLayer };
+                holder.transform.SetParent(root, false);
+                foreach (var filter in part.GetComponentsInChildren<MeshFilter>()) {
+                    var mesh = filter.sharedMesh;
+                    if (mesh == null || !filter.TryGetComponent(out MeshRenderer renderer) || !renderer.enabled) continue;
+                    var shape = new GameObject("Collider") { layer = FieldLayer };
+                    shape.transform.SetParent(holder.transform, true);
+                    shape.transform.SetPositionAndRotation(filter.transform.position, filter.transform.rotation);
+                    shape.transform.localScale = filter.transform.lossyScale;
+                    if (mesh.isReadable) shape.AddComponent<MeshCollider>().sharedMesh = mesh;
+                    else {
+                        var box = shape.AddComponent<BoxCollider>();
+                        box.center = mesh.bounds.center;
+                        box.size = mesh.bounds.size;
+                    }
+                    shape.GetComponent<Collider>().sharedMaterial = Material(0.6f);
+                }
+            }
         }
 
         // V2 (build 88): the colliders of loose game elements in the build (Cups, Pins...: SkillsGame.IsGameElement).

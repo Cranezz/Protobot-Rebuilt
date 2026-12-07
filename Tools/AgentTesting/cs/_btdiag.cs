@@ -1,0 +1,1 @@
+return "playing " + EditorApplication.isPlaying + " paused " + EditorApplication.isPaused + " frame " + Time.frameCount + " active " + Protobot.Online.BuildTogether.Active + " ready " + Protobot.Online.AgeCheck.Ready + " problem " + Protobot.Online.OnlineServices.Problem + " rib " + Application.runInBackground;

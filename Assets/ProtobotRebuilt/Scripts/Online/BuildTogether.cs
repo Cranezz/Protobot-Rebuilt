@@ -130,8 +130,9 @@ namespace Protobot.Online {
             if (MatchSessions.Current != null) return "Leave the match first: a match and a shared build can't both run.";
             if (!AgeCheck.Ready) return AgeCheck.NotReady;
             if (!await OnlineServices.Start()) return OnlineServices.Problem;
-            Prepare();
             try {
+                var ready = Prepare();
+                if (ready != null) return ready;
                 var options = new SessionOptions {
                     Type = SessionType,
                     Name = OnlineServices.Shared(ModelExport.BuildName()),
@@ -158,7 +159,7 @@ namespace Protobot.Online {
             }
             catch (Exception e) {
                 Debug.LogWarning("[Build together] Couldn't share: " + e);
-                return "Couldn't share the build: " + OnlineServices.Explain(e);
+                return "Couldn't share the build: " + Explain(e);
             }
         }
 
@@ -168,8 +169,9 @@ namespace Protobot.Online {
             if (MatchSessions.Current != null) return "Leave the match first: a match and a shared build can't both run.";
             if (!AgeCheck.Ready) return AgeCheck.NotReady;
             if (!await OnlineServices.Start()) return OnlineServices.Problem;
-            Prepare();
             try {
+                var ready = Prepare();
+                if (ready != null) return ready;
                 await MatchSessions.ClearStale(SessionType);   // V2 (Beta 2): a session left over from before
                 var session = await MultiplayerService.Instance.JoinSessionByCodeAsync(MatchSessions.CleanCode(code), new JoinSessionOptions { Type = SessionType });
                 var build = session.Properties.TryGetValue(MatchSessions.BuildKey, out var b) && int.TryParse(b.Value, out var n) ? n : 0;
@@ -189,7 +191,7 @@ namespace Protobot.Online {
             }
             catch (Exception e) {
                 Debug.LogWarning("[Build together] Couldn't join: " + e);
-                return "Couldn't join: " + OnlineServices.Explain(e);
+                return "Couldn't join: " + Explain(e);
             }
         }
 
@@ -210,9 +212,26 @@ namespace Protobot.Online {
             ActionLog.Write("online", "left the shared build");
         }
 
-        private static void Prepare() {
+        // V2 (build 163, a player's "Object reference not set to an instance of an object" when building together):
+        // everything sharing needs is checked first and said plainly, and a fault in Protobot itself goes to the bug
+        // log with its whole stack (it was only a warning: bug reports didn't show where it came from).
+        private static string Prepare() {
+            if (MultiplayerService.Instance == null) return "The online services aren't ready yet: try again in a moment.";
             var net = MatchSessions.Network();
+            if (net == null || net.NetworkConfig == null || net.NetworkConfig.NetworkTransport == null) {
+                MatchSessions.ResetNetwork();
+                net = MatchSessions.Network();
+            }
             net.NetworkConfig.ConnectionData = System.Text.Encoding.UTF8.GetBytes(OnlineServices.PlayerId ?? "");
+            return null;
+        }
+
+        private static string Explain(Exception e) {
+            if (e is NullReferenceException || e is MissingReferenceException || e is InvalidOperationException) {
+                Debug.LogException(e);
+                return "something went wrong in Protobot. Try once more; if it happens again, send a bug report (Help > Report a bug) so it can be fixed.";
+            }
+            return OnlineServices.Explain(e);
         }
 
         private static BuildTogether Start(ISession session) {

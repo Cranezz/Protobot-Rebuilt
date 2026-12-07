@@ -77,6 +77,24 @@ namespace Protobot.Motion {
         public static IEnumerable<string> Keys => All.Select(k => k.key).Concat(Old.Keys);
     }
 
+    /// <summary>V2 (build 163, a player's ask: black #32s): colors any band can be (bands are sold in colors); "" = its
+    /// rubber's own. Saved as the loop token's 7th field. Values are about half the real ones (the app's light doubles them).</summary>
+    public static class BandColors {
+        public static readonly (string name, Color color)[] All = {
+            ("Black", new Color(0.04f, 0.04f, 0.045f)), ("Orange", new Color(0.47f, 0.15f, 0.04f)), ("Red", new Color(0.42f, 0.04f, 0.04f)),
+            ("Blue", new Color(0.05f, 0.12f, 0.42f)), ("Green", new Color(0.06f, 0.3f, 0.08f)), ("Yellow", new Color(0.47f, 0.4f, 0.05f)),
+            ("Purple", new Color(0.24f, 0.08f, 0.36f)), ("Pink", new Color(0.48f, 0.18f, 0.3f)), ("White", new Color(0.42f, 0.42f, 0.4f)),
+        };
+
+        /// <summary>The color a band shows: its chosen one, else its rubber's.</summary>
+        public static Color Of(ElasticKind kind, string name) {
+            foreach (var c in All) if (c.name == name) return c.color;
+            return kind.color;
+        }
+
+        public static bool Valid(string name) => All.Any(c => c.name == name);
+    }
+
     /// <summary>One thing a band goes round: a post (a line through the part, a radius) or a point on its edge.</summary>
     public class BandPost {
         public GameObject part;
@@ -235,8 +253,24 @@ namespace Protobot.Motion {
             kind = k;
             var saved = GetComponent<SavedObject>();
             if (saved != null && saved.id != "BAND-" + k.key) saved.id = "BAND-" + k.key;
-            if (changed && TryGetComponent(out MeshRenderer r))
-                r.sharedMaterial = new Material(ElasticPartGenerator.MaterialFor("Band " + k.key, k.color, k.tubing ? 0.45f : 0.25f));
+            if (changed) ShowColor();
+        }
+
+        /// <summary>V2 (build 163): its color ("" = its rubber's own, see <see cref="BandColors"/>).</summary>
+        public string colorName = "";
+        private string shownColor;
+
+        public void UseColor(string name) {
+            colorName = BandColors.Valid(name) ? name : "";
+            ShowColor();
+        }
+
+        private void ShowColor() {
+            if (kind == null || !TryGetComponent(out MeshRenderer r)) return;
+            var key = kind.key + "/" + colorName;
+            if (key == shownColor) return;
+            shownColor = key;
+            r.sharedMaterial = new Material(ElasticPartGenerator.MaterialFor("Band " + kind.key + " " + colorName, BandColors.Of(kind, colorName), kind.tubing ? 0.45f : 0.25f));
         }
 
         // ------------------------------------------------------------------ the numbers
@@ -274,7 +308,8 @@ namespace Protobot.Motion {
         public string Token() {
             var origin = transform.position;
             var list = posts.Select(p => V(p.Center - origin) + "," + V(p.Axis) + "," + F(p.radius) + "," + ((p.inside ? 1 : 0) | (p.hole ? 2 : 0)));
-            return kind.key + "|" + bands + "|" + wraps + "|" + F(rest) + "|" + V(fallbackNormal) + "|" + string.Join("/", list);
+            return kind.key + "|" + bands + "|" + wraps + "|" + F(rest) + "|" + V(fallbackNormal) + "|" + string.Join("/", list)
+                   + (string.IsNullOrEmpty(colorName) ? "" : "|" + colorName);   // V2 (build 163)
         }
 
         private void Save() {
@@ -327,6 +362,7 @@ namespace Protobot.Motion {
                     int.TryParse(f[7], out var flags);
                     posts.Add(Attach(origin + c, axis, r, (flags & 1) != 0, (flags & 2) != 0));
                 }
+                UseColor(fields.Length > 6 ? fields[6] : "");   // V2 (build 163)
             }
             bands = Mathf.Clamp(bands, 1, 12);
             wraps = Mathf.Clamp(wraps, 1, 4);
@@ -381,6 +417,28 @@ namespace Protobot.Motion {
             Refresh(false);
         }
 
+        // V2 (build 163, a player's bands "hovering away from the bot" in Simulate): a post on something the simulation
+        // doesn't move (a zip tie, chain, string, tubing, the open air) rides on the nearest simulated part there, else
+        // on another post's part, so the band goes with the robot.
+        private Sandbox carriersFor;
+        private GameObject[] carriers = new GameObject[0];
+
+        private GameObject Carrier(int i) {
+            if (carriersFor != Sandbox.Instance || carriers.Length != posts.Count) {
+                carriersFor = Sandbox.Instance;
+                carriers = new GameObject[posts.Count];
+                for (var k = 0; k < posts.Count; k++) {
+                    var part = posts[k].part;
+                    if (part == null || !Sandbox.Simulated(part))
+                        part = Strands.PartAt(posts[k].Center, Mathf.Max(0.5f, posts[k].radius + 0.3f), p => p == gameObject || !Sandbox.Simulated(p));
+                    carriers[k] = part;
+                }
+                for (var k = 0; k < posts.Count; k++)
+                    if (carriers[k] == null) carriers[k] = carriers.FirstOrDefault(c => c != null);
+            }
+            return i < carriers.Length ? carriers[i] : null;
+        }
+
         public void Refresh(bool force) {
             if (posts.Count == 0 || kind == null) return;
             var running = Sandbox.Running;
@@ -388,7 +446,8 @@ namespace Protobot.Motion {
             var moved = force || centers.Length != lastCenters.Length;
             for (var i = 0; i < posts.Count; i++) {
                 var c = posts[i].Center;
-                centers[i] = running && posts[i].part != null ? Sandbox.SimPoint(posts[i].part, c) : c;
+                var carrier = running ? Carrier(i) : null;
+                centers[i] = carrier != null ? Sandbox.SimPoint(carrier, c) : c;
                 if (!moved && (centers[i] - lastCenters[i]).sqrMagnitude > 1e-9f) moved = true;
             }
             var key = bands + "|" + wraps + "|" + kind.key + "|" + string.Join(";", posts.Select(p => p.inside ? "i" : "o"));
@@ -403,7 +462,8 @@ namespace Protobot.Motion {
             var list = new List<(Vector3, Vector3, float, bool, bool)>();
             for (var i = 0; i < posts.Count; i++) {
                 var axis = posts[i].Axis;
-                if (running && posts[i].part != null && axis != Vector3.zero) axis = Sandbox.SimDirection(posts[i].part, axis);
+                var carrier = running ? Carrier(i) : null;
+                if (carrier != null && axis != Vector3.zero) axis = Sandbox.SimDirection(carrier, axis);
                 list.Add((centers[i], axis, posts[i].radius, posts[i].inside, posts[i].hole));
             }
             Shape = BandShape.Of(list, fallbackNormal, kind.DrawThick / 2f);

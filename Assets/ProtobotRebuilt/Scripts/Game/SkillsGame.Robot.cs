@@ -32,7 +32,8 @@ namespace Protobot.Game {
             id.StartsWith("OVPN") || id.StartsWith("OVCP") || id.StartsWith("OVGL") || id.StartsWith("OVSG") || id.StartsWith("OVTG") || id.StartsWith("OVAG")
             || id.StartsWith("BLOK") || id.StartsWith("RING") || id.StartsWith("DISC");
 
-        private static bool IsFieldPart(string id) => id.StartsWith("OVFL") || id.StartsWith("OVLD") || id.StartsWith("OVTO") || id.StartsWith("PUBA")
+        /// <summary>V2: a field part (a field, goal, loader, stake...: not a game element and not the robot's).</summary>
+        public static bool IsFieldPart(string id) => id.StartsWith("OVFL") || id.StartsWith("OVLD") || id.StartsWith("OVTO") || id.StartsWith("PUBA")
                                                       || id.StartsWith("LGOL") || id.StartsWith("CGOL") || id.StartsWith("LOAD") || id.StartsWith("FELD") || id.StartsWith("SAKE");
 
         /// <summary>V2: whether the open build can play (has parts and a Brain), without opening a game: the online

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Protobot.Interface;
+using Protobot.StateSystems;
 using Protobot.Tools;
 using UnityEngine;
 
@@ -28,7 +29,7 @@ namespace Protobot.Motion {
         /// <summary>A part is being turned (or pressed on, about to be).</summary>
         public static bool Busy => instance != null && (instance.dragging || instance.pressed != null);
 
-        private enum Kind { Rotor, Hinge, Claw }
+        private enum Kind { Rotor, Hinge, Claw, Joint }
 
         private class Target {
             public Kind kind;
@@ -39,6 +40,12 @@ namespace Protobot.Motion {
             public int side;            // the claw's side grabbed
             public Vector3 axis, center;
             public float low, high;     // the axle's drawn stretch (along axis from center)
+            public float ring;          // V2 (build 163): the pivot ring's radius round a selected part
+            // V2 (build 163): a part on a joint screw: its body turns about the pin, the linkage follows
+            public Linkage.Mechanism mech;
+            public Linkage.Body body, other, frame;
+            public Linkage.Pin pin;
+            public List<Linkage.Body> joined;   // the bodies pins join to it (stray parts elsewhere stay put)
         }
 
         private Target pressed;
@@ -72,6 +79,9 @@ namespace Protobot.Motion {
                 if ((Overlay.Mouse - pressMouse).magnitude > 4f) StartDrag(camera);
                 return;
             }
+            // V2 (build 163, the user's ask): a selected part that pivots (on a shaft, a hinge, a joint screw) gets a ring
+            // round its pivot; drag the ring to turn it, without Simulate.
+            if (!MouseInput.RightButton.isPressed && !MouseInput.MiddleButton.isPressed && PivotRing(camera)) return;
             if (MouseInput.overUI || MouseInput.RightButton.isPressed || MouseInput.MiddleButton.isPressed) return;
             var target = Under(camera, out var hit);
             if (target == null) return;
@@ -161,6 +171,9 @@ namespace Protobot.Motion {
                 case Kind.Claw:
                     t.claw.BeginManual();
                     break;
+                case Kind.Joint:
+                    BeginJoint(t);
+                    break;
             }
             if (refusal != null) {
                 Interface.Interface.Say("Can't turn " + PartLabels.Short(t.part) + ": " + refusal, false);
@@ -227,6 +240,7 @@ namespace Protobot.Motion {
             string text;
             if (stalled && t.kind == Kind.Rotor && run != null && run.system.blocked != 0 && Mathf.Sign(delta / RatioOf(t)) == run.system.blocked)
                 text = "The ratchet holds it this way";
+            else if (stalled && t.kind == Kind.Joint) text = "It can't go further";
             else if (stalled) text = t.kind == Kind.Hinge ? "The leaves touch" : t.kind == Kind.Claw ? "As far as it goes" : "It's at the end of its travel";
             else text = t.kind switch {
                 Kind.Hinge => t.hinge.Angle.ToString("0", CultureInfo.InvariantCulture) + "° between the leaves",
@@ -255,6 +269,8 @@ namespace Protobot.Motion {
                     t.hinge.ManualTo(before + degrees * t.hinge.Fold);
                     return (t.hinge.Angle - before) * t.hinge.Fold;
                 }
+                case Kind.Joint:
+                    return TurnJoint(t, degrees);
                 case Kind.Claw: {
                     var s = t.claw.Sides[t.side];
                     var before = t.claw.Opening;
@@ -273,11 +289,208 @@ namespace Protobot.Motion {
                     case Kind.Rotor: if (run != null) MotorRunner.End(run); break;
                     case Kind.Hinge: if (pressed.hinge != null) pressed.hinge.EndManual(); break;
                     case Kind.Claw: if (pressed.claw != null) pressed.claw.EndManual(); break;
+                    case Kind.Joint: EndJoint(); break;
                 }
             }
             run = null;
             dragging = false;
             pressed = null;
+        }
+
+        // ------------------------------------------------------------------ the pivot ring (build 163)
+
+        private static GameObject ringPart;
+        private static long ringVersion = -1;
+        private static Target ringTarget;
+
+        // The selected part's pivot ring: drawn, and pressing it starts a turn. True while the mouse is on it.
+        private bool PivotRing(Camera camera) {
+            var part = Tools.SelectTool.SelectedPart;
+            if (part == null || part.IsDeleted()) return false;
+            if (part != ringPart || ringVersion != Dynamics.Version) {
+                ringPart = part;
+                ringVersion = Dynamics.Version;
+                ringTarget = PivotOf(part);
+            }
+            var t = ringTarget;
+            if (t == null) return false;
+            // The ring: square to the axle through the pivot, passing round the part.
+            var basis = Vector3.Cross(t.axis, Mathf.Abs(t.axis.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            var basis2 = Vector3.Cross(t.axis, basis);
+            var points = new List<Vector2>();
+            var worldPoints = new List<Vector3>();
+            for (var i = 0; i <= 64; i++) {
+                var a = i * Mathf.PI * 2f / 64f;
+                var w = t.center + (basis * Mathf.Cos(a) + basis2 * Mathf.Sin(a)) * t.ring;
+                if (!Overlay.ToScreen(w, out var sp)) return false;
+                points.Add(sp);
+                worldPoints.Add(w);
+            }
+            var mouse = Overlay.Mouse;
+            var best = -1;
+            var bestDistance = 10f;
+            for (var i = 0; i < 64; i++) {
+                var d = Overlay.DistanceToSegment(mouse, points[i], points[i + 1]);
+                if (d < bestDistance) { bestDistance = d; best = i; }
+            }
+            var hovered = best >= 0 && !MouseInput.LeftButton.isPressed;
+            Overlay.Begin();
+            var color = hovered ? Theme.AccentHover : Theme.Accent * new Color(1f, 1f, 1f, 0.8f);
+            for (var i = 0; i < 64; i++) {
+                Overlay.Line(points[i], points[i + 1], new Color(0f, 0f, 0f, 0.35f), hovered ? 6f : 5f);
+                Overlay.Line(points[i], points[i + 1], color, hovered ? 3.5f : 2.5f, true, 9f);
+            }
+            if (Overlay.ToScreen(t.center, out var middle)) Overlay.Disc(middle, 3.5f, color);
+            DrawAxle(t, color * new Color(1f, 1f, 1f, 0.6f), 1.5f);
+            if (best < 0) return false;
+            DrawCursor();
+            if (MouseInput.LeftButton.wasPressedThisFrame) {
+                pressed = t;
+                pressMouse = mouse;
+                grab = worldPoints[best];
+            }
+            return true;
+        }
+
+        // What a selected part turns about: its shaft, its hinge's pin, or the joint screw it hangs on.
+        private static Target PivotOf(GameObject part) {
+            Refresh();
+            if (hingeOf.TryGetValue(part, out var hinge) || (part.TryGetComponent(out hinge) && hinge.Leaf != null)) {
+                if (hinge != null && hinge.enabled && hinge.Leaf != null)
+                    return new Target { kind = Kind.Hinge, part = part, hinge = hinge, axis = hinge.PinAxis, center = hinge.PinPoint, low = -1.3f, high = 1.3f, ring = RingRadius(part, hinge.PinPoint, hinge.PinAxis) };
+            }
+            if (rotorOf.TryGetValue(part, out var rotor)) {
+                var middle = BoxOf(part).center;
+                var along = Vector3.Dot(middle - rotor.start, rotor.axis);
+                var center = rotor.start + rotor.axis * along;
+                return new Target { kind = Kind.Rotor, part = part, rotor = rotor, axis = rotor.axis.normalized, center = center,
+                    low = rotor.low - along, high = rotor.high - along, ring = RingRadius(part, center, rotor.axis) };
+            }
+            return JointOf(part);
+        }
+
+        private static Target JointOf(GameObject part) {
+            if (Linkage.IsGrounded(part)) return null;
+            var parts = PartsManager.FindLoadedObjects().Where(p => p != null && p.activeInHierarchy && !p.IsDeleted()).ToList();
+            var mech = Linkage.Analyze(parts);
+            var body = mech.bodies.FirstOrDefault(b => b.objects.Contains(part));
+            if (body == null || body.grounded) return null;
+            var own = mech.pins.Where(p => p.a == body || p.b == body).ToList();
+            if (own.Count == 0) return null;
+            var joined = new HashSet<Linkage.Body> { body };
+            var reach = new Queue<Linkage.Body>(joined);
+            while (reach.Count > 0) {
+                var b = reach.Dequeue();
+                foreach (var p in mech.pins)
+                    if ((p.a == b || p.b == b) && joined.Add(p.Other(b))) reach.Enqueue(p.Other(b));
+            }
+            var frame = joined.FirstOrDefault(b => b.grounded) ?? joined.OrderByDescending(b => b.objects.Count).First();
+            if (frame == body) return null;
+            // The pin toward the frame (fewest joints away from it).
+            var hops = new Dictionary<Linkage.Body, int> { [frame] = 0 };
+            var queue = new Queue<Linkage.Body>();
+            queue.Enqueue(frame);
+            while (queue.Count > 0) {
+                var b = queue.Dequeue();
+                foreach (var p in mech.pins) {
+                    if (p.a != b && p.b != b) continue;
+                    var o = p.Other(b);
+                    if (hops.ContainsKey(o)) continue;
+                    hops[o] = hops[b] + 1;
+                    queue.Enqueue(o);
+                }
+            }
+            var pin = own.OrderBy(p => hops.TryGetValue(p.Other(body), out var h) ? h : 999).First();
+            var axis = pin.axis.normalized;
+            return new Target { kind = Kind.Joint, part = part, mech = mech, body = body, other = pin.Other(body), frame = frame, pin = pin, joined = joined.ToList(),
+                axis = axis, center = pin.point, low = -1f, high = 1f, ring = RingRadius(part, pin.point, axis) };
+        }
+
+        private static float RingRadius(GameObject part, Vector3 center, Vector3 axis) {
+            var box = BoxOf(part);
+            var out1 = Vector3.ProjectOnPlane(box.center - center, axis).magnitude;
+            var size = Vector3.ProjectOnPlane(box.extents, axis).magnitude;
+            return Mathf.Clamp(Mathf.Max(out1, size * 0.7f), 0.75f, 9f);
+        }
+
+        private static Bounds BoxOf(GameObject part) {
+            var box = new Bounds(part.transform.position, Vector3.zero);
+            var first = true;
+            foreach (var r in part.GetComponentsInChildren<MeshRenderer>()) {
+                if (first) { box = r.bounds; first = false; }
+                else box.Encapsulate(r.bounds);
+            }
+            return box;
+        }
+
+        // ------------------------------------------------------------------ turning a part on a joint screw
+
+        private float jointTurned;
+        private Quaternion jointFrameTurn = Quaternion.identity;
+        private Vector3 jointFrameShift;
+        private List<IElement> jointBefore;
+        private List<GameObject> jointParts;
+
+        private void BeginJoint(Target t) {
+            // Fresh: the build may have changed since it was selected
+            var fresh = JointOf(t.part);
+            if (fresh != null) {
+                t.mech = fresh.mech; t.body = fresh.body; t.other = fresh.other; t.frame = fresh.frame; t.pin = fresh.pin; t.joined = fresh.joined;
+                t.axis = fresh.axis; t.center = fresh.center;
+            }
+            jointTurned = 0f;
+            jointFrameTurn = Quaternion.identity;
+            jointFrameShift = Vector3.zero;
+            jointParts = t.joined.Where(b => b != t.frame).SelectMany(b => b.objects).Where(o => o != null).Distinct().ToList();
+            jointBefore = jointParts.Select(o => (IElement)new ObjectElement(o)).ToList();
+        }
+
+        /// <summary>The widest gap a closed linkage may be left with after a step (inches).</summary>
+        private const float JointGap = 0.03f;
+
+        // Turns the joint's body about its pin (the body it's pinned to held, the rest following with its loops
+        // closed), then puts the whole linkage back so the robot's frame stays where it is. How far it went.
+        private float TurnJoint(Target t, float degrees) {
+            if (t.mech == null) return 0f;
+            var saved = t.joined.Select(b => (b, b.turn, b.shift)).ToList();
+            var (lastTurn, lastShift) = (jointFrameTurn, jointFrameShift);
+            // back into the frame of the body it's pinned to
+            foreach (var b in t.joined) b.Set(Quaternion.Normalize(lastTurn * b.turn), lastTurn * b.shift + lastShift, false);
+            var total = jointTurned + degrees;
+            var q = Quaternion.AngleAxis(total, t.pin.axis);
+            t.other.Set(t.other.turn, t.other.shift, false);
+            t.body.Set(Quaternion.Normalize(t.other.turn * q), t.other.Map(t.pin.point) - t.other.turn * q * t.pin.point);
+            var still = new HashSet<Linkage.Body>(t.mech.bodies.Where(b => b.grounded || !t.joined.Contains(b))) { t.other };
+            Linkage.Follow(t.mech, new[] { t.body }, still);
+            var rebase = !still.Contains(t.frame);
+            if (rebase) {
+                jointFrameTurn = Quaternion.Normalize(t.frame.turn);
+                jointFrameShift = t.frame.shift;
+            }
+            var back = Quaternion.Inverse(jointFrameTurn);
+            foreach (var b in t.joined) b.Set(Quaternion.Normalize(back * b.turn), back * (b.shift - jointFrameShift));
+            var widest = 0f;
+            foreach (var p in t.mech.pins) {
+                if (Linkage.LastConnectors.Contains(p.a) || Linkage.LastConnectors.Contains(p.b)) continue;
+                widest = Mathf.Max(widest, (p.a.Map(p.point) - p.b.Map(p.point)).magnitude);
+            }
+            if (widest > JointGap) {
+                foreach (var (b, turn, shift) in saved) b.Set(turn, shift);
+                (jointFrameTurn, jointFrameShift) = (lastTurn, lastShift);
+                return 0f;
+            }
+            jointTurned = total;
+            return degrees;
+        }
+
+        private void EndJoint() {
+            if (jointBefore == null) return;
+            if (Mathf.Abs(jointTurned) > 1e-3f) {
+                StateSystem.AddElements(jointBefore);
+                StateSystem.AddState(new State(jointParts.Where(o => o != null).Select(o => (IElement)new ObjectElement(o)).ToList()));
+            }
+            jointBefore = null;
+            jointParts = null;
         }
 
         // ------------------------------------------------------------------ drawing

@@ -35,6 +35,16 @@ namespace Protobot.Motion {
             public readonly List<(Run sub, Rotor from, float k, System.Func<bool> engaged)> coupled = new();
             // V2: universal joints it turns: each end keeps pointing where it was aimed (UniversalJoint.Resync)
             public readonly List<UniversalJoint> joints = new();
+            // V2 (build 163): a linkage with closed loops (a four-bar, a six-bar lift) the system's parts drive: the
+            // bodies its rotors turn, the frame's bodies that stay, and the rest follows with its loops closed
+            // (Linkage.Follow), as a Transform drag does since build 161.
+            public Linkage.Mechanism loops;
+            public Linkage.Body frame;   // V2 (build 163): the robot's frame, put back where it was after each step
+            public Quaternion frameTurn = Quaternion.identity;   // the frame's pose in the solve's frame, last step
+            public Vector3 frameShift;
+            public float loopStart;   // V2 (build 163): the linkage's widest pin gap as built (a loaded build isn't exact)
+            public readonly List<(Linkage.Body body, Rotor rotor)> driven = new();
+            public readonly HashSet<Linkage.Body> still = new();
         }
 
         /// <summary>V2: starts turning a system by hand or by motor (null and why when it can't). The motor runs and
@@ -65,8 +75,11 @@ namespace Protobot.Motion {
                 var start = slider.parts.Where(p => p != null).Select(p => (p.transform, p.transform.position)).ToList();
                 run.sliders.Add((slider, start, 0f, GearKit.CamReach(slider)));
             }
+            FindLoops(run);
             var moved = parts.Concat(run.hanging.SelectMany(h => h.body.objects)).Concat(run.riders.SelectMany(r => r.parts))
-                             .Concat(system.sliders.SelectMany(sl => sl.parts)).Where(p => p != null).Distinct().ToList();
+                             .Concat(system.sliders.SelectMany(sl => sl.parts))
+                             .Concat(run.loops == null ? Enumerable.Empty<GameObject>() : run.loops.bodies.Where(b => b != run.frame).SelectMany(b => b.objects))
+                             .Where(p => p != null).Distinct().ToList();
             run.parts = moved;
             run.before = moved.Select(p => (IElement)new ObjectElement(p)).ToList();
             foreach (var joint in moved.Select(p => p.GetComponentInParent<UniversalJoint>()).Where(j => j != null && j.enabled).Distinct()) {
@@ -139,6 +152,13 @@ namespace Protobot.Motion {
             run.turned += degrees;
             // V2: each part's new pose from where it was before this step (parents set before their children), so a
             // part inside another that turns on a different shaft (a universal joint's far yoke) isn't turned twice.
+            // V2 (build 163): a linkage that can't follow this step (past where it can reach) stops the turn there.
+            List<(Transform t, Vector3 position, Quaternion rotation)> undo = null;
+            List<(Linkage.Body body, Quaternion turn, Vector3 shift)> undoBodies = null;
+            if (run.loops != null) {
+                undo = run.parts.Where(p => p != null).Select(p => (p.transform, p.transform.position, p.transform.rotation)).ToList();
+                undoBodies = run.loops.bodies.Select(b => (b, b.turn, b.shift)).ToList();
+            }
             var moves = new List<(Transform t, Vector3 position, Quaternion rotation, int depth)>();
             foreach (var rotor in system.rotors) {
                 var q = Quaternion.AngleAxis(degrees * system.ratio[rotor], rotor.axis);
@@ -160,11 +180,44 @@ namespace Protobot.Motion {
             foreach (var joint in run.joints) if (joint != null) joint.Resync(false);
             foreach (var (chain, rotor, inchesPerRadian) in system.chains)
                 if (chain != null) chain.Advance(degrees * system.ratio[rotor] * Mathf.Deg2Rad * inchesPerRadian);
-            foreach (var (rotor, leader, body, pin) in run.hanging) {
-                var q = Quaternion.AngleAxis(run.turned * system.ratio[rotor], rotor.axis);
-                leader.Set(q, rotor.start - q * rotor.start, false);
-                Linkage.Trail(body, pin, leader);
+            if (run.loops != null) {
+                // V2 (build 163): the turned bodies where their rotors took them, then the linkage follows, loops closed.
+                // (back into the solve's frame first: the lead shaft's bearings where they started)
+                var (lastTurn, lastShift) = (run.frameTurn, run.frameShift);
+                foreach (var body in run.loops.bodies) body.Set(Quaternion.Normalize(lastTurn * body.turn), lastTurn * body.shift + lastShift, false);
+                foreach (var (body, rotor) in run.driven) {
+                    var q = Quaternion.AngleAxis(run.turned * system.ratio[rotor], rotor.axis);
+                    body.Set(q, rotor.start - q * rotor.start);
+                }
+                Linkage.Follow(run.loops, run.driven.Select(d => d.body), run.still);
+                // Solved in the turned shaft's own frame (its bearings held, its gears turning about fixed axles);
+                // the whole linkage is then moved back so the robot's frame stays where it is.
+                if (run.frame != null && !run.still.Contains(run.frame)) {
+                    run.frameTurn = Quaternion.Normalize(run.frame.turn);
+                    run.frameShift = run.frame.shift;
+                    var back = Quaternion.Inverse(run.frameTurn);
+                    var from = run.frame.shift;
+                    foreach (var body in run.loops.bodies) body.Set(Quaternion.Normalize(back * body.turn), back * (body.shift - from));
+                }
+                var solved = run.loops.pins.Where(pin => !Linkage.LastConnectors.Contains(pin.a) && !Linkage.LastConnectors.Contains(pin.b)).ToList();
+                var widest = solved.Count == 0 ? 0f : solved.Max(pin => (pin.a.Map(pin.point) - pin.b.Map(pin.point)).magnitude);
+                var worst = solved.OrderByDescending(pin => (pin.a.Map(pin.point) - pin.b.Map(pin.point)).magnitude).FirstOrDefault();
+                LoopInfo = LoopInfo.Split(';')[0] + "; step gap " + widest.ToString("0.000") + " start " + run.loopStart.ToString("0.000")
+                     + " relax " + Linkage.LastRelax.passes + "/" + Linkage.LastRelax.gap.ToString("0.000") + " " + Linkage.RelaxInfo + (worst == null ? "" : " at " + worst.point.ToString("0.00") + " " + Describe(run, worst.a) + " / " + Describe(run, worst.b));
+                if (widest > run.loopStart + LoopGap) {
+                    foreach (var (t, position, rotation) in undo) if (t != null) t.SetPositionAndRotation(position, rotation);
+                    foreach (var (body, turn, shift) in undoBodies) body.Set(turn, shift);
+                    (run.frameTurn, run.frameShift) = (lastTurn, lastShift);
+                    run.turned -= degrees;
+                    return 0f;
+                }
             }
+            else
+                foreach (var (rotor, leader, body, pin) in run.hanging) {
+                    var q = Quaternion.AngleAxis(run.turned * system.ratio[rotor], rotor.axis);
+                    leader.Set(q, rotor.start - q * rotor.start, false);
+                    Linkage.Trail(body, pin, leader);
+                }
             for (var i = 0; i < run.sliders.Count; i++) {
                 var (slider, start, moved, reach) = run.sliders[i];
                 if (slider.cam != null) moved = GearKit.CamReach(slider) - reach;   // it rides on its cam
@@ -229,6 +282,83 @@ namespace Protobot.Motion {
                 var parts = rotor.parts.Where(p => p != null && !carrierOf.ContainsKey(p)).ToList();
                 if (parts.Count > 0) run.riders.Add((carrier, parts));
             }
+        }
+
+        // V2 (build 163, a player's six-bar lift: turning its gear by hand tore its joints 3-7" apart): when the system's
+        // turning parts are links of a linkage that closes on itself, the whole linkage follows each step (pinned bodies
+        // trailed, then the loops closed by Linkage.Relax). The bodies a rotor turns lead; the frame (what holds the
+        // bearings and motors, grounded parts, the biggest other body) stays. Plain hanging parts keep the old trail.
+        /// <summary>The widest gap (inches) a closed linkage may be left with after a step; past it the step is undone.</summary>
+        public const float LoopGap = 0.03f;
+
+        /// <summary>Tests: what the last FindLoops found.</summary>
+        public static string LoopInfo = "";
+        public static bool LeadOnly;
+        // A part fastened to nothing (a nut that sits on a shaft): it can only be carried by the pin it's on.
+        private static bool PartsLoose(GameObject part) => part.GetConnectedObjects(true).Count <= 1;
+        private static Bounds BoxOf(GameObject part) {
+            var box = new Bounds();
+            var first = true;
+            foreach (var r in part.GetComponentsInChildren<MeshRenderer>()) {
+                if (first) { box = r.bounds; first = false; }
+                else box.Encapsulate(r.bounds);
+            }
+            return box;
+        }
+        private static string Describe(Run run, Linkage.Body b) =>
+            (run.still.Contains(b) ? "still " : run.driven.Any(d => d.body == b) ? "driven " : "free ") + b.objects.Count + ":" + string.Join(",", b.objects.Take(3).Select(o => o == null ? "-" : o.name));
+
+        private static void FindLoops(Run run) {
+            LoopInfo = "none";
+            var system = run.system;
+            if (system.rotors.Count == 0) return;
+            var group = new HashSet<GameObject>();
+            foreach (var part in run.parts)
+                if (part != null && !group.Contains(part)) group.UnionWith(part.GetConnectedObjects(true));
+            if (group.Count == 0) return;
+            // and what's only pinned to it (a loose nut on a shaft through the lift isn't fastened to anything)
+            // (one touching the lift: stray parts elsewhere in the file stay where they are)
+            var boxes = group.Select(BoxOf).Where(b => b.size != Vector3.zero).ToList();
+            foreach (var part in PartsManager.FindLoadedObjects()) {
+                if (part == null || !part.activeInHierarchy || group.Contains(part) || !PartsLoose(part)) continue;
+                var box = BoxOf(part);
+                box.Expand(0.1f);
+                if (boxes.Any(b => b.Intersects(box))) group.Add(part);
+            }
+            var mech = Linkage.Analyze(group);
+            if (mech.pins.Count < 2) return;
+            var rotorOf = new Dictionary<GameObject, Rotor>();
+            foreach (var rotor in system.rotors)
+                foreach (var part in rotor.parts)
+                    if (part != null) rotorOf[part] = rotor;
+            var frameParts = new HashSet<GameObject>();
+            // The lead shaft's bearings and every motor hold still; other shafts' bearings may ride on the linkage's
+            // bars (a geared six-bar's upper gears turn in its moving bars: holding them locked the lift).
+            foreach (var (part, _) in system.rotors[0].bearings) if (part != null) frameParts.Add(part);
+            foreach (var rotor in system.rotors)
+                foreach (var motor in rotor.motors) if (motor != null) frameParts.Add(motor.gameObject);
+            var driven = new List<(Linkage.Body, Rotor)>();
+            var still = new HashSet<Linkage.Body>();
+            foreach (var body in mech.bodies) {
+                var rotors = body.objects.Where(rotorOf.ContainsKey).Select(o => rotorOf[o]).Distinct().ToList();
+                if (rotors.Count > 1) return;   // two shafts' parts tight together: it's jammed (SystemOf says so)
+                if (rotors.Count == 1) { if (!LeadOnly || rotors[0] == system.rotors[0]) driven.Add((body, rotors[0])); }
+                else if (body.grounded || body.objects.Any(frameParts.Contains)) still.Add(body);
+            }
+            if (driven.Count == 0) return;
+            // The robot's frame: a grounded body, else the biggest other one (with the drive wheels). It isn't held
+            // while solving (the shaft's bearings may be on a moving stage: a six-bar's gears turn in its middle stage).
+            var others = mech.bodies.Where(b => driven.All(d => d.Item1 != b)).ToList();
+            var frame = others.FirstOrDefault(b => b.grounded) ?? others.OrderByDescending(b => b.objects.Count).FirstOrDefault();
+            // Only a closed loop needs this: some free body pinned to two others.
+            var free = mech.bodies.Where(b => !still.Contains(b) && b != frame && driven.All(d => d.Item1 != b)).ToList();
+            if (!free.Any(b => mech.pins.Count(p => p.a == b || p.b == b) >= 2)) return;
+            run.loops = mech;
+            run.frame = frame;
+            run.loopStart = mech.pins.Max(pin => (pin.a.Map(pin.point) - pin.b.Map(pin.point)).magnitude);
+            LoopInfo = "frame " + (frame == null ? "-" : frame.objects.Count.ToString()) + " still [" + string.Join(" | ", still.Select(b => Describe(run, b))) + "] bodies " + mech.bodies.Count + " pins " + mech.pins.Count + " driven " + driven.Count + " still " + still.Count + " free " + free.Count;
+            run.driven.AddRange(driven);
+            run.still.UnionWith(still);
         }
 
         // What hangs on joint screws from a system's turning parts (and isn't also held by the frame).

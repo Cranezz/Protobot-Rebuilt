@@ -20,7 +20,7 @@ namespace Protobot.Motion {
 
         public static RectTransform Bar(Transform parent, ElasticKind kind, int bands, int wraps, Action<ElasticKind> onKind,
                                         Action<int> onBands, Action<int> onWraps, Action onDone, string done = "Done",
-                                        float stretch = 0f, Action<float> onStretch = null) {
+                                        float stretch = 0f, Action<float> onStretch = null, string color = null, Action<string> onColor = null) {
             var bar = Ui.Panel(parent, "Band Bar", Theme.Panel, 10f).rectTransform;
             bar.anchorMin = bar.anchorMax = new Vector2(0f, 1f);
             bar.pivot = new Vector2(0f, 1f);
@@ -39,6 +39,15 @@ namespace Protobot.Motion {
             Stepper(row, kind.tubing ? "Loops" : "Bands", bands, 1, 6, onBands, "Side by side: more bands pull harder.");
             Stepper(row, "Wraps", wraps, 1, 4, onWraps, "Times round the posts: each wrap is shorter, so it stretches more and pulls harder.");
             if (onStretch != null && !kind.tubing) StretchStepper(row, stretch, kind.maxStretch, onStretch);
+            // V2 (build 163): bands come in colors (a player wanted black #32s).
+            if (onColor != null) {
+                var names = new List<string> { "" };
+                names.AddRange(BandColors.All.Select(c => c.name));
+                var labels = names.Select(n => n == "" ? (kind.tubing ? "Amber" : "Standard") : n).ToArray();
+                var choice = Popup.Choice(row, labels, Mathf.Max(0, names.IndexOf(color ?? "")), i => onColor(names[i]), 96f);
+                choice.Size(96f, 28f);
+                Ui.Tip(choice, "Color", null, "The band's color (only its look: every color pulls the same).");
+            }
             var gap = Ui.Rect("Gap", row);
             gap.Size(-1, 28f, 1f);
             Ui.Button(row, "Done", done, onDone, false, 6f).Size(-1, 28f);
@@ -402,7 +411,7 @@ namespace Protobot.Motion {
         private TMPro.TextMeshProUGUI readout;
 
         private void ShowPanel(ElasticBand shown) {
-            var key = shown == null ? null : shown.kind.key + shown.bands + shown.wraps + shown.rest.ToString("F2");
+            var key = shown == null ? null : shown.kind.key + shown.bands + shown.wraps + shown.rest.ToString("F2") + shown.colorName;
             if (shown == panelFor && key == panelKey && (shown == null || panel != null)) {
                 if (readout != null && shown != null && shown.Shape != null && shown.Shape.Valid) {
                     readout.text = BandUi.Readout(shown.kind, shown.Shape.length, shown.bands, shown.wraps, shown.Natural, shown.posts.Count);
@@ -422,7 +431,16 @@ namespace Protobot.Motion {
                 w => Apply(band.posts.Select(p => p.Copy()).ToList(), null, -1, w),
                 () => GameObject.Find("Primary Selection Manager")?.GetComponent<SelectionSystem.SelectionManager>()?.ClearCurrent(),
                 "Done", shown.Shape != null && shown.Shape.Valid ? shown.Stretch(shown.Shape.length) : 1f,
-                s => Apply(band.posts.Select(p => p.Copy()).ToList(), null, -1, -1, s));
+                s => Apply(band.posts.Select(p => p.Copy()).ToList(), null, -1, -1, s),
+                shown.colorName, c => {
+                    var before = new ElasticBand.LoopElement(shown);
+                    shown.UseColor(c);
+                    shown.Set(shown.posts.Select(p => p.Copy()).ToList(), shown.bands, shown.wraps, shown.rest, shown.Shape != null ? shown.Shape.normal : Vector3.up);
+                    StateSystem.AddElement(before);
+                    StateSystem.AddState(new ElasticBand.LoopElement(shown));
+                    ElasticTool.LastColor = c;
+                    panelKey = null;
+                });
             panel.name = "Band Panel";
             if (shown.kind.tubing) {
                 // Tubing is cut to a length and tied: its natural loop.

@@ -22,6 +22,8 @@ namespace Protobot.Motion {
         private ElasticKind kind;
         private readonly List<BandPost> picks = new();
         private static int bands = 1, wraps = 1;   // kept for the next band (teams put several on alike)
+        /// <summary>V2 (build 163): the color the next band gets ("" = its rubber's own).</summary>
+        public static string LastColor = "";
         private RectTransform bar;
         private bool pressed;          // pressed on a post to hook it: releasing on another puts it on
         private Vector2 pressAt;
@@ -78,7 +80,10 @@ namespace Protobot.Motion {
             }, w => {
                 wraps = w;
                 Rebuild();
-            }, Stop);
+            }, Stop, "Done", 0f, null, LastColor, c => {
+                LastColor = c;
+                Rebuild();
+            });
             Ui.Hint(bar, "Click", picks.Count == 0 ? "a post to hook it on" : "the next post", "Shift+click", "more posts", "Esc", picks.Count > 0 ? "let go" : "done");
         }
 
@@ -97,6 +102,7 @@ namespace Protobot.Motion {
             generator.param1.value = kind.key;
             var obj = generator.Generate(picks[0].Center, Quaternion.identity);
             var band = obj.GetComponent<ElasticBand>();
+            band.UseColor(LastColor);
             band.Set(picks, bands, wraps, kind.tubing ? natural : 0f, shape.normal);
             StateSystem.AddElement(new ObjectElement(obj) { existing = false });
             StateSystem.AddState(new State(new List<IElement> { new ObjectElement(obj), new ElasticBand.LoopElement(band) }));
