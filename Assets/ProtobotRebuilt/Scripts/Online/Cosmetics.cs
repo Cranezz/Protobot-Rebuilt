@@ -33,6 +33,8 @@ namespace Protobot.Online {
             public int pattern;
             public float scale = 1f;
             public bool pulse, flow, glowEdge, rainbowText;
+            // build 166: no longer given by any case (the old plain colors: the Color tool paints those now); owned ones still work
+            public bool retired;
         }
 
         public class Case {
@@ -67,7 +69,7 @@ namespace Protobot.Online {
             new Case { id = "hat", name = "Hat case", price = 150, about = "Hats only.", kinds = new[] { Kind.Hat }, art = new Color(0.92f, 0.32f, 0.36f), tier = "" },
             new Case { id = "neon", name = "Neon case", price = 150, about = "Neon edges for your whole robot.", kinds = new[] { Kind.Neon }, art = new Color(0.15f, 1f, 0.8f), tier = "" },
             new Case { id = "finish", name = "Skin case", price = 150, about = "Patterned skins for any part.", kinds = new[] { Kind.Finish }, art = new Color(0.62f, 0.42f, 1f), tier = "" },
-            new Case { id = "color", name = "Color case", price = 60, about = "Plain colors, lots of each.", kinds = new[] { Kind.Finish }, art = new Color(1f, 0.45f, 0.25f), tier = "",
+            new Case { id = "color", name = "Color case", price = 60, about = "Metal flake, candy, pearl, color shift and glitter colors, lots of each.", kinds = new[] { Kind.Finish }, art = new Color(1f, 0.45f, 0.25f), tier = "",
                        odds = new[] { 80, 20, 0, 0, 0 } },
             new Case { id = "charm", name = "Charm case", price = 150, about = "Charms that swing from your robot.", kinds = new[] { Kind.Charm }, art = new Color(1f, 0.42f, 0.7f), tier = "" },
             new Case { id = "plate", name = "Name plate case", price = 150, about = "Styles for your name plate.", kinds = new[] { Kind.Plate }, art = new Color(0.3f, 0.6f, 1f), tier = "" },
@@ -89,8 +91,11 @@ namespace Protobot.Online {
             new Item { id = id, name = name, kind = kind, rarity = rarity, color = color, rainbow = rainbow };
         private static Item F(string id, string name, Rarity rarity, int pattern, Color a, Color b, float scale = 1f) =>
             new Item { id = id, name = name, kind = Kind.Finish, rarity = rarity, pattern = pattern, color = a, color2 = b, scale = scale };
-        private static Item C(string id, string name, Rarity rarity, Color color) =>
-            new Item { id = id, name = name, kind = Kind.Finish, rarity = rarity, pattern = 0, color = color, color2 = color };
+        private static Item C(string id, string name, Rarity rarity, int pattern, Color a, Color b, float scale = 1f) =>
+            new Item { id = id, name = name, kind = Kind.Finish, rarity = rarity, pattern = pattern, color = a, color2 = b, scale = scale };
+        // build 166: the plain colors of builds 148-165, kept so the ones players own still work; no case gives them now
+        private static Item R(string id, string name, Rarity rarity, Color color) =>
+            new Item { id = id, name = name, kind = Kind.Finish, rarity = rarity, pattern = 0, color = color, color2 = color, retired = true };
         private static Item P(string id, string name, Rarity rarity, int pattern, Color a, Color b, Color text, Color edge, bool glowEdge = false, bool rainbowText = false) =>
             new Item { id = id, name = name, kind = Kind.Plate, rarity = rarity, pattern = pattern, color = a, color2 = b, text = text, edge = edge, glowEdge = glowEdge, rainbowText = rainbowText };
 
@@ -150,6 +155,12 @@ namespace Protobot.Online {
             F("finish.carbon", "Carbon fiber", Rarity.Rare, 3, new Color(0.06f, 0.06f, 0.07f), new Color(0.28f, 0.28f, 0.31f), 0.6f),
             F("finish.sunset", "Sunset fade", Rarity.Rare, 2, new Color(1f, 0.55f, 0.1f), new Color(0.55f, 0.1f, 0.6f)),
             F("finish.tiger", "Tiger", Rarity.Rare, 10, new Color(0.95f, 0.5f, 0.08f), new Color(0.05f, 0.04f, 0.03f), 0.9f),   // build 155
+            // build 166: more fades and textures
+            F("finish.fire", "Fire fade", Rarity.Common, 2, new Color(1f, 0.82f, 0.1f), new Color(0.8f, 0.05f, 0.04f)),
+            F("finish.mint", "Mint fade", Rarity.Common, 2, new Color(0.6f, 1f, 0.8f), new Color(0.05f, 0.45f, 0.5f)),
+            F("finish.wood", "Wood grain", Rarity.Common, 16, new Color(0.62f, 0.4f, 0.2f), new Color(0.35f, 0.2f, 0.09f)),
+            F("finish.diamond", "Diamond plate", Rarity.Rare, 17, new Color(0.7f, 0.72f, 0.75f), Color.white),
+            F("finish.split", "Two-tone", Rarity.Rare, 18, new Color(0.08f, 0.08f, 0.09f), new Color(0.95f, 0.75f, 0.1f)),
             F("finish.hex", "Hex grid", Rarity.Epic, 5, new Color(0.05f, 0.06f, 0.08f), new Color(0.1f, 0.9f, 1f), 0.8f),
             F("finish.marble", "Marble", Rarity.Epic, 9, new Color(0.92f, 0.92f, 0.9f), new Color(0.35f, 0.35f, 0.38f)),
             F("finish.zebra", "Zebra", Rarity.Epic, 10, new Color(0.9f, 0.9f, 0.88f), new Color(0.04f, 0.04f, 0.05f)),   // build 155
@@ -157,23 +168,41 @@ namespace Protobot.Online {
             F("finish.galaxy", "Galaxy", Rarity.Legendary, 7, new Color(0.03f, 0.02f, 0.1f), new Color(0.55f, 0.2f, 0.9f)),
             F("finish.lava", "Lava", Rarity.Mythic, 8, new Color(0.08f, 0.05f, 0.05f), new Color(1f, 0.38f, 0.05f)),
 
-            // build 148: plain color skins (lots of each from the Color case)
-            C("color.red", "Red", Rarity.Common, new Color(0.78f, 0.08f, 0.1f)),
-            C("color.blue", "Blue", Rarity.Common, new Color(0.08f, 0.25f, 0.8f)),
-            C("color.green", "Green", Rarity.Common, new Color(0.1f, 0.6f, 0.2f)),
-            C("color.yellow", "Yellow", Rarity.Common, new Color(0.95f, 0.8f, 0.1f)),
-            C("color.orange", "Orange", Rarity.Common, new Color(0.95f, 0.42f, 0.05f)),
-            C("color.purple", "Purple", Rarity.Common, new Color(0.45f, 0.15f, 0.7f)),
-            C("color.white", "White", Rarity.Common, new Color(0.9f, 0.9f, 0.9f)),
-            C("color.black", "Black", Rarity.Common, new Color(0.06f, 0.06f, 0.07f)),
-            C("color.gray", "Gray", Rarity.Common, new Color(0.45f, 0.46f, 0.48f)),
-            C("color.pink", "Pink", Rarity.Common, new Color(0.95f, 0.4f, 0.65f)),
-            C("color.teal", "Teal", Rarity.Rare, new Color(0.05f, 0.6f, 0.6f)),
-            C("color.lime", "Lime", Rarity.Rare, new Color(0.55f, 0.9f, 0.1f)),
-            C("color.navy", "Navy", Rarity.Rare, new Color(0.04f, 0.08f, 0.3f)),
-            C("color.maroon", "Maroon", Rarity.Rare, new Color(0.4f, 0.04f, 0.08f)),
-            C("color.sky", "Sky blue", Rarity.Rare, new Color(0.35f, 0.7f, 1f)),
-            C("color.gold", "Gold", Rarity.Rare, new Color(0.85f, 0.62f, 0.12f)),
+            // build 166: the Color case's colors: ones no paint can give (the Color tool anodizes plain colors for free)
+            C("color.flake.red", "Red metal flake", Rarity.Common, 11, new Color(0.62f, 0.05f, 0.07f), new Color(1f, 0.75f, 0.7f)),
+            C("color.flake.blue", "Blue metal flake", Rarity.Common, 11, new Color(0.05f, 0.16f, 0.6f), new Color(0.7f, 0.85f, 1f)),
+            C("color.flake.green", "Green metal flake", Rarity.Common, 11, new Color(0.04f, 0.4f, 0.12f), new Color(0.75f, 1f, 0.7f)),
+            C("color.flake.purple", "Purple metal flake", Rarity.Common, 11, new Color(0.3f, 0.08f, 0.5f), new Color(0.9f, 0.75f, 1f)),
+            C("color.flake.gunmetal", "Gunmetal flake", Rarity.Common, 11, new Color(0.16f, 0.17f, 0.19f), new Color(0.8f, 0.82f, 0.88f)),
+            C("color.candy.red", "Candy apple red", Rarity.Common, 14, new Color(0.85f, 0.04f, 0.06f), new Color(1f, 0.4f, 0.35f)),
+            C("color.candy.blue", "Candy blue", Rarity.Common, 14, new Color(0.06f, 0.25f, 0.95f), new Color(0.45f, 0.75f, 1f)),
+            C("color.pearl.white", "Pearl white", Rarity.Common, 12, new Color(0.9f, 0.9f, 0.88f), new Color(0.75f, 0.8f, 1f)),
+            C("color.brushed.gold", "Brushed gold", Rarity.Common, 13, new Color(0.85f, 0.65f, 0.25f), new Color(1f, 0.9f, 0.6f)),
+            C("color.brushed.titanium", "Brushed titanium", Rarity.Common, 13, new Color(0.45f, 0.48f, 0.55f), new Color(0.8f, 0.85f, 0.95f)),
+            C("color.chameleon.violet", "Chameleon violet", Rarity.Rare, 12, new Color(0.42f, 0.1f, 0.7f), new Color(0.1f, 0.85f, 0.45f)),
+            C("color.chameleon.teal", "Chameleon teal", Rarity.Rare, 12, new Color(0.03f, 0.55f, 0.6f), new Color(0.95f, 0.7f, 0.1f)),
+            C("color.pearl.pink", "Pink pearl", Rarity.Rare, 12, new Color(0.95f, 0.6f, 0.75f), new Color(0.65f, 0.8f, 1f)),
+            C("color.glitter.black", "Black glitter", Rarity.Rare, 15, new Color(0.04f, 0.04f, 0.05f), Color.white),
+            C("color.glitter.pink", "Pink glitter", Rarity.Rare, 15, new Color(0.85f, 0.3f, 0.6f), Color.white),
+            C("color.brushed.rose", "Brushed rose gold", Rarity.Rare, 13, new Color(0.85f, 0.55f, 0.48f), new Color(1f, 0.85f, 0.8f)),
+
+            // build 148: plain color skins (retired in build 166)
+            R("color.red", "Red", Rarity.Common, new Color(0.78f, 0.08f, 0.1f)),
+            R("color.blue", "Blue", Rarity.Common, new Color(0.08f, 0.25f, 0.8f)),
+            R("color.green", "Green", Rarity.Common, new Color(0.1f, 0.6f, 0.2f)),
+            R("color.yellow", "Yellow", Rarity.Common, new Color(0.95f, 0.8f, 0.1f)),
+            R("color.orange", "Orange", Rarity.Common, new Color(0.95f, 0.42f, 0.05f)),
+            R("color.purple", "Purple", Rarity.Common, new Color(0.45f, 0.15f, 0.7f)),
+            R("color.white", "White", Rarity.Common, new Color(0.9f, 0.9f, 0.9f)),
+            R("color.black", "Black", Rarity.Common, new Color(0.06f, 0.06f, 0.07f)),
+            R("color.gray", "Gray", Rarity.Common, new Color(0.45f, 0.46f, 0.48f)),
+            R("color.pink", "Pink", Rarity.Common, new Color(0.95f, 0.4f, 0.65f)),
+            R("color.teal", "Teal", Rarity.Rare, new Color(0.05f, 0.6f, 0.6f)),
+            R("color.lime", "Lime", Rarity.Rare, new Color(0.55f, 0.9f, 0.1f)),
+            R("color.navy", "Navy", Rarity.Rare, new Color(0.04f, 0.08f, 0.3f)),
+            R("color.maroon", "Maroon", Rarity.Rare, new Color(0.4f, 0.04f, 0.08f)),
+            R("color.sky", "Sky blue", Rarity.Rare, new Color(0.35f, 0.7f, 1f)),
+            R("color.gold", "Gold", Rarity.Rare, new Color(0.85f, 0.62f, 0.12f)),
 
             // name plates (over a license plate's faces; a banner over the robot when it has none)
             P("plate.classic", "Classic plate", Rarity.Common, 0, new Color(0.06f, 0.06f, 0.07f), Color.black, Color.white, new Color(0.5f, 0.5f, 0.55f)),
@@ -198,25 +227,29 @@ namespace Protobot.Online {
         };
 
         public static Item Find(string id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(i => i.id == id);
-        public static IEnumerable<Item> Of(Kind kind) => All.Where(i => i.kind == kind);
+        // build 166: retired items only show for players who have some
+        public static IEnumerable<Item> Of(Kind kind) => All.Where(i => i.kind == kind && (!i.retired || CountOf(i.id) > 0 || Owned.Contains(i.id)));
         public static IEnumerable<Item> In(Case box) {
             // V2 (build 157): a crate holds what its slots can give (the Workbench crate has no hats or charms)
             if (box.IsCrate) return Enumerable.Range(0, box.slotKinds.Length).SelectMany(s => InSlot(box, s)).Distinct();
-            if (box.id == "color") return All.Where(IsPlainColor);
-            if (box.id == "finish") return All.Where(i => i.kind == Kind.Finish && !IsPlainColor(i));
-            return All.Where(i => box.kinds == null || box.kinds.Contains(i.kind));
+            if (box.id == "color") return All.Where(i => IsColor(i) && !i.retired);
+            if (box.id == "finish") return All.Where(i => i.kind == Kind.Finish && !IsColor(i));
+            return All.Where(i => !i.retired && (box.kinds == null || box.kinds.Contains(i.kind)));
         }
 
         /// <summary>V2 (build 148): skins (patterns and plain colors) go on a part's areas and are counted, not worn.</summary>
         public static bool IsSkin(Item item) => item != null && item.kind == Kind.Finish;
-        public static bool IsPlainColor(Item item) => item != null && item.id.StartsWith("color.");
+        /// <summary>A plain color (pattern 0): drawn as the part's own material in that color.</summary>
+        public static bool IsPlainColor(Item item) => item != null && item.id.StartsWith("color.") && item.pattern == 0;
+        /// <summary>V2 (build 166): one of the Color case's family ("color." ids: given in bulk, crates' color slots).</summary>
+        public static bool IsColor(Item item) => item != null && item.id.StartsWith("color.");
 
         /// <summary>The items one crate slot can give (as Locker.js: kinds by id prefix).</summary>
         public static IEnumerable<Item> InSlot(Case box, int slot) {
             if (!box.IsCrate) return In(box);
             var kinds = box.slotKinds[slot];
-            if (kinds == null) return All;
-            return slot < 2 ? All.Where(IsPlainColor) : All.Where(i => i.kind == Kind.Finish && !IsPlainColor(i));
+            if (kinds == null) return All.Where(i => !i.retired);
+            return slot < 2 ? All.Where(i => IsColor(i) && !i.retired) : All.Where(i => i.kind == Kind.Finish && !IsColor(i));
         }
 
         public static string KindName(Kind k) => k switch {

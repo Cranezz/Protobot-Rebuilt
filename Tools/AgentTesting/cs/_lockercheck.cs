@@ -12,8 +12,18 @@ foreach (var r in rarities) {
         server[id.Groups[1].Value] = r;
     }
 }
+// build 166: retired items (no longer rolled) are in RETIRED, not the rarity lists
+var retiredJs = new System.Collections.Generic.HashSet<string>();
+var rm = System.Text.RegularExpressions.Regex.Match(js, @"const RETIRED = \[([^\]]*)\]");
+if (rm.Success) foreach (System.Text.RegularExpressions.Match id in System.Text.RegularExpressions.Regex.Matches(rm.Groups[1].Value, "\"([^\"]+)\"")) retiredJs.Add(id.Groups[1].Value);
 foreach (var item in Protobot.Online.Cosmetics.All) {
     var r = rarities[(int)item.rarity];
+    if (item.retired) {
+        if (!retiredJs.Contains(item.id)) problems.Add("retired in the app but not on the server: " + item.id);
+        if (server.ContainsKey(item.id)) problems.Add("retired but still rolled: " + item.id);
+        continue;
+    }
+    if (retiredJs.Contains(item.id)) problems.Add("retired on the server, not in the app: " + item.id);
     if (!server.TryGetValue(item.id, out var sr)) problems.Add("not on the server: " + item.id);
     else if (sr != r) problems.Add(item.id + ": app " + r + ", server " + sr);
     var kind = item.id.Split('.')[0];

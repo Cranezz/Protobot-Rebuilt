@@ -262,8 +262,14 @@ namespace Protobot.Interface {
             if (tab == 2) timelineView.Refresh(true);
         }
 
+        private long charmsVersion = -1;
         private void LateUpdate() {
             if (partsTab == null) return;
+            // V2 (build 166): the Charms tab's "left" counts follow charms hung and taken off
+            if (category == System.Array.IndexOf(Categories, "Charms") && Motion.Dynamics.Version != charmsVersion) {
+                if (charmsVersion != -1) dirty = true;
+                charmsVersion = Motion.Dynamics.Version;
+            }
             partsTab.color = tabShown == 0 ? Theme.Text : Theme.TextDim;
             timelineTab.color = tabShown == 2 ? Theme.Text : Theme.TextDim;
             for (var i = 0; i < tabBacks.Count; i++) {
@@ -732,6 +738,19 @@ namespace Protobot.Interface {
                     var letter = Ui.Text(icon.transform, "Letter", node.name.Substring(0, 1), 20f, Theme.TextDim, Theme.Bold, TextAlignmentOptions.Center);
                     letter.rectTransform.Fill();
                 }
+            }
+            // V2 (build 166): a charm's tile says how many the player owns and how many are left to hang
+            if (node.action != null && node.action.StartsWith("charm:")) {
+                var id = node.action.Substring(6);
+                var have = Online.Cosmetics.CountOf(id);
+                var left = Online.PartCharms.Left(id);
+                var pill = Ui.Image(tile.transform, "Count", left > 0 ? new Color(0.08f, 0.08f, 0.1f, 0.88f) : new Color(0.5f, 0.12f, 0.14f, 0.9f), 6f);
+                pill.raycastTarget = false;
+                pill.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(76f, 15f));
+                var count = Ui.Text(pill.rectTransform, "Text", "Own " + have + " · " + left + " left", 9.5f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+                count.rectTransform.Fill();
+                count.raycastTarget = false;
+                count.textWrappingMode = TextWrappingModes.NoWrap;
             }
 
             var label = Ui.Text(tile.transform, "Name", shortName, 12f, Theme.Text, Theme.Medium, TextAlignmentOptions.Top);

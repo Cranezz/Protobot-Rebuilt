@@ -3,7 +3,9 @@
 // inches from the part's own box (_BoundsMin/_BoundsMax in object space, _Unit = inches per object unit: set per
 // renderer), on the plane the face lies most in:
 //   0 solid, 1 stripes, 2 fade (A to B along the part), 3 carbon fiber, 4 camo, 5 hex, 6 holographic, 7 galaxy,
-//   8 lava (moves), 9 marble.
+//   8 lava (moves), 9 marble, 10 animal stripes; build 166 (the color case's colors and new textures): 11 metal flake,
+//   12 pearl / color shift (A face-on, B at a glancing angle), 13 brushed metal, 14 candy, 15 glitter, 16 wood grain,
+//   17 diamond plate, 18 two-tone (A then B along the part).
 Shader "Protobot/Finish"
 {
     Properties
@@ -159,6 +161,59 @@ Shader "Protobot/Finish"
                     float stripe = smoothstep(width - 0.08, width + 0.08, band);
                     albedo = lerp(a, b, stripe);
                     shine = 0.25;
+                }
+                else if (pattern == 11 || pattern == 15) {
+                    // build 166: metal flake / glitter: each little cell is a flake turned its own way that catches the light
+                    float2 cell = floor(uv * (pattern == 11 ? 22.0 : 14.0));
+                    float h1 = Hash(cell), h2 = Hash(cell + 31.7), h3 = Hash(cell + 77.1);
+                    float3 tilt = normalize(n + (float3(h1, h2, h3) - 0.5) * 1.4);
+                    Light key = GetMainLight();
+                    float glint = pow(saturate(dot(tilt, normalize(key.direction + v))), pattern == 11 ? 30.0 : 60.0);
+                    albedo = a * (0.85 + 0.25 * h3);
+                    half3 flake = pattern == 11 ? b : Hue(h1 + h2);
+                    float twinkle = pattern == 15 ? step(0.55, h2) : 1.0;
+                    glow = flake * glint * twinkle * (pattern == 11 ? 1.1 : 2.0);
+                    shine = 0.75;
+                }
+                else if (pattern == 12) {
+                    float facing = saturate(dot(n, v));
+                    albedo = lerp(b, a, smoothstep(0.1, 0.9, facing));
+                    glow = b * pow(1.0 - facing, 3.0) * 0.25;
+                    shine = 0.8;
+                }
+                else if (pattern == 13) {
+                    float streak = Noise(float2(uv.x * 0.6, uv.y * 70.0)) * 0.6 + Noise(float2(uv.x * 2.0, uv.y * 180.0)) * 0.4;
+                    albedo = a * (0.8 + 0.35 * streak);
+                    shine = 0.6;
+                }
+                else if (pattern == 14) {
+                    float facing = saturate(dot(n, v));
+                    albedo = a * (0.35 + 0.65 * facing);
+                    glow = b * pow(1.0 - facing, 2.5) * 0.35;
+                    shine = 1.0;
+                }
+                else if (pattern == 16) {
+                    float grain = Fbm(uv * float2(0.15, 1.2)) * 7.0 + uv.y * 2.2;
+                    float ring = abs(frac(grain) - 0.5) * 2.0;
+                    float fine = Noise(float2(uv.x * 0.8, uv.y * 40.0));
+                    albedo = lerp(b, a, smoothstep(0.15, 0.6, ring)) * (0.9 + 0.15 * fine);
+                    shine = 0.2;
+                }
+                else if (pattern == 17) {
+                    // raised diamonds in a herringbone, as aluminum tread plate
+                    float2 g = uv * 1.3;
+                    float2 cell = floor(g);
+                    float2 f = frac(g) - 0.5;
+                    bool way = fmod(cell.x + cell.y, 2.0) < 1.0;
+                    float2 r = way ? float2(f.x + f.y, f.x - f.y) : float2(f.x - f.y, f.x + f.y);
+                    float d = abs(r.x) / 0.55 + abs(r.y) / 0.14;
+                    float raised = 1.0 - smoothstep(0.8, 1.0, d);
+                    albedo = a * (0.82 + 0.3 * raised) + b * raised * 0.15;
+                    shine = 0.55 + 0.3 * raised;
+                }
+                else if (pattern == 18) {
+                    albedo = lerp(a, b, smoothstep(0.495, 0.505, along));
+                    shine = 0.45;
                 }
                 Light light = GetMainLight();
                 float diffuse = saturate(dot(n, light.direction));

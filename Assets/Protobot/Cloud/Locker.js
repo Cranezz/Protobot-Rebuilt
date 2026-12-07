@@ -7,6 +7,9 @@
 //                  rarity in the case; one already owned gives Gears back (DUPLICATE). Returns { item, rarity, duplicate,
 //                  refund, gears, owned }.
 // Build 155: zebra and tiger skins.
+// Build 166: the Color case gives colors no paint can (metal flake, candy, pearl, color shift, brushed, glitter; the app's
+// Color tool paints plain colors for free); the old plain colors are RETIRED (owned ones still count, none rolled). More
+// fades and textures in the Skin case. Charms are counted too (a duplicate adds one: a robot hangs as many as you own).
 // The item ids must match Online/Cosmetics.cs (cs/_lockercheck.cs compares them).
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 
@@ -17,11 +20,13 @@ const DUPLICATE = { common: 15, rare: 30, epic: 60, legendary: 120, mythic: 250 
 const ITEMS = {
   common: ["hat.party.red", "hat.party.blue", "hat.beanie", "aura.white", "aura.red", "aura.blue", "trail.white", "trail.red", "trail.blue", "glow.cyan",
     "neon.cyan", "neon.red", "neon.white", "finish.stripes", "finish.ocean", "plate.classic", "plate.red", "plate.blue",
-    "color.red", "color.blue", "color.green", "color.yellow", "color.orange", "color.purple", "color.white", "color.black", "color.gray", "color.pink",
+    "color.flake.red", "color.flake.blue", "color.flake.green", "color.flake.purple", "color.flake.gunmetal", "color.candy.red", "color.candy.blue",
+    "color.pearl.white", "color.brushed.gold", "color.brushed.titanium", "finish.fire", "finish.mint", "finish.wood",
     "charm.dice", "charm.gear", "charm.cone"],
   rare: ["hat.tophat", "hat.cone", "aura.green", "aura.purple", "trail.green", "glow.purple", "glow.orange",
     "neon.green", "neon.pink", "finish.camo", "finish.carbon", "finish.sunset", "finish.tiger", "plate.carbon", "plate.neon",
-    "color.teal", "color.lime", "color.navy", "color.maroon", "color.sky", "color.gold", "charm.wheel", "charm.pin"],
+    "color.chameleon.violet", "color.chameleon.teal", "color.pearl.pink", "color.glitter.black", "color.glitter.pink", "color.brushed.rose",
+    "finish.diamond", "finish.split", "charm.wheel", "charm.pin"],
   epic: ["hat.propeller", "hat.wizard", "aura.gold", "trail.gold", "glow.gold",
     "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "finish.zebra", "plate.flames", "plate.gold", "charm.duck"],
   legendary: ["hat.crown", "hat.halo", "aura.rainbow", "trail.rainbow", "glow.rainbow",
@@ -57,10 +62,15 @@ const CASES = {
     { kinds: null, odds: [30, 40, 20, 8, 2] }, { kinds: null, odds: [0, 30, 45, 20, 5] }] },
 };
 
-const SKIN_KINDS = ["finish", "color"];
+// build 166: retired (never rolled; players who own some keep them)
+const RETIRED = ["color.red", "color.blue", "color.green", "color.yellow", "color.orange", "color.purple", "color.white", "color.black", "color.gray", "color.pink",
+  "color.teal", "color.lime", "color.navy", "color.maroon", "color.sky", "color.gold"];
+
+const SKIN_KINDS = ["finish", "color", "charm"];   // counted kinds (build 166: charms too)
 function isSkin(id) { return SKIN_KINDS.includes(id.split(".")[0]); }
 // how many of a skin one roll gives: plain colors in bulk, rarer patterns fewer
 function skinCount(id, rarity) {
+  if (id.startsWith("charm.")) return 1;
   const color = id.startsWith("color.");
   const range = color ? { common: [6, 10], rare: [4, 6] }[rarity] || [3, 4]
     : { common: [3, 4], rare: [2, 3], epic: [1, 2] }[rarity] || [1, 1];

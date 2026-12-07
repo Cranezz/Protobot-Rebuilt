@@ -2319,6 +2319,19 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   (click a recent build), `_btn.cs` (click any button by label), `_tile.cs` (parts list tile), `_grid.cs`, `_camstate.cs`,
   `_ptpath.cs` (points autosave at Temp/pt). Thumbnail per big release: `Release/Thumbnails/` (the owner's wish).
 
+- Build 166 (NOT released, the owner's asks): the Color (Paint) tool is back on the rail (key 3; build 147 had taken it
+  off): teams paint plain colors for free. The Color case now gives colors no paint can (`Cosmetics.IsColor` = "color."
+  ids; `IsPlainColor` = those with pattern 0): metal flake (Finish.shader 11), pearl / chameleon color shift (12), brushed
+  metal (13), candy (14), glitter (15); new skins Fire/Mint fade, Wood grain (16), Diamond plate (17), Two-tone (18). The
+  old plain colors are `Item.retired` (owned ones still work; `Of` hides them from players with none; Locker.js `RETIRED`,
+  v9). Charms are counted like skins (a duplicate adds one, Locker.js `SKIN_KINDS`); a build shows as many of each charm
+  as its opener owns (`PartCharms.Allowance`: per part, which charms show, in uid order; other players' robots in an
+  online match show theirs; hidden ones stay in the file and are dimmed in the part panel), `PartCharms.Left(id)`;
+  the parts list's Charms tab lists only owned charms with "Own N · M left" and the Shop. Tools > Protobot > Players:
+  Inventory on a row shows that player's Locker (Gears, items by kind with counts and rarity). Tests `cs/_skingrid.cs`
+  (a plate per skin; render with `_r6.cs`), `_charmown.cs` (set/hang/state), `_invtest.cs` (player id / read),
+  `_lockercheck.cs` (knows RETIRED).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

@@ -240,19 +240,17 @@ namespace Protobot.Interface {
                                         + "(click it again to take them off). Set the flap's length in the bar." }));
         }
 
-        // V2 (build 159): charms have their own tab (they were a family in Hardware nobody found): the ones you own as
-        // tiles (click one, then click the robot where it hangs), the Shop, and the rest to win.
+        // V2 (build 159): charms have their own tab (they were a family in Hardware nobody found). Build 166 (the owner's
+        // ask): only the charms the player has, each tile saying how many they own and how many are left to hang
+        // (PartsBrowser draws the counts), and the Shop.
         private static void Charms() {
             const string s = "Charms";
-            var all = Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).ToList();
-            CatalogNode Node(Online.Cosmetics.Item c, bool owned) => new CatalogNode {
-                section = s, name = c.name, action = "charm:" + c.id,
-                tip = owned ? c.rarity + " charm. Click it, then click the robot where it hangs: it swings as the robot moves. A robot carries up to 3."
-                            : c.rarity + " charm. Not yours yet: open the Charm case in the Shop to win it." };
-            foreach (var c in all.Where(c => Online.Cosmetics.Owned.Contains(c.id))) nodes.Add(Node(c, true));
+            foreach (var c in Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).Where(c => Online.Cosmetics.CountOf(c.id) > 0).OrderByDescending(c => c.rarity))
+                nodes.Add(new CatalogNode {
+                    section = s, name = c.name, action = "charm:" + c.id,
+                    tip = c.rarity + " charm. Click it, then click the robot where it hangs: it swings as the robot moves. A robot carries up to "
+                          + Online.PartCharms.MaxPerBuild + " charms, as many of each as you own." });
             nodes.Add(new CatalogNode { section = s, name = "Shop", action = "shop", tip = "Open cases and crates for charms and more (Multiplayer > Shop)." });
-            var locked = all.Where(c => !Online.Cosmetics.Owned.Contains(c.id)).ToList();
-            if (locked.Count > 0) Add(Group(s, "Not yours yet", null, locked.Select(c => Node(c, false)).ToArray()));
         }
 
         private static void Structure() {

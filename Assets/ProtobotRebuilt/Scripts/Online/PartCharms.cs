@@ -10,8 +10,8 @@ using UnityEngine.InputSystem;
 namespace Protobot.Online {
     /// <summary>
     /// V2 (build 150, the owner's ask): charms, little ornaments hung anywhere on the robot that swing as it moves; purely
-    /// for looks (no collider, no weight). A charm is won once (duplicates give Gears back) and hangs once in a build; a
-    /// build holds up to <see cref="MaxPerBuild"/>. Saved in the part's state ("charms:id@x,y,z|...", the point in the part's
+    /// for looks (no collider, no weight). Build 166: charms are counted (a duplicate adds one) and a build hangs
+    /// as many of each as its opener owns; a build holds up to <see cref="MaxPerBuild"/>. Saved in the part's state ("charms:id@x,y,z|...", the point in the part's
     /// own frame), so everyone who opens or shares the build sees them; they follow the part in Simulate and games
     /// (<see cref="Sandbox.SimPoint"/>). Hanging: the properties panel's Hang a charm, then a click on the robot.
     /// </summary>
@@ -64,13 +64,51 @@ namespace Protobot.Online {
             Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None)
                   .Where(s => s.gameObject.activeInHierarchy && !s.gameObject.IsDeleted() && !string.IsNullOrEmpty(s.state) && s.state.Contains(Key + ":"));
 
-        /// <summary>Charms hanging in the open build (all, or of one kind).</summary>
-        public static int Used(string id = null) => Live().Sum(s => Of(s.gameObject).Count(c => id == null || c.id == id));
+        /// <summary>Charms hanging (and shown) in the open build (all, or of one kind).</summary>
+        public static int Used(string id = null) {
+            var shown = Allowance();
+            var n = 0;
+            foreach (var pair in shown) {
+                var spots = Of(pair.Key.gameObject);
+                for (var i = 0; i < spots.Count && i < pair.Value.Length; i++)
+                    if (pair.Value[i] && (id == null || spots[i].id == id)) n++;
+            }
+            return n;
+        }
+
+        /// <summary>V2 (build 166): how many of a charm this player can still hang (owned, less those on the robot).</summary>
+        public static int Left(string id) => Mathf.Max(0, Cosmetics.CountOf(id) - Used(id));
+
+        /// <summary>V2 (build 166, the owner's rule): a build's charms show only as many of each kind as the person who
+        /// opened it owns, so a build someone sent with charms you haven't won shows none of those (they stay in the
+        /// file). Other players' robots in an online match show theirs. Per part, which of its charms show.</summary>
+        public static Dictionary<SavedObject, bool[]> Allowance() {
+            var shown = new Dictionary<SavedObject, bool[]>();
+            var left = new Dictionary<string, int>();
+            foreach (var saved in Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None)
+                         .Where(x => !x.gameObject.IsDeleted() && !string.IsNullOrEmpty(x.state) && x.state.Contains(Key + ":")).OrderBy(x => x.uid).ThenBy(x => x.GetInstanceID())) {
+                var spots = Of(saved.gameObject);
+                var mask = new bool[spots.Count];
+                var others = saved.GetComponent<NetPart>() is NetPart net && net.robot != Sandbox.LocalRobot;
+                for (var i = 0; i < spots.Count; i++) {
+                    if (others) { mask[i] = true; continue; }
+                    if (!left.TryGetValue(spots[i].id, out var n)) n = Cosmetics.CountOf(spots[i].id);
+                    mask[i] = n > 0;
+                    left[spots[i].id] = n - 1;
+                }
+                shown[saved] = mask;
+            }
+            return shown;
+        }
 
         /// <summary>Why this charm can't be hung now (null: it can).</summary>
         public static string Refusal(Cosmetics.Item charm) {
-            if (charm == null || !Cosmetics.Owned.Contains(charm.id)) return "Not yours yet: open the Charm case in the Shop to win it";
-            if (Used(charm.id) > 0) return "The " + charm.name + " is already on this robot: take it off there first";
+            if (charm == null || Cosmetics.CountOf(charm.id) <= 0) return "Not yours yet: open the Charm case in the Shop to win it";
+            if (Left(charm.id) <= 0) {
+                var have = Cosmetics.CountOf(charm.id);
+                return have == 1 ? "Your " + charm.name + " is already on this robot: take it off there first"
+                                 : "All " + have + " of your " + charm.name + " charms are on this robot";
+            }
             if (Used() >= MaxPerBuild) return "A robot can carry " + MaxPerBuild + " charms: take one off first";
             return null;
         }
@@ -235,13 +273,17 @@ namespace Protobot.Online {
         }
 
         private void LateUpdate() {
-            if (Dynamics.Version != seenVersion) {
+            var owns = OwnsSignature();
+            if (Dynamics.Version != seenVersion || owns != seenOwns) {
                 seenVersion = Dynamics.Version;
+                seenOwns = owns;
+                var shown = Allowance();   // V2 (build 166): only the charms this player owns
                 foreach (var saved in Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None)) {
-                    var token = Dynamics.Token(saved.gameObject, Key) ?? "";
+                    shown.TryGetValue(saved, out var mask);
+                    var token = (Dynamics.Token(saved.gameObject, Key) ?? "") + "#" + (mask == null ? "" : string.Concat(mask.Select(b => b ? '1' : '0')));
                     applied.TryGetValue(saved, out var was);
                     if ((was ?? "") == token) continue;
-                    Rebuild(saved);
+                    Rebuild(saved, mask);
                     applied[saved] = token;
                 }
                 foreach (var gone in hung.Keys.Where(k => k == null).ToList()) {
@@ -263,10 +305,17 @@ namespace Protobot.Online {
             }
         }
 
-        private void Rebuild(SavedObject saved) {
+        private string seenOwns;
+        private static string OwnsSignature() =>
+            string.Join(",", Cosmetics.All.Where(i => i.kind == Cosmetics.Kind.Charm).Select(i => Cosmetics.CountOf(i.id))) + "/" + Sandbox.LocalRobot;
+
+        private void Rebuild(SavedObject saved, bool[] mask) {
             if (hung.TryGetValue(saved, out var old)) foreach (var h in old) if (h.root != null) Destroy(h.root.gameObject);
             var list = new List<Hanging>();
-            foreach (var spot in Of(saved.gameObject)) {
+            var spots = Of(saved.gameObject);
+            for (var i = 0; i < spots.Count; i++) {
+                var spot = spots[i];
+                if (mask == null || i >= mask.Length || !mask[i]) continue;   // V2 (build 166): not one of this player's
                 var item = Cosmetics.Find(spot.id);
                 if (item == null) continue;   // a charm from a newer version
                 var root = Rig(item, transform, false, out var loop, out var link, out var model);

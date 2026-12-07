@@ -15,6 +15,8 @@ namespace Protobot.EditorTools {
     /// how many are online now and were active today / this week (Cloud Code "Presence"'s heartbeats), the time spent in
     /// each part of the app, and per player: their name, account or guest, total time, today, the parts they use most,
     /// first and last seen. Usage is only kept from build 75 on, for players who agreed to the terms.
+    /// Build 166 (the owner's ask): Inventory on a row shows what that player owns (their protected Cloud Save "locker":
+    /// Gears, skins/colors and charms with counts, hats, auras, trails, glows, neon, name plates, cases opened).
     /// </summary>
     public class PlayersBoard : EditorWindow {
         private class Row {
@@ -33,6 +35,10 @@ namespace Protobot.EditorTools {
         private int sort;
         private Vector2 scroll;
         private static readonly string[] Sorts = { "Last seen", "Most time", "Newest" };
+        private Row inventoryOf;
+        private JObject inventory;
+        private string inventoryStatus = "";
+        private Vector2 inventoryScroll;
 
         [MenuItem("Tools/Protobot/Players")]
         private static void Open() {
@@ -149,6 +155,65 @@ namespace Protobot.EditorTools {
             Repaint();
         }
 
+        // build 166: one player's Locker (protected "locker" item: { gears, owned: [ids], counts: { id: n }, opened, ... })
+        private async void LoadInventory(Row row) {
+            inventoryOf = row;
+            inventory = null;
+            inventoryStatus = "Loading…";
+            Repaint();
+            try {
+                using var http = await Client();
+                var url = "https://services.api.unity.com/cloud-save/v1/data/projects/" + Project + "/environments/" + Environment
+                          + "/players/" + Uri.EscapeDataString(row.id) + "/protected/items?keys=locker";
+                var response = await http.GetAsync(url);
+                var text = await response.Content.ReadAsStringAsync();
+                if (!response.IsSuccessStatusCode) throw new Exception((int)response.StatusCode + " " + text.Substring(0, Math.Min(200, text.Length)));
+                var results = JObject.Parse(text)["results"] as JArray;
+                inventory = results?.FirstOrDefault(r => r["key"]?.ToString() == "locker")?["value"] as JObject ?? new JObject();
+                inventoryStatus = "";
+            }
+            catch (Exception e) { inventoryStatus = "Couldn't load: " + e.Message; }
+            Repaint();
+        }
+
+        private void DrawInventory() {
+            if (inventoryOf == null) return;
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox)) {
+                using (new EditorGUILayout.HorizontalScope()) {
+                    var who = string.IsNullOrEmpty(inventoryOf.name) ? inventoryOf.id : inventoryOf.name;
+                    GUILayout.Label("Inventory of " + who + (inventoryOf.username != null ? " (" + inventoryOf.username + ")" : ""), EditorStyles.boldLabel);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("Copy player id", EditorStyles.miniButton, GUILayout.Width(100))) EditorGUIUtility.systemCopyBuffer = inventoryOf.id;
+                    if (GUILayout.Button("Close", EditorStyles.miniButton, GUILayout.Width(50))) { inventoryOf = null; return; }
+                }
+                if (inventory == null) { GUILayout.Label(inventoryStatus, EditorStyles.miniLabel); return; }
+                var owned = (inventory["owned"] as JArray)?.Select(t => t.ToString()).ToList() ?? new List<string>();
+                var counts = inventory["counts"] as JObject;
+                int Count(string id) => counts?[id]?.ToObject<int>() is int n && n > 0 ? n : owned.Contains(id) ? 1 : 0;
+                var ids = owned.Union(counts?.Properties().Select(p => p.Name) ?? Enumerable.Empty<string>()).Where(id => Count(id) > 0).ToList();
+                GUILayout.Label("Gears: " + (inventory["gears"]?.ToString() ?? "0") + "    Items: " + ids.Count
+                                + "    Cases opened: " + (inventory["opened"]?.ToString() ?? "—"), EditorStyles.miniBoldLabel);
+                if (ids.Count == 0) { GUILayout.Label("Owns nothing yet.", EditorStyles.miniLabel); return; }
+                inventoryScroll = EditorGUILayout.BeginScrollView(inventoryScroll, GUILayout.MaxHeight(220));
+                foreach (var group in ids.Select(id => (id, item: Protobot.Online.Cosmetics.Find(id)))
+                                         .GroupBy(x => x.item == null ? "Unknown" : Protobot.Online.Cosmetics.IsColor(x.item) ? "Colors"
+                                                       : Protobot.Online.Cosmetics.KindNames(x.item.kind))
+                                         .OrderBy(g => g.Key)) {
+                    var line = string.Join(",  ", group.OrderByDescending(x => x.item != null ? (int)x.item.rarity : -1).Select(x => {
+                        var name = x.item?.name ?? x.id;
+                        var n = Count(x.id);
+                        var tag = x.item == null ? "" : " [" + x.item.rarity + (x.item.retired ? ", retired" : "") + "]";
+                        return name + (n > 1 || (x.item != null && (Protobot.Online.Cosmetics.IsSkin(x.item) || x.item.kind == Protobot.Online.Cosmetics.Kind.Charm)) ? " ×" + n : "") + tag;
+                    }));
+                    using (new EditorGUILayout.HorizontalScope()) {
+                        GUILayout.Label(group.Key + " (" + group.Count() + ")", EditorStyles.miniBoldLabel, GUILayout.Width(110));
+                        GUILayout.Label(line, EditorStyles.wordWrappedMiniLabel);
+                    }
+                }
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
         private static string Time(double s) {
             if (s < 60) return Math.Round(s) + " s";
             var m = s / 60;
@@ -198,7 +263,9 @@ namespace Protobot.EditorTools {
                 GUILayout.Label("Uses it for", EditorStyles.miniBoldLabel, GUILayout.ExpandWidth(true));
                 GUILayout.Label("Last seen", EditorStyles.miniBoldLabel, GUILayout.Width(100));
                 GUILayout.Label("First seen", EditorStyles.miniBoldLabel, GUILayout.Width(90));
+                GUILayout.Label("", GUILayout.Width(70));
             }
+            DrawInventory();
             IEnumerable<Row> shown = rows;
             if (accountsOnly) shown = shown.Where(r => r.account);
             if (!string.IsNullOrWhiteSpace(filter))
@@ -219,6 +286,7 @@ namespace Protobot.EditorTools {
                         EditorStyles.miniLabel, GUILayout.ExpandWidth(true));
                     GUILayout.Label(When(r.last), GUILayout.Width(100));
                     GUILayout.Label((r.first ?? r.created)?.ToString("MMM d") ?? "—", GUILayout.Width(90));
+                    if (GUILayout.Button("Inventory", EditorStyles.miniButton, GUILayout.Width(70))) LoadInventory(r);
                 }
             }
             EditorGUILayout.EndScrollView();

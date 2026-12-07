@@ -261,7 +261,7 @@ namespace Protobot.Interface {
         private void Colors(GameObject part, List<Area> areas, List<Online.PartSkins.Slot> slots) {
             if (areas.Count == 0) return;
             var owned = Online.Cosmetics.All.Where(i => Online.Cosmetics.IsSkin(i) && Online.Cosmetics.CountOf(i.id) > 0)
-                .OrderBy(i => Online.Cosmetics.IsPlainColor(i) ? 0 : 1).ThenBy(i => i.rarity).ThenBy(i => i.name).ToList();
+                .OrderBy(i => Online.Cosmetics.IsColor(i) ? 0 : 1).ThenBy(i => i.rarity).ThenBy(i => i.name).ToList();
             Section(body, "COLORS", owned.Count > 0 ? owned.Count + " skin" + (owned.Count == 1 ? "" : "s") + " owned" : null);
             if (openArea == null || areas.All(a => a.name != openArea)) openArea = areas[0].name;
             var area = areas.First(a => a.name == openArea);
@@ -424,7 +424,7 @@ namespace Protobot.Interface {
                 b.interactable = usable;
                 var chosenItem = item;
                 b.onClick.AddListener(() => { Online.PartSkins.Apply(part, targets, chosenItem); shownVersion = -1; });
-                Ui.Tip(back, item.name, null, item.rarity + (Online.Cosmetics.IsPlainColor(item) ? " color" : " skin") + " · " + Mathf.Max(0, left) + " left of " + Online.Cosmetics.CountOf(item.id));
+                Ui.Tip(back, item.name, null, item.rarity + (Online.Cosmetics.IsColor(item) ? " color" : " skin") + " · " + Mathf.Max(0, left) + " left of " + Online.Cosmetics.CountOf(item.id));
             }
         }
 
@@ -715,12 +715,26 @@ namespace Protobot.Interface {
         private bool charmTray;
         private Online.Cosmetics.Item lastPlacing;
 
+        /// <summary>V2 (build 166): "left/owned" in a small pill at a tile's top right.</summary>
+        public static void CountBadge(RectTransform tile, int left, int owned) {
+            var pill = Ui.Image(tile, "Count", left > 0 ? new Color(0.1f, 0.1f, 0.12f, 0.9f) : new Color(0.45f, 0.1f, 0.12f, 0.9f), 7f);
+            pill.raycastTarget = false;
+            pill.rectTransform.Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-2f, -2f), new Vector2(30f, 15f));
+            var t = Ui.Text(pill.rectTransform, "Text", left + "/" + owned, 10f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+            t.rectTransform.Fill();
+            t.raycastTarget = false;
+        }
+
         // V2 (build 150): the charms hanging from this part as tiles (× takes one off) and a + tile: the charms the
         // player has, then a click on the robot where it should hang (Online/PartCharms; also from the parts list).
         private void Charms(GameObject part) {
             var used = Online.PartCharms.Used();
             Section(body, "CHARMS", used + " of " + Online.PartCharms.MaxPerBuild + " on this robot");
             var spots = Online.PartCharms.Of(part);
+            // V2 (build 166): charms this player doesn't own don't show (the build came from someone else): dimmed here
+            var saved = part.GetComponent<SavedObject>();
+            bool[] mask = null;
+            if (saved != null) Online.PartCharms.Allowance().TryGetValue(saved, out mask);
             const float tile = 58f;
             var strip = Ui.Rect("Hung", body);
             strip.Size(-1, tile);
@@ -738,7 +752,9 @@ namespace Protobot.Interface {
                 var pic = Ui.Rect("Picture", back.rectTransform).Fill(4, 4, 4, 4).gameObject.AddComponent<RawImage>();
                 pic.texture = Online.OnlineScreen.Icon(item);
                 pic.raycastTarget = false;
-                Ui.Tip(back, item.name, null, item.rarity + " charm · × takes it off");
+                var hidden = mask != null && i < mask.Length && !mask[i];
+                if (hidden) pic.color = new Color(1f, 1f, 1f, 0.3f);
+                Ui.Tip(back, item.name, null, hidden ? "You don't have this charm, so it doesn't show for you · × takes it off" : item.rarity + " charm · × takes it off");
                 var index = i;
                 var x = Ui.Button(back.rectTransform, "Off", "×", () => { Online.PartCharms.TakeOff(part, index); shownVersion = -1; }, false, 9f, 13f);
                 x.GetComponent<Image>().color = new Color(0.85f, 0.25f, 0.25f, 1f);
@@ -777,7 +793,7 @@ namespace Protobot.Interface {
                 return;
             }
             if (!charmTray) return;
-            var owned = Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).Where(i => Online.Cosmetics.Owned.Contains(i.id)).OrderByDescending(i => i.rarity).ToList();
+            var owned = Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).Where(i => Online.Cosmetics.CountOf(i.id) > 0).OrderByDescending(i => i.rarity).ToList();
             var tray = Ui.Image(body, "Charms", new Color(0f, 0f, 0f, 0.28f), 12f).rectTransform;
             if (owned.Count == 0) {
                 var column = Ui.Column(tray, 8f, new RectOffset(10, 10, 10, 10));
@@ -813,6 +829,7 @@ namespace Protobot.Interface {
                 pic.texture = Online.OnlineScreen.Icon(item);
                 pic.raycastTarget = false;
                 if (refusal != null) pic.color = new Color(1f, 1f, 1f, 0.35f);
+                CountBadge(back.rectTransform, Online.PartCharms.Left(item.id), Online.Cosmetics.CountOf(item.id));
                 var label = Ui.Text(cellRect, "Name", item.name, 10.5f, refusal == null ? Theme.TextDim : Theme.TextFaint, Theme.Medium, TextAlignmentOptions.Top);
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.overflowMode = TextOverflowModes.Ellipsis;
