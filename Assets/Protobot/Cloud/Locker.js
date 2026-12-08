@@ -11,6 +11,7 @@
 // Color tool paints plain colors for free); the old plain colors are RETIRED (owned ones still count, none rolled). More
 // fades and textures in the Skin case. Charms are counted too (a duplicate adds one: a robot hangs as many as you own).
 // The item ids must match Online/Cosmetics.cs (cs/_lockercheck.cs compares them).
+const axios = require("axios-1.6");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 
 const RARITIES = ["common", "rare", "epic", "legendary", "mythic"];
@@ -127,6 +128,7 @@ module.exports = async ({ params, context, logger }) => {
   const box = CASES[id];
   if (!box) return answer({ error: "no such case" });
   if (locker.unread) return answer({ error: "couldn't read your Locker, try again" });   // build 156
+  if (!dev && !(await IsAccount(context))) return answer({ error: "make an account to open cases" });   // V2 (build 170)
   if (locker.gears < box.price) return answer({ error: "not enough Gears" });
 
   const slots = box.slots || [{ kinds: box.kinds, odds: box.odds }];
@@ -187,3 +189,15 @@ module.exports.params = {
   action: { type: "STRING", required: false },
   box: { type: "STRING", required: false },
 };
+
+// V2 (build 170): Gears only for accounts (a guest's are lost with its computer and made farming easy). Asked of Unity's
+// player sign-in service with the player's own token: an account has a username and password (or another sign-in).
+// null when it couldn't be checked (no Gears then either).
+async function IsAccount(context) {
+  try {
+    const r = await axios.get("https://player-auth.services.api.unity.com/v1/users/" + context.playerId,
+      { headers: { Authorization: "Bearer " + context.accessToken, ProjectId: context.projectId } });
+    const u = r.data || {};
+    return !!(u.usernamepassword || (Array.isArray(u.externalIds) && u.externalIds.length > 0));
+  } catch (e) { return null; }
+}

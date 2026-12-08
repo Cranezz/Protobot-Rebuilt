@@ -356,6 +356,20 @@ namespace Protobot.Tools {
             }
         }
 
+        /// <summary>V2 (build 170): what the quick keys would act on now (for Interface.ContextKeys): 1 a hole, 2 a
+        /// screw, 3 a fitting's port, 4 a wiring port, 0 nothing.</summary>
+        public static int Target() {
+            var keyboard = Keyboard.current;
+            if (keyboard == null || instance == null || instance.mode != Mode.None || Blocked(keyboard) || Placement.IsPlacing) return 0;
+            if (HoverPort() != null) return 3;
+            if (HoverWirePort() != null) return 4;
+            if (HoverScrew() != null) return 2;
+            return HoverHole() != null ? 1 : 0;
+        }
+
+        /// <summary>V2 (build 170): holding F or E (a screw, nut or spacer follows the wheel).</summary>
+        public static bool Holding() => instance != null && instance.mode != Mode.None;
+
         private static HoleCollider HoverHole() {
             Look();
             return hoverHole;

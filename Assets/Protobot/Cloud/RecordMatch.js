@@ -8,6 +8,7 @@
 // most one a minute; no stats, no rating, no rank. ranked = "1" (hidden: RANKED_OPEN is false, so nothing is ranked
 // yet): the player's rank (protected "rank") moves by the result, their hidden rating against the other players' and
 // their share of the alliance's points (see the ranked section below).
+const axios = require("axios-1.6");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 
 module.exports = async ({ params, context, logger }) => {
@@ -19,9 +20,10 @@ module.exports = async ({ params, context, logger }) => {
   const playerId = context.playerId;
   const data = new DataApi({ accessToken: context.serviceToken });
   // V2 (build 156): against bots: Gears only
+  const account = await IsAccount(context);   // V2 (build 170): guests earn no Gears
   if (params.bots === "1" || params.bots === true) {
-    let gears = null;
-    try { gears = await earnGears(data, projectId, playerId, Math.round((25 + (mine > theirs ? 25 : mine === theirs ? 10 : 0)) * BOT_SHARE), "bots", ""); }
+    let gears = account ? null : { earned: 0, guest: true };
+    if (account) try { gears = await earnGears(data, projectId, playerId, Math.round((25 + (mine > theirs ? 25 : mine === theirs ? 10 : 0)) * BOT_SHARE), "bots", ""); }
     catch (e) { logger.warning("Gears: " + e.message); }
     return { recorded: false, bots: true, gears };
   }
@@ -49,7 +51,8 @@ module.exports = async ({ params, context, logger }) => {
   // V2 (build 155): "others" = the other players' ids: the same players pay Gears REPEAT_CAP times a day at most
   let gears = null;
   const others = String(params.others || "").split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9]{1,64}$/.test(x) && x !== playerId).sort();
-  try { gears = await earnGears(data, projectId, playerId, 25 + (mine > theirs ? 25 : mine === theirs ? 10 : 0), "match", others.join(",")); }
+  if (!account) gears = { earned: 0, guest: true };
+  else try { gears = await earnGears(data, projectId, playerId, 25 + (mine > theirs ? 25 : mine === theirs ? 10 : 0), "match", others.join(",")); }
   catch (e) { logger.warning("Gears: " + e.message); }
   // V2 (build 156): ranked (hidden until RANKED_OPEN)
   let rank = null;
@@ -211,3 +214,15 @@ module.exports.params = {
   opponents: { type: "STRING", required: false },
   share: { type: "NUMERIC", required: false },
 };
+
+// V2 (build 170): Gears only for accounts (a guest's are lost with its computer and made farming easy). Asked of Unity's
+// player sign-in service with the player's own token: an account has a username and password (or another sign-in).
+// null when it couldn't be checked (no Gears then either).
+async function IsAccount(context) {
+  try {
+    const r = await axios.get("https://player-auth.services.api.unity.com/v1/users/" + context.playerId,
+      { headers: { Authorization: "Bearer " + context.accessToken, ProjectId: context.projectId } });
+    const u = r.data || {};
+    return !!(u.usernamepassword || (Array.isArray(u.externalIds) && u.externalIds.length > 0));
+  } catch (e) { return null; }
+}

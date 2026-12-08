@@ -145,6 +145,10 @@ async function PayEventGears(data, project, ev, logger) {
   for (const id of Object.keys(ev.gears || {})) {
     if (!/^[A-Za-z0-9]{1,64}$/.test(id)) continue;
     try {
+      // V2 (build 170): accounts only (as the app last told Presence.js)
+      const usage = await data.getPrivateCustomItems(project, "usage", [id]);
+      const u = usage.data.results.find((r) => r.key === id);
+      if (!u || !u.value || !u.value.account) continue;
       const got = await data.getProtectedItems(project, id, ["locker"]);
       const found = got.data.results.find((r) => r.key === "locker");
       const locker = Object.assign({ gears: 0, owned: [] }, found ? found.value : {});

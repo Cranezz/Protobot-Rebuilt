@@ -14,7 +14,7 @@ namespace Protobot.Interface {
     // The original's settings are kept where they were: its Setting objects (camera speeds, invert, light mode: saved
     // in PlayerPrefs by name) and GameElementPreferences; the original Preferences pop-up opens this window instead.
     public class PreferencesWindow : MonoBehaviour {
-        private enum Tab { General, Camera, PartsList }
+        private enum Tab { General, Building, Camera, PartsList, Online }   // V2 (build 170): Building and Online split off General
 
         private class Option {
             public string title, description;
@@ -90,8 +90,10 @@ namespace Protobot.Interface {
             Ui.Column(nav, 4f, new RectOffset(0, 0, 4, 0));
             nav.Size(176f, -1f, 0f);
             TabButton(nav, Tab.General, "General");
+            TabButton(nav, Tab.Building, "Building");
             TabButton(nav, Tab.Camera, "Camera");
             TabButton(nav, Tab.PartsList, "Parts list");
+            TabButton(nav, Tab.Online, "Online");
 
             Ui.Divider(body, true);
 
@@ -103,7 +105,7 @@ namespace Protobot.Interface {
             content.anchorMax = new Vector2(1f, 1f);
             content.pivot = new Vector2(0.5f, 1f);
             content.sizeDelta = Vector2.zero;
-            Ui.Column(content, 2f, new RectOffset(0, 8, 0, 8));
+            Ui.Column(content, 2f, new RectOffset(0, 18, 0, 8));
             content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scroll = frame.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = frame;
@@ -111,6 +113,9 @@ namespace Protobot.Interface {
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 30f;
+            // V2 (build 170): a scrollbar (the rows used to take every turn of the wheel, so the list couldn't scroll).
+            scroll.verticalScrollbar = MakeScrollbar(frame);
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
             var infoPanel = Ui.Image(body, "Info", Theme.PanelRaised, 10f);
             infoPanel.Size(280f, -1f, 0f);
@@ -157,11 +162,28 @@ namespace Protobot.Interface {
             rows.Clear();
             switch (t) {
                 case Tab.General: BuildGeneral(); break;
+                case Tab.Building: BuildBuilding(); break;
+                case Tab.Online: BuildOnline(); break;
                 case Tab.Camera: BuildCamera(); break;
                 case Tab.PartsList: BuildPartsList(); break;
             }
             Refresh();
             ShowInfo(null);
+            content.anchoredPosition = Vector2.zero;
+        }
+
+        private static Scrollbar MakeScrollbar(RectTransform frame) {
+            var track = Ui.Image(frame, "Scrollbar", new Color(1f, 1f, 1f, 0.05f), 3f, true);
+            track.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-4f, 0f), new Vector2(7f, -8f));
+            track.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var area = Ui.Rect("Area", track.transform).Fill();
+            var handle = Ui.Image(area, "Handle", new Color(1f, 1f, 1f, 0.28f), 3f, true);
+            handle.rectTransform.Fill();
+            var bar = track.gameObject.AddComponent<Scrollbar>();
+            bar.handleRect = handle.rectTransform;
+            bar.targetGraphic = handle;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            return bar;
         }
 
         // ------------------------------------------------------------------ tabs
@@ -181,6 +203,13 @@ namespace Protobot.Interface {
                 choices = new[] { "Off", "On" },
                 get = () => AdvancedView.On ? 1 : 0, set = i => AdvancedView.On = i == 1,
             });
+            // V2 (build 170)
+            AddRow(new Option {
+                title = "Key hints",
+                description = "A small list in the bottom-left corner of the keys that do something right now: it changes with what the mouse is over (a hole, a screw, a port) and what's selected or being placed. Over a hole it also shows the screw and nut C puts in; click either to change it.",
+                choices = new[] { "Off", "On" },
+                get = () => ContextKeys.Enabled ? 1 : 0, set = i => ContextKeys.Enabled = i == 1,
+            });
             Section("Saving");
             AddRow(new Option {
                 title = "Autosave",
@@ -188,6 +217,9 @@ namespace Protobot.Interface {
                 choices = new[] { "Off", "Every minute", "After every change" },
                 get = () => (int)Builds.AutoSave.Current, set = i => Builds.AutoSave.Current = (Builds.AutoSave.Mode)i,
             });
+        }
+
+        private void BuildOnline() {
             // V2 (build 85): Discord Rich Presence (Online/DiscordPresence).
             Section("Discord");
             AddRow(new Option {
@@ -202,6 +234,9 @@ namespace Protobot.Interface {
                 choices = new[] { "Hidden", "Shown" },
                 get = () => Online.DiscordPresence.ShowBuildName ? 1 : 0, set = i => Online.DiscordPresence.ShowBuildName = i == 1,
             });
+        }
+
+        private void BuildBuilding() {
             // V2 (build 168, GitHub #19)
             Section("Rules");
             AddRow(new Option {
@@ -353,13 +388,16 @@ namespace Protobot.Interface {
             var row = new Row { option = option };
             var hover = background.gameObject.AddComponent<RowHover>();
             hover.enter = () => ShowInfo(option);
-            hover.wheel = d => Step(row, d);
 
             var label = Ui.Text(rect, "Label", option.title, Theme.FontBody + 1f, Theme.Text);
             label.Size(-1, 52f, 1f);
 
             var selector = Ui.Image(rect, "Selector", Theme.Field, 7f, true);
             selector.Size(260f, 40f);
+            // V2 (build 170): only the value box takes the wheel; elsewhere on the row it scrolls the list.
+            var wheel = selector.gameObject.AddComponent<RowHover>();
+            wheel.enter = () => ShowInfo(option);
+            wheel.wheel = d => Step(row, d);
             row.left = Arrow(selector.transform, "‹", () => Step(row, -1), true);
             row.right = Arrow(selector.transform, "›", () => Step(row, +1), false);
             var middle = Ui.Rect("Value", selector.transform).Fill(40, 0, 40, 0);
@@ -419,11 +457,13 @@ namespace Protobot.Interface {
 
         private void ShowInfo(Option option) {
             if (option == null) {
-                infoTitle.text = tab switch { Tab.Camera => "Camera", Tab.PartsList => "Parts list", _ => "General" };
+                infoTitle.text = tab switch { Tab.Camera => "Camera", Tab.PartsList => "Parts list", Tab.Building => "Building", Tab.Online => "Online", _ => "General" };
                 infoValue.text = "";
                 infoBody.text = tab switch {
                     Tab.Camera => "How the view moves when you orbit, pan and zoom.",
                     Tab.PartsList => "What the parts list shows. Older games' field elements are hidden unless you switch them on here.",
+                    Tab.Building => "The robot rules the build is checked against, what C puts in, and how far the Transform tool's drags jump.",
+                    Tab.Online => "What other apps and players see of you.",
                     _ => "Point at a setting to see what it does. Click its value or turn the mouse wheel over it to change it.\n\nKeys are in Keyboard shortcuts, the look and speed of the 3D view in Graphics (tabs at the top). The camera speeds are under Camera.",
                 };
                 return;

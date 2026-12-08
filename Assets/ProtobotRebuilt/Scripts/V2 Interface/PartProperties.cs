@@ -260,7 +260,7 @@ namespace Protobot.Interface {
 
         private void Colors(GameObject part, List<Area> areas, List<Online.PartSkins.Slot> slots) {
             if (areas.Count == 0) return;
-            var owned = Online.Cosmetics.All.Where(i => Online.Cosmetics.IsSkin(i) && Online.Cosmetics.CountOf(i.id) > 0)
+            var owned = Online.Cosmetics.All.Where(i => Online.Cosmetics.IsSkin(i) && !i.retired && Online.Cosmetics.CountOf(i.id) > 0)   // V2 (build 170): no old plain colors
                 .OrderBy(i => Online.Cosmetics.IsColor(i) ? 0 : 1).ThenBy(i => i.rarity).ThenBy(i => i.name).ToList();
             Section(body, "COLORS", owned.Count > 0 ? owned.Count + " skin" + (owned.Count == 1 ? "" : "s") + " owned" : null);
             if (openArea == null || areas.All(a => a.name != openArea)) openArea = areas[0].name;
@@ -290,8 +290,10 @@ namespace Protobot.Interface {
                     var raw = pattern.GetComponent<RawImage>();   // the part wearing it, zoomed in (V2 build 151)
                     var areaSlots = a.slots.ToList();
                     var areaSkin = skin;
-                    raw.uvRect = new Rect(0.3f, 0.3f, 0.4f, 0.4f);
-                    pending.Add((raw, () => Portrait(part, areaSlots, areaSkin, false, 128)));
+                    var zoom = Mathf.Min(0.4f, ZoomFor(part));   // V2 (build 170): long parts zoomed further
+                    raw.uvRect = new Rect(0.5f - zoom / 2f, 0.5f - zoom / 2f, zoom, zoom);
+                    var size = ZoomFor(part) < 0.5f ? 256 : 128;
+                    pending.Add((raw, () => Portrait(part, areaSlots, areaSkin, false, size)));
                 }
                 var label = Ui.Text(holder, "Name", a.name, 11f, chosen ? Color.white : Theme.TextDim, chosen ? Theme.Bold : Theme.Medium, TextAlignmentOptions.Top);
                 label.textWrappingMode = TextWrappingModes.NoWrap;
@@ -430,13 +432,26 @@ namespace Protobot.Interface {
 
         private readonly List<(RawImage image, System.Func<Texture2D> make)> pending = new();
 
+        // How much of the render a tile shows: the part's second size over its longest (a square part: most of it).
+        private static float ZoomFor(GameObject part) {
+            var renderer = part != null ? part.GetComponent<MeshFilter>() : null;
+            if (renderer == null || renderer.sharedMesh == null) return 0.76f;
+            var size = Vector3.Scale(renderer.sharedMesh.bounds.size, part.transform.lossyScale);
+            var sides = new[] { Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z) }.OrderByDescending(v => v).ToArray();
+            if (sides[0] <= 0f) return 0.76f;
+            return Mathf.Clamp(sides[1] / sides[0] * 1.8f, 0.16f, 0.76f);
+        }
+
         // A tile's picture: the part as it would look with the skin on those areas (a flat color until it's rendered).
         private RawImage Preview(RectTransform parent, GameObject part, List<int> targets, Online.Cosmetics.Item item, Color color, bool original) {
             var pic = Ui.Rect("Picture", parent).Fill(2, 2, 2, 2).gameObject.AddComponent<RawImage>();
             pic.raycastTarget = false;
-            pic.uvRect = new Rect(0.12f, 0.12f, 0.76f, 0.76f);
+            // V2 (build 170): a long thin part (a C-channel) is a line across the whole render: zoom into its middle.
+            var zoom = ZoomFor(part);
+            pic.uvRect = new Rect(0.5f - zoom / 2f, 0.5f - zoom / 2f, zoom, zoom);
             var slotsCopy = targets.ToList();
-            System.Func<Texture2D> make = () => Portrait(part, slotsCopy, item, original, 128);
+            var size = zoom < 0.5f ? 256 : 128;
+            System.Func<Texture2D> make = () => Portrait(part, slotsCopy, item, original, size);
             var key = PortraitKey(part, slotsCopy, item, original);
             if (key != null && portraits.TryGetValue(key, out var ready) && ready != null) pic.texture = ready;
             else {

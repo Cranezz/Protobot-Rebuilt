@@ -44,6 +44,7 @@ namespace Protobot.Tools {
 
         private static void OnPlaced(GameObject part) {
             if (!pasting || part == null || !part.TryGetComponent(out SavedObject saved) || saved.id != anchor.id) return;
+            skinsTaken.Clear();
             Apply(part, anchor);
             var t = part.transform;
             foreach (var item in rest) {
@@ -56,15 +57,37 @@ namespace Protobot.Tools {
             if (list != null) list.CalculatePartsList();
         }
 
+        // V2 (build 170): skins pasted this paste, per id (each part wearing one uses a copy).
+        private static readonly Dictionary<string, int> skinsTaken = new();
+
         private static void Apply(GameObject part, Item item) {
+            List<Online.PartSkins.Slot> dropped = null;
             if (!string.IsNullOrEmpty(item.state) && part.TryGetComponent(out SavedObject saved)) {
                 saved.state = item.state;
+                // V2 (build 170): a skin only comes along while the player has a copy of it left; otherwise those areas
+                // paste in the part's own colors (copy and paste made skins nobody had).
+                var slots = Online.PartSkins.Of(part);
+                if (slots.Count > 0) {
+                    var kept = new List<Online.PartSkins.Slot>();
+                    dropped = new List<Online.PartSkins.Slot>();
+                    foreach (var group in slots.GroupBy(x => x.id)) {
+                        skinsTaken.TryGetValue(group.Key, out var taken);
+                        if (Online.PartSkins.Left(group.Key) - taken > 0) {
+                            skinsTaken[group.Key] = taken + 1;
+                            kept.AddRange(group);
+                        } else dropped.AddRange(group);
+                    }
+                    if (dropped.Count > 0) Motion.Dynamics.SetToken(part, Online.PartSkins.Key, Online.PartSkins.Write(kept));
+                }
                 PartDrilling.ApplySaved(part);
             }
             if (item.colors != null && part.TryGetComponent(out Renderer renderer)) {
                 var materials = renderer.materials;
                 for (var i = 0; i < materials.Length && i < item.colors.Count; i++)
                     if (materials[i] != null) materials[i].color = item.colors[i];
+                if (dropped != null)
+                    foreach (var slot in dropped)
+                        if (slot.index >= 0 && slot.index < materials.Length && materials[slot.index] != null) materials[slot.index].color = slot.original;
             }
         }
 

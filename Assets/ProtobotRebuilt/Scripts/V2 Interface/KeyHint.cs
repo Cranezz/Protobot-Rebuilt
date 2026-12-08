@@ -10,6 +10,7 @@ namespace Protobot.Interface {
         private static KeyHint instance;
         private RectTransform panel;
         private TextMeshProUGUI keyText, words, title;
+        private RectTransform column;
         private string heading;
         private bool above;   // the card sits centred above its point (a port), not below-right of the mouse
         private int shownFrame = -1;
@@ -28,13 +29,13 @@ namespace Protobot.Interface {
             panel.pivot = new Vector2(0f, 1f);
             panel.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;   // the fill
             Ui.Row(panel, 6f, new RectOffset(8, 10, 6, 6));
-            var fit = panel.gameObject.AddComponent<ContentSizeFitter>();
-            fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            // V2 (build 170): sized from its column in LateUpdate: a ContentSizeFitter took the rounded Image's 66 px as
+            // the least height (the card was 66 px tall round one 20 px line).
             var edge = panel.GetChild(0).gameObject.AddComponent<Outline>();
             edge.effectColor = new Color(1f, 1f, 1f, 0.1f);
             edge.effectDistance = new Vector2(1f, -1f);
             // V2 (polish): an optional title over the key and its words (a card above a port: "Port 11" / "E  Start a cable").
-            var column = Ui.Rect("Column", panel);
+            column = Ui.Rect("Column", panel);
             Ui.Column(column, 2f);
             title = Ui.Text(column, "Title", "", 12f, Theme.TextDim, Theme.Medium);
             title.overflowMode = TextOverflowModes.Overflow;
@@ -95,8 +96,11 @@ namespace Protobot.Interface {
             var camera = c != null && c.renderMode != RenderMode.ScreenSpaceOverlay ? c.worldCamera : null;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screenAt ?? (Vector2)MouseInput.Position, camera, out var p);
             var rect = canvas.rect;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(column);
+            var size = new Vector2(LayoutUtility.GetPreferredWidth(column) + 18f, LayoutUtility.GetPreferredHeight(column) + 12f);
+            panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size.x);
+            panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size.y);
             LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
-            var size = panel.rect.size;
             // Below and to the right of the pointer (a card: centred above its point), kept on the screen.
             var at = above ? p - rect.min + new Vector2(-size.x / 2f, size.y + 22f) : p - rect.min + new Vector2(16f, -18f);
             at.x = Mathf.Max(at.x, 4f);

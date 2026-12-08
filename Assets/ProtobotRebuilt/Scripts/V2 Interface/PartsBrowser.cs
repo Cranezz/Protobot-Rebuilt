@@ -96,10 +96,16 @@ namespace Protobot.Interface {
             countLabel = Ui.Text(header, "Count", "", Theme.FontSmall, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight);
             countLabel.rectTransform.Fill(290, 0, 40, 0);
             countLabel.transform.localScale = Vector3.zero;   // (no room beside the switch)
-            var fold = Ui.Button(header, "Fold", ">", () => SetCollapsed(true), false, 6f, Theme.FontBody);
-            ((RectTransform)fold.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
-            fold.targetGraphic.color = new Color(1f, 1f, 1f, 0f);
-            ((TMPro.TextMeshProUGUI)fold.GetComponentInChildren<TextMeshProUGUI>()).text = "›";   // a thin chevron
+            var fold = Ui.Button(header, "Fold", ">", () => SetCollapsed(true), false, 7f, Theme.FontBody);
+            ((RectTransform)fold.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(32f, 32f));
+            // V2 (build 170): a filled button with a bold chevron (players didn't see the thin one).
+            fold.targetGraphic.color = Theme.Field;
+            fold.targetGraphic.gameObject.AddComponent<HoverTint>().target = (Image)fold.targetGraphic;
+            var foldText = fold.GetComponentInChildren<TextMeshProUGUI>();
+            foldText.text = "»";
+            foldText.fontSize = 22f;
+            foldText.color = Theme.Text;
+            Ui.Tip(fold, "Hide the parts panel", null, "It folds into a tab at the top right; click the tab to bring it back");
 
             search = Ui.Field(panel, "Search", "", null, Theme.FontBody);
             ((RectTransform)search.transform).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -50f), new Vector2(inner, 34f));
@@ -168,14 +174,16 @@ namespace Protobot.Interface {
             footer.gameObject.SetActive(false);
 
             // The folded tab.
-            // V2: a slim handle on the right edge, halfway down (it sat in the top-right corner over the view cube).
+            // V2: a slim handle on the right edge. V2 (build 170): at the top, where the fold button was (players looked for
+            // it there); the view cube moves left of it (Update).
             var tabButton = Ui.Button(transform, "Parts Tab", "", () => SetCollapsed(false), false, 8f, Theme.FontBody);
             tab = (RectTransform)tabButton.transform;
-            tab.anchorMin = tab.anchorMax = new Vector2(1f, 0.5f);
-            tab.pivot = new Vector2(1f, 0.5f);
+            tab.anchorMin = tab.anchorMax = new Vector2(1f, 1f);
+            tab.pivot = new Vector2(1f, 1f);
             tab.sizeDelta = new Vector2(30f, 112f);
             foreach (var t in tab.GetComponentsInChildren<TextMeshProUGUI>()) t.gameObject.SetActive(false);
-            ((Image)tabButton.targetGraphic).color = Theme.Panel;
+            ((Image)tabButton.targetGraphic).color = Theme.Accent;
+            Ui.Tip(tabButton, "Show the parts panel", null, null);
             var tabEdge = tabButton.targetGraphic.gameObject.AddComponent<Outline>();
             tabEdge.effectColor = new Color(1f, 1f, 1f, 0.14f);
             tabEdge.effectDistance = new Vector2(1f, -1f);
@@ -1196,10 +1204,14 @@ namespace Protobot.Interface {
                 panel.offsetMax = new Vector2(-14f, -top);
                 panel.offsetMin = new Vector2(-14f - PanelWidth, 14f + PartProperties.BottomInset);   // V2 (build 147): above the part's properties
             }
-            tab.anchoredPosition = new Vector2(-6f, 0f);
+            tab.anchoredPosition = new Vector2(-14f, -top);
             if (cameraOptions != null) {
-                // The panel's width in the original canvas's units.
-                var shift = collapsed ? 0f : (PanelWidth + 14f) * Interface.Root.lossyScale.x / cameraOptions.lossyScale.x;
+                // The panel's width in the original canvas's units. V2 (build 170): nothing while it's hidden (the Code
+                // window and the simulation hide it: the view cube stayed mid-screen); left of the tab when folded.
+                var group = GetComponent<CanvasGroup>();
+                var hidden = group != null && group.alpha < 0.5f;
+                var width = hidden ? 18f : collapsed ? 30f + 14f : PanelWidth + 14f;
+                var shift = width * Interface.Root.lossyScale.x / cameraOptions.lossyScale.x;
                 cameraOptions.anchoredPosition = cameraOptionsHome - new Vector2(shift, 0f);
             }
 

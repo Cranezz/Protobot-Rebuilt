@@ -228,7 +228,8 @@ namespace Protobot.Online {
 
         public static Item Find(string id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(i => i.id == id);
         // build 166: retired items only show for players who have some
-        public static IEnumerable<Item> Of(Kind kind) => All.Where(i => i.kind == kind && (!i.retired || CountOf(i.id) > 0 || Owned.Contains(i.id)));
+        // build 170: not even then (parts are painted any plain color with the Color tool; parts already wearing one keep it)
+        public static IEnumerable<Item> Of(Kind kind) => All.Where(i => i.kind == kind && !i.retired);
         public static IEnumerable<Item> In(Case box) {
             // V2 (build 157): a crate holds what its slots can give (the Workbench crate has no hats or charms)
             if (box.IsCrate) return Enumerable.Range(0, box.slotKinds.Length).SelectMany(s => InSlot(box, s)).Distinct();
@@ -376,6 +377,11 @@ namespace Protobot.Online {
         public static int Earned(JObject gears, bool announce) {
             if (gears == null) return 0;
             var earned = gears.Value<int>("earned");
+            // V2 (build 170): a guest earns none (the server says guest; its Gears count isn't sent)
+            if (gears.Value<bool?>("guest") == true) {
+                if (announce) Interface.Interface.Say("Make a free account (Multiplayer > Profile) to earn Gears", false);
+                return 0;
+            }
             Gears = gears.Value<int>("gears");
             PlayerPrefs.SetInt(GearsKey, Gears);
             Changed?.Invoke();

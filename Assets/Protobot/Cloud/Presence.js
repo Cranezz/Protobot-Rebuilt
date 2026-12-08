@@ -357,7 +357,7 @@ module.exports = async ({ params, context, logger }) => {
   // V2 (build 156): playtime Gears
   let gears = null;
   if (sum > 0 && (params.gears === "1" || params.gears === true)) {
-    try { gears = await PlayGears(data, project, player, sum, today); }
+    try { if (await IsAccount(context)) gears = await PlayGears(data, project, player, sum, today); }   // V2 (build 170): accounts only
     catch (e) { logger.warning("Presence gears: " + e.message); }
   }
   if (leaving) return gears ? { online, gears } : { online };
@@ -373,3 +373,15 @@ module.exports.params = {
   leaving: { type: "STRING", required: false },
   gears: { type: "STRING", required: false },
 };
+
+// V2 (build 170): Gears only for accounts (a guest's are lost with its computer and made farming easy). Asked of Unity's
+// player sign-in service with the player's own token: an account has a username and password (or another sign-in).
+// null when it couldn't be checked (no Gears then either).
+async function IsAccount(context) {
+  try {
+    const r = await axios.get("https://player-auth.services.api.unity.com/v1/users/" + context.playerId,
+      { headers: { Authorization: "Bearer " + context.accessToken, ProjectId: context.projectId } });
+    const u = r.data || {};
+    return !!(u.usernamepassword || (Array.isArray(u.externalIds) && u.externalIds.length > 0));
+  } catch (e) { return null; }
+}

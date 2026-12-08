@@ -74,6 +74,32 @@ namespace Protobot.Online {
                 14f, RoomFaint, null, TextAlignmentOptions.Center);
             note.textWrappingMode = TextWrappingModes.Normal;
             note.Size(-1, 50f);
+            if (Accounts.IsGuest) GuestBanner(list);
+        }
+
+        // V2 (build 170): only accounts earn Gears and open cases: a guest sees the shop greyed out under a banner.
+        private void GuestBanner(RectTransform list) {
+            var dim = list.gameObject.AddComponent<CanvasGroup>();
+            dim.alpha = 0.3f;
+            dim.interactable = false;
+            var frame = (RectTransform)list.parent;
+            var banner = Ui.Image(frame, "Guest Banner", new Color(0.07f, 0.08f, 0.1f, 0.96f), 16f, true);
+            banner.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(760f, 206f));
+            var edge = banner.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(1f, 1f, 1f, 0.16f);
+            edge.effectDistance = new Vector2(1f, -1f);
+            Ui.Column(banner.rectTransform, 12f, new RectOffset(34, 34, 26, 26)).childAlignment = TextAnchor.UpperCenter;
+            var title = Ui.Text(banner.rectTransform, "Title", "Make a free account to use the Shop", 26f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+            title.Size(-1, 34f);
+            var body = Ui.Text(banner.rectTransform, "Body", "Only accounts earn Gears and open cases. Everything you've done as a guest stays yours: the account is made from this guest.",
+                16f, new Color(1f, 1f, 1f, 0.75f), null, TextAlignmentOptions.Center);
+            body.textWrappingMode = TextWrappingModes.Normal;
+            body.Size(-1, 48f);
+            var row = Ui.Rect("Buttons", banner.rectTransform);
+            row.Size(-1, 56f);
+            Ui.Row(row, 0f, null, TextAnchor.MiddleCenter).childForceExpandWidth = false;
+            var make = Chunky.Make(row, "Make an account", "Make an account", () => Show(Page.Account), Theme.Accent, 20f, 52f);
+            ((RectTransform)make.transform).Size(300f, 52f);
         }
 
         private void Heading(RectTransform parent, string title, string about) {

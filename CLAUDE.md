@@ -2372,6 +2372,30 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     for a sample's screws to connect). Fake Shift with `InputSystem.QueueStateEvent(kb, new KeyboardState(Key.LeftShift))`
     + `InputSystem.Update()`.
 
+- Build 170 (the owner's list, NOT released):
+  - Gears only for accounts: Cloud Code `IsAccount(context)` (player-auth `GET /v1/users/{id}` with the player's own token:
+    an account has `usernamepassword` or an external id) in RecordMatch.js, SubmitSkillsRun.js, Presence.js (playtime);
+    a guest gets `gears: { earned: 0, guest: true }` (`Cosmetics.Earned` says to make an account); Locker.js refuses
+    "open" for guests (not dev accounts); Events.js pays only players whose usage record says account. The Shop for a
+    guest (`LockerShop.GuestBanner`): greyed out under a banner, Make an account -> Profile. Live test: an anonymous
+    guest made by REST (player-auth `/v1/authentication/anonymous`, then cloud-code `/v1/projects/{p}/scripts/NAME`).
+  - `V2 Interface/ContextKeys`: bottom-left list of the keys that work now (placing / over a hole: C with the screw and
+    nut chips (Popup), Shift+C, F, E / over a screw / a port / part selected / nothing); holds still while the mouse is
+    on it; Settings > Preferences > General > Key hints (`V2.KeyHints`). `QuickPlace.Target()/Holding()`.
+  - Preferences: tabs General / Building (rules, quick screws, snapping) / Camera / Parts list / Online (Discord); only
+    the value box takes the wheel (rows scroll the list), a scrollbar (`MakeScrollbar`).
+  - Shift+hover flicker: `SelectionManager.Intercept` (MultiSelect) only for "Primary Selection Manager" (the hover
+    managers call SetCurrent too: parts were added/removed every frame, ticking).
+  - Paste (`PartClipboard.Apply`): a skin comes along only while `PartSkins.Left` has a copy (counted per paste),
+    else those areas get their original color. Retired plain color skins no longer listed anywhere (`Cosmetics.Of`,
+    part panel). Part panel skin tiles zoom by the part's shape (`PartProperties.ZoomFor`: second size / longest x 1.8).
+  - Flat head and nylon screws (FSTN-FH/NY) snap into holes (`ScrewPlaceDisplacement`, `FullId`: from the parts list
+    objectId is only the type "FSTN"); a flat head sinks until its 82° cone meets the hole (`FlatHeadSink`, 0.009" in a
+    0.18" square hole).
+  - Undo icon mirrored (the sprite turns clockwise; the original turned its Undo round), Help > "Protobot V2 on GitHub",
+    KeyHint card sized from its column (a ContentSizeFitter took the rounded Image's 66 px), view cube moves right when
+    the parts panel is hidden (Code, Simulate) and left of the folded tab, which is now at the top right; fold button filled.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

@@ -48,7 +48,7 @@ namespace Protobot.Online {
             return list;
         }
 
-        private static string Write(IEnumerable<Slot> slots) {
+        public static string Write(IEnumerable<Slot> slots) {
             var list = slots.OrderBy(s => s.index).Select(s => s.index + "=" + s.id + "=" + ColorUtility.ToHtmlStringRGB(s.original)).ToList();
             return list.Count > 0 ? string.Join("|", list) : null;
         }

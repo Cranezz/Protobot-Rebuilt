@@ -4,6 +4,7 @@
 // Then the score goes on the "skills-override" leaderboard (best kept) and into the player's stats (protected data:
 // only Cloud Code writes it). A Programming Skills run (run.kind "programming": driven only by the robot's program) goes
 // on "programming-skills-override" instead, with its own stats.
+const axios = require("axios-1.6");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
 const { LeaderboardsApi } = require("@unity-services/leaderboards-1.1");
 
@@ -63,7 +64,8 @@ module.exports = async ({ params, context, logger }) => {
 
   // V2 (Phase C): 15 Gears a run (the first 10 a day)
   let gears = null;
-  try { gears = await earnGears(data, projectId, playerId, 15, "skills"); }
+  if (!(await IsAccount(context))) gears = { earned: 0, guest: true };   // V2 (build 170)
+  else try { gears = await earnGears(data, projectId, playerId, 15, "skills"); }
   catch (e) { logger.warning("Gears: " + e.message); }
   const entry = posted && posted.data ? posted.data : {};
   return { accepted: true, best: programming ? stats.programmingBest : stats.skillsBest, rank: entry.rank, stats, gears };
@@ -112,3 +114,15 @@ async function readStats(data, projectId, playerId) {
 }
 
 module.exports.params = { run: { type: "JSON", required: true } };
+
+// V2 (build 170): Gears only for accounts (a guest's are lost with its computer and made farming easy). Asked of Unity's
+// player sign-in service with the player's own token: an account has a username and password (or another sign-in).
+// null when it couldn't be checked (no Gears then either).
+async function IsAccount(context) {
+  try {
+    const r = await axios.get("https://player-auth.services.api.unity.com/v1/users/" + context.playerId,
+      { headers: { Authorization: "Bearer " + context.accessToken, ProjectId: context.projectId } });
+    const u = r.data || {};
+    return !!(u.usernamepassword || (Array.isArray(u.externalIds) && u.externalIds.length > 0));
+  } catch (e) { return null; }
+}

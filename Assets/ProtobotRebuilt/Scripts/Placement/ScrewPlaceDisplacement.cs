@@ -36,6 +36,15 @@ namespace Protobot {
                     displacement = new Displacement(currentHoleFace.position + SlideOffset(currentHoleFace) + inward * insert, Quaternion.LookRotation(inward, currentHoleFace.transform.up));
                     return true;
                 }
+                // V2 (build 170): the made flat head and nylon screws (Motion/Fasteners) go into holes too; a flat head sinks
+                // until its cone meets the hole's edge.
+                var full = FullId(placementData);
+                var made = full.StartsWith("FSTN-FH") || full.StartsWith("FSTN-NY");
+                if (made && currentHoleFace.gameObject.activeInHierarchy) {
+                    var sink = full.StartsWith("FSTN-FH") ? FlatHeadSink(currentHoleFace) : 0f;
+                    displacement = new Displacement(currentHoleFace.position + SlideOffset(currentHoleFace) - currentHoleFace.direction.normalized * sink, currentHoleFace.LookRotation);
+                    return true;
+                }
                 if (placementData.objectId.Contains("SCRW") || placementData.objectId.Contains("RBMP") || shoulder > 0f) // || is OR in C# so in coding if I have a integer and I want it to return true only if the value is 1 or 2 I would do if (value == 1 || value == 2)
                 {
                     if (currentHoleFace.gameObject.activeInHierarchy)
@@ -49,6 +58,25 @@ namespace Protobot {
 
             displacement = null;
                 return false;
+        }
+
+        // V2 (build 170): the part's whole id ("FSTN-FH50"): a part from the list only says its type ("FSTN").
+        private static string FullId(PlacementData data) {
+            if (data is PartPlacementData part && part.partGenerator != null) return part.partGenerator.GetId() ?? "";
+            if (data.TryParse(out GameObjectPlacementData moving) && moving.GetGameObject() != null && moving.GetGameObject().TryGetComponent(out SavedObject saved))
+                return saved.id ?? "";
+            return data.objectId ?? "";
+        }
+
+        /// <summary>V2 (build 170): how deep a flat head screw's 82 degree head goes into a hole before its cone touches the
+        /// metal round it (the hole's narrow way; a countersunk hole isn't modelled), from 0 to the whole head.</summary>
+        public static float FlatHeadSink(HoleFace face) {
+            var hole = face.hole;
+            if (hole == null) return 0f;
+            var half = Mathf.Min(hole.size.x, hole.size.y) / 2f;
+            var shank = ScrewDiameter / 2f;
+            var top = Motion.Fasteners.FlatHeadDiameter / 2f;
+            return Mathf.Clamp01((half - shank) / (top - shank)) * Motion.Fasteners.FlatHeadHeight;
         }
 
         // V2: a shoulder screw's smooth shoulder (0.18" across) goes into plain holes like the rest of the screw, but not

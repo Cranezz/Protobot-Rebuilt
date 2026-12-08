@@ -128,12 +128,12 @@ namespace Protobot.Interface {
 
             var undo = OldButton("Functions Bar/Undo");
             var redo = OldButton("Functions Bar/Redo");
-            QuickButton(left, "Undo", undo != null ? undo.GetComponent<Image>().sprite : null, () => Press(undo), "Undo", Key("Undo"));
-            var redoButton = QuickButton(left, "Redo", redo != null ? redo.GetComponent<Image>().sprite : null, () => Press(redo), "Redo", Key("Redo"));
-            // The original draws redo with the undo arrow mirrored.
-            var redoIcon = redoButton.transform.Find("Icon");
-            if (redoIcon != null && undo != null && redo != null && undo.GetComponent<Image>().sprite == redo.GetComponent<Image>().sprite)
-                redoIcon.localScale = new Vector3(-1f, 1f, 1f);
+            var undoButton = QuickButton(left, "Undo", undo != null ? undo.GetComponent<Image>().sprite : null, () => Press(undo), "Undo", Key("Undo"));
+            QuickButton(left, "Redo", redo != null ? redo.GetComponent<Image>().sprite : null, () => Press(redo), "Redo", Key("Redo"));
+            // V2 (build 170): the sprite's arrow turns clockwise (redo); the original turns its Undo round (180 about y),
+            // so undo is the mirrored one (it was redo: both looked backwards).
+            var undoIcon = undoButton.transform.Find("Icon");
+            if (undoIcon != null) undoIcon.localScale = new Vector3(-1f, 1f, 1f);
 
             // V2 (build 89): the grid, holes-only and shadow toggles sit under the view cube now (ViewToggles);
             // they're in the View menu too.
@@ -364,7 +364,7 @@ namespace Protobot.Interface {
             new Item { label = "Terms of Use", action = () => LegalDocs.Open(LegalDocs.Doc.Terms) },   // V2
             new Item { label = "Credits and licenses", action = () => LegalDocs.Open(LegalDocs.Doc.Credits) },   // V2
             new Item { label = "Join the Protobot Discord", action = () => Application.OpenURL(LegalDocs.DiscordUrl) },   // V2
-            new Item { label = "Official website", action = () => Press(OldButton("Help Menu/Website Button")) },
+            new Item { label = "Protobot V2 on GitHub", action = () => Application.OpenURL("https://github.com/Cranezz/Protobot-Rebuilt") },  // V2 (build 170): was the original's old website
         };
 
         private void MenuButton(RectTransform parent, string name, Func<List<Item>> items) {

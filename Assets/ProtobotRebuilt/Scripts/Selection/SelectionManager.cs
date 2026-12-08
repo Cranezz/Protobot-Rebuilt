@@ -94,7 +94,9 @@ namespace Protobot.SelectionSystem {
         public void SetCurrent(ISelection newSelection) {
             if (Blocked != null && Blocked())
                 return;
-            if (Intercept != null && newSelection != null && Intercept(newSelection))
+            // V2 (build 170): only the click selection (hover managers set theirs too: Shift+hover added and took out
+            // parts every frame, ticking each time).
+            if (Intercept != null && newSelection != null && name == "Primary Selection Manager" && Intercept(newSelection))
                 return;
             if (!PassedAllConditions(newSelection)) {
                 if (clearOnFailConditions)
