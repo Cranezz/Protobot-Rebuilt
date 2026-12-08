@@ -49,12 +49,8 @@ namespace Protobot.Interface {
             if (open != null) return;
             open = PageStyle.Create("Notebook Page").gameObject.AddComponent<NotebookPage>();
             open.section = (Section)Mathf.Clamp(PlayerPrefs.GetInt(Key + "Section", 0), 0, 5);
-            open.angle = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Angle", 0), 0, Angles.Length - 1);
-            open.background = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Background", 0), 0, Backgrounds.Length - 1);
             open.size = Mathf.Clamp(PlayerPrefs.GetInt(Key + "Size", 0), 0, Widths.Length - 1);
-            open.view.orthographic = PlayerPrefs.GetInt(Key + "Flat", 0) == 1;
-            open.view.Fit(Angles[open.angle].from, Aspect);
-            open.Build();
+            open.Build();   // V2 (build 171): the tab's own angle, view, background and parts are loaded in Show (LoadTab)
             ViewHider.Set(open, true);
         }
 
@@ -64,7 +60,62 @@ namespace Protobot.Interface {
             open = null;
         }
 
+        // ------------------------------------------------------------------ each tab's own settings
+        // V2 (build 171): Pictures, Exploded view, Drawings and Build instructions each keep their own angle, flat or
+        // perspective, background and whole robot / chosen parts (PlayerPrefs per tab; the camera as it was turned by hand
+        // while the page is open). They shared one camera and one set of choices: turning the exploded view turned the
+        // instructions, and choosing parts for one changed the others. The chosen parts themselves are one list.
+        private class TabState {
+            public Vector3 target;
+            public float yaw, pitch, distance, half;
+            public bool orthographic, chosenOnly;
+            public int angle, background;
+        }
+
+        private readonly Dictionary<Section, TabState> tabs = new();
+        private Section? loadedTab;
+
+        private static string TabKey(Section tab, string name) => Key + tab + "." + name;
+
+        private void SaveTab(Section tab) {
+            tabs[tab] = new TabState {
+                target = view.target, yaw = view.yaw, pitch = view.pitch, distance = view.distance, half = view.half,
+                orthographic = view.orthographic, chosenOnly = chosenOnly, angle = angle, background = background
+            };
+            PlayerPrefs.SetInt(TabKey(tab, "Angle"), Mathf.Max(0, angle));
+            PlayerPrefs.SetInt(TabKey(tab, "Flat"), view.orthographic ? 1 : 0);
+            PlayerPrefs.SetInt(TabKey(tab, "Background"), background);
+            PlayerPrefs.SetInt(TabKey(tab, "Chosen"), chosenOnly ? 1 : 0);
+        }
+
+        private void LoadTab(Section tab) {
+            if (tabs.TryGetValue(tab, out var state)) {
+                angle = state.angle;
+                background = state.background;
+                chosenOnly = state.chosenOnly;
+                view.orthographic = state.orthographic;
+                view.target = state.target;
+                view.yaw = state.yaw;
+                view.pitch = state.pitch;
+                view.distance = state.distance;
+                view.half = state.half;
+            }
+            else {
+                // First time this run: the tab's saved choices (before build 171 one set for all: that's the default).
+                angle = Mathf.Clamp(PlayerPrefs.GetInt(TabKey(tab, "Angle"), PlayerPrefs.GetInt(Key + "Angle", 0)), 0, Angles.Length - 1);
+                background = Mathf.Clamp(PlayerPrefs.GetInt(TabKey(tab, "Background"), PlayerPrefs.GetInt(Key + "Background", 0)), 0, Backgrounds.Length - 1);
+                view.orthographic = PlayerPrefs.GetInt(TabKey(tab, "Flat"), tab == Section.Drawings ? 1 : PlayerPrefs.GetInt(Key + "Flat", 0)) == 1;
+                chosenOnly = PlayerPrefs.GetInt(TabKey(tab, "Chosen"), 0) == 1;
+                view.only.Clear();
+                view.Fit(Angles[angle].from, Aspect);
+            }
+            view.only.Clear();
+            if (chosenOnly && !picking && tab != Section.Exploded) foreach (var part in chosen) if (part != null) view.only.Add(part);
+            redraw = Mathf.Max(redraw, 2);
+        }
+
         private void OnDestroy() {
+            if (loadedTab.HasValue) SaveTab(loadedTab.Value);
             ViewHider.Set(this, false);
             Motion.Highlights.Clear(HighlightKey);
             LeaveInstructions();
@@ -107,6 +158,11 @@ namespace Protobot.Interface {
             if (next != Section.Pictures && picking) StopPicking(false);
             if (next != Section.Instructions) LeaveInstructions();
             if (next != Section.Exploded) LeaveExploded();
+            if (loadedTab != next) {
+                if (loadedTab.HasValue) SaveTab(loadedTab.Value);
+                LoadTab(next);
+                loadedTab = next;
+            }
             FreeDrawing();
             foreach (Transform child in nav) Destroy(child.gameObject);
             foreach (Transform child in card) Destroy(child.gameObject);
@@ -171,7 +227,8 @@ namespace Protobot.Interface {
             PageStyle.Label(options, "View");
             PageStyle.Pills(options, new[] { "Perspective", "Flat (drawing)" }, view.orthographic ? 1 : 0, i => {
                 view.orthographic = i == 1;
-                PlayerPrefs.SetInt(Key + "Flat", i);
+                PlayerPrefs.SetInt(TabKey(section, "Flat"), i);
+                AfterViewChange();
                 Show(section);
             });
             Ui.Rect("Gap", options).Size(-1, 4f);
@@ -222,7 +279,7 @@ namespace Protobot.Interface {
             PageStyle.Label(options, "Background");
             PageStyle.Pills(options, Backgrounds, background, i => {
                 background = i;
-                PlayerPrefs.SetInt(Key + "Background", i);
+                PlayerPrefs.SetInt(TabKey(section, "Background"), i);
                 Show(section);
             });
             Ui.Rect("Gap", options).Size(-1, 4f);
@@ -249,9 +306,38 @@ namespace Protobot.Interface {
 
         private void SetAngle(int i) {
             angle = i;
-            PlayerPrefs.SetInt(Key + "Angle", i);
+            PlayerPrefs.SetInt(TabKey(section, "Angle"), i);
             view.Fit(Angles[i].from, Aspect);
+            AfterViewChange();
             Show(section);
+        }
+
+        // V2 (build 171): the exploded view and the instructions frame their own picture from the tab's side.
+        private void AfterViewChange() {
+            if (section == Section.Exploded) FitExploded();
+            else if (section == Section.Instructions && stands != null) Repaginate();
+            redraw = Mathf.Max(redraw, 2);
+        }
+
+        /// <summary>Angle, flat/perspective and background pills for a tab (the Exploded view and the instructions).</summary>
+        private void ViewOptions(RectTransform options) {
+            PageStyle.Label(options, "Angle");
+            PageStyle.Pills(options, Angles.Take(3).Select(a => a.name).ToArray(), angle >= 0 && angle < 3 ? angle : -1, i => SetAngle(i));
+            PageStyle.Pills(options, Angles.Skip(3).Select(a => a.name).ToArray(), angle >= 3 ? angle - 3 : -1, i => SetAngle(i + 3));
+            PageStyle.Pills(options, new[] { "Perspective", "Flat (drawing)" }, view.orthographic ? 1 : 0, i => {
+                view.orthographic = i == 1;
+                PlayerPrefs.SetInt(TabKey(section, "Flat"), i);
+                AfterViewChange();
+                Show(section);
+            });
+            PageStyle.Label(options, "Background");
+            PageStyle.Pills(options, Backgrounds, background, i => {
+                background = i;
+                PlayerPrefs.SetInt(TabKey(section, "Background"), i);
+                redraw = Mathf.Max(redraw, 2);
+                instrRedraw = Mathf.Max(instrRedraw, 2);
+                Show(section);
+            });
         }
 
         // What the picture shows: the chosen parts only once they're chosen (all, with the chosen ones outlined, while

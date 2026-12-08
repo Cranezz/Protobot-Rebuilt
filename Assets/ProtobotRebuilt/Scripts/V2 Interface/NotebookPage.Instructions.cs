@@ -101,7 +101,7 @@ namespace Protobot.Interface {
 
         private void InstructionsPage(RectTransform content) {
             EnterInstructions();
-            PageStyle.Heading(content, "Build instructions", "Your build's timeline as steps to follow, a page each, with the new parts outlined. The camera's side is the one set in Pictures.");
+            PageStyle.Heading(content, "Build instructions", "Your build's timeline as steps to follow, a page each, with the new parts outlined. Its angle and background are its own.");
             if (steps.Count == 0) {
                 Ui.Text(content, "None", "Nothing on the timeline yet: place some parts and they show up here as steps.", Theme.FontBody, PageStyle.Faint).Size(-1, 40f);
                 return;
@@ -148,6 +148,7 @@ namespace Protobot.Interface {
                 toStep = int.MaxValue;
                 Show(section);
             });
+            ViewOptions(options);   // V2 (build 171): its own angle and background
             PageStyle.Label(options, "Parts");
             PageStyle.Pills(options, new[] { "Whole robot", chosen.Count > 0 ? "Chosen (" + chosen.Count + ")" : "Chosen parts" }, chosenOnly && chosen.Count > 0 ? 1 : 0, i => {
                 if (i == 1 && chosen.Count == 0) {
@@ -161,7 +162,7 @@ namespace Protobot.Interface {
             if (page != null) {
                 PageStyle.Label(options, "This page's parts");
                 var list = Instructions.PartsList(page, liveParts);
-                var text = list.Count == 0 ? "No new parts: parts move" : string.Join("\n", list.Take(8).Select(p => p.count + " × " + p.name)) + (list.Count > 8 ? "\n+" + (list.Count - 8) + " more" : "");
+                var text = list.Count == 0 ? "No new parts: parts move" : string.Join("\n", list.Take(5).Select(p => p.count + " × " + p.name)) + (list.Count > 5 ? "\n+" + (list.Count - 5) + " more" : "");   // V2 (build 171): 5 lines (the angle rows took the room)
                 var box = Ui.Image(options, "List", Online.OnlineWindow.GlassRow, 8f);
                 Ui.Column(box.rectTransform, 2f, new RectOffset(12, 12, 8, 8));
                 var words = Ui.Text(box.transform, "Text", text, 13f, Color.white);

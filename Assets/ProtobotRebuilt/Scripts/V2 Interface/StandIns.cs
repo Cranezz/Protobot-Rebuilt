@@ -29,6 +29,17 @@ namespace Protobot.Interface {
             var inForce = Timeline.Entries.Where(e => (e.step < 0 || e.step <= StateSystem.curIndex) && e.kind != Timeline.Kind.Delete && parts.ContainsKey(e.uid)
                                                       && (moves || e.kind == Timeline.Kind.Place)).ToList();
             // Parts from before the timeline (no recorded order): put in an order to build them (AssemblyOrder).
+            // V2 (build 171): moves left out: a part is shown where it ended up (its last entry), not where it was first
+            // dropped (a part placed and then dragged into place floated off the robot on every page).
+            if (!moves) {
+                var last = new Dictionary<int, Timeline.Entry>();
+                foreach (var e in Timeline.Entries)
+                    if ((e.step < 0 || e.step <= StateSystem.curIndex) && e.kind != Timeline.Kind.Delete && parts.ContainsKey(e.uid)) last[e.uid] = e;
+                inForce = inForce.Select(e => last.TryGetValue(e.uid, out var end) && end != e
+                    ? new Timeline.Entry { time = e.time, kind = e.kind, uid = e.uid, partId = e.partId, position = end.position, euler = end.euler,
+                                           state = e.state, colors = e.colors, step = e.step, by = e.by }
+                    : e).ToList();
+            }
             var steps = AssemblyOrder.Steps(inForce.Where(e => e.time <= 0).ToList(), parts);
             foreach (var entry in inForce.Where(e => e.time > 0)) {
                 var last = steps.Count > 0 ? steps[^1] : null;
@@ -104,7 +115,12 @@ namespace Protobot.Interface {
         public void Dispose() {
             foreach (var renderer in hidden) if (renderer != null) renderer.enabled = true;
             hidden.Clear();
-            if (holder != null) UnityEngine.Object.Destroy(holder.gameObject);
+            // V2 (build 171): hidden at once: Destroy waits for the frame's end, and a drawing or another tab rendered in
+            // between showed these copies (exploded, or at an instructions page's step) on top of the real parts.
+            if (holder != null) {
+                holder.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(holder.gameObject);
+            }
         }
     }
 }

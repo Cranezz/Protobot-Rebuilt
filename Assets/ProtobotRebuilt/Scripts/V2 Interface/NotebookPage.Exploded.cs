@@ -94,7 +94,10 @@ namespace Protobot.Interface {
             if (explodeStands == null) return;
             explodeStands.Dispose();
             explodeStands = null;
-            if (explodeLines != null) Destroy(explodeLines.gameObject);
+            if (explodeLines != null) {
+                explodeLines.gameObject.SetActive(false);   // V2 (build 171): gone at once (Destroy waits for the frame's end)
+                Destroy(explodeLines.gameObject);
+            }
             explodeLines = null;
             if (lineMaterial != null) Destroy(lineMaterial);
             lineMaterial = null;
@@ -193,7 +196,7 @@ namespace Protobot.Interface {
 
         private void ExplodedPage(RectTransform content) {
             EnterExploded();
-            PageStyle.Heading(content, "Exploded view", "The robot pulled apart so every part shows, with screws and nuts out along their axes. The angle, background and size are the ones set in Pictures.");
+            PageStyle.Heading(content, "Exploded view", "The robot pulled apart so every part shows, with screws and nuts out along their axes. Its angle and background are its own; the size is the one set in Pictures.");
             var middle = Ui.Rect("Middle", content);
             var row = Ui.Row(middle, 24f);
             row.childForceExpandHeight = true;
@@ -246,6 +249,7 @@ namespace Protobot.Interface {
                     PoseExploded();
                     Show(section);
                 });
+            ViewOptions(options);   // V2 (build 171): its own angle and background
             PageStyle.Label(options, "Parts");
             PageStyle.Pills(options, new[] { "Whole robot", chosen.Count > 0 ? "Chosen (" + chosen.Count + ")" : "Chosen parts" }, chosenOnly && chosen.Count > 0 ? 1 : 0, i => {
                 if (i == 1 && chosen.Count == 0) {

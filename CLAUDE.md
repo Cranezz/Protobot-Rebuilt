@@ -2396,6 +2396,14 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     KeyHint card sized from its column (a ContentSizeFitter took the rounded Image's 66 px), view cube moves right when
     the parts panel is hidden (Code, Simulate) and left of the folded tab, which is now at the top right; fold button filled.
 
+- Build 171 (NOT released, the owner's Notebook report): `StandIns.Dispose` deactivates its holder before Destroy (Destroy
+  waits for the frame's end: leaving the Exploded view left its copies in for a frame and the drawings rendered them over
+  the real parts; the exploded trace lines too). Instructions with moves left out show each part where it ended up (its
+  last entry in force), not where it was first dropped (`StandIns.Steps`). Notebook tabs keep their own angle, flat,
+  background and whole robot / chosen parts (`NotebookPage.SaveTab/LoadTab`, PlayerPrefs `V2.Notebook.<Section>.Angle|
+  Flat|Background|Chosen`; the camera as turned by hand kept while the page is open; the chosen list is shared);
+  Exploded view and Build instructions have Angle/Background rows (`ViewOptions`, `AfterViewChange`).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so
