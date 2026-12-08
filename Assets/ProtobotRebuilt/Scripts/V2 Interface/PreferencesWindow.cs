@@ -202,6 +202,20 @@ namespace Protobot.Interface {
                 choices = new[] { "Hidden", "Shown" },
                 get = () => Online.DiscordPresence.ShowBuildName ? 1 : 0, set = i => Online.DiscordPresence.ShowBuildName = i == 1,
             });
+            // V2 (build 168, a player's ask): what C (screw it together) puts in.
+            Section("Quick screws (C)");
+            AddRow(new Option {
+                title = "Screw",
+                description = "The kind of screw C puts through the holes under the mouse (Shift+C: every hole in line). It picks the shortest one that goes through everything and the whole nut. Flat head screws come up to 2\" long, nylon screws up to 1\".",
+                choices = Tools.QuickPlace.ScrewStyles,
+                get = () => Tools.QuickPlace.ScrewStyle, set = i => Tools.QuickPlace.ScrewStyle = i,
+            });
+            AddRow(new Option {
+                title = "Nut",
+                description = "The nut C puts on the end of the screw. A threaded hole on the way (a standoff, a motor, a nut already there) takes the screw instead.",
+                choices = Tools.QuickPlace.Nuts.Select(n => n.name.Replace(" nut", "")).ToArray(),
+                get = () => Tools.QuickPlace.NutChoice, set = i => Tools.QuickPlace.NutChoice = i,
+            });
             Section("Snapping");
             AddRow(new Option {
                 title = "Move step",

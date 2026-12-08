@@ -2340,6 +2340,13 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   `cs/_bigstep.cs` (steps in one run on the 6b4b's lift shaft; Temp/bigstep.txt, Temp/bigtag.txt dumps the loops),
   `_rotparts.cs`, `_rotline.cs` (each driven body's pins off its rotor's line).
 
+- Build 168 (a player's ask, GitHub #17, NOT released): Settings > Preferences > Quick screws (C): which screw C/Shift+C uses
+  (`QuickPlace.ScrewStyle`: Button head SCRW / Flat head FSTN-FH* / Nylon FSTN-NY*, PlayerPrefs `V2.Quick.ScrewStyle`) and nut
+  (`QuickPlace.Nuts`/`NutChoice`: NUT Keps/Lock/Hex/Low Profile/Low Profile Nylock, FSTN TNL/NYN/ALN, `V2.Quick.Nut`); the nut's
+  thickness is read once from a made copy (`NutSpan`) and it sits flush on the last part; CAD import (`made`) keeps keps +
+  button head. The bug watcher's `claude -p` hit the account's weekly limit 2026-12-07 (triage fails at once): file by hand
+  with `bugs.py fetch/issue/skip` until it resets.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

@@ -8,7 +8,8 @@ using UnityEngine.InputSystem;
 
 namespace Protobot.Tools {
     // V2: building with the keyboard, in any tool with nothing being placed:
-    // - C over a hole: a screw through it and every hole touching it behind (hole against hole, a whole stack), with a keps nut on the
+    // - C over a hole: a screw through it and every hole touching it behind (hole against hole, a whole stack), with a nut on the
+    //   end (keps nut and button head screw unless changed in Settings > Preferences > Quick screws);
     //   end. Shift+C: through every hole lined up behind, gaps and all. The screw is the shortest that goes through
     //   everything and the whole nut (its tip at least at the nut's far end); a threaded hole on the way (a motor's, a
     //   standoff's, a nut already there) takes it instead of a new nut. One undo step; refusals say why.
@@ -30,6 +31,61 @@ namespace Protobot.Tools {
             ("SCRW-7/8in", 0.875f), ("SCRW-1.00in", 1f), ("SCRW-1.25in", 1.25f), ("SCRW-1.50in", 1.5f), ("SCRW-1.75in", 1.75f),
             ("SCRW-2.00in", 2f), ("SCRW-2.25in", 2.25f), ("SCRW-2.50in", 2.5f),
         };
+
+        // V2 (build 168, a player's ask): which screw and nut C uses (Settings > Preferences > Quick screws).
+        public static readonly string[] ScrewStyles = { "Button head", "Flat head", "Nylon" };
+        public static readonly (string id, string name)[] Nuts = {
+            ("NUT-Keps", "Keps nut"), ("NUT-Lock", "Nylock nut"), ("NUT-Hex", "Hex nut"), ("NUT-Low Profile", "Low profile nut"),
+            ("NUT-Low Profile Nylock", "Low profile nylock nut"), ("FSTN-TNL", "Thin nylock nut"), ("FSTN-NYN", "Nylon nut"), ("FSTN-ALN", "Aluminum nut"),
+        };
+
+        public static int ScrewStyle {
+            get => Mathf.Clamp(PlayerPrefs.GetInt("V2.Quick.ScrewStyle", 0), 0, ScrewStyles.Length - 1);
+            set => PlayerPrefs.SetInt("V2.Quick.ScrewStyle", value);
+        }
+
+        public static int NutChoice {
+            get {
+                var id = PlayerPrefs.GetString("V2.Quick.Nut", "NUT-Keps");
+                var i = System.Array.FindIndex(Nuts, n => n.id == id);
+                return i < 0 ? 0 : i;
+            }
+            set => PlayerPrefs.SetString("V2.Quick.Nut", Nuts[Mathf.Clamp(value, 0, Nuts.Length - 1)].id);
+        }
+
+        // The screws C can pick from for the chosen style: id, length through parts (under the head).
+        private static (string id, float length)[] ScrewsFor(int style) {
+            if (style == 0) return FastenScrews;
+            var shape = style == 1 ? Motion.Fasteners.Shape.FlatHead : Motion.Fasteners.Shape.NylonScrew;
+            return Motion.Fasteners.All.Where(k => k.shape == shape).Select(k => ("FSTN-" + k.key, Motion.Fasteners.Thread(k))).OrderBy(k => k.Item2).ToArray();
+        }
+
+        private static readonly Dictionary<string, Vector2> nutSpans = new();
+
+        // How far a nut reaches from its origin along its own -z (C puts it with z back toward the screw's head):
+        // x = nearest, y = farthest, read once from a made copy.
+        private static Vector2 NutSpan(string id) {
+            if (nutSpans.TryGetValue(id, out var known)) return known;
+            var span = new Vector2(0f, KepsLength);
+            if (PartsManager.GetPartType(id) != null) {
+                var nut = PartsManager.GeneratePart(id, new Vector3(0f, -5000f, 0f), Quaternion.identity);
+                if (nut != null) {
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    foreach (var mf in nut.GetComponentsInChildren<MeshFilter>()) {
+                        if (mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                        foreach (var v in mf.sharedMesh.vertices) {
+                            var d = -nut.transform.InverseTransformPoint(mf.transform.TransformPoint(v)).z;
+                            lo = Mathf.Min(lo, d);
+                            hi = Mathf.Max(hi, d);
+                        }
+                    }
+                    if (hi > lo) span = new Vector2(lo, hi);
+                    nut.SetActive(false);
+                    Destroy(nut);
+                }
+            }
+            return nutSpans[id] = span;
+        }
 
         /// <summary>For tests run from scripts: where the mouse is (screen pixels) instead of the real one.</summary>
         public static Vector2? TestMouse;
@@ -400,7 +456,7 @@ namespace Protobot.Tools {
                         Say("The next hole isn't touching this one (" + Inch.Format(gap) + " gap): Shift+C screws through everything in line", false);
                         return false;
                     }
-                    if (!stop.threaded && gap < KepsLength) {
+                    if (!stop.threaded && gap < (quiet ? KepsLength : NutSpan(Nuts[NutChoice].id).y - NutSpan(Nuts[NutChoice].id).x)) {
                         Say("No room for a nut after the last touching hole (" + Inch.Format(gap) + " to the next part): Shift+C screws through everything in line", false);
                         return false;
                     }
@@ -418,19 +474,25 @@ namespace Protobot.Tools {
                 return false;
             }
             var grip = through[through.Count - 1].to;
+            var nutId = quiet ? "NUT-Keps" : Nuts[NutChoice].id;
+            var nutSpan = quiet ? new Vector2(0f, KepsLength) : NutSpan(nutId);
+            var nutLength = nutSpan.y - nutSpan.x;
+            var style = quiet ? 0 : ScrewStyle;
+            var screws = ScrewsFor(style);
             var needed = threadedEnd.HasValue
                 ? threadedEnd.Value.from + Mathf.Min(ThreadReach, threadedEnd.Value.to - threadedEnd.Value.from)
-                : grip + KepsLength;
-            var screw = FastenScrews.FirstOrDefault(s => s.length >= needed - 0.005f);
+                : grip + nutLength;
+            var screw = screws.FirstOrDefault(s => s.length >= needed - 0.005f);
             if (screw.id == null) {
-                Say("Too far for the longest screw (2 1/2\"): " + Inch.Format(needed) + " of screw needed", false);
+                var longest = screws.Length > 0 ? screws[screws.Length - 1].length : 0f;
+                Say("Too far for the longest " + (style == 0 ? "" : ScrewStyles[style].ToLower() + " ") + "screw (" + Inch.Format(longest) + "): " + Inch.Format(needed) + " of screw needed", false);
                 return false;
             }
             if (PartsManager.GetPartType(screw.id) == null) return false;
 
             var parts0 = new List<GameObject> { PartsManager.GeneratePart(screw.id, face, Quaternion.LookRotation(-into)) };
             if (!threadedEnd.HasValue)
-                parts0.Add(PartsManager.GeneratePart("NUT-Keps", face + into * grip, Quaternion.LookRotation(-into)));
+                parts0.Add(PartsManager.GeneratePart(nutId, face + into * (grip - nutSpan.x), Quaternion.LookRotation(-into)));
             if (quiet) {
                 made.AddRange(parts0);
                 return true;
@@ -443,7 +505,7 @@ namespace Protobot.Tools {
             var parts = through.Select(s => s.part).Concat(threadedEnd.HasValue ? new[] { threadedEnd.Value.part } : new GameObject[0]).Distinct().Select(PartLabels.Short).ToList();
             var holes = through.Count + (threadedEnd.HasValue ? 1 : 0);
             var what = parts.Count == 2 ? parts[0] + " to " + parts[1] : parts.Count == 1 ? parts[0] + " (" + holes + " holes)" : parts.Count + " parts";
-            Interface.Interface.Say("Screwed " + what + ": " + Inch.Format(screw.length) + " screw" + (threadedEnd.HasValue ? " into its thread" : " and keps nut"), true);
+            Interface.Interface.Say("Screwed " + what + ": " + Inch.Format(screw.length) + (style == 0 ? "" : " " + ScrewStyles[style].ToLower()) + " screw" + (threadedEnd.HasValue ? " into its thread" : " and " + Nuts[NutChoice].name.ToLower()), true);
             return true;
         }
 
