@@ -2332,6 +2332,14 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   (a plate per skin; render with `_r6.cs`), `_charmown.cs` (set/hang/state), `_invtest.cs` (player id / read),
   `_lockercheck.cs` (knows RETIRED).
 
+- Build 167 (a player's six-bar lift, "it's at the end of its travel" on a second hand turn): the original's
+  `StateSystem` says a state changed 0.25 s late (`WaitOnChangeState`), so `Dynamics.Version` (and `GearTrain.Current()`)
+  kept the gear axles from before the last turn and a turn started right after was refused at every step. `Dynamics`
+  now also counts `OnStateAdded/OnUndo/OnRedo` at once. `MotorRunner.Apply` splits a closed linkage's turn into steps of
+  at most `MaxLoopStep` 2° (`ApplyStep`; a 30° jump could land the solve on another way to close the loop). Tests
+  `cs/_bigstep.cs` (steps in one run on the 6b4b's lift shaft; Temp/bigstep.txt, Temp/bigtag.txt dumps the loops),
+  `_rotparts.cs`, `_rotline.cs` (each driven body's pins off its rotor's line).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

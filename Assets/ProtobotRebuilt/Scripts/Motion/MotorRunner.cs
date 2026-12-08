@@ -123,6 +123,23 @@ namespace Protobot.Motion {
         /// <summary>V2: turns the system's first rotor by up to `degrees` (less where a rack or nut reaches the end of
         /// its travel, none the way a ratchet holds); what it turned.</summary>
         public static float Apply(Run run, float degrees) {
+            // V2 (build 167): a closed linkage follows in steps of at most 2 degrees (a fast mouse asked for 30 at once:
+            // the solve jumped to another way the linkage can close, a lift's tower tilted 5", and it stuck there)
+            if (run.loops == null || Mathf.Abs(degrees) <= MaxLoopStep) return ApplyStep(run, degrees);
+            var pieces = Mathf.CeilToInt(Mathf.Abs(degrees) / MaxLoopStep);
+            var done = 0f;
+            for (var i = 0; i < pieces; i++) {
+                var piece = degrees / pieces;
+                var got = ApplyStep(run, piece);
+                done += got;
+                if (Mathf.Abs(got) < Mathf.Abs(piece) * 0.999f) break;
+            }
+            return done;
+        }
+
+        public const float MaxLoopStep = 2f;
+
+        private static float ApplyStep(Run run, float degrees) {
             if (Mathf.Abs(degrees) < 1e-6f) return 0f;
             var system = run.system;
             if (system.blocked != 0 && Mathf.Sign(degrees) == system.blocked) return 0f;

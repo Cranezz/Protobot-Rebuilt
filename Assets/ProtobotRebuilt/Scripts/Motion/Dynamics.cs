@@ -127,6 +127,12 @@ namespace Protobot.Motion {
         private static void InitVersion() {
             stateChanges = 0;
             StateSystems.StateSystem.OnChangeState += () => stateChanges++;
+            // V2 (build 167): at once too: the original says a state changed 0.25 s later, so a hand turn started
+            // right after the last one used the gear trains from before it (their axles where they had been) and
+            // every step was refused ("It's at the end of its travel": a player's six-bar lift)
+            StateSystems.StateSystem.OnStateAdded += _ => stateChanges++;
+            StateSystems.StateSystem.OnUndo += _ => stateChanges++;
+            StateSystems.StateSystem.OnRedo += _ => stateChanges++;
         }
 
         /// <summary>Changes whenever the build does (an undo step, a part made, shown or removed): caches of it
