@@ -127,6 +127,10 @@ namespace Protobot.Interface {
             if (part.GetComponent<Screw>() != null && part.GetComponent<Motion.RodThread>() == null)
                 options.Add(Motion.Linkage.IsJoint(part) ? ("Fasten tight (not a joint)", () => Motion.Linkage.SetJoint(part, false))
                                                          : ("Make it a joint (parts turn on it)", () => Motion.Linkage.SetJoint(part, true)));
+            // V2 (build 168): a wheel, gear or sprocket's insert: square turns with the shaft, round spins on it (an idler)
+            if (Motion.Inserts.Takes(part))
+                options.Add(Motion.Inserts.IsRound(part) ? ("Square insert (turns with the shaft)", () => Motion.Inserts.SetRound(part, false))
+                                                         : ("Round insert (spins on the shaft)", () => Motion.Inserts.SetRound(part, true)));
             options.Add(Motion.Linkage.IsGrounded(part) ? ("Unground", () => Motion.Linkage.SetGrounded(part, false))
                                                         : ("Ground (fix in place)", () => Motion.Linkage.SetGrounded(part, true)));
             // V2 (build 163): a placed C-channel, angle or rail made longer or shorter

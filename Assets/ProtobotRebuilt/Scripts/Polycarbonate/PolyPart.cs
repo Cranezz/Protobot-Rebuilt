@@ -14,9 +14,15 @@ namespace Protobot.Polycarb {
     // it (PlasticMaterials: its color, finish and weight).
     public static class PolyPart {
         public const float MaxThickness = 0.070f;
-        public static readonly (string label, float inches)[] Thicknesses = {
+        private static readonly (string label, float inches)[] Legal = {
             ("1/32\" (0.031\")", 1f / 32f), ("0.040\"", 0.040f), ("1/16\" (0.0625\")", 1f / 16f), ("0.070\" (most allowed)", 0.070f),
         };
+        // V2 (build 168): a free build (Builds.RuleSet) can use thicker plastic too
+        private static readonly (string label, float inches)[] Any = {
+            ("1/32\" (0.031\")", 1f / 32f), ("0.040\"", 0.040f), ("1/16\" (0.0625\")", 1f / 16f), ("0.070\" (V5RC's most)", 0.070f),
+            ("3/32\" (0.094\")", 3f / 32f), ("1/8\" (0.125\")", 0.125f), ("3/16\" (0.188\")", 3f / 16f), ("1/4\" (0.25\")", 0.25f),
+        };
+        public static (string label, float inches)[] Thicknesses => Builds.RuleSet.Checks ? Legal : Any;
 
         public static CustomPartData Make(string name, SketchData sketch, List<List<Vector2>> loops, float thickness, string key = null, string finish = null) {
             var outers = loops.Where(l => Regions.SignedArea(l) > 0f).ToList();

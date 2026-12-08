@@ -20,6 +20,12 @@ namespace Protobot {
                 obj = holeFace.hole.part;
             }
 
+            // V2 (build 168): several parts picked with Shift+click: all deleted in one undo step
+            if (Tools.MultiSelect.Active && obj.GetComponent<SavedObject>() != null && obj == Tools.SelectTool.SelectedPart) {
+                Tools.MultiSelect.DeleteAll(obj);
+                return;
+            }
+
             Pivot pivot = obj.GetComponent<Pivot>();
 
             if (pivot != null && pivot.tag != "Group")

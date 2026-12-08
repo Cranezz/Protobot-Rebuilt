@@ -292,7 +292,23 @@ namespace Protobot.Interface {
         };
 
         // V2 (build 89): what the top bar's toggles were, with ticks.
-        private List<Item> ViewMenu() => new() {
+        private List<Item> ViewMenu() {
+            var list = ViewItems();
+            // V2 (build 168, GitHub #20): build on a field (Game/BuildField): it stands round the build and Simulate runs on it
+            var at = list.FindIndex(i => i.divider);
+            var names = Game.BuildField.Names();
+            var fieldItems = new List<Item>();
+            for (var i = 0; i < names.Length; i++) {
+                var choice = i;
+                fieldItems.Add(new Item { label = i == 0 ? "No field" : "Field: " + names[i], check = Game.BuildField.Choice == choice, action = () => Game.BuildField.Choice = choice });
+            }
+            if (Game.BuildField.Choice > 0) fieldItems.Add(new Item { label = "Move the field to the robot", action = Game.BuildField.Place });
+            fieldItems.Insert(0, new Item { divider = true });
+            list.InsertRange(at < 0 ? list.Count : at, fieldItems);
+            return list;
+        }
+
+        private List<Item> ViewItems() => new() {
             new Item { label = "Grid", shortcut = Key("Toggle Grid"), check = gridToggle != null && gridToggle.isOn, action = () => Flip(gridToggle) },
             new Item { label = "Holes only", shortcut = Key("Toggle Holes Only"), check = holesToggle != null && holesToggle.isOn, action = () => Flip(holesToggle) },
             new Item { label = "Shadows", check = shadowsToggle != null && shadowsToggle.isOn, action = () => Flip(shadowsToggle) },

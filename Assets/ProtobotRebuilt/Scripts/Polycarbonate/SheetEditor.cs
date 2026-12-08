@@ -366,7 +366,9 @@ namespace Protobot.Polycarb {
             }, 130f);
             var layout = SheetUsage.Plan();
             string usage;
-            if (SheetUsage.CurrentRules == SheetUsage.Rules.Current)
+            if (!Builds.RuleSet.Checks)   // V2 (build 168)
+                usage = layout.pieces.Count + (layout.pieces.Count == 1 ? " piece" : " pieces") + " in the build · free build: no plastic limits";
+            else if (SheetUsage.CurrentRules == SheetUsage.Rules.Current)
                 usage = layout.pieces.Count + " of " + SheetUsage.MaxPieces + " pieces used, each up to 4\" × 8\" × 0.070\" (V5RC R25)";
             else
                 usage = "Pieces cut from one 12\" × 24\" sheet: " + layout.area.ToString("0.#", CultureInfo.InvariantCulture) + " of 288 sq in used (" +

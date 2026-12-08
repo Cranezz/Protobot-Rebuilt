@@ -57,9 +57,10 @@ namespace Protobot.Polycarb {
             public List<Piece> pieces = new();
             public int sheets;
             public float area;
-            public bool OverCount => CurrentRules == Rules.Current && pieces.Count > MaxPieces;
-            public bool AnyTooBig => CurrentRules == Rules.Current && pieces.Any(p => p.tooBig);
-            public bool OverSheet => CurrentRules == Rules.OneSheet && sheets > 1;
+            // V2 (build 168): a free build (Builds.RuleSet) has no plastic limits
+            public bool OverCount => Builds.RuleSet.Checks && CurrentRules == Rules.Current && pieces.Count > MaxPieces;
+            public bool AnyTooBig => Builds.RuleSet.Checks && CurrentRules == Rules.Current && pieces.Any(p => p.tooBig);
+            public bool OverSheet => Builds.RuleSet.Checks && CurrentRules == Rules.OneSheet && sheets > 1;
             public bool Legal => !OverCount && !AnyTooBig && !OverSheet && pieces.All(p => p.sheet >= 0);
         }
 

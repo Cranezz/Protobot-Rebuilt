@@ -21,12 +21,14 @@ namespace Protobot.Builds {
         public static string Game => "V5RC Override 2026-27";
 
         private static List<Row> rows = new();
+        private static readonly List<Row> none = new();
         private static long checkedVersion = long.MinValue;
         private static int checkedFrame = -1;
 
         /// <summary>The rows, worked out again when the build has changed.</summary>
         public static List<Row> Rows {
             get {
+                if (!RuleSet.Checks) return none;   // V2 (build 168): free build, nothing checked
                 var version = Motion.Dynamics.Version;
                 // (Not while simulating or in a game: the build is put away then.)
                 var away = Motion.Sandbox.Running || global::Protobot.Game.SkillsGame.Active;

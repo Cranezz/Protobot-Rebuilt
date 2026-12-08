@@ -202,6 +202,14 @@ namespace Protobot.Interface {
                 choices = new[] { "Hidden", "Shown" },
                 get = () => Online.DiscordPresence.ShowBuildName ? 1 : 0, set = i => Online.DiscordPresence.ShowBuildName = i == 1,
             });
+            // V2 (build 168, GitHub #19)
+            Section("Rules");
+            AddRow(new Option {
+                title = "Robot rules",
+                description = "V5RC: the robot is checked against V5RC's robot rules (the parts panel's Inspect tab, the Legal chip in the top bar, the plastic limits), as an inspector checks it; going over a limit only warns. Free build: nothing is checked or warned about, and plastic pieces can be up to 1/4\" thick (for robots under other rules, or none).",
+                choices = Builds.RuleSet.Names,
+                get = () => (int)Builds.RuleSet.Current, set = i => Builds.RuleSet.Current = (Builds.RuleSet.Kind)i,
+            });
             // V2 (build 168, a player's ask): what C (screw it together) puts in.
             Section("Quick screws (C)");
             AddRow(new Option {

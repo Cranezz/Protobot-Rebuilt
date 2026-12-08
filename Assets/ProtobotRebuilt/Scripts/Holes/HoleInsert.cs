@@ -55,10 +55,16 @@ namespace Protobot {
             if (detector == null && holeCol.detectors != null && holeCol.detectors.Count > 0) detector = holeCol.detectors[0];
             var through = detector != null ? detector.transform.parent : null;
             var gone = Gone;
-            metalInserts.SetActive(!gone && through != null && through.name.Contains("Normal Shaft"));
-            if (brassInserts != null) brassInserts.SetActive(!gone && through != null && through.GetComponent<Screw>() != null);
+            // V2 (build 168): a round insert (Motion.Inserts) on a shaft: the round-bore insert, the part spins on it.
+            var round = holeCol.holeData != null && Motion.Inserts.IsRound(holeCol.holeData.part);
+            var normalShaft = through != null && through.name.Contains("Normal Shaft");
+            metalInserts.SetActive(!gone && normalShaft && !round);
+            if (brassInserts != null) brassInserts.SetActive(!gone && through != null && (through.GetComponent<Screw>() != null || (round && normalShaft)));
             shownGone = gone;
         }
+
+        /// <summary>V2 (build 168): shows the insert again (its kind changed).</summary>
+        public void Refresh() { if (metalInserts != null) Show(null); }
 
         // V2: the inserts go with their part: deleted, they hide (and come back with an undo).
         private bool shownGone;

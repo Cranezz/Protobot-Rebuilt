@@ -2347,6 +2347,31 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   button head. The bug watcher's `claude -p` hit the account's weekly limit 2026-12-07 (triage fails at once): file by hand
   with `bugs.py fetch/issue/skip` until it resets.
 
+- Build 169 (the owner's asks + GitHub #18-#20, NOT released):
+  - Round inserts (`Motion/Inserts`, token "insert:round", right-click / part panel Actions "Round insert (spins on the
+    shaft)"): a wheel/gear/sprocket with one isn't locked to its shaft in `GearTrain.Fill` (`freeOnShaft`); it's a rotor of
+    its own on the shaft's line whose bearing is the shaft (an idler gear); `HoleInsert` shows the round adapter.
+    `Linkage.TokenElement` is internal now. 6-motor drive: a motor's 36T made round leaves the motor alone (system 1 rotor)
+    and the idler keeps the side's 6-rotor train; undo restores.
+  - Imports (`ImportDialog`): a new import scans for holes at once and every hole found is a hole (`scannedOnce`; up to
+    150k triangles); a player expected them selected.
+  - Shift+click (`Tools/MultiSelect`, `SelectionManager.Intercept`): with a part selected, Shift+click adds/removes parts;
+    `Picked(main)` = exactly those parts (not their groups) for the Transform gizmo (`TransformGizmo` centre,
+    `MovementManager.GetMovingConnectedObjs`), Ctrl+C (`PartClipboard.Copy`) and Delete (`ObjectDeletor` ->
+    `DeleteAll`, one undo step); a plain click clears. The original's `MultiSelector`/`MultiSelection` (pivot) is unused.
+  - Rules (`Builds/RuleSet`: V5RC / Free build, PlayerPrefs `V2.Rules`, Settings > Preferences > Rules, Inspect tab):
+    free build = no Inspection rows (chip hidden), no plastic limits (`SheetUsage.Layout`), plastic up to 1/4"
+    (`PolyPart.Thicknesses`). Nothing was ever refused by the V5RC rules; they only warn.
+  - Build on a field (`Game/BuildField`, View > Field: None / each `GameDefinition`; PlayerPrefs `V2.BuildField`): the light
+    field round the build (`Place`: the clear spot nearest the field's middle for the build's footprint: field colliders on
+    layer 19 by CheckBox, pieces by name; "Move the field to the robot"), grid hidden; Simulate (`Sandbox.Begin` ->
+    `BeforeSimulate`: FloorHeight 0, BuildEnvironment = the field's MakePieces / MakeHighStakesPieces; `AfterSimulate` in
+    Stop) runs on it with live pieces (6-motor drive on Override: 77 pieces, robot settles). Hidden in games/replays and
+    Build together.
+  - Testing: Play doesn't tick with Unity in the background here (frame stays 1): step with `Playtest.Frames(30)` (7 x 30
+    for a sample's screws to connect). Fake Shift with `InputSystem.QueueStateEvent(kb, new KeyboardState(Key.LeftShift))`
+    + `InputSystem.Update()`.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

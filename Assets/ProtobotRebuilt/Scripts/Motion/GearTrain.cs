@@ -105,6 +105,7 @@ namespace Protobot.Motion {
             }
             var motors = MotorDrive.Live();
             var rotors = new List<Rotor>();
+            freeOnShaft.Clear();
             foreach (var shaft in Object.FindObjectsByType<Shaft>(FindObjectsSortMode.None))
                 if (!shaft.gameObject.IsDeleted() && Measure(shaft, out var rotor)) {
                     Fill(rotor, holes, motors);
@@ -117,6 +118,18 @@ namespace Protobot.Motion {
                     Fill(capped, holes, motors);
                     rotors.Add(capped);
                 }
+            // V2 (build 168): parts with a round insert spin on their shaft: each a rotor of its own on the shaft's line,
+            // turning in the shaft (with what's fastened to it: a gear bolted to the idler).
+            foreach (var (part, on) in freeOnShaft) {
+                var free = new Rotor { shaft = part, start = on.start, axis = on.axis, low = on.low, high = on.high, width = on.width };
+                var fastened = Dynamics.Fastened(new[] { part }, new HashSet<GameObject> { on.shaft }, o => o.GetComponent<Shaft>() != null, out _);
+                free.parts.Add(part);
+                foreach (var p in fastened) if (!free.parts.Contains(p) && !on.parts.Contains(p)) free.parts.Add(p);
+                var at = part.transform.position;
+                free.bearings.Add((on.shaft, on.start + on.axis * Vector3.Dot(at - on.start, on.axis)));
+                rotors.Add(free);
+            }
+            freeOnShaft.Clear();
             // A wheel, gear or sprocket spinning on a screw (Linkage.SpinsOn: a screw joint, as teams build drive
             // wheels and idlers) is a rotor of its own: it and what's screwed to it turn about the screw, which stays
             // with the frame.
@@ -137,6 +150,8 @@ namespace Protobot.Motion {
             FindChains();
             return rotors;
         }
+
+        private static readonly List<(GameObject part, Rotor on)> freeOnShaft = new();
 
         private static bool Measure(Shaft shaft, out Rotor rotor) {
             rotor = null;
@@ -230,6 +245,11 @@ namespace Protobot.Motion {
                     if (turnsIn.Add(part)) rotor.bearings.Add((part, info.position));
                     continue;
                 }
+                // V2 (build 168): a round insert: it spins freely on the shaft (a rotor of its own, made after the shafts)
+                if (Inserts.IsRound(part) && TurnsWithShaft(part)) {
+                    if (!freeOnShaft.Exists(f => f.part == part)) freeOnShaft.Add((part, rotor));
+                    continue;
+                }
                 var size = Mathf.Max(hole.transform.lossyScale.x, hole.transform.lossyScale.y);
                 var isSquare = hole.TryGetComponent(out MeshCollider mesh) && square != null && mesh.sharedMesh == square;
                 // Wheels, gears and sprockets with a bigger hole than the shaft are held on it by an insert.
@@ -262,6 +282,7 @@ namespace Protobot.Motion {
             }
             var stop = new HashSet<GameObject>(turnsIn);
             foreach (var motor in rotor.motors) stop.Add(motor.gameObject);
+            foreach (var free in freeOnShaft) if (free.on == rotor) stop.Add(free.part);
             var fastened = Dynamics.Fastened(locked, stop, o => o.GetComponent<Shaft>() != null, out var frame);
             rotor.fixedToFrame = frame;
             rotor.parts.Add(rotor.shaft);

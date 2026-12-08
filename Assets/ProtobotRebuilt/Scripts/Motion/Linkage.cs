@@ -135,7 +135,7 @@ namespace Protobot.Motion {
         }
 
         /// <summary>A saved-state token, for undo (joint, ground).</summary>
-        private class TokenElement : IElement {
+        internal class TokenElement : IElement {   // V2 (build 168): Inserts uses it too
             private readonly GameObject part;
             private readonly string key, value;
 

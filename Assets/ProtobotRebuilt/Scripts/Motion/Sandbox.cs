@@ -563,6 +563,7 @@ namespace Protobot.Motion {
             if (Placement.IsPlacing) Placement.Instance.StopPlacing();
             foreach (var manager in FindObjectsByType<SelectionSystem.SelectionManager>(FindObjectsSortMode.None)) manager.ClearCurrent();
 
+            Game.BuildField.BeforeSimulate();   // V2 (build 168): simulating on the field chosen in View > Field
             var go = new GameObject("Sandbox");
             instance = go.AddComponent<Sandbox>();
             try {
@@ -573,6 +574,7 @@ namespace Protobot.Motion {
                 instance.Restore();
                 Destroy(go);
                 instance = null;
+                Game.BuildField.AfterSimulate();
                 Interface.Interface.Say("The simulation couldn't start: " + e.Message, false);
                 return;
             }
@@ -620,6 +622,7 @@ namespace Protobot.Motion {
             RoundWheels.Clear();   // V2 (build 110)
             AirSupply.End();   // V2
             DriveEnabled = true;
+            Game.BuildField.AfterSimulate();
             if (!Hosted) Interface.Interface.Say("Back to building: the build is as it was", true);
         }
 

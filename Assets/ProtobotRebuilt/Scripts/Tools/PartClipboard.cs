@@ -112,6 +112,10 @@ namespace Protobot.Tools {
             var group = (part.GetConnectedObjects(true, true) ?? new List<GameObject> { part })
                 .Where(o => o != null && o != part && o.activeInHierarchy && !o.IsDeleted() && o.TryGetComponent(out SavedObject s) && !Skipped(s.id))
                 .Distinct().ToList();
+            // V2 (build 168): several parts picked with Shift+click: just those are copied
+            var picked = MultiSelect.Picked(part);
+            if (picked != null)
+                group = picked.Where(o => o != null && o != part && o.activeInHierarchy && !o.IsDeleted() && o.TryGetComponent(out SavedObject s2) && !Skipped(s2.id)).ToList();
             anchor = Remember(part, part.transform);
             rest.Clear();
             foreach (var o in group) rest.Add(Remember(o, part.transform));

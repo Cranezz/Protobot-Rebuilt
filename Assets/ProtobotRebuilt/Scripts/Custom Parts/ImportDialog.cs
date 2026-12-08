@@ -202,8 +202,17 @@ namespace Protobot.Custom {
             foreach (var v in fullVertices) bounds.Encapsulate(v);
             for (var i = 0; i < fullVertices.Count; i++) fullVertices[i] -= bounds.center;
             Simplify();
-            if (hasHoles) FindHoles();
+            // V2 (build 168, a player: "it might be better if they all auto select"): a new import looks for holes at
+            // once, and every hole found is a hole (switch "Part has holes" off, or Delete one, to leave them out).
+            if (editing == null && !scannedOnce && fullTriangles.Count / 3 <= 150000) {
+                scannedOnce = true;
+                FindHoles();
+                hasHoles = holes.Count > 0;
+            }
+            else if (hasHoles) FindHoles();
         }
+
+        private bool scannedOnce;
 
         private static double SignedVolume(List<Vector3> v, List<int> t) {
             double volume = 0;

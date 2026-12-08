@@ -58,6 +58,17 @@ namespace Protobot.Interface {
             }
             foreach (Transform child in content) Destroy(child.gameObject);
 
+            // V2 (build 168, GitHub #19): a free build checks nothing
+            if (!Builds.RuleSet.Checks) {
+                var free = Ui.Text(content, "Free", "Free build", Theme.FontTitle, Theme.Text, Theme.Medium);
+                free.Size(-1, 26f);
+                var why = Ui.Text(content, "Why", "No rules are checked and nothing is warned about. Switch to V5RC to check the robot as an inspector would (also in Settings > Preferences > Rules).", Theme.FontSmall, Theme.TextFaint);
+                why.textWrappingMode = TextWrappingModes.Normal;
+                why.Size(-1, 54f);
+                var check = Ui.Button(content, "Check V5RC", "Check V5RC rules", () => { Builds.RuleSet.Current = Builds.RuleSet.Kind.V5RC; Refresh(true); }, true, 6f, Theme.FontSmall);
+                check.Size(-1, 32f);
+                return;
+            }
             var problems = rows.Count(r => r.state == Inspection.State.Problem);
             var summary = Ui.Text(content, "Summary", problems == 0 ? "Nothing to fix" : problems + (problems == 1 ? " thing" : " things") + " to fix",
                 Theme.FontTitle, problems == 0 ? Pass : Fix, Theme.Medium);

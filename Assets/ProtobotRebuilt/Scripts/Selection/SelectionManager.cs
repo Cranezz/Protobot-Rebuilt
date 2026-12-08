@@ -88,8 +88,13 @@ namespace Protobot.SelectionSystem {
         // V2: no selecting or hover highlights at all while this says so (the Paint tool: a click paints).
         public static Func<bool> Blocked;
 
+        // V2 (build 168): a click Tools.MultiSelect takes (Shift+click adds a part) instead of selecting it.
+        public static Func<ISelection, bool> Intercept;
+
         public void SetCurrent(ISelection newSelection) {
             if (Blocked != null && Blocked())
+                return;
+            if (Intercept != null && newSelection != null && Intercept(newSelection))
                 return;
             if (!PassedAllConditions(newSelection)) {
                 if (clearOnFailConditions)
