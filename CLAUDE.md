@@ -2404,7 +2404,7 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   Flat|Background|Chosen`; the camera as turned by hand kept while the page is open; the chosen list is shared);
   Exploded view and Build instructions have Angle/Background rows (`ViewOptions`, `AfterViewChange`).
 
-- Build 172 (GitHub #21-#24, NOT released): the saw keeps a hole the cut goes through (`PartCutting.Cut`: only holes wholly
+- Build 172 (GitHub #21-#24, released 2026-12-08 as v2.0.0-beta.2.172, Windows + Mac): the saw keeps a hole the cut goes through (`PartCutting.Cut`: only holes wholly
   past the plane go; a lift gear sawn in half through its middle lost its square hole and fell off its shaft, #21; test
   `cutlift.sh "GEAR-High_Strength-84T"`, `cs/_cutlift.cs`, `_cutgear.cs`). OBJ export colors are what the app shows
   (`ModelExport.WriteObj`: the diffuse part of metal materials, doubled, gamma to linear, Pr from smoothness: aluminum
