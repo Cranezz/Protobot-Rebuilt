@@ -46,6 +46,10 @@ namespace Protobot.Polycarb {
                 BuildPieceSide();
                 return;
             }
+            if (stage == Stage.Draw) {   // V2 (#24)
+                BuildPaintSide();
+                return;
+            }
             var def = Def(tool);
             Dialog.Heading(side, def.name);
             Wrapped(def.help, Theme.TextDim);

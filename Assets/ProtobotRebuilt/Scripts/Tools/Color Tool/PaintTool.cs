@@ -21,6 +21,12 @@ namespace Protobot.Tools {
         private static Color current = new(0.784f, 0.063f, 0.18f);
         private static bool loaded;
         private static bool editColors;
+        // V2 (#23): paint every part like the one clicked (all metal, all polycarbonate, every part of that color).
+        private const string AllKey = "V2.PaintAllAlike";
+        private static bool AllAlike {
+            get => PlayerPrefs.GetInt(AllKey, 0) == 1;
+            set => PlayerPrefs.SetInt(AllKey, value ? 1 : 0);
+        }
 
         // Part colors mode: the part, its colors, and which one the picker is changing.
         private static Renderer editing;
@@ -95,6 +101,13 @@ namespace Protobot.Tools {
                 return;
             }
 
+            ToolOptions.Segmented(bar, new[] { "This part", "Every one alike" }, AllAlike ? 1 : 0, i => {
+                AllAlike = i == 1;
+                ToolOptions.Rebuild();
+            });
+            Ui.Tip(bar.GetChild(bar.childCount - 1).GetComponent<RectTransform>(), "Paint what?", null,
+                "Every one alike: a click on metal paints all the metal, on a polycarbonate piece every piece, on anything else every part with that same color.");
+            Ui.Divider(bar, true).Size(1f, 22f);
             var recent = Theme.RecentColors;
             var shown = recent.Count > 0 ? recent : ColorPickerPanel.TeamColors.ToList();
             ToolOptions.Note(bar, recent.Count > 0 ? "Recent" : "Team");
@@ -112,7 +125,7 @@ namespace Protobot.Tools {
                 Ui.Tip(chip, "#" + ColorUtility.ToHtmlStringRGB(color));
             }
             Ui.Divider(bar, true).Size(1f, 22f);
-            Ui.Hint(bar, "Click", "paint", "Alt+Click", "pick up", "Right-click", "a part's colors");
+            Ui.Hint(bar, "Click", AllAlike ? "paint all alike" : "paint", "Alt+Click", "pick up", "Right-click", "a part's colors");
         }
 
         private static void OpenPicker() {
@@ -178,7 +191,8 @@ namespace Protobot.Tools {
                 editColors = false;
                 ToolOptions.Rebuild();
             }
-            Paint(renderer, materialIndex, Current);
+            if (AllAlike) PaintAlike(renderer, materialIndex, Current);
+            else Paint(renderer, materialIndex, Current);
         }
 
         // The part under the mouse, its renderer, and which of its materials (colors) is under it.
@@ -220,6 +234,53 @@ namespace Protobot.Tools {
             Theme.AddRecentColor(color);
             ToolOptions.Rebuild();
             Interface.Interface.Say("Painted " + PartLabels.Short(renderer.gameObject) + " #" + ColorUtility.ToHtmlStringRGB(color));
+        }
+
+        // ---- V2 (#23): every part alike
+
+        private static bool IsMetal(Material m) => m != null && m.HasProperty("_Metallic") && Mathf.Abs(m.GetFloat("_Metallic") - 0.754f) < 0.0005f;
+
+        private static bool IsPoly(Renderer r) {
+            var saved = r.GetComponentInParent<SavedObject>();
+            return saved != null && saved.id != null && saved.id.StartsWith("POLY-");
+        }
+
+        /// <summary>What "alike" means for the material clicked: its name for messages, and which materials of which parts
+        /// take the paint.</summary>
+        public static (string name, System.Func<Renderer, Material, bool> match) AlikeOf(Renderer renderer, int materialIndex) {
+            var clicked = renderer.sharedMaterials[materialIndex];
+            if (IsPoly(renderer)) return ("polycarbonate pieces", (r, m) => IsPoly(r));
+            if (IsMetal(clicked)) return ("metal parts", (r, m) => IsMetal(m) && !IsPoly(r));
+            var color = clicked != null ? clicked.color : Color.white;
+            var metallic = clicked != null && clicked.HasProperty("_Metallic") ? clicked.GetFloat("_Metallic") : 0f;
+            return ("parts of that color", (r, m) => m != null && !IsPoly(r) && Same(m.color, color)
+                                                      && Mathf.Abs((m.HasProperty("_Metallic") ? m.GetFloat("_Metallic") : 0f) - metallic) < 0.01f);
+        }
+
+        /// <summary>Paints every part alike in one undo step; returns how many parts changed.</summary>
+        public static int PaintAlike(Renderer renderer, int materialIndex, Color color) {
+            var (name, match) = AlikeOf(renderer, materialIndex);
+            var before = new List<IElement>();
+            var after = new List<IElement>();
+            foreach (var obj in PartsManager.FindLoadedObjects()) {
+                if (obj == null || obj.IsDeleted() || !obj.TryGetComponent(out Renderer r)) continue;
+                var shared = r.sharedMaterials;
+                var hits = new List<int>();
+                for (var i = 0; i < shared.Length; i++)
+                    if (match(r, shared[i])) hits.Add(i);
+                if (hits.Count == 0) continue;
+                before.Add(new PaintElement(r));
+                var materials = r.materials;
+                foreach (var i in hits) SetColor(materials[i], color);
+                after.Add(new PaintElement(r));
+            }
+            if (after.Count == 0) return 0;
+            StateSystem.AddElements(before);
+            StateSystem.AddState(new State(after));
+            Theme.AddRecentColor(color);
+            ToolOptions.Rebuild();
+            Interface.Interface.Say("Painted " + after.Count + " " + name + " #" + ColorUtility.ToHtmlStringRGB(color));
+            return after.Count;
         }
 
         private static void SetColor(Material material, Color color) {

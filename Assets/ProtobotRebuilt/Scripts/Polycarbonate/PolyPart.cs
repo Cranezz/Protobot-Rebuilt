@@ -53,6 +53,7 @@ namespace Protobot.Polycarb {
             var area = outers.Sum(o => Regions.SignedArea(o)) + holeLoops.Sum(h => Regions.SignedArea(h));
             part.weightGrams = Mathf.Round(area * thickness * 16.387064f * CustomParts.Density(plastic.plastic) * 100f) / 100f;
             CustomParts.SetMesh(part, vertices, triangles);
+            PieceDrawing.Bake(part, sketch, loops, new Vector2(center.x, center.z));   // V2 (#24)
             return part;
         }
 

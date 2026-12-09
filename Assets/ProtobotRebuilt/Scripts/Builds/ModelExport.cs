@@ -109,6 +109,7 @@ namespace Protobot.Builds {
                 foreach (var renderer in part.GetComponentsInChildren<MeshRenderer>()) {
                     if (!renderer.enabled || !renderer.gameObject.activeInHierarchy || renderer.gameObject.layer == HoleCollider.HOLE_COLLISIONS_LAYER) continue;
                     if (renderer.GetComponent<TMPro.TMP_Text>() != null) continue;
+                    if (Polycarb.PieceDrawing.IsDrawing(renderer)) continue;   // V2 (#24): a plastic piece's drawing (a picture, not a shape)
                     if (renderer.sharedMaterial == Motion.Dynamics.Highlight) continue;
                     if (!renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null || !filter.sharedMesh.isReadable) continue;
                     shapes.Add(new Shape { part = part, mesh = filter.sharedMesh, matrix = renderer.localToWorldMatrix, materials = renderer.sharedMaterials });
@@ -124,7 +125,7 @@ namespace Protobot.Builds {
 
         private static long WriteObj(string path, List<Shape> shapes, float scale) {
             var mtlPath = Path.ChangeExtension(path, "mtl");
-            var materials = new Dictionary<string, Color>();
+            var materials = new Dictionary<string, (Color color, float metallic, float smoothness)>();
             long triangles = 0;
             using (var writer = new StreamWriter(path, false, new UTF8Encoding(false), 1 << 20)) {
                 writer.WriteLine("# Protobot " + Application.version + ": " + BuildName() + (scale > 1f ? " (millimetres)" : " (inches)"));
@@ -143,8 +144,10 @@ namespace Protobot.Builds {
                     for (var s = 0; s < shape.mesh.subMeshCount; s++) {
                         var material = s < shape.materials.Length ? shape.materials[s] : shape.materials.LastOrDefault();
                         var color = material != null ? material.color : Color.gray;
-                        var key = "c" + ColorUtility.ToHtmlStringRGBA(color);
-                        materials[key] = color;
+                        var metallic = material != null && material.HasProperty("_Metallic") ? material.GetFloat("_Metallic") : 0f;
+                        var smooth = material != null && material.HasProperty("_Smoothness") ? material.GetFloat("_Smoothness") : 0.3f;
+                        var key = "c" + ColorUtility.ToHtmlStringRGBA(color) + "m" + Mathf.RoundToInt(metallic * 100) + "s" + Mathf.RoundToInt(smooth * 100);
+                        materials[key] = (color, metallic, smooth);
                         writer.WriteLine("usemtl " + key);
                         var tris = shape.mesh.GetTriangles(s);
                         sb.Clear();
@@ -159,18 +162,27 @@ namespace Protobot.Builds {
             }
             using (var mtl = new StreamWriter(mtlPath, false, new UTF8Encoding(false))) {
                 foreach (var pair in materials) {
-                    // The app's colors are about half their real value (its light doubles them): brought back up here,
-                    // at most to 0.9 (bright metals, already near white, stay gray rather than turning pure white).
-                    var c = pair.Value;
-                    var k = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
-                    var up = k > 0.001f ? Mathf.Clamp(0.9f / k, 1f, 2f) : 1f;
+                    // V2 (#22): the color as the app shows it. Its colors are about half their real value (its light
+                    // doubles them) and a metal's own color is mostly hidden by its metalness (aluminum is a near-white
+                    // 0.95 that shows as silver gray), so the export is what you see: the diffuse part, doubled, at most
+                    // 0.9; then from the app's gamma colors to the linear ones Blender and other renderers read.
+                    var (c, metallic, smooth) = pair.Value;
+                    var shown = c * (1f - 0.96f * Mathf.Clamp01(metallic)) * 2f;
+                    var k = Mathf.Max(shown.r, Mathf.Max(shown.g, shown.b));
+                    if (k > 0.9f) shown *= 0.9f / k;
+                    // a metal keeps some of its color's brightness (shine the diffuse part leaves out)
+                    if (metallic > 0.3f) shown = Color.Lerp(shown, c * 0.75f, 0.35f);
                     mtl.WriteLine("newmtl " + pair.Key);
-                    mtl.WriteLine("Kd " + F(Mathf.Clamp01(c.r * up)) + " " + F(Mathf.Clamp01(c.g * up)) + " " + F(Mathf.Clamp01(c.b * up)));
+                    mtl.WriteLine("Kd " + F(Lin(shown.r)) + " " + F(Lin(shown.g)) + " " + F(Lin(shown.b)));
+                    mtl.WriteLine("Ks 0.04 0.04 0.04");
+                    mtl.WriteLine("Pr " + F(Mathf.Clamp01(1f - smooth)));
                     if (c.a < 0.99f) mtl.WriteLine("d " + F(c.a));
                 }
             }
             return triangles;
         }
+
+        private static float Lin(float v) => Mathf.Clamp01(Mathf.GammaToLinearSpace(Mathf.Clamp01(v)));
 
         private static long WriteStl(string path, List<Shape> shapes, float scale) {
             long count = shapes.Sum(s => (long)Enumerable.Range(0, s.mesh.subMeshCount).Sum(m => (long)s.mesh.GetIndexCount(m)) / 3);

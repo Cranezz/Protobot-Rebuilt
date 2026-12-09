@@ -61,10 +61,11 @@ namespace Protobot.Tools {
             if (part.TryGetComponent(out MeshCollider collider))
                 collider.sharedMesh = mesh;
 
-            // Holes on the cut-off side go with it.
+            // Holes on the cut-off side go with it. V2 (#21): a hole the cut goes through stays (a lift gear sawn in half
+            // through its middle kept no square hole: it fell off its shaft and drove nothing); only one wholly past it goes.
             var plane = new Plane(normal.normalized, point);
             foreach (var hole in PartDrilling.Holes(part))
-                if (!plane.GetSide(hole.transform.localPosition)) {
+                if (plane.GetDistanceToPoint(hole.transform.localPosition) < -0.5f * Mathf.Max(Mathf.Abs(hole.transform.localScale.x), Mathf.Abs(hole.transform.localScale.y))) {
                     hole.transform.SetParent(null);
                     Object.Destroy(hole.gameObject);
                 }

@@ -13,6 +13,16 @@ namespace Protobot.Polycarb {
         public Vector2 p;
     }
 
+    /// <summary>V2 (#24): one stroke of the piece drawing (like a marker on the plastic): 0 marker (points along the
+    /// stroke), 1 eraser, 2 straight line (two points), 3 fill (one point). Width in inches.</summary>
+    [Serializable]
+    public class DrawStroke {
+        public int kind;
+        public Color color;
+        public float width;
+        public List<Vector2> points = new();
+    }
+
     // V2: Point is a sketch point on its own (a hole's place, a reference), as SolidWorks' Point tool makes.
     public enum EntityKind { Line, Rectangle, Circle, Arc, Point }
 
@@ -71,6 +81,7 @@ namespace Protobot.Polycarb {
         public List<Vector2> notHoles = new();  // holes found in the piece that you said aren't screw holes
         public int nextId = 1;
         public int origin;   // V2: the sketch's origin point (fixed at 0, 0), as every SolidWorks sketch has
+        public List<DrawStroke> strokes = new();   // V2 (#24): what's drawn on the piece (PieceDrawing), in sketch inches
 
         public SketchPoint Point(int id) => points.FirstOrDefault(p => p.id == id);
         public Vector2 P(int id) => Point(id)?.p ?? Vector2.zero;

@@ -37,6 +37,8 @@ namespace Protobot.Custom {
         public float thickness;     // polycarbonate
         public string sketch;       // polycarbonate: the sketch, to edit it again
         public string finish;       // plastic pieces: what they're cut from (a PlasticMaterials id)
+        public string drawing;      // V2 (#24): plastic pieces: what's drawn on them, a PNG (base64), over drawRect
+        public Vector4 drawRect;    //   x, z, width, depth in the piece's own inches (its mesh's x and z)
         public long created;
         // V2 (build 159): where it came from: "" made here (Import part, Polycarbonate), "cad" a body of a CAD import,
         // "build" carried in a build file opened, "others" another player's robot (a replay, a match, building
@@ -342,6 +344,7 @@ namespace Protobot.Custom {
             partName.name = part.name;
             partName.weightInGrams = part.weightGrams;
             AddHoles(obj, part.holes);
+            Polycarb.PieceDrawing.Apply(obj, part);   // V2 (#24)
             return obj;
         }
 
@@ -386,6 +389,7 @@ namespace Protobot.Custom {
                     UnityEngine.Object.Destroy(hole.gameObject);
                 }
                 AddHoles(obj, part.holes);
+                Polycarb.PieceDrawing.Apply(obj, part);   // V2 (#24)
                 if (obj.TryGetComponent(out PartName partName)) {
                     partName.name = part.name;
                     partName.weightInGrams = part.weightGrams;

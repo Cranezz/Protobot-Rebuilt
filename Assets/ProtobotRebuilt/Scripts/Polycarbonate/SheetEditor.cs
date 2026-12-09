@@ -29,7 +29,7 @@ namespace Protobot.Polycarb {
             Arc, TangentArc, ThreePointArc, Slot, Polygon, Point, Trim, Extend, Fillet, Chamfer, Offset, Mirror,
             LinearPattern, CircularPattern, Move, Copy, Rotate, Scale, Dimension, Project,
         }
-        private enum Stage { Sketch, Piece }
+        private enum Stage { Sketch, Piece, Draw }   // V2 (#24): Draw = drawing on the piece (SheetEditor.Paint)
 
         private static readonly (RelationKind kind, string name, string help)[] RelationButtons = {
             (RelationKind.Horizontal, "Horizontal", "Lines (or two points) level."),
@@ -165,7 +165,7 @@ namespace Protobot.Polycarb {
                 Interface.Interface.Say("Closed the polycarbonate editor", false);
             }, false, 6f);
             cancel.Size(-1, 32f);
-            backButton = Ui.Button(top, "Back", "Back to sketch", () => SetStage(Stage.Sketch), false, 6f);
+            backButton = Ui.Button(top, "Back", "Back to sketch", () => SetStage(stage == Stage.Draw ? Stage.Piece : Stage.Sketch), false, 6f);
             backButton.Size(-1, 32f);
             makeButton = Ui.Button(top, "Make", "Make piece", MakeOrCreate, true, 6f);
             makeButton.Size(-1, 32f);
@@ -181,6 +181,7 @@ namespace Protobot.Polycarb {
             toolbar.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             Ui.Row(toolbar, 1f, new RectOffset(8, 8, 4, 4));
             BuildToolbar();
+            BuildPaintBar();   // V2 (#24)
 
             // The drawing area.
             canvasRect = Ui.Rect("Canvas", transform);
@@ -225,8 +226,8 @@ namespace Protobot.Polycarb {
         private void Separator() => Ui.Divider(toolbar, true).Size(1f, 46f);
 
         // An icon over a small name; the tooltip says what it does.
-        private (Image background, ShapeGraphic icon) ToolbarButton(string icon, string name, string key, string help, System.Action onClick) {
-            var background = Ui.Image(toolbar, name, new Color(1f, 1f, 1f, 0f), 7f, true);
+        private (Image background, ShapeGraphic icon) ToolbarButton(string icon, string name, string key, string help, System.Action onClick, RectTransform parent = null) {
+            var background = Ui.Image(parent != null ? parent : toolbar, name, new Color(1f, 1f, 1f, 0f), 7f, true);
             var button = background.gameObject.AddComponent<Button>();
             button.transition = Selectable.Transition.None;
             button.onClick.AddListener(() => onClick());
@@ -271,6 +272,7 @@ namespace Protobot.Polycarb {
         }
 
         private void SetStage(Stage newStage) {
+            if (stage == Stage.Draw && newStage != Stage.Draw) LeavePaint();
             stage = newStage;
             placingHole = false;
             tiltTarget = stage == Stage.Piece && !inPlace ? 1f : 0f;
@@ -280,11 +282,14 @@ namespace Protobot.Polycarb {
             ClearSelection();
             CloseEditField();
             toolbar.gameObject.SetActive(stage == Stage.Sketch);
+            paintBar.gameObject.SetActive(stage == Stage.Draw);
             // The 3D view takes the toolbar's room.
-            var topEdge = stage == Stage.Sketch ? -136f : -66f;
+            var topEdge = stage != Stage.Piece ? -136f : -66f;
             canvasRect.offsetMax = new Vector2(-344f, topEdge);
             sidePanel.offsetMax = new Vector2(-14f, topEdge);
-            backButton.gameObject.SetActive(stage == Stage.Piece);
+            backButton.gameObject.SetActive(stage != Stage.Sketch);
+            if (placeButton != null) placeButton.gameObject.SetActive(stage != Stage.Draw);
+            backButton.GetComponentInChildren<TextMeshProUGUI>().text = stage == Stage.Draw ? "Done drawing" : "Back to sketch";
             makeButton.GetComponentInChildren<TextMeshProUGUI>().text = stage == Stage.Sketch ? "Make piece" : editing != null ? "Save piece" : "Create";
             if (stage == Stage.Piece) {
                 Interface.Interface.Say(regions != null && regions.Areas.Any()
@@ -294,6 +299,7 @@ namespace Protobot.Polycarb {
                 if (sketch.chosen.Count == 0 && regions != null && regions.Areas.Count() == 1)
                     sketch.chosen.Add(InsidePoint(regions.Areas.First()));
             }
+            if (stage == Stage.Draw) EnterPaint();
             BuildSide();
         }
 
@@ -324,6 +330,20 @@ namespace Protobot.Polycarb {
             var plasticName = Ui.Text(materialButton.transform, "Name", plastic.name, Theme.FontSmall, Theme.Text);
             plasticName.rectTransform.Fill(34, 0, 6, 0);
             Ui.Tip(materialButton, "Plastic", null, "What the piece is cut from: its color, finish and weight. Sold by " + plastic.sold + ".");
+
+            // V2 (#24): drawing on the piece, like a marker on the plastic.
+            if (!inPlace) {
+                var drawRow = Dialog.Row(side, "Drawing", 34f, 90f);
+                var drawButton = Ui.Button(drawRow, "Draw on it", sketch.strokes.Count > 0 ? "Edit drawing" : "Draw on it", () => {
+                    if (ChosenFaces().Count == 0) {
+                        Interface.Interface.Say("Click the areas that make the piece first", false);
+                        return;
+                    }
+                    SetStage(Stage.Draw);
+                }, false, 6f, Theme.FontSmall);
+                drawButton.Size(190f, 32f);
+                Ui.Tip(drawButton, "Draw on the piece", null, "Color it or draw a design, like a marker on the plastic: marker, line, fill and eraser.");
+            }
 
             var chosen = ChosenFaces();
             if (chosen.Count > 0 && regions != null) {
@@ -581,6 +601,7 @@ namespace Protobot.Polycarb {
 
         private bool OverPanel(Vector2 mouse) =>
             RectTransformUtility.RectangleContainsScreenPoint(sidePanel, mouse) || (toolbar.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(toolbar, mouse))
+            || (paintBar != null && paintBar.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(paintBar, mouse))
             || Popup.IsOpen || (editField != null && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)editField.transform, mouse))
             || RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform.Find("Top"), mouse);
 
@@ -642,12 +663,13 @@ namespace Protobot.Polycarb {
             // under the swatch clicked).
             if (inside && !panning && !Popup.IsOpen && Dialog.OpenCount == 0) {
                 if (stage == Stage.Sketch) HandleMouse(mouse, snap, canvasMouse);
+                else if (stage == Stage.Draw) HandlePaintMouse(mouse, canvasMouse);
                 else HandlePieceMouse(mouse, canvasMouse);
             }
             if (this == null || canvasRect == null) return;
             Draw(snap, canvasMouse, inside && !panning);
             var where = inside && stage == Stage.Sketch ? "X " + Inch.Format(snap.p.x) + "   Y " + Inch.Format(snap.p.y) + "      " : "";
-            status.text = where + (inPlace
+            status.text = stage == Stage.Draw ? "Wheel: zoom · Right-drag: pan · Ctrl+Z / Ctrl+Y: undo / redo · Esc: done drawing" : where + (inPlace
                 ? "Scene buttons: turn and pan · Wheel: zoom · Normal to: face the sketch · Ctrl: grid · Ctrl+Z / Ctrl+Y: undo / redo"
                 : "Wheel: zoom · Right-drag: pan · F: fit · Ctrl: snap to the grid · Ctrl+Z / Ctrl+Y: undo / redo · Ctrl+C / Ctrl+V: copy / paste");
         }
@@ -663,6 +685,7 @@ namespace Protobot.Polycarb {
                     placingHole = false;
                     BuildSide();
                 }
+                else if (stage == Stage.Draw) SetStage(Stage.Piece);
                 else if (stage == Stage.Piece) SetStage(Stage.Sketch);
                 else if (Drawing || placingDimension || opStep != OpStep.Entities) {
                     CancelDrawing();

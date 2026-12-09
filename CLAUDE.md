@@ -2404,6 +2404,22 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   Flat|Background|Chosen`; the camera as turned by hand kept while the page is open; the chosen list is shared);
   Exploded view and Build instructions have Angle/Background rows (`ViewOptions`, `AfterViewChange`).
 
+- Build 172 (GitHub #21-#24, NOT released): the saw keeps a hole the cut goes through (`PartCutting.Cut`: only holes wholly
+  past the plane go; a lift gear sawn in half through its middle lost its square hole and fell off its shaft, #21; test
+  `cutlift.sh "GEAR-High_Strength-84T"`, `cs/_cutlift.cs`, `_cutgear.cs`). OBJ export colors are what the app shows
+  (`ModelExport.WriteObj`: the diffuse part of metal materials, doubled, gamma to linear, Pr from smoothness: aluminum
+  was 0.9 white in Blender, #22; `cs/_objexp.cs`). Paint tool "This part / Every one alike" (`PaintTool.PaintAlike`,
+  PlayerPrefs `V2.PaintAllAlike`: metal = metallic 0.754 materials, polycarbonate = POLY- parts, else that exact color;
+  one undo step, #23; `cs/_paintall.cs`). Drawing on plastic pieces (#24): Make piece > Drawing "Draw on it" = the
+  editor's `Stage.Draw` (`SheetEditor.Paint.cs`: Marker / Line / Fill / Eraser, 4 sizes, 14 colors + More, Clear;
+  Shift = straight marker line); strokes in `SketchData.strokes` (`DrawStroke`), so undo/redo and editing again keep
+  them; `PieceDrawing` paints them on a grid of the piece's outline (48 px/in, at most 1024), bakes a PNG into
+  `CustomPartData.drawing` over `drawRect` (piece's own x/z) when the piece is made, and every copy shows it through a
+  child "Drawing" renderer (`Shaders/Drawing.shader` via `Resources/Polycarbonate/Drawing.mat`, made by
+  `cs/_drawmat.cs`; top face, and the bottom on see-through plastic; `DrawingFollow` keeps its layer/mesh); exports skip
+  it. Test `cs/_draw.cs` (open / strokes / press|move|release X Y = real mouse / tool / color / undo / create / place /
+  info / reload / shot); test pieces land in the user's library: move them out after.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

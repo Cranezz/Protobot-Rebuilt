@@ -32,6 +32,11 @@ namespace Protobot.Polycarb {
         private void Draw(SnapInfo snap, Vector2 canvasMouse, bool inside) {
             shapes.Clear();
             labelsUsed = 0;
+            if (stage == Stage.Draw) {   // V2 (#24)
+                DrawPaint(canvasMouse, inside);
+                HideUnusedLabels();
+                return;
+            }
             if (!inPlace) DrawSheet();
             if (stage == Stage.Piece) {
                 DrawPiece(canvasMouse, inside);

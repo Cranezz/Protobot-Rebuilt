@@ -139,6 +139,22 @@ namespace Protobot.Polycarb {
                     g.Line(new Vector2(-8, -6), new Vector2(8, -6), c, 2f);
                     for (var x = -7; x <= 7; x += 4) g.Line(new Vector2(x, -6), new Vector2(x - 3, -10), faint, 1.2f);
                     break;
+                // V2 (#24): drawing on the piece
+                case "PaintMarker":
+                    g.Polyline(new[] { new Vector2(-3, -9), new Vector2(9, 3), new Vector2(5, 7), new Vector2(-7, -5) }, c, 1.8f, true);
+                    g.Triangle(new Vector2(-7, -5), new Vector2(-3, -9), new Vector2(-10, -10), c);
+                    g.Line(new Vector2(5, -1), new Vector2(1, 3), faint, 1.5f);
+                    break;
+                case "PaintFill":
+                    g.Polyline(new[] { new Vector2(-8, 0), new Vector2(0, 8), new Vector2(7, 1), new Vector2(-1, -7) }, c, 1.8f, true);
+                    g.Line(new Vector2(-4, 4), new Vector2(-9, 9), c, 1.6f);
+                    g.Triangles(new List<Vector2> { new(7, 1), new(10, -6), new(8, -9), new(6, -6) }, new List<int> { 0, 1, 2, 0, 2, 3 }, c);
+                    break;
+                case "PaintEraser":
+                    g.Polyline(new[] { new Vector2(-9, -2), new Vector2(-1, 6), new Vector2(8, -3), new Vector2(0, -11) }, c, 1.8f, true);
+                    g.Triangles(new List<Vector2> { new(-9, -2), new(-5, 2), new(4, -7), new(0, -11) }, new List<int> { 0, 1, 2, 0, 2, 3 }, faint);
+                    g.Line(new Vector2(-10, -11), new Vector2(10, -11), faint, 1.2f);
+                    break;
                 case "Delete":
                     g.Line(new Vector2(-7, -7), new Vector2(7, 7), c, 2.2f);
                     g.Line(new Vector2(-7, 7), new Vector2(7, -7), c, 2.2f);
