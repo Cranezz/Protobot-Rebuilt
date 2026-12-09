@@ -2420,6 +2420,17 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   it. Test `cs/_draw.cs` (open / strokes / press|move|release X Y = real mouse / tool / color / undo / create / place /
   info / reload / shot); test pieces land in the user's library: move them out after.
 
+- Build 173 (a player's asks on Discord, NOT released): Hardware > Spacers > Nylon (3/8" OD) is VEX-CAD's 3/8" OD models
+  for every length (the original's SPCR nylon spacers are modelled 1/2" across: as wide as the 1/2" OD ones; old builds
+  keep SPCR; VEX-CAD's "5/16" OD" models also measure 0.375": `cs/_spacersize.cs`, `_spacersize2.cs`). Drill: a new hole
+  anywhere on a part's face (`PartDrill.OnFace`, `PartDrilling.CanFaceDrill/FaceWall/FaceDrill`, state "fdrill:middle,
+  axis,diameter;" in the part's space, a `DrilledHole` + HoleCollider; snapped in 1/16" steps from the nearest hole in
+  that wall along its own axes, Shift free; refused over a hole; uniform-scale parts only). `Tools/SwingTool` (right-click
+  a part > Swing onto a hole): the part turns about the one screw holding it to something else (`FindPivot`, else click
+  it) until its hole at the clicked hole's distance from the screw lands on it (`PlanFor`: same-way holes, smallest
+  turn); no hole that far: swings the nearest and draws the miss in red for 4 s. One undo step. Tests `cs/_swing.cs`
+  (rig R GAP / screw / pivot / plan / apply / begin / mouse / click / gap), `cs/_facedrill.cs`.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

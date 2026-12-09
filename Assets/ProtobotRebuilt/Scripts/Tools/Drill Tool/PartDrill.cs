@@ -58,6 +58,7 @@ namespace Protobot.Tools {
             };
             Ui.Tip(choice, "Drill bit", "Wheel", "1/16\" to 1/2\" by 64ths, then to 1\" by 16ths. Scroll over it to step through the sizes.");
             Ui.Hint(bar, "Click", "a hole to drill it");
+            Ui.Hint(bar, "Click", "a face: a new hole there", "Shift", "free");   // V2 (build 173)
             Ui.Hint(bar, "Click", "a shaft's side: a hole across", "its end", "a hole into it");   // V2
         }
 
@@ -75,6 +76,7 @@ namespace Protobot.Tools {
                 hole = mouseCast.gameObject.GetComponent<HoleCollider>();
             // V2: the side of a standoff or HS shaft: a hole straight across it, for a screw.
             if (hole == null && Across()) return;
+            if (hole == null && OnFace()) return;   // V2 (build 173): a new hole anywhere on a face
 
             var part = hole != null && hole.transform.parent != null ? hole.transform.parent.gameObject : null;
             var drillable = part != null && PartDrilling.IsDrillable(part) && CanDrill(hole);
@@ -160,6 +162,91 @@ namespace Protobot.Tools {
                 StateSystem.AddElement(before);
                 StateSystem.AddState(new State(new List<IElement> { new DrillElement(part) }));
                 feedback.Show("Drilled a " + Inch.Format(diameter) + " hole across the " + PartLabels.Short(part) + ": a screw goes through it", FeedbackDisplay.DisplayType.success);
+                SelectionSystem.HoverSelector.Changes++;
+            }
+            return true;
+        }
+
+        /// <summary>The grid a new hole snaps to on a face, from the nearest hole in that wall (so offset holes line up
+        /// with the part's own: VEX's 1/2" pitch, half of it is 1/4").</summary>
+        public const float FaceStep = 0.0625f;
+
+        // V2 (build 173, a player's ask: offset holes in C-channels): a new hole anywhere on a part's face, snapped to
+        // 1/16" steps from the nearest hole in that wall (Shift: free). True when the mouse is on such a face.
+        private bool OnFace() {
+            var camera = Camera.main;
+            if (camera == null || !MouseInput.withinScreen || MouseInput.overUI) return false;
+            if (!Physics.Raycast(camera.ScreenPointToRay(MouseInput.Position), out var hit, Mathf.Infinity, LayerMask.GetMask("Default"))) return false;
+            var part = Interface.FeaturePicker.PartOf(hit.collider.gameObject);
+            if (!PartDrilling.CanFaceDrill(part)) return false;
+            var t = part.transform;
+            var normal = t.InverseTransformDirection(hit.normal).normalized;
+            if (!PartDrilling.FaceWall(part, t.InverseTransformPoint(hit.point), normal, out var middle, out var thickness)) return false;
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            var free = keyboard != null && keyboard.shiftKey.isPressed;
+            var diameter = Diameter;
+
+            // The holes in this wall (axis along the normal, in the wall).
+            var wallHoles = PartDrilling.Holes(part).Where(h => Mathf.Abs(Vector3.Dot(h.transform.localRotation * Vector3.forward, normal)) > 0.98f
+                                                              && Mathf.Abs(Vector3.Dot(h.transform.localPosition - middle, normal)) < thickness).ToList();
+            Vector3 InPlane(Vector3 v) => v - normal * Vector3.Dot(v, normal);
+            HoleCollider nearest = null;
+            foreach (var h in wallHoles)
+                if (nearest == null || InPlane(h.transform.localPosition - middle).sqrMagnitude < InPlane(nearest.transform.localPosition - middle).sqrMagnitude)
+                    nearest = h;
+            if (!free) {
+                Vector3 origin, right, up;
+                if (nearest != null) {
+                    origin = nearest.transform.localPosition;
+                    right = InPlane(nearest.transform.localRotation * Vector3.right).normalized;
+                    up = Vector3.Cross(normal, right);
+                } else {
+                    origin = Vector3.zero;
+                    right = InPlane(Mathf.Abs(normal.x) < 0.9f ? Vector3.right : Vector3.up).normalized;
+                    up = Vector3.Cross(normal, right);
+                }
+                var offset = InPlane(middle - origin);
+                var a = Mathf.Round(Vector3.Dot(offset, right) / FaceStep) * FaceStep;
+                var b = Mathf.Round(Vector3.Dot(offset, up) / FaceStep) * FaceStep;
+                var snapped = middle + InPlane(origin + right * a + up * b - middle);
+                if (PartDrilling.FaceWall(part, snapped + normal * (thickness / 2f), normal, out var onWall, out var snappedThickness)) {
+                    middle = onWall;
+                    thickness = snappedThickness;
+                }
+            }
+
+            // Too close to a hole there: it would cut into it.
+            HoleCollider blocking = null;
+            foreach (var h in wallHoles) {
+                var holeRadius = Mathf.Max(Mathf.Abs(h.transform.localScale.x), Mathf.Abs(h.transform.localScale.y)) / 2f;
+                if (InPlane(h.transform.localPosition - middle).magnitude < diameter / 2f + holeRadius + 0.01f) { blocking = h; break; }
+            }
+
+            if (preview == null) ShowPreview(null);
+            preview.SetActive(true);
+            var worldNormal = t.TransformDirection(normal);
+            preview.transform.SetPositionAndRotation(t.TransformPoint(middle), Quaternion.LookRotation(worldNormal) * Quaternion.Euler(90f, 0f, 0f));
+            preview.transform.localScale = new Vector3(diameter, thickness / 2f + 0.01f, diameter);
+            Interface.Overlay.Begin();
+            if (blocking != null) {
+                Interface.Overlay.MouseText("Too close to a hole: click the hole to drill it bigger", Theme.Warning);
+                if (MouseInput.LeftButton.wasPressedThisFrame)
+                    feedback.Show("Too close to a hole: click the hole itself to drill it bigger", FeedbackDisplay.DisplayType.alert);
+                return true;
+            }
+            var where = nearest != null ? ", " + Inch.Format(InPlane(nearest.transform.localPosition - middle).magnitude) + " from the nearest hole" : "";
+            Interface.Overlay.MouseText(Inch.Format(diameter) + " hole" + where + (free ? "" : " (Shift: free)"), Color.white);
+            if (nearest != null)
+                Interface.Overlay.Line(t.TransformPoint(middle), nearest.transform.position, new Color(1f, 1f, 1f, 0.6f));
+            if (MouseInput.LeftButton.wasPressedThisFrame) {
+                var before = new DrillElement(part);
+                if (!PartDrilling.FaceDrill(part, middle, normal, diameter)) {
+                    feedback.Show("Couldn't drill there", FeedbackDisplay.DisplayType.alert);
+                    return true;
+                }
+                PartDrilling.RecordFace(part.GetComponent<SavedObject>(), middle, normal, diameter);
+                StateSystem.AddElement(before);
+                StateSystem.AddState(new State(new List<IElement> { new DrillElement(part) }));
                 SelectionSystem.HoverSelector.Changes++;
             }
             return true;

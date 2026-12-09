@@ -278,6 +278,103 @@ namespace Protobot.Tools {
             return true;
         }
 
+        // ------------------------------------------------------------------ V2 (build 173): a new hole anywhere on a face
+
+        private const string FacePrefix = "fdrill:";
+
+        /// <summary>Parts a new hole can be drilled anywhere in (a player's ask: offset holes in C-channels): drillable
+        /// parts at their own size (shafts and standoffs are drilled across instead).</summary>
+        public static bool CanFaceDrill(GameObject part) {
+            if (part == null || !IsDrillable(part) || CanCrossDrill(part)) return false;
+            var s = part.transform.localScale;
+            return Mathf.Abs(s.x - 1f) < 0.001f && Mathf.Abs(s.y - 1f) < 0.001f && Mathf.Abs(s.z - 1f) < 0.001f;
+        }
+
+        /// <summary>Where a click on a part's face (a point on it and the way out of it, in the part's space) puts a new
+        /// hole: the wall's middle under the point and how thick the wall is there. False when there's no wall.</summary>
+        public static bool FaceWall(GameObject part, Vector3 point, Vector3 outward, out Vector3 middle, out float thickness) {
+            middle = point;
+            thickness = 0f;
+            var mesh = part.GetComponent<MeshFilter>()?.sharedMesh;
+            if (mesh == null || !mesh.isReadable) return false;
+            var wall = new Wall(mesh, point, 1.5f);
+            var start = point + outward * 0.02f;
+            var crossings = wall.CrossingsAlong(start, -outward);
+            // The material the point is on: the first two crossings into the part.
+            var inside = crossings.Where(d => d > 0f).ToList();
+            if (inside.Count < 2) return false;
+            thickness = inside[1] - inside[0];
+            if (thickness < 0.005f || thickness > 1.5f) return false;
+            middle = start - outward * (inside[0] + thickness / 2f);
+            return true;
+        }
+
+        /// <summary>Drills a new round hole through the wall at <paramref name="middle"/> (part space, the wall's middle)
+        /// along <paramref name="axis"/>, with a hole a screw goes through. False if nothing was cut.</summary>
+        public static bool FaceDrill(GameObject part, Vector3 middle, Vector3 axis, float diameter) {
+            if (!CanFaceDrill(part)) return false;
+            var filter = part.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null || !filter.sharedMesh.isReadable) return false;
+            // How thick the wall is through its middle: the pair of crossings round it.
+            var crossings = new Wall(filter.sharedMesh, middle, 1.5f).CrossingsAlong(middle + axis, -axis);
+            var thickness = 0f;
+            for (var i = 0; i + 1 < crossings.Count; i++)
+                if (crossings[i] <= 1f + 0.001f && crossings[i + 1] >= 1f - 0.001f) { thickness = crossings[i + 1] - crossings[i]; break; }
+            if (thickness < 0.005f) return false;
+            var radius = diameter / 2f;
+            var near = new Wall(filter.sharedMesh, middle, radius + thickness * 4f + 0.25f);
+            var (front, back) = near.Extent(middle, axis, radius + 0.015f, thickness);
+            const float margin = 0.002f;
+            var info = new HoleInfo {
+                found = true,
+                center = middle + axis * (front + margin),
+                normal = axis,
+                thickness = front - back + 2f * margin,
+                holeRadius = radius,
+                round = true,
+            };
+            var spans = near.Spans(middle, axis, radius + 0.004f, HoleDrilling.DrillSegments, front, back, front + margin, thickness);
+            var drilled = HoleDrilling.Drill(filter.sharedMesh, info, radius, null, HoleDrilling.DrillSegments, spans);
+            if (drilled == null) return false;
+            filter.sharedMesh = drilled;
+            if (part.TryGetComponent(out MeshCollider meshCollider)) meshCollider.sharedMesh = drilled;
+
+            var round = HoleShapes.instance.GetShapeMesh("circle");
+            var hole = new GameObject("Drilled Hole", typeof(MeshCollider)) { tag = "HoleCollider", layer = HoleCollider.HOLE_COLLISIONS_LAYER };
+            hole.GetComponent<MeshCollider>().sharedMesh = round;
+            hole.transform.SetParent(part.transform, false);
+            hole.transform.localPosition = middle + axis * ((front + back) / 2f);
+            hole.transform.localRotation = Quaternion.LookRotation(axis);
+            hole.transform.localScale = new Vector3(diameter, diameter, Mathf.Max(0.01f, front - back));
+            var marker = hole.AddComponent<DrilledHole>();
+            marker.straightPosition = hole.transform.localPosition;
+            marker.straightRotation = hole.transform.localRotation;
+            var collider = hole.AddComponent<HoleCollider>();
+            collider.holeType = HoleCollider.HoleType.Normal;
+            collider.Refresh();
+            return true;
+        }
+
+        public static void RecordFace(SavedObject saved, Vector3 middle, Vector3 axis, float diameter) {
+            string F(float f) => f.ToString("0.#####", CultureInfo.InvariantCulture);
+            saved.state += FacePrefix + string.Join(",", F(middle.x), F(middle.y), F(middle.z), F(axis.x), F(axis.y), F(axis.z), F(diameter)) + ";";
+        }
+
+        private static bool TryParseFace(string entry, out Vector3 middle, out Vector3 axis, out float diameter) {
+            middle = axis = Vector3.zero;
+            diameter = 0f;
+            if (entry == null || !entry.StartsWith(FacePrefix)) return false;
+            var v = entry.Substring(FacePrefix.Length).Split(',');
+            if (v.Length != 7) return false;
+            var f = new float[7];
+            for (var i = 0; i < 7; i++)
+                if (!float.TryParse(v[i], NumberStyles.Float, CultureInfo.InvariantCulture, out f[i])) return false;
+            middle = new Vector3(f[0], f[1], f[2]);
+            axis = new Vector3(f[3], f[4], f[5]);
+            diameter = f[6];
+            return true;
+        }
+
         public static bool IsRound(HoleCollider hole) {
             var round = HoleShapes.instance.GetShapeMesh("circle");
             return round != null && hole.GetComponent<MeshCollider>().sharedMesh == round;
@@ -359,6 +456,8 @@ namespace Protobot.Tools {
                     if (box.SqrDistance(center) <= r2) triangles.Add((a, b, c));
                 }
             }
+
+            public List<float> CrossingsAlong(Vector3 point, Vector3 axis) => Crossings(point, axis);
 
             // Where a line along the axis through a point crosses the mesh (distances along the axis, sorted).
             private List<float> Crossings(Vector3 point, Vector3 axis) {
@@ -475,6 +574,10 @@ namespace Protobot.Tools {
                 if (PartBend.TryParse(entry, out _)) continue;        // V2: bends, all at once below
                 if (TryParseCross(entry, out var crossCenter, out var crossAxis, out var crossDiameter)) {   // V2: holes across
                     CrossDrill(part, crossCenter, crossAxis, crossDiameter);
+                    continue;
+                }
+                if (TryParseFace(entry, out var faceMiddle, out var faceAxis, out var faceDiameter)) {   // V2 (build 173): a new hole on a face
+                    FaceDrill(part, faceMiddle, faceAxis, faceDiameter);
                     continue;
                 }
                 if (TryParseEnd(entry, out var endCenter, out var endOut, out var endDiameter, out var endDepth)) {   // V2: into an end

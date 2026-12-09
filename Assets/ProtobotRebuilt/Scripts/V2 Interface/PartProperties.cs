@@ -920,6 +920,7 @@ namespace Protobot.Interface {
                 if (l.StartsWith("make it a joint")) return (Chunky.Purple, Joint());
                 if (l.StartsWith("fasten tight")) return (Chunky.Teal, Screw());
                 if (l.StartsWith("mirror")) return (Chunky.Teal, Mirror());
+                if (l.StartsWith("swing")) return (Chunky.Purple, Joint());   // V2 (build 173)
                 if (l.StartsWith("save group")) return (Chunky.Purple, Stack());
                 if (l.Contains("chain")) return (Chunky.Gold, Chain());
                 if (l.StartsWith("team number")) return (Chunky.Gold, Tag());

@@ -206,8 +206,9 @@ namespace Protobot.Interface {
                 Group(s, "Star couplers", "VXHARDWARE", Vex(s, "VXHARDWARE", o => Contains(o, "Star Coupler"))),
                 Group(s, "Rubber link", "VXHARDWARE", Vex(s, "VXHARDWARE", o => o == "Rubber Link"))));
             Add(Group(s, "Spacers", "SPCR",
-                Group(s, "Nylon (3/8\" OD)", "SPCR", Sizes(s, "SPCR", "Nylon", o => Pretty(o) + " nylon spacer")
-                    .Concat(Vex(s, "VXSPACERS", o => Contains(o, "3/8\" OD") && Contains(o, "Nylon") && Contains(o, "7/8\"", "1.00\""), o => o.Replace(" (3/8\" OD)", "")))),
+                // V2 (build 173, a player's report): the original's SPCR nylon spacers are modelled 1/2" across, so the "3/8"
+                // OD" ones were as wide as the 1/2" OD ones: every length is VEX's own 3/8" OD model now (old builds keep SPCR).
+                Group(s, "Nylon (3/8\" OD)", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "3/8\" OD") && Contains(o, "Nylon Spacer"), o => o.Replace(" (3/8\" OD)", ""))),
                 // V2: no black/white copies of a spacer: any part can be painted any color.
                 Group(s, "Nylon (5/16\" OD)", "VXSPACERS", Vex(s, "VXSPACERS", o => Contains(o, "5/16\" OD") && !o.Contains("Black") && !o.Contains("White"), o => o.Replace(" (5/16\" OD)", ""))),
                 // V2 (build 140): VEX's 1/2" OD spacers only come as black and white copies: the black ones are the kind
