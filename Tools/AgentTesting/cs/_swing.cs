@@ -55,9 +55,16 @@ if (cmd[0] == "plan" || cmd[0] == "apply") {
 }
 if (cmd[0] == "undo") { Protobot.StateSystems.StateSystem.instance.Undo(); return "B at " + B.transform.eulerAngles.ToString("F1"); }
 if (cmd[0] == "where") return "B " + B.transform.position.ToString("F2") + " " + B.transform.eulerAngles.ToString("F1");
+if (cmd[0] == "screwloud") {
+  var ok = Protobot.Tools.QuickPlace.FastenAt(Pivot().transform.position + Vector3.up * 0.3f, Vector3.down, false, Pivot(), null);
+  var hits = Physics.RaycastAll(Pivot().transform.position + Vector3.up * 0.3f, Vector3.down, 2f, ~0, QueryTriggerInteraction.Collide);
+  var r = "fasten " + ok + " pivot " + Pivot().transform.position.ToString("F3") + " active " + Pivot().gameObject.activeInHierarchy + " col " + Pivot().GetComponent<Collider>().enabled + " hits:";
+  foreach (var h in hits) r += " " + h.collider.name + "@" + h.distance.ToString("F2") + "/" + LayerMask.LayerToName(h.collider.gameObject.layer);
+  return r;
+}
 if (cmd[0] == "screw") {
   var made = new System.Collections.Generic.List<GameObject>();
-  var ok = Protobot.Tools.QuickPlace.FastenAt(Pivot().transform.position + Vector3.up * 0.3f, Vector3.down, false, Pivot(), made);
+  var ok = Protobot.Tools.QuickPlace.FastenAt(Pivot().transform.position + Vector3.up * 0.3f, Vector3.down, cmd.Length > 1, Pivot(), made);
   return "fasten " + ok + " made " + made.Count;
 }
 if (cmd[0] == "pivot") { var pv = Protobot.Tools.SwingTool.FindPivot(B, new System.Collections.Generic.List<GameObject>{B}); return pv == null ? "no pivot" : "pivot " + (pv == Pivot()); }

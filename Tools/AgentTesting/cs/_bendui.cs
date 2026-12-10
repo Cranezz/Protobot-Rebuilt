@@ -27,7 +27,8 @@ if (cmd[0] == "rig") {
   Protobot.PartsManager.DestroyLoadedObjects();
   var a = Protobot.EditorTools.MotionTestRig.Make("PLTE-5-15", new Vector3(0f, 1f, 0f), Quaternion.Euler(90f, 0f, 0f)); a.name = "BendPlate";
   var b = Protobot.EditorTools.MotionTestRig.Make("SHFT-High Strength-12", new Vector3(-6f, 1.5f, 0f), Quaternion.identity); b.name = "BendShaft";
-  return "rig: plate " + a.GetComponent<Renderer>().bounds.size.ToString("F2") + ", shaft " + b.GetComponent<Renderer>().bounds.size.ToString("F2");
+  var lk = Protobot.EditorTools.MotionTestRig.Make("VXHARDWARE-Rubber Link", new Vector3(6f, 1.5f, 0f), Quaternion.identity); lk.name = "BendLink";
+  return "rig: link " + lk.GetComponent<Renderer>().bounds.size.ToString("F2") + " plate " + a.GetComponent<Renderer>().bounds.size.ToString("F2") + ", shaft " + b.GetComponent<Renderer>().bounds.size.ToString("F2");
 }
 if (cmd[0] == "cam") {
   var c = new Vector3(float.Parse(cmd[1], inv), float.Parse(cmd[2], inv), float.Parse(cmd[3], inv)); var d = float.Parse(cmd[4], inv);
