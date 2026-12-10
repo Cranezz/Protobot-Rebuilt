@@ -345,6 +345,7 @@ namespace Protobot.Interface {
             new Item { divider = true },
             new Item { label = "New polycarbonate piece…", action = Polycarb.SheetEditor.Open },
             new Item { label = "Plastic sheets…", action = () => Polycarb.SheetsDialog.Open() },
+            new Item { label = "Export plastic for cutting…", action = () => Polycarb.CutFiles.Open() },   // V2 (build 174, #25)
             new Item { divider = true },
             new Item { label = "Parts list and cost…", action = Builds.PartsListWindow.Open },
         };

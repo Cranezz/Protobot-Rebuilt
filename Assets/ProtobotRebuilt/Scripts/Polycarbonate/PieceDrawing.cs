@@ -241,6 +241,10 @@ namespace Protobot.Polycarb {
     public class DrawingFollow : MonoBehaviour {
         private MeshRenderer own, piece;
         private MeshFilter ownFilter, pieceFilter;
+        // V2 (build 174, #26): a bent piece's drawing is drawn on its faces only (its cut edges left out by their flat
+        // x, z: an edge's corners share them), since a face's normal no longer says which face it is.
+        private Mesh source, faces;
+        private MaterialPropertyBlock block;
 
         private void LateUpdate() {
             var parent = transform.parent;
@@ -255,7 +259,51 @@ namespace Protobot.Polycarb {
             if (gameObject.layer != parent.gameObject.layer) gameObject.layer = parent.gameObject.layer;
             var on = piece.enabled && !piece.forceRenderingOff;
             if (own.enabled != on) own.enabled = on;
-            if (pieceFilter != null && ownFilter.sharedMesh != pieceFilter.sharedMesh) ownFilter.sharedMesh = pieceFilter.sharedMesh;
+            if (pieceFilter == null) return;
+            var mesh = pieceFilter.sharedMesh;
+            if (mesh != source) {
+                source = mesh;
+                if (faces != null) Destroy(faces);
+                faces = null;
+                var bent = Tools.PartBend.HasStraight(parent.gameObject) && Tools.PartBend.Straight(parent.gameObject) != mesh;
+                if (bent && mesh != null) faces = FacesOf(mesh, own.sharedMaterial != null && own.sharedMaterial.GetFloat("_BothSides") > 0.5f);
+                block ??= new MaterialPropertyBlock();
+                own.GetPropertyBlock(block);
+                block.SetFloat("_Filtered", faces != null ? 1f : 0f);
+                own.SetPropertyBlock(block);
+            }
+            var wanted = faces != null ? faces : source;
+            if (ownFilter.sharedMesh != wanted) ownFilter.sharedMesh = wanted;
+        }
+
+        private void OnDestroy() {
+            if (faces != null) Destroy(faces);
+        }
+
+        // The top face's triangles (and the bottom's on see-through plastic), told apart by their flat x, z's winding.
+        private static Mesh FacesOf(Mesh mesh, bool bothSides) {
+            var uv = mesh.uv;
+            var vertices = mesh.vertices;
+            if (uv.Length != vertices.Length) return null;
+            var kept = new List<int>();
+            for (var m = 0; m < mesh.subMeshCount; m++) {
+                var tris = mesh.GetTriangles(m);
+                for (var t = 0; t + 2 < tris.Length; t += 3) {
+                    Vector2 a = uv[tris[t]], b = uv[tris[t + 1]], c = uv[tris[t + 2]];
+                    var cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                    // A face pointing up (y) has a negative cross of its x, z; the bottom positive; edges none.
+                    if (cross < -1e-7f || (bothSides && cross > 1e-7f)) {
+                        kept.Add(tris[t]); kept.Add(tris[t + 1]); kept.Add(tris[t + 2]);
+                    }
+                }
+            }
+            var faces = new Mesh { name = "Drawing faces", indexFormat = mesh.indexFormat };
+            faces.SetVertices(vertices);
+            faces.SetNormals(mesh.normals);
+            faces.SetUVs(0, uv);
+            faces.SetTriangles(kept, 0);
+            faces.bounds = mesh.bounds;
+            return faces;
         }
     }
 }

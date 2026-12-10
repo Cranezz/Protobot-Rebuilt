@@ -60,7 +60,34 @@ namespace Protobot.Tools {
         /// teams do: the bend turns about the plate's thin side, and every hole goes round with the metal.</summary>
         public static bool IsPlate(GameObject part) {
             if (part == null || !part.TryGetComponent(out SavedObject saved) || saved.id == null) return false;
-            return saved.id.StartsWith("PLTE") || saved.id.StartsWith("BSPT");
+            return saved.id.StartsWith("PLTE") || saved.id.StartsWith("BSPT") || saved.id.StartsWith("POLY-");   // V2 (build 174, #26): plastic pieces too
+        }
+
+        /// <summary>V2 (build 174, #26): which way a plate's bend line runs: saved as "baxis:N;" (N = the part's own axis
+        /// the bends go along, never its thin one). Without it, a plate bends across its longest side.</summary>
+        public const string AxisPrefix = "baxis:";
+
+        private static bool ChosenAxis(GameObject part, out int axis) {
+            axis = -1;
+            if (!part.TryGetComponent(out SavedObject saved) || string.IsNullOrEmpty(saved.state)) return false;
+            foreach (var entry in saved.state.Split(';'))
+                if (entry.StartsWith(AxisPrefix) && int.TryParse(entry.Substring(AxisPrefix.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out axis) && axis >= 0 && axis <= 2)
+                    return true;
+            return false;
+        }
+
+        /// <summary>V2: turns a plate's bend line a quarter turn (only before it has bends).</summary>
+        public static bool TurnBendLine(GameObject part) {
+            if (!IsPlate(part) || SavedBends(part).Count > 0) return false;
+            var straight = Straight(part);
+            var size = Vector3.Scale(straight.bounds.size, Abs(part.transform.localScale));
+            var thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
+            var (axis, _, _, _) = Frame(part, straight);
+            var other = 3 - thin - axis;
+            var saved = part.GetComponent<SavedObject>();
+            var kept = (saved.state ?? "").Split(';').Where(e => e.Length > 0 && !e.StartsWith(AxisPrefix));
+            saved.state = string.Join("", kept.Select(e => e + ";")) + AxisPrefix + other.ToString(CultureInfo.InvariantCulture) + ";";
+            return true;
         }
 
         /// <summary>V2: a plate's way to bend: its "toward" (degrees round its length) that points along its thin side.</summary>
@@ -77,6 +104,10 @@ namespace Protobot.Tools {
             var b = straight.bounds;
             var size = Vector3.Scale(b.size, Abs(s));
             var axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+            if (IsPlate(part) && ChosenAxis(part, out var chosen)) {   // V2 (#26): the bend line turned
+                var thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
+                if (chosen != thin) axis = chosen;
+            }
             var middle = Vector3.Scale(b.center, s);
             return (axis, middle[axis] - size[axis] / 2f, size[axis], middle);
         }
@@ -132,10 +163,10 @@ namespace Protobot.Tools {
             return cuts;
         }
 
-        public static Mesh Bent(Mesh straight, Vector3 scale, IList<Bend> bends, int fixedCount, bool tangents) {
+        public static Mesh Bent(Mesh straight, Vector3 scale, IList<Bend> bends, int fixedCount, bool tangents, int alongAxis = -1) {
             var b = straight.bounds;
             var size = Vector3.Scale(b.size, Abs(scale));
-            var axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+            var axis = alongAxis >= 0 ? alongAxis : size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
             var middle = Vector3.Scale(b.center, scale);
             var low = middle[axis] - size[axis] / 2f;
 
@@ -143,7 +174,7 @@ namespace Protobot.Tools {
             Mesh mesh;
             fixedCount = Mathf.Clamp(fixedCount, 0, bends.Count);
             if (fixedCount > 0) {
-                var key = scale.ToString("F5") + "|" + string.Join(";", bends.Take(fixedCount).Select(Entry));
+                var key = scale.ToString("F5") + "|" + axis + "|" + string.Join(";", bends.Take(fixedCount).Select(Entry));
                 if (cutFor != straight || cutKey != key || cutMesh == null) {
                     if (cutMesh != null) Object.Destroy(cutMesh);
                     cutMesh = Subdivide(straight, scale, axis, Cuts(bends.Take(fixedCount), low));
@@ -338,7 +369,7 @@ namespace Protobot.Tools {
             if (!straightMeshes.ContainsKey(part) || straightMeshes[part] == null) straightMeshes[part] = filter.sharedMesh;
             var straight = straightMeshes[part];
             var old = filter.sharedMesh;
-            var mesh = bends.Count == 0 ? straight : Bent(straight, part.transform.localScale, bends, preview ? bends.Count - 1 : 0, !preview);
+            var mesh = bends.Count == 0 ? straight : Bent(straight, part.transform.localScale, bends, preview ? bends.Count - 1 : 0, !preview, Frame(part, straight).axis);
             filter.sharedMesh = mesh;
             if (!preview && part.TryGetComponent(out MeshCollider collider)) {
                 collider.sharedMesh = null;

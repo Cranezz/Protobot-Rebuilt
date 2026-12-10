@@ -531,7 +531,7 @@ namespace Protobot.Tools {
         private static void BuildOptions(RectTransform bar) {
             var tool = active;
             if (tool == null || tool.part == null) {
-                ToolOptions.Note(bar, "Click an HS shaft, a standoff, a plate or a rubber link where it should bend");
+                ToolOptions.Note(bar, "Click an HS shaft, a standoff, a plate, a plastic piece or a rubber link where it should bend");
                 Ui.Hint(bar, "Shift", "free placing");
                 return;
             }
@@ -602,6 +602,15 @@ namespace Protobot.Tools {
                 if (label != null) label.Size(56f, 26f);
                 ToolOptions.Note(bar, "Gentle");
                 Ui.Tip(holder, "How tight", null, "The bend's inside radius: left is as tight as the part allows (half its thickness), right is a long gentle curve.");
+            }
+            // V2 (build 174, #26): a plate's or plastic piece's bend line can run either way before it's bent.
+            if (tool.Plate && PartBend.SavedBends(tool.part).Count == 0) {
+                var turn = Ui.Button(bar, "Turn Bend Line", "Turn bend line", () => {
+                    if (!PartBend.TurnBendLine(tool.part)) return;
+                    tool.Begin(tool.part, null);
+                }, false, 5f);
+                turn.Size(118f, 30f);
+                Ui.Tip(turn, "Turn bend line", null, "Turns the bend line a quarter turn: across the piece's length, or along it.");
             }
             Ui.Divider(bar, true).Size(1f, 22f);
             var aim = Ui.Button(bar, "Aim", tool.aiming ? "Click a point…" : "Aim at a point", () => {

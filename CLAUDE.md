@@ -2431,6 +2431,16 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   turn); no hole that far: swings the nearest and draws the miss in red for 4 s. One undo step. Tests `cs/_swing.cs`
   (rig R GAP / screw / pivot / plan / apply / begin / mouse / click / gap), `cs/_facedrill.cs`.
 
+- Build 174 (two #ideas posts, NOT released): #25 `Polycarbonate/CutFiles` (Plastic sheets window > Export for cutting…,
+  Robot > Export plastic for cutting…): the build's pieces laid out as the sheets window shows them, one file a sheet (a
+  piece too big for the sheet in its own), SVG (red 0.001" hairlines, width/height in in or mm) or DXF R12 (closed
+  POLYLINEs on layer CUT, $INSUNITS); loops = the top face's edges only one top triangle has (`Loops`). #26 plastic pieces
+  bend like plates (`PartBend.IsPlate` takes POLY-; the Bend tool's "Turn bend line" before any bend = state "baxis:N;",
+  read by `Frame` and passed to `Bent`); exports and the sheet layout stay flat (CustomPartData's mesh). A bent piece's
+  drawing (#24) is mapped by uv (= flat x, z) and drawn on a faces-only mesh (`DrawingFollow.FacesOf`: triangles by the
+  winding of their flat x, z; `_Filtered`). Test `cs/_polybend.cs` (bend AT DEG [R] / turn / info / undo / export svg|dxf
+  [mm]) after `_draw.cs` open/strokes/create/place.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

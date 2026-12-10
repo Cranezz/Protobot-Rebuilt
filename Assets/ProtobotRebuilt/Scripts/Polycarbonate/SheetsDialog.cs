@@ -50,6 +50,10 @@ namespace Protobot.Polycarb {
                 SheetEditor.Open();
             }, false, 6f);
             add.Size(-1f, 36f);
+            // V2 (build 174, #25): the pieces as SVG/DXF for a laser cutter or CNC router
+            var cut = Ui.Button(dialog.Footer, "Export Cut Files", "Export for cutting…", CutFiles.Open, false, 6f);
+            cut.Size(-1f, 36f);
+            Ui.Tip(cut, "Export for cutting", null, "Saves the pieces as they're laid out on the sheets: SVG for a laser cutter, DXF for a CNC router or CAD.");
             var close = Ui.Button(dialog.Footer, "Done", "Done", dialog.Close, true, 6f);
             close.Size(-1f, 36f);
             SheetUsage.Changed += Rebuild;
