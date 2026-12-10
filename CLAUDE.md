@@ -2441,6 +2441,22 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   winding of their flat x, z; `_Filtered`). Test `cs/_polybend.cs` (bend AT DEG [R] / turn / info / undo / export svg|dxf
   [mm]) after `_draw.cs` open/strokes/create/place.
 
+- Build 175 (the user: the Bend tool was "confusing and messy", make it like professional CAD; NOT released):
+  `Tools/BendTool` redone like a sheet-metal bend feature (SolidWorks Sketched Bend / Fusion Flange): hover a part = its
+  bend line and "New bend: X from end A"; hovering a bend = "Edit bend N" (a click within 3/16" of a bend's zone edits
+  it, nearest wins). Click opens a property panel on the left ("Bend Panel", OK / Cancel): Bend line (Position, From
+  End A/B, Runs Across/Lengthwise for an unbent plate), Bend (Angle + 45/90/135/180, Direction on shafts, Flip), Radius
+  (Inside + Tight/1x/2x/4x), Keeps still (Auto / End A / End B = `PartBend.MakePlan(part, cut, keep)` /
+  `ChangeBends(..., keep)`), the part's bends (Edit / Delete), Aim at a point, Straighten all. In the view: A/B end
+  tags (fixed / moves, the moving side orange), a yellow dimension to the bend line (click the value to type, drag the
+  line's arrows), the angle as an arc from a dashed straight line with a handle (5° steps, Shift free; click the value
+  to type), a green direction ring on shafts. Enter = OK, Esc closes a field / stops aiming / undoes a drag / cancels;
+  deleting the bend being edited ends the edit. Selection is blocked while the tool is open (`ToolBlock`).
+  `PartBend.Show`: a preview no longer frees the mesh the collider still uses (clicks fell through a part being bent).
+  Test `cs/_bendui.cs` (Temp/bendui.txt: rig / cam X Y Z DIST [dx dy dz] / tool / hover PART S [down] / screen X Y
+  [down] / button LABEL / nth N LABEL / field LABEL VALUE / key enter|esc / keyup / undo / redo / probe PART S / shot
+  NAME / state).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

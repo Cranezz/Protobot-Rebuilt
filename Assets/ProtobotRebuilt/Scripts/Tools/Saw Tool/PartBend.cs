@@ -369,13 +369,17 @@ namespace Protobot.Tools {
             if (!straightMeshes.ContainsKey(part) || straightMeshes[part] == null) straightMeshes[part] = filter.sharedMesh;
             var straight = straightMeshes[part];
             var old = filter.sharedMesh;
+            var clicks = part.TryGetComponent(out MeshCollider hitCollider) ? hitCollider.sharedMesh : null;
             var mesh = bends.Count == 0 ? straight : Bent(straight, part.transform.localScale, bends, preview ? bends.Count - 1 : 0, !preview, Frame(part, straight).axis);
             filter.sharedMesh = mesh;
             if (!preview && part.TryGetComponent(out MeshCollider collider)) {
                 collider.sharedMesh = null;
                 collider.sharedMesh = mesh;
             }
-            if (old != straight && old != mesh && !keep.Contains(old)) Object.Destroy(old);
+            // V2: a preview leaves the collider on the mesh it had: never free that one (clicks fell through the part).
+            var colliderMesh = hitCollider != null ? hitCollider.sharedMesh : null;
+            if (old != straight && old != mesh && old != colliderMesh && !keep.Contains(old)) Object.Destroy(old);
+            if (!preview && clicks != null && clicks != old && clicks != mesh && clicks != straight && !keep.Contains(clicks)) Object.Destroy(clicks);
             PlaceHoles(part, straight, bends);
             PlaceDrilled(part, bends);   // V2: holes drilled across it go where the bends carry them
             if (part.TryGetComponent(out Motion.RubberLinkPart link)) link.Refresh(bends);
@@ -524,7 +528,11 @@ namespace Protobot.Tools {
 
         /// <summary>The side of the bend at <paramref name="cut"/> (inches from the part's end) that moves: the
         /// lighter side (fewer parts), never a grounded one; the rubber link's far stud.</summary>
-        public static Plan MakePlan(GameObject part, float cut) {
+        public static Plan MakePlan(GameObject part, float cut) => MakePlan(part, cut, 0);
+
+        /// <summary>V2 (build 175): <paramref name="keep"/> = which end stays still: 0 the heavier side (as before), 1 the
+        /// low end (end A), 2 the high end (end B). A grounded side never moves.</summary>
+        public static Plan MakePlan(GameObject part, float cut, int keep) {
             var before = SavedBends(part);
             var plan = new Plan { part = part, cut = cut, origin = part.transform.position, rotation = part.transform.rotation };
             // What's on each side of the change, by where it touches the part.
@@ -552,6 +560,8 @@ namespace Protobot.Tools {
             var tied = lowSet.Overlaps(highSet);
             bool moveHigh;
             if (IsLink(part)) moveHigh = false;   // the stud it was put in by stays; the far stud bends
+            else if (keep == 1) moveHigh = true;
+            else if (keep == 2) moveHigh = false;
             else moveHigh = highSet.Count <= lowSet.Count;
             if (!tied) {
                 if (moveHigh && highSet.Any(Motion.Linkage.IsGrounded)) moveHigh = false;
@@ -660,9 +670,9 @@ namespace Protobot.Tools {
 
         /// <summary>Changes the part's bends (adds one, or straightens it) and moves what's fastened to the side that
         /// moves (<see cref="MakePlan"/>). One undo step. Returns a note for the message ("" or what was left behind).</summary>
-        public static string ChangeBends(GameObject part, List<Bend> after, float cut) {
+        public static string ChangeBends(GameObject part, List<Bend> after, float cut, int keep = 0) {
             var before = SavedBends(part);
-            var plan = MakePlan(part, cut);
+            var plan = MakePlan(part, cut, keep);
             var movers = plan.Moving.ToList();
             var elementsBefore = movers.Select(o => (IElement)new ObjectElement(o)).ToList();
             elementsBefore.Add(new BendElement(part));
