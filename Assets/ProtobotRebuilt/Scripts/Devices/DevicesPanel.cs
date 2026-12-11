@@ -375,7 +375,7 @@ namespace Protobot.Devices {
             // The battery (not a page).
             var tile = Ui.Image(tabs, "Battery", Theme.PanelRaised, 8f);
             Ui.Column(tile.rectTransform, 2f, new RectOffset(10, 10, 6, 6));
-            Ui.Text(tile.transform, "Label", "Battery", Theme.FontSmall - 1f, Theme.TextDim).Size(-1, 16f);
+            Ui.Text(tile.transform, "Label", "Battery", Theme.FontSmall - 1f, Theme.TextDim).Size(-1, 16f).Fit();
             var row = Ui.Rect("Row", tile.transform);
             Ui.Row(row, 6f);
             row.Size(-1, 20f);
@@ -402,8 +402,8 @@ namespace Protobot.Devices {
             });
             tile.gameObject.AddComponent<HoverTint>();
             Ui.Column(tile.rectTransform, 2f, new RectOffset(10, 10, 6, 6));
-            Ui.Text(tile.transform, "Label", label, Theme.FontSmall - 1f, Theme.TextDim).Size(-1, 16f);
-            var value = Ui.Text(tile.transform, "Value", "", Theme.FontBody, Theme.Text, Theme.Medium);
+            Ui.Text(tile.transform, "Label", label, Theme.FontSmall - 1f, Theme.TextDim).Size(-1, 16f).Fit();   // V2 (build 181): shrink, not "…"
+            var value = Ui.Text(tile.transform, "Value", "", Theme.FontBody, Theme.Text, Theme.Medium).Fit();
             value.Size(-1, 20f);
             Ui.Tip(tile, label, null, tip);
             tabImages.Add((which, tile));
@@ -631,7 +631,7 @@ namespace Protobot.Devices {
         }
 
         private void Badge(RectTransform row, V5Device d) {
-            var badge = Ui.Image(row, "Port", d.threeWire ? new Color(0.98f, 0.73f, 0.23f, 0.16f) : Theme.Field, 5f);
+            var badge = Ui.Image(row, "Port", d.threeWire ? new Color(0.98f, 0.73f, 0.23f, 0.16f) : Theme.Hover, 6f);   // V2 (build 177): Hover reads in light themes too
             badge.Size(d.ports > 1 ? 40f : 28f, 24f);
             var text = Ui.Text(badge.transform, "Port", d.OnBrain ? d.PortLabel : "—", Theme.FontSmall, d.threeWire ? Theme.Warning : Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
             text.rectTransform.Fill();
@@ -709,8 +709,8 @@ namespace Protobot.Devices {
             rect.Size(-1, -1, flexible);
             var column = Ui.Column(rect, 0f, new RectOffset(8, 8, 4, 4));
             column.childForceExpandWidth = true;
-            Ui.Text(rect, "Label", label, Theme.FontSmall - 2f, Theme.TextDim).Size(-1, 15f);
-            var text = Ui.Text(rect, "Value", value(), Theme.FontBody + 1f, Theme.Text, Theme.Medium);
+            Ui.Text(rect, "Label", label, Theme.FontSmall - 2f, Theme.TextDim).Size(-1, 15f).Fit();   // V2 (build 181)
+            var text = Ui.Text(rect, "Value", value(), Theme.FontBody + 1f, Theme.Text, Theme.Medium).Fit(0.65f);
             text.Size(-1, 24f).Steady();   // V2 (build 134)
             live.Add(() => text.text = value());
             if (tip != null) Ui.Tip(tile, label, null, tip);

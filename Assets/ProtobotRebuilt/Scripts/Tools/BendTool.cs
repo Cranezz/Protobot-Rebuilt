@@ -925,7 +925,7 @@ namespace Protobot.Tools {
             panel.gameObject.SetActive(true);
             var options = ToolOptions.Panel;
             var top = Layout.TopBarBottom + 14f + (options != null ? options.rect.height + 10f : 0f);
-            panel.anchoredPosition = new Vector2(82f, -top);
+            panel.anchoredPosition = new Vector2(Protobot.Interface.ToolRail.Right + 12f, -top);
             var tooltip = Interface.Interface.Root.Find("Tooltip");
             if (tooltip != null && panel.GetSiblingIndex() != tooltip.GetSiblingIndex() - 1) panel.SetSiblingIndex(Mathf.Max(0, tooltip.GetSiblingIndex() - 1));
             // While a handle is dragged the panel's values aren't rebuilt (the view shows them); after, they are.

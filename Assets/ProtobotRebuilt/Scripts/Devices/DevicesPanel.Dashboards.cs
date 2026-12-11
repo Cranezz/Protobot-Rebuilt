@@ -80,7 +80,7 @@ namespace Protobot.Devices {
                 Controls.SetReversed(motor.gameObject, !Controls.Reversed(motor.gameObject));
                 Audio.Sounds.Play(Audio.Sounds.Tick);
             }, reversed, 5f, Theme.FontSmall);
-            rev.Size(80f, 26f);
+            rev.Size(88f, 26f);   // V2 (build 181): "Reversed" fits
             Ui.Tip(rev, "Direction", null, "Reversed: forward turns it the other way (the two sides of a drive face opposite ways).");
             // V2: the brake mode when it isn't driven: Brake slows it, Hold keeps it where it is (arms and lifts).
             // V2 (build 128): and Coast (a click steps Brake > Hold > Coast)
@@ -166,7 +166,8 @@ namespace Protobot.Devices {
             var axis = Ui.Text(tile.transform, "Axis", "0        speed (%)        100", Theme.FontSmall - 4f, Theme.TextFaint, null, TextAlignmentOptions.Center);
             axis.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(10f, 3f), new Vector2(200f, 14f));
             var topLabel = Ui.Text(tile.transform, "Top", top, Theme.FontSmall - 4f, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight);
-            topLabel.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(2f, -22f), new Vector2(26f, 12f));
+            topLabel.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(2f, -21f), new Vector2(36f, 14f));   // V2 (build 181): room for "0.35"
+            topLabel.overflowMode = TextOverflowModes.Overflow;
             var lastDot = new Vector2(-1f, -1f);
             var lastSize = Vector2.zero;
             live.Add(() => {
@@ -341,7 +342,7 @@ namespace Protobot.Devices {
                     s.ToggleReversed();
                     Audio.Sounds.Play(Audio.Sounds.Tick);
                 }, s.IsReversed, 5f, Theme.FontSmall);
-                rev.Size(80f, 26f);
+                rev.Size(88f, 26f);   // V2 (build 181)
             }
         }
 

@@ -30,9 +30,11 @@ public static class InterfaceBuilder {
             root.transform.SetSiblingIndex(buildCanvas.transform.GetSiblingIndex() + 1);
 
         var serialized = new SerializedObject(host);
-        serialized.FindProperty("regular").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Fonts + "Roboto-Regular SDF.asset");
-        serialized.FindProperty("medium").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Fonts + "Roboto-Medium SDF.asset");
-        serialized.FindProperty("bold").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Fonts + "Roboto-Bold SDF.asset");
+        // V2 (build 176): Inter (Tools > Protobot > Make Theme Fonts makes the assets); Roboto until they exist.
+        serialized.FindProperty("regular").objectReferenceValue = ThemeAssets.Load("Regular") ?? AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Fonts + "Roboto-Regular SDF.asset");
+        serialized.FindProperty("medium").objectReferenceValue = ThemeAssets.Load("Medium") ?? AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Fonts + "Roboto-Medium SDF.asset");
+        serialized.FindProperty("semibold").objectReferenceValue = ThemeAssets.Load("SemiBold");
+        serialized.FindProperty("bold").objectReferenceValue = ThemeAssets.Load("Bold") ?? AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Fonts + "Roboto-Bold SDF.asset");
         serialized.FindProperty("measureIcon").objectReferenceValue = Sprite(Icons + "Tools Icons/ruler.png");
         serialized.FindProperty("chevronIcon").objectReferenceValue = Sprite(Icons + "Tools Icons/chevron-arrow-up.png");
         serialized.FindProperty("searchIcon").objectReferenceValue = Sprite(Icons + "Menu UI/zoom-in.png");

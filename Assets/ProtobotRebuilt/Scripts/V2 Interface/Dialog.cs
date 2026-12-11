@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using System;
 using Protobot.InputEvents;
 using TMPro;
@@ -28,16 +28,16 @@ namespace Protobot.Interface {
             backdrop.raycastTarget = true;
             var dialog = root.gameObject.AddComponent<Dialog>();
 
-            var panel = Ui.Panel(root, "Panel", Theme.Panel, 12f).rectTransform;
+            var panel = Ui.Panel(root, "Panel", Theme.Panel, Theme.RadiusWindow).rectTransform;   // V2 (build 176): the template's window
             panel.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size);
             dialog.Panel = panel;
 
-            var header = Ui.Rect("Header", panel).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -14f), new Vector2(size.x - 40f, 32f));
-            dialog.Title = Ui.Text(header, "Title", title, Theme.FontTitle + 2f, Theme.Text, Theme.Medium);
+            var header = Ui.Rect("Header", panel).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(size.x - 44f, 34f));
+            dialog.Title = Ui.Text(header, "Title", title, Theme.FontTitle + 4f, Theme.Text, Theme.SemiBold);
             dialog.Title.rectTransform.Fill(0, 0, 40, 0);
-            var close = Ui.Button(header, "Close", "×", dialog.Close, false, 6f, 22f);
-            ((RectTransform)close.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(32f, 32f));
-            close.targetGraphic.color = new Color(1f, 1f, 1f, 0f);
+            var close = Ui.IconButton(header, "Close", Theme.Icon("x"), dialog.Close, 34f, 18f);
+            ((RectTransform)close.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(34f, 34f));
+            close.transform.Find("Icon").GetComponent<Image>().color = Theme.TextDim;
             Ui.Tip(close, "Close", "Esc");
 
             dialog.MakeContent();
@@ -54,18 +54,18 @@ namespace Protobot.Interface {
             if (!launch.GetComponentsInChildren<Transform>().Any(t => t.name == "Splash Screen")) return;   // not open
             var canvas = root.gameObject.AddComponent<Canvas>();
             canvas.overrideSorting = true;
-            canvas.sortingOrder = home.sortingOrder + 1;
+            canvas.sortingOrder = home.sortingOrder + 5;   // V2 (build 177): over the home window and profile card
             root.gameObject.AddComponent<GraphicRaycaster>();
         }
 
         private void MakeContent() {
-            Body = Ui.Rect("Body", Panel).Fill(20, 58, 20, 68);
+            Body = Ui.Rect("Body", Panel).Fill(24, 62, 24, 72);
             Footer = Ui.Rect("Footer", Panel);
             Footer.anchorMin = new Vector2(0f, 0f);
             Footer.anchorMax = new Vector2(1f, 0f);
             Footer.pivot = new Vector2(0.5f, 0f);
-            Footer.anchoredPosition = new Vector2(0f, 16f);
-            Footer.sizeDelta = new Vector2(-40f, 36f);
+            Footer.anchoredPosition = new Vector2(0f, 20f);
+            Footer.sizeDelta = new Vector2(-48f, 38f);
             Ui.Row(Footer, 10f, null, TextAnchor.MiddleRight);
         }
 
@@ -114,8 +114,8 @@ namespace Protobot.Interface {
 
         /// <summary>A section heading inside a body column.</summary>
         public static TextMeshProUGUI Heading(RectTransform parent, string text) {
-            var heading = Ui.Text(parent, "Heading", text.ToUpperInvariant(), 12.5f, Theme.TextFaint, Theme.Medium);
-            heading.characterSpacing = 6f;
+            var heading = Ui.Text(parent, "Heading", text.ToUpperInvariant(), 12.5f, Theme.TextFaint, Theme.SemiBold);
+            heading.characterSpacing = 5f;
             heading.Size(-1, 22f);
             return heading;
         }

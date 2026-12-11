@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using TMPro;
@@ -191,8 +191,8 @@ namespace Protobot.Interface {
         private void BuildGeneral() {
             Section("Look");
             AddRow(new Option {
-                title = "Light mode",
-                description = "A light grid and background in the 3D view instead of the dark one.",
+                title = "Light 3D view",   // V2 (build 176): the windows' colors are themes (Appearance)
+                description = "A light grid and background in the 3D view instead of the dark one. The windows' own colors are in Appearance.",
                 choices = new[] { "Off", "On" },
                 get = () => GetBool("Light Mode") ? 1 : 0, set = i => SetSetting("Light Mode", i == 1),
             });
@@ -406,7 +406,7 @@ namespace Protobot.Interface {
             var click = middle.gameObject.AddComponent<Button>();
             click.transition = Selectable.Transition.None;
             click.onClick.AddListener(() => Step(row, +1, true));
-            row.value = Ui.Text(middle, "Text", "", Theme.FontBody, Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
+            row.value = Ui.Text(middle, "Text", "", Theme.FontBody, Theme.Text, Theme.Medium, TextAlignmentOptions.Center).Fit();   // V2 (build 181): long values shrink, not "…"
             row.value.rectTransform.Fill(0, 0, 0, 10);
             var pips = Ui.Rect("Pips", middle);
             pips.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(170f, 4f));

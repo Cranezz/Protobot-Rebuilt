@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Collections;
 using System.IO;
 using System.Linq;
@@ -18,7 +18,7 @@ namespace Protobot.Interface {
         // Join the Discord: just under the window's bottom edge, in its middle, shown with it.
         private void PlaceDiscord() {
             if (discordRow == null || !(splashPanel is RectTransform window)) return;
-            var shown = window.gameObject.activeInHierarchy;
+            var shown = window.gameObject.activeInHierarchy && HomeWindow.Instance == null;   // V2 (build 177): HomeWindow has its own
             if (discordRow.gameObject.activeSelf != shown) discordRow.gameObject.SetActive(shown);
             if (!shown) return;
             var corners = new Vector3[4];
@@ -49,6 +49,7 @@ namespace Protobot.Interface {
             var splash = launch.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Splash Screen");
             splashPanel = splash;
             if (splash != null) Online.ProfileCard.Make(splash.gameObject);   // V2: your profile, bottom left
+            if (splash != null) HomeWindow.Make(launch, splash);   // V2 (build 177): the home menu as designed
             // V2: the Multiplayer screen's look: a blurred, slowly drifting picture of the field behind, and the window
             // itself see-through (smoky glass with a light edge); its layout, picture and logo stay as they were.
             var tint = launch.Find("Background Tint");
@@ -227,7 +228,8 @@ namespace Protobot.Interface {
             if (splashPanel != null) {
                 var shown = splashPanel.gameObject.activeInHierarchy;
                 if (shown && !menuShown) ChooseBackground();
-                if (cornerLinks != null && cornerLinks.gameObject.activeSelf != shown) cornerLinks.gameObject.SetActive(shown);
+                var links = shown && HomeWindow.Instance == null;   // V2 (build 177): HomeWindow has its own corner links
+                if (cornerLinks != null && cornerLinks.gameObject.activeSelf != links) cornerLinks.gameObject.SetActive(links);
                 PlaceDiscord();
                 menuShown = shown;
                 Online.ViewHider.Set(this, shown);

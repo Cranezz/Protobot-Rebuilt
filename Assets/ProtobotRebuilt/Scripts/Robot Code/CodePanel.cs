@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -148,7 +148,7 @@ namespace Protobot.RobotCode {
         private void Build() {
             // The panel itself lets clicks through outside its window.
             var rootRect = ((RectTransform)Interface.Interface.Root).rect;
-            window = Ui.Panel(transform, "Window", Theme.Panel, 10f).rectTransform;
+            window = Ui.Panel(transform, "Window", Theme.Panel, Theme.RadiusPanel).rectTransform;
             window.anchorMin = window.anchorMax = window.pivot = new Vector2(0f, 1f);
             // V2 (build 92): docked on the left (the Code workspace).
             dockWidth = PlayerPrefs.GetFloat(DockWidthKey, Mathf.Max(640f, rootRect.width * 0.38f));
@@ -165,46 +165,54 @@ namespace Protobot.RobotCode {
             header.offsetMax = new Vector2(-10f, -6f);
             Ui.Row(header, 6f);
             header.gameObject.AddComponent<Mover>().owner = this;
-            var mark = Ui.Text(header, "Mark", "</>", Theme.FontBody, Theme.Accent, Theme.Bold, TextAlignmentOptions.Center);
-            mark.Size(30f, 30f);
-            var title = Ui.Text(header, "Title", "Robot code", Theme.FontTitle, Theme.Text, Theme.Medium);
-            title.Size(-1, 30f);
-            subtitle = Ui.Text(header, "Subtitle", "Python", Theme.FontSmall, Theme.TextDim);
-            subtitle.Size(-1, 30f, 1f);
+            // V2 (build 177, the approved design: Design/mockups/Code.png): the title over the language line; Blocks and
+            // Examples as plain menus, Insert devices as its own button, the rest under "…", close as an icon.
+            header.offsetMin = new Vector2(16f, -50f);
+            header.offsetMax = new Vector2(-12f, -8f);
+            header.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            var titles = Ui.Rect("Titles", header);
+            Ui.Column(titles, -2f).childAlignment = TextAnchor.MiddleLeft;
+            titles.Size(-1, 42f, 1f);
+            var title = Ui.Text(titles, "Title", "Robot code", 19f, Theme.Text, Theme.Bold);
+            title.Size(-1, 24f);
+            subtitle = Ui.Text(titles, "Subtitle", "Python", 13.5f, Theme.TextDim);
+            subtitle.textWrappingMode = TextWrappingModes.NoWrap;
+            subtitle.overflowMode = TextOverflowModes.Ellipsis;
+            subtitle.Size(-1, 18f);
             // V2: Blocks (VEXcode-style blocks that make the Python).
-            var blocksButton = Ui.Button(header, "Blocks", "Blocks", null, false, 5f, Theme.FontSmall);
-            blocksButton.Size(-1, 26f);
-            Popup.Chevron(blocksButton.transform);
-            blocksButton.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            blocksButton.GetComponent<HorizontalLayoutGroup>().padding.right = 24;
+            var blocksButton = MenuButton(header, "Blocks");
             blocksButton.onClick.AddListener(() => BlocksMenu((RectTransform)blocksButton.transform));
-            var examples = Ui.Button(header, "Examples", "Examples", null, false, 5f, Theme.FontSmall);
-            examples.Size(-1, 26f);
-            Popup.Chevron(examples.transform);
-            examples.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;   // (placed by hand)
-            examples.GetComponent<HorizontalLayoutGroup>().padding.right = 24;
+            var examples = MenuButton(header, "Examples");
             examples.onClick.AddListener(() => Popup.Open((RectTransform)examples.transform, Examples.All.Select(e => e.name).ToArray(), -1, UseExample));
-            // V2 (polish): the rest in one menu (seven buttons crowded the header and cut its language line off):
-            // the robot's devices, the path planner, VS Code and the project.
-            var more = Ui.Button(header, "More", "More", null, false, 5f, Theme.FontSmall);
-            more.Size(-1, 26f);
-            Popup.Chevron(more.transform);
-            more.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            more.GetComponent<HorizontalLayoutGroup>().padding.right = 24;
+            var insert = Ui.Button(header, "Insert devices", null, InsertDevices, false, Theme.Radius);
+            insert.targetGraphic.color = Theme.PanelRaised;
+            var insertRow = Ui.Rect("Content", insert.transform).Fill();
+            Ui.Row(insertRow, 7f, new RectOffset(12, 14, 0, 0), TextAnchor.MiddleCenter).childForceExpandWidth = false;
+            var insertIcon = Ui.Image(insertRow, "Icon", Theme.Text);
+            insertIcon.sprite = Theme.Icon("cpu");
+            insertIcon.raycastTarget = false;
+            insertIcon.Size(16f, 16f);
+            var insertText = Ui.Text(insertRow, "Label", "Insert devices", 14f, Theme.Text, Theme.SemiBold);
+            insertText.raycastTarget = false;
+            insertText.textWrappingMode = TextWrappingModes.NoWrap;
+            insertText.Size(insertText.preferredWidth + 2f, 30f);
+            insert.Size(insertText.preferredWidth + 2f + 16f + 7f + 26f, 36f);
+            Ui.Tip(insert, "Insert the robot's devices", null, "Writes the robot's motors, sensors and drivetrain at the top of the program, with their ports.");
+            // V2 (polish): the rest in one menu: the path planner, VS Code and the project.
+            var more = IconButton(header, "More", "ellipsis", null);
             more.onClick.AddListener(() => {
                 var anchor = (RectTransform)more.transform;
-                Popup.Open(anchor, new[] { "Insert the robot's devices", "Path planner…", "Open in VS Code", "Project…" }, -1, i => {
+                Popup.Open(anchor, new[] { "Insert the robot's devices", "Path planner…", "Open in VS Code", "Project…", "Help" }, -1, i => {
                     if (i == 0) InsertDevices();
                     else if (i == 1) { Commit(); PathPlanner.Open(); }
                     else if (i == 2) { Commit(); CodeStore.OpenExternally(); }
-                    else ProjectMenu(anchor);
+                    else if (i == 3) ProjectMenu(anchor);
+                    else ShowHelp();
                 });
             });
-            var help = Ui.Button(header, "Help", "?", ShowHelp, false, 5f, Theme.FontTitle);
-            help.Size(28f, 26f);
-            Ui.Tip(help, "Help");
-            var close = Ui.Button(header, "Close", "×", Close, false, 5f, Theme.FontTitle);
-            close.Size(28f, 26f);
+            Ui.Tip(more, "More", null, "Path planner, Open in VS Code, Project, Help");
+            var close = IconButton(header, "Close", "x", Close);
+            Ui.Tip(close, "Close");
 
 
             // Run bar.
@@ -212,8 +220,8 @@ namespace Protobot.RobotCode {
             bar.anchorMin = new Vector2(0f, 1f);
             bar.anchorMax = new Vector2(1f, 1f);
             bar.pivot = new Vector2(0.5f, 1f);
-            bar.offsetMin = new Vector2(12f, -82f);
-            bar.offsetMax = new Vector2(-12f, -46f);
+            bar.offsetMin = new Vector2(14f, -96f);
+            bar.offsetMax = new Vector2(-14f, -58f);
             Ui.Row(bar, 8f);
             period = Mathf.Clamp(PlayerPrefs.GetInt(PeriodKey, 0), 0, PeriodLabels.Length - 1);
             var choice = Popup.Choice(bar, PeriodLabels, period, i => {
@@ -270,6 +278,7 @@ namespace Protobot.RobotCode {
             Ui.Tip(clear, "Clear the output");
 
             var outBox = Ui.Image(bottom, "Output Box", new Color(0.05f, 0.055f, 0.065f, 1f), 6f, true).rectTransform;
+            CodeSurface.Add(outBox.GetComponent<Image>(), -0.04f);
             outBox.Fill(0, 30, 0, 0);
             var outViewport = Ui.Rect("Viewport", outBox).Fill(8, 6, 8, 6);
             outViewport.gameObject.AddComponent<RectMask2D>();
@@ -280,11 +289,12 @@ namespace Protobot.RobotCode {
             outputContent.sizeDelta = Vector2.zero;
             Ui.Column(outputContent, 0f);
             outputContent.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            outputText = Ui.Text(outputContent, "Text", "", 13f, Theme.Text, MonoFont.Get);
+            outputText = Ui.Text(outputContent, "Text", "", 13f, CodeSurface.Ink, MonoFont.Get);
             outputText.textWrappingMode = TextWrappingModes.Normal;
             outputText.overflowMode = TextOverflowModes.Overflow;
             outputText.alignment = TextAlignmentOptions.TopLeft;
             outputText.richText = true;
+            outputText.gameObject.AddComponent<ThemeKeep>();
             outputScroll = outBox.gameObject.AddComponent<ScrollRect>();
             outputScroll.viewport = outViewport;
             outputScroll.content = outputContent;
@@ -299,9 +309,11 @@ namespace Protobot.RobotCode {
             BrainScreenView.Create(screenBox);
             graphBox = Ui.Image(bottom, "Graph Box", new Color(0.05f, 0.055f, 0.065f, 1f), 6f).rectTransform;
             graphBox.Fill(0, 30, 0, 0);
+            CodeSurface.Add(graphBox.GetComponent<Image>(), -0.04f);
             TuningGraphView.Create(graphBox);
             monitorBox = Ui.Image(bottom, "Monitor Box", new Color(0.05f, 0.055f, 0.065f, 1f), 6f, true).rectTransform;
             monitorBox.Fill(0, 30, 0, 0);
+            CodeSurface.Add(monitorBox.GetComponent<Image>(), -0.04f);
             var monViewport = Ui.Rect("Viewport", monitorBox).Fill(8, 6, 8, 6);
             monViewport.gameObject.AddComponent<RectMask2D>();
             var monContent = Ui.Rect("Content", monViewport);
@@ -311,11 +323,12 @@ namespace Protobot.RobotCode {
             monContent.sizeDelta = Vector2.zero;
             Ui.Column(monContent, 0f);
             monContent.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            monitorText = Ui.Text(monContent, "Text", "", 13f, Theme.Text, MonoFont.Get);
+            monitorText = Ui.Text(monContent, "Text", "", 13f, CodeSurface.Ink, MonoFont.Get);
             monitorText.textWrappingMode = TextWrappingModes.Normal;
             monitorText.overflowMode = TextOverflowModes.Overflow;
             monitorText.alignment = TextAlignmentOptions.TopLeft;
             monitorText.richText = true;
+            monitorText.gameObject.AddComponent<ThemeKeep>();
             monitorText.raycastTarget = true;
             monitorText.gameObject.AddComponent<LinkClicks>().owner = this;
             var monScroll = monitorBox.gameObject.AddComponent<ScrollRect>();
@@ -328,8 +341,9 @@ namespace Protobot.RobotCode {
 
             // The editor (the rest).
             var editor = Ui.Image(body, "Editor", new Color(0.075f, 0.08f, 0.095f, 1f), 6f, true).rectTransform;
-            editor.Fill(12, 88, 12, 12 + outputHeight + 8f);
+            editor.Fill(12, 104, 12, 12 + outputHeight + 8f);
             editorArea = editor;
+            CodeSurface.Add(editor.GetComponent<Image>(), 0f);
             var gutterBox = Ui.Rect("Gutter", editor);
             gutterBox.anchorMin = Vector2.zero;
             gutterBox.anchorMax = new Vector2(0f, 1f);
@@ -338,7 +352,8 @@ namespace Protobot.RobotCode {
             gutterBox.offsetMax = new Vector2(46f, -6f);
             gutterBox.gameObject.AddComponent<RectMask2D>();
             gutterArea = gutterBox;
-            gutter = Ui.Text(gutterBox, "Numbers", "1", FontSize, Theme.TextFaint, MonoFont.Get, TextAlignmentOptions.TopRight);
+            gutter = Ui.Text(gutterBox, "Numbers", "1", FontSize, CodeSurface.Faint, MonoFont.Get, TextAlignmentOptions.TopRight);
+            gutter.gameObject.AddComponent<ThemeKeep>();
             gutter.rectTransform.Fill(0, 0, 8, 0);
             gutter.overflowMode = TextOverflowModes.Overflow;
             gutter.richText = true;
@@ -1340,6 +1355,35 @@ namespace Protobot.RobotCode {
 
         private void SaveRect() => PlayerPrefs.SetFloat(DockWidthKey, dockWidth);
 
+        // V2 (build 177): a header menu button (words and a chevron, clear until hovered).
+        private static Button MenuButton(RectTransform parent, string label) {
+            var button = Ui.Button(parent, label, label, null, false, Theme.Radius, 14f);
+            button.targetGraphic.color = new Color(0f, 0f, 0f, 0f);
+            var tint = button.gameObject.AddComponent<HoverTint>();
+            tint.target = (Image)button.targetGraphic;
+            tint.hover = Theme.Hover;
+            button.Size(-1, 36f);
+            Popup.Chevron(button.transform);
+            button.transform.Find("Chevron").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            button.GetComponent<HorizontalLayoutGroup>().padding.right = 26;
+            return button;
+        }
+
+        // V2 (build 177): a 36 px icon button (Lucide), clear until hovered.
+        private static Button IconButton(RectTransform parent, string name, string icon, System.Action click) {
+            var button = Ui.Button(parent, name, null, click, false, Theme.Radius);
+            button.targetGraphic.color = new Color(0f, 0f, 0f, 0f);
+            var tint = button.gameObject.AddComponent<HoverTint>();
+            tint.target = (Image)button.targetGraphic;
+            tint.hover = Theme.Hover;
+            button.Size(36f, 36f);
+            var glyph = Ui.Image(button.transform, "Icon", Theme.TextDim);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+            return button;
+        }
+
         private class Mover : MonoBehaviour, IDragHandler, IEndDragHandler, IPointerDownHandler {
             public CodePanel owner;
             public void OnPointerDown(PointerEventData e) => owner.transform.SetAsLastSibling();
@@ -1562,5 +1606,35 @@ namespace Protobot.RobotCode {
             if (s.IndexOf('<') >= 0 || s.IndexOf('>') >= 0) sb.Append("<noparse>").Append(s).Append("</noparse>");
             else sb.Append(s);
         }
+    }
+
+    // V2 (build 177): the code's own surfaces (editor, output, graph, monitor) stay dark in every theme (the syntax colors
+    // are made for dark), tinted toward the theme's window color in dark themes. Their texts keep fixed light colors.
+    public class CodeSurface : MonoBehaviour {
+        public static readonly Color Ink = new(0.85f, 0.87f, 0.9f);
+        public static readonly Color Faint = new(0.45f, 0.48f, 0.53f);
+        private Image image;
+        private float shade;
+
+        public static void Add(Image image, float shade) {
+            var s = image.gameObject.AddComponent<CodeSurface>();
+            s.image = image;
+            s.shade = shade;
+            s.Apply();
+        }
+
+        private void OnEnable() { Theme.Changed += Apply; Apply(); }
+        private void OnDisable() => Theme.Changed -= Apply;
+        private void LateUpdate() { if (image != null && image.color != Wanted) image.color = Wanted; }   // (after ThemeSwap)
+
+        private Color Wanted {
+            get {
+                var p = Theme.Current;
+                var baseColor = p.light ? new Color(0.11f, 0.12f, 0.14f) : Color.Lerp(p.window, Color.black, 0.3f);
+                return Color.Lerp(baseColor, Color.black, Mathf.Max(0f, -shade) * 4f);
+            }
+        }
+
+        private void Apply() { if (image != null) image.color = Wanted; }
     }
 }

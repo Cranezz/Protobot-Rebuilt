@@ -1161,6 +1161,13 @@ namespace Protobot.Game {
             ScoreReveal.Play(this, newBest);
             Builds.ActionLog.Write("game", $"score {score.total}" + (newBest ? " (new best)" : ""));
             Post();   // V2: the leaderboard and stats
+            // V2 (build 182): the stat tracker charms on the robot
+            try {
+                var mine = score.match ? (Red ? score.red : score.blue) : score.total;
+                var theirs = score.match ? (Red ? score.blue : score.red) : 0;
+                Online.StatTrackers.GameFinished(mine, SkillsRun, !SkillsRun, online && score.match && mine > theirs);
+            }
+            catch (Exception e) { Debug.LogWarning("V2: trackers: " + e.Message); }
             Changed?.Invoke();
         }
 

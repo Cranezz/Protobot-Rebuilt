@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Protobot.Custom;
 using Protobot.Interface;
@@ -86,14 +86,16 @@ namespace Protobot.Polycarb {
             placeButton = Ui.Button(top, "Place", "Sketch on a part", () => {
                 if (inPlace) LeaveInPlace(true);
                 else StartFacePick();
-            }, false, 6f, Theme.FontSmall);
-            placeButton.Size(-1, 32f);
+            }, false, Theme.Radius, 15f);
+            placeButton.targetGraphic.color = Theme.PanelRaised;   // V2 (build 177)
+            placeButton.Size(-1, 40f);
             Ui.Tip(placeButton, "Sketch on a part", null, "Pick a flat face of a part in the build and sketch right on it, with the robot around it to draw from (as sketching on a face in SolidWorks).");
             onlyButton = Ui.Button(top, "Only", "Show only this part", () => {
                 PlayerPrefs.SetInt(OnlyKey, onlyThisPart ? 0 : 1);
                 SetOnlyThisPart(!onlyThisPart);
-            }, false, 6f, Theme.FontSmall);
-            onlyButton.Size(-1, 32f);
+            }, false, Theme.Radius, 15f);
+            onlyButton.targetGraphic.color = Theme.PanelRaised;
+            onlyButton.Size(-1, 40f);
             Ui.Tip(onlyButton, "Show only this part", null, "Hide the rest of the robot while you sketch, so only the part you're sketching on shows (and can be picked). Click again to bring everything back.");
             onlyButton.gameObject.SetActive(false);
         }

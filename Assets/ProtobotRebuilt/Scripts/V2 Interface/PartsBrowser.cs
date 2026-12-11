@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Protobot.Custom;
@@ -25,7 +25,6 @@ namespace Protobot.Interface {
         private const string CategoryKey = "V2.PartsCategory4", FoldedKey = "V2.PartsOpen3";   // V2: open families now
         private const float PanelWidth = 420f, RailWidth = 0f, TileHeight = 104f, PillsHeight = 66f;
         private const int Columns = 3;
-        private static readonly Color RailColor = new(0.075f, 0.082f, 0.098f, 1f);
 
         private RectTransform panel, content, footer, tab, rail;
         private TMP_InputField search;
@@ -109,7 +108,7 @@ namespace Protobot.Interface {
 
             search = Ui.Field(panel, "Search", "", null, Theme.FontBody);
             ((RectTransform)search.transform).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -50f), new Vector2(inner, 34f));
-            AddPlaceholder(search, "Search every part (spacer 1/4, omni 3.25...)");
+            search.Searchable("Search every part (spacer 1/4, omni 3.25...)");   // V2 (build 176)
             search.onValueChanged.AddListener(_ => Refresh());
 
             // The categories: two rows of pills under the search box.
@@ -301,12 +300,6 @@ namespace Protobot.Interface {
             dirty = true;
         }
 
-        private static void AddPlaceholder(TMP_InputField field, string text) {
-            var placeholder = Ui.Text(field.textViewport, "Placeholder", text, field.pointSize, Theme.TextFaint);
-            placeholder.rectTransform.Fill();
-            placeholder.fontStyle = FontStyles.Italic;
-            field.placeholder = placeholder;
-        }
 
         // Shown or folded into its tab: no message (it's only the panel).
         private void SetCollapsed(bool value) {
@@ -748,7 +741,19 @@ namespace Protobot.Interface {
                 }
             }
             // V2 (build 166): a charm's tile says how many the player owns and how many are left to hang
-            if (node.action != null && node.action.StartsWith("charm:")) {
+            if (node.action != null && node.action.StartsWith("charm:") && node.action.Contains("~")) {   // V2 (build 182): a stat tracker
+                var tracker = Online.Cosmetics.FindTracker(node.action.Substring(node.action.IndexOf('~') + 1));
+                var hung = tracker != null && Online.PartCharms.TrackerHung(tracker.id);
+                var pill = Ui.Image(tile.transform, "Count", hung ? new Color(0.35f, 0.2f, 0.05f, 0.92f) : new Color(0.55f, 0.3f, 0.04f, 0.95f), 6f);
+                pill.raycastTarget = false;
+                pill.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(76f, 15f));
+                var count = Ui.Text(pill.rectTransform, "Text", tracker == null ? "Tracker" : Online.StatTrackers.Digits(Online.StatTrackers.Value(tracker.id)) + (hung ? " · on" : ""),
+                                    9.5f, new Color(1f, 0.8f, 0.5f), Theme.Bold, TextAlignmentOptions.Center).Fit(0.8f);
+                count.rectTransform.Fill(3, 0, 3, 0);
+                count.raycastTarget = false;
+                count.textWrappingMode = TextWrappingModes.NoWrap;
+            }
+            else if (node.action != null && node.action.StartsWith("charm:")) {
                 var id = node.action.Substring(6);
                 var have = Online.Cosmetics.CountOf(id);
                 var left = Online.PartCharms.Left(id);
@@ -872,7 +877,8 @@ namespace Protobot.Interface {
                 return;
             }
             if (node.action != null && node.action.StartsWith("charm:")) {   // V2 (build 150): a charm, hung where clicked
-                Online.PartCharms.BeginPlacing(Online.Cosmetics.Find(node.action.Substring(6)));
+                var bits = node.action.Substring(6).Split('~');   // V2 (build 182): "id~tracker" for a stat tracker
+                Online.PartCharms.BeginPlacing(Online.Cosmetics.Find(bits[0]), bits.Length > 1 ? bits[1] : null);
                 return;
             }
             if (node.action == "bandroller") {   // V2 (build 162): a rubber band roller between two sprockets

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Protobot.Interface;
@@ -15,12 +15,12 @@ namespace Protobot.Polycarb {
         private RectTransform sidePanel;   // the panel; `side` is its scrolling content
 
         private void BuildSidePanel() {
-            sidePanel = Ui.Panel(transform, "Side", Theme.Panel, 10f).rectTransform;
+            sidePanel = Ui.Image(transform, "Side", Theme.Panel).rectTransform;   // V2 (build 177): a full-height panel on the right
             sidePanel.anchorMin = new Vector2(1f, 0f);
             sidePanel.anchorMax = new Vector2(1f, 1f);
             sidePanel.pivot = new Vector2(1f, 1f);
-            sidePanel.offsetMin = new Vector2(-330f, 40f);
-            sidePanel.offsetMax = new Vector2(-14f, -136f);
+            sidePanel.offsetMin = new Vector2(-344f, 36f);
+            sidePanel.offsetMax = new Vector2(0f, -TopHeight - ToolbarHeight);
             var viewport = Ui.Rect("Viewport", sidePanel).Fill(2, 2, 2, 2);
             viewport.gameObject.AddComponent<RectMask2D>();
             viewport.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f);

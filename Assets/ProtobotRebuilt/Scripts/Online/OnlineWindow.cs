@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Protobot.Builds;
@@ -69,10 +69,11 @@ namespace Protobot.Online {
 
         // ------------------------------------------------------------------ glass
 
-        public static readonly Color Glass = new(0.07f, 0.08f, 0.1f, 0.5f);
-        public static readonly Color GlassDeep = new(0f, 0f, 0f, 0.28f);
-        public static readonly Color GlassRow = new(1f, 1f, 1f, 0.05f);
-        public static readonly Color GlassEdge = new(1f, 1f, 1f, 0.1f);
+        // V2 (build 177): the screen's surfaces are the theme's (they were fixed see-through blacks and whites).
+        public static Color Glass => Theme.Panel;
+        public static Color GlassDeep => Theme.Field;
+        public static Color GlassRow => Theme.PanelRaised;
+        public static Color GlassEdge => Theme.Border;
 
         public static Image GlassPanel(Transform parent, string name, Color? color = null, float radius = 14f) {
             var image = Ui.Image(parent, name, color ?? Glass, radius, true);
@@ -197,6 +198,14 @@ namespace Protobot.Online {
             var shade = Ui.Rect("Shade", root).Fill().gameObject.AddComponent<RawImage>();
             shade.texture = Backgrounds.Shade();
             shade.raycastTarget = false;
+            // V2 (build 177): a case theme's moving background over the picture (none for the built-in themes)
+            ((RectTransform)ThemeFx.Background(root, 0.85f).transform).Fill();
+            // V2 (build 177): in a light theme a pale wash over the picture, so the menu's dark text reads on it.
+            var wash = Ui.Image(root, "Wash", Color.clear);
+            wash.raycastTarget = false;
+            wash.rectTransform.Fill();
+            wash.gameObject.AddComponent<ThemeKeep>();
+            wash.gameObject.AddComponent<LightWash>();
 
             // Left: the title and the pages.
             var left = Ui.Rect("Menu", root);
@@ -206,42 +215,57 @@ namespace Protobot.Online {
             left.offsetMin = new Vector2(56f, 120f);
             left.offsetMax = new Vector2(56f + 300f, -56f);
             Ui.Column(left, 10f);
-            var title = Ui.Text(left, "Title", "Multiplayer", 46f, Color.white, Theme.Medium);
-            title.Size(-1, 58f);
-            var sub = Ui.Text(left, "Sub", "V5RC Override · 2026-27", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f));
-            sub.Size(-1, 26f);
+            var title = Ui.Text(left, "Title", "Multiplayer", 38f, Theme.Text, Theme.Bold);   // V2 (build 177): the approved design
+            title.Size(-1, 50f);
+            var sub = Ui.Text(left, "Sub", "V5RC Override · 2026-27", 16f, Theme.TextDim);
+            sub.Size(-1, 24f);
+            menuTitle = title;   // (the Shop and Inventory put their own words here)
+            menuSub = sub;
             var gap = Ui.Rect("Gap", left);
             gap.Size(-1, 22f);
             nav = Ui.Rect("Pages", left);
-            Ui.Column(nav, 8f);
-            nav.Size(-1, 380f);   // V2 (build 88): room for Events
+            Ui.Column(nav, 6f);
+            nav.Size(-1, 480f);   // V2 (build 177): room for Inventory and Shop
 
             // Right: the page.
-            card = OnlineWindow.GlassPanel(root, "Card").rectTransform;
+            card = OnlineWindow.GlassPanel(root, "Card", null, Theme.RadiusWindow).rectTransform;   // V2 (build 177): window radius
             card.anchorMin = new Vector2(0f, 0f);
             card.anchorMax = new Vector2(1f, 1f);
             card.offsetMin = new Vector2(56f + 300f + 40f, 104f);
             card.offsetMax = new Vector2(-56f, -56f);
-            content = Ui.Rect("Content", card).Fill(28, 24, 28, 24);
+            content = Ui.Rect("Content", card).Fill(38, 36, 38, 36);   // V2 (build 177): the design's padding
             Ui.Column(content, 10f);
 
-            // Bottom: you, and the version.
-            var you = OnlineWindow.GlassPanel(root, "You", null, 12f).rectTransform;
+            // Bottom: you, and the version. V2 (build 177): the design's card: your picture, name and Gears.
+            var youImage = OnlineWindow.GlassPanel(root, "You", null, Theme.RadiusPanel);
+            var you = youImage.rectTransform;
             you.anchorMin = you.anchorMax = new Vector2(0f, 0f);
             you.pivot = new Vector2(0f, 0f);
             you.anchoredPosition = new Vector2(56f, 40f);
-            you.sizeDelta = new Vector2(300f, 48f);
-            Ui.Row(you, 8f, new RectOffset(14, 8, 6, 6));
-            var dot = Ui.Image(you, "Status", Theme.TextFaint, 5f);
-            dot.Size(10f, 10f);
-            var name = Ui.Field(you, "Name", OnlineServices.Name, v => {
+            you.sizeDelta = new Vector2(300f, 70f);
+            Ui.Row(you, 10f, new RectOffset(12, 10, 0, 0), TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            var youPicture = Ui.Rect("Picture", you);
+            youPicture.Size(44f, 44f);
+            youAvatar = AvatarView.Make(youPicture, 44f);
+            youAvatar.Show(Cosmetics.Equipped(Cosmetics.Kind.Avatar), OnlineServices.Name);
+            var lines = Ui.Rect("Lines", you);
+            Ui.Column(lines, 0f).childAlignment = TextAnchor.MiddleLeft;
+            lines.Size(-1, 50f, 1f);
+            var name = Ui.Field(lines, "Name", OnlineServices.Name, v => {
                 OnlineServices.Name = v;
                 if (MatchSessions.Current != null) MatchSessions.Set(MatchSessions.NameKey, OnlineServices.Name);
-            });
+            }, 16f);
+            name.Size(-1, 26f);
+            name.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+            name.textComponent.font = Theme.SemiBold;
+            name.textViewport.offsetMin = new Vector2(2f, name.textViewport.offsetMin.y);
+            var statusRow = Ui.Rect("Status row", lines);
+            Ui.Row(statusRow, 6f, null, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            statusRow.Size(-1, 20f);
+            var dot = Ui.Image(statusRow, "Status", Theme.TextFaint, 4f);
+            dot.Size(8f, 8f);
             name.characterLimit = 24;
             nameField = name;
-            name.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.25f);
-            name.Size(-1, 34f, 1f);
             Ui.Tip(name, "Your name", null, "What other players see in the server list and the lobby.");
             name.onEndEdit.AddListener(v => {
                 // V2: names with offensive words aren't taken.
@@ -258,12 +282,14 @@ namespace Protobot.Online {
                 Audio.Sounds.Play(Audio.Sounds.Tick);
             }, false, 6f, Theme.FontSmall);
             rerollButton.Size(50f, 30f);
+            rerollButton.transform.SetParent(you, false);
             Ui.Tip(rerollButton, "New name", null, "Players under 13 get a made-up name, so nothing personal is shown. Click for another.");
             name.interactable = !AgeCheck.Under13;
             rerollButton.gameObject.SetActive(AgeCheck.AgeGiven && AgeCheck.Under13);
-            status = Ui.Text(you, "State", "", Theme.FontSmall, new Color(1f, 1f, 1f, 0.6f), null, TextAlignmentOptions.MidlineRight);
-            status.Size(54f, 34f);
-            var version = Ui.Text(root, "Version", BuildInfo.Display, Theme.FontSmall, new Color(1f, 1f, 1f, 0.55f), null, TextAlignmentOptions.BottomRight);
+            status = Ui.Text(statusRow, "State", "", 13.5f, Theme.TextDim);
+            status.textWrappingMode = TextWrappingModes.NoWrap;
+            status.Size(200f, 20f);
+            var version = Ui.Text(root, "Version", BuildInfo.Display, Theme.FontSmall, Theme.TextFaint, null, TextAlignmentOptions.BottomRight);
             version.rectTransform.anchorMin = version.rectTransform.anchorMax = new Vector2(1f, 0f);
             version.rectTransform.pivot = new Vector2(1f, 0f);
             version.rectTransform.anchoredPosition = new Vector2(-56f, 52f);
@@ -340,6 +366,7 @@ namespace Protobot.Online {
             if (status != null) {
                 var online = OnlineServices.SignedIn;
                 status.text = online ? "Online" : OnlineServices.Problem.Length > 0 ? "Offline" : "…";
+                if (Cosmetics.Loaded && online) status.text = "Online · " + Cosmetics.Gears.ToString("N0") + " Gears";   // V2 (build 177)
                 status.transform.parent.Find("Status").GetComponent<Image>().color = online ? Theme.Success : OnlineServices.Problem.Length > 0 ? Theme.Danger : Theme.TextFaint;
             }
             if (page == Page.Servers && !loading && refreshAt > 0f && t > refreshAt && !InputEvents.TextInput.IsTyping) Refresh();
@@ -362,7 +389,7 @@ namespace Protobot.Online {
         /// <summary>V2: Report and Vote kick for another player (the lobby's rows and the match's Players window).</summary>
         public static void PlayerButtons(Transform row, string id, string who) {
             var report = Ui.Button(row, "Report", "Report", () => PlayerReports.Open(id, who), false, 8f, Theme.FontSmall);
-            report.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+            report.targetGraphic.color = Theme.Hover;
             report.Size(-1, 30f);
             Ui.Tip(report, "Report " + who, null, "Tell the moderators about cheating or unfair play. The match record goes with it.");
             var session = MatchSessions.Current;
@@ -453,6 +480,14 @@ namespace Protobot.Online {
             for (var i = nav.childCount - 1; i >= 0; i--) Destroy(nav.GetChild(i).gameObject);
             for (var i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
             if (page == Page.Lobby && MatchSessions.Current == null) page = Page.Servers;
+            // V2 (build 177): the Shop and the Inventory have their own sidebar (LockerScreen.cs)
+            if (page == Page.Locker) {
+                LockerNav();
+                LockerScreenPage();
+                return;
+            }
+            SetMenuTitle("Multiplayer", "V5RC Override · 2026-27");
+            CloseCaseWindow();
             if (page == Page.Lobby) {
                 NavButton("Room", true, null);   // V2 (build 142): the room page (OnlineRooms.cs)
                 NavButton("Leave room", false, () => {
@@ -475,7 +510,9 @@ namespace Protobot.Online {
                 stats = null;
                 Show(Page.Account);
             });
-            NavButton("Locker", page == Page.Locker, () => Show(Page.Locker));   // V2 (Phase C): Gears, cases, cosmetics (LockerPage.cs)
+            // V2 (build 177): the Locker as two pages, as the design: Inventory (what you own) and Shop (cases).
+            NavButton("Inventory", page == Page.Locker && !InShop, () => { SetLockerTab(false); Show(Page.Locker); });
+            NavButton("Shop", page == Page.Locker && InShop, () => { SetLockerTab(true); Show(Page.Locker); });
             // V2 (build 142): Host a match is the rooms page's Create room now.
             var gap = Ui.Rect("Gap", nav);
             gap.Size(-1, 26f);
@@ -490,19 +527,18 @@ namespace Protobot.Online {
             else Rooms();
         }
 
-        private void NavButton(string label, bool selected, Action click) {
-            // V2 (build 149): chunky colored rows (Interface/Chunky), each page its own color and icon.
-            var (color, icon) = Chunky.StyleOf(label);
-            Chunky.Nav(nav, label, selected, click, color, icon);
-        }
+        private AvatarView youAvatar;
+
+        private void NavButton(string label, bool selected, Action click, string iconName = null) =>
+            PageStyle.Row(nav, label, selected, click, iconName);   // V2 (build 177): shared with the Play page and Notebook
 
         private TextMeshProUGUI Heading(string text, string sub = null) {
-            var title = Ui.Text(content, "Heading", text, 34f, Color.white, Theme.Bold);   // V2 (build 149): bigger, bold
-            title.Size(-1, 44f);
+            var title = Ui.Text(content, "Heading", text, 36f, Theme.Text, Theme.Bold);   // V2 (build 177): as the design's page titles
+            title.Size(-1, 46f);
             if (sub != null) {
-                var line = Ui.Text(content, "Sub", sub, Theme.FontBody, new Color(1f, 1f, 1f, 0.65f));
+                var line = Ui.Text(content, "Sub", sub, 17f, Theme.TextDim);
                 line.textWrappingMode = TextWrappingModes.Normal;
-                line.Size(-1, 24f);
+                line.Size(-1, 26f);
             }
             return title;
         }
@@ -647,7 +683,7 @@ namespace Protobot.Online {
             Fixed(kindRow, 360f);
             if (board == null && !boardLoading) LoadBoard();
             if (board == null || boardLoading) {
-                Ui.Text(content, "Loading", "Loading…", Theme.FontBody, new Color(1f, 1f, 1f, 0.6f)).Size(-1, 30f);
+                Ui.Text(content, "Loading", "Loading…", Theme.FontBody, Theme.TextDim).Size(-1, 30f);
                 return;
             }
             if (boardProblem != null) {
@@ -657,12 +693,12 @@ namespace Protobot.Online {
                 return;
             }
             if (boardMine != null) {
-                var me = Ui.Text(content, "Mine", "Your best: " + boardMine.score + " points, #" + boardMine.rank, Theme.FontBody, Color.white, Theme.Medium);
+                var me = Ui.Text(content, "Mine", "Your best: " + boardMine.score + " points, #" + boardMine.rank, Theme.FontBody, Theme.Text, Theme.Medium);
                 me.Size(-1, 30f);
             }
             var list = ScrollList(360f);
             if (board.Count == 0) {
-                Ui.Text(list, "Empty", boardProgramming ? "No runs yet: play Programming Skills (Play game) with a robot program and finish a run." : "No runs yet: play Robot Skills (Play game) and finish a run.", Theme.FontBody, new Color(1f, 1f, 1f, 0.6f)).Size(-1, 34f);
+                Ui.Text(list, "Empty", boardProgramming ? "No runs yet: play Programming Skills (Play game) with a robot program and finish a run." : "No runs yet: play Robot Skills (Play game) and finish a run.", Theme.FontBody, Theme.TextDim).Size(-1, 34f);
                 return;
             }
             foreach (var e in board) {
@@ -670,19 +706,19 @@ namespace Protobot.Online {
                 var inner = row.rectTransform;
                 Ui.Row(inner, 12f, new RectOffset(14, 14, 0, 0));
                 inner.Size(-1, 40f);
-                Ui.Text(inner, "Rank", "#" + e.rank, Theme.FontBody, new Color(1f, 1f, 1f, 0.6f), Theme.Medium).Size(54f, 38f);
-                Ui.Text(inner, "Name", e.name, Theme.FontBody, Color.white).Size(-1, 38f, 1f);
-                Ui.Text(inner, "Score", e.score + " pts", Theme.FontBody, Color.white, Theme.Medium, TextAlignmentOptions.MidlineRight).Size(90f, 38f);
-                Ui.Text(inner, "When", e.when == default ? "" : e.when.ToLocalTime().ToString("MMM d"), Theme.FontSmall, new Color(1f, 1f, 1f, 0.5f), null, TextAlignmentOptions.MidlineRight).Size(70f, 38f);
+                Ui.Text(inner, "Rank", "#" + e.rank, Theme.FontBody, Theme.TextDim, Theme.Medium).Size(54f, 38f);
+                Ui.Text(inner, "Name", e.name, Theme.FontBody, Theme.Text).Size(-1, 38f, 1f);
+                Ui.Text(inner, "Score", e.score + " pts", Theme.FontBody, Theme.Text, Theme.Medium, TextAlignmentOptions.MidlineRight).Size(90f, 38f);
+                Ui.Text(inner, "When", e.when == default ? "" : e.when.ToLocalTime().ToString("MMM d"), Theme.FontSmall, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight).Size(70f, 38f);
                 // V2: watch the run, report it (someone else's).
                 var entry = e;
                 var watch = Ui.Button(inner, "Watch", "Watch", () => WatchRun(entry), false, 6f, Theme.FontSmall);
-                watch.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
+                watch.targetGraphic.color = Theme.Hover;
                 watch.Size(74f, 28f);
                 Ui.Tip(watch, "Watch the run", null, "Plays the replay of this run on the field.");
                 if (!e.mine) {
                     var report = Ui.Button(inner, "Report", "Report", () => PlayerReports.OpenRun(entry.playerId, entry.name, entry.score, watched.TryGetValue(WatchKey(entry.playerId), out var r) ? r : null, boardProgramming), false, 6f, Theme.FontSmall);
-                    report.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
+                    report.targetGraphic.color = Theme.Hover;
                     report.Size(74f, 28f);
                     Ui.Tip(report, "Report the run", null, "Tell the moderators this run breaks the rules (the replay goes with your report).");
                 }
@@ -750,28 +786,43 @@ namespace Protobot.Online {
             Heading("Profile", guest
                 ? "You're playing as a guest (kept on this computer). Make an account to keep your stats, scores and badges and sign in anywhere."
                 : "Signed in as " + Accounts.Username + ". Your stats, skills scores and badges go with your account.");
-            // V2: who you are: a round initial, your name, guest or account, your badges.
-            var who = Row(64f);
-            var circle = Ui.Image(who, "Picture", Theme.Accent, 0f);
-            circle.sprite = Theme.Circle;
-            circle.Size(56f, 56f, 0f);
+            // V2 (build 177): who you are, on your profile background: your picture, name, guest or account, badges;
+            // Change opens your Inventory's profile items.
             var me = OnlineServices.Name;
-            var initial = Ui.Text(circle.transform, "Initial", me.Length > 0 ? char.ToUpperInvariant(me.Trim()[0]).ToString() : "?", 26f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
-            initial.rectTransform.Fill();
-            var whoText = Ui.Rect("Who", who);
-            whoText.Size(-1, 60f, 1f);
-            Ui.Column(whoText, 2f);
-            var nameLine = Ui.Rect("Name line", whoText);
-            nameLine.Size(-1, 32f);
-            Ui.Row(nameLine, 8f, null, TextAnchor.MiddleLeft);
-            var myName = Ui.Text(nameLine, "Name", me, 24f, Color.white, Theme.Medium);
-            myName.Size(-1, 32f, 1f);
+            var card = Ui.Image(content, "Who", Theme.PanelRaised, Theme.RadiusPanel);
+            Edge(card);
+            card.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            card.Size(-1, 150f);
+            var bannerBox = Ui.Rect("Banner", card.transform).Fill();
+            BannerView.Make(bannerBox).Show(Cosmetics.Equipped(Cosmetics.Kind.Banner));
+            var fade = Ui.Image(card.transform, "Fade", new Color(0f, 0f, 0f, 0.55f));
+            fade.sprite = Theme.FadeUp;
+            fade.raycastTarget = false;
+            fade.gameObject.AddComponent<ThemeKeep>();
+            fade.rectTransform.Fill();
+            var pictureBox = Ui.Rect("Picture", card.transform).Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 22f), new Vector2(92f, 92f));
+            AvatarView.Make(pictureBox, 92f).Show(Cosmetics.Equipped(Cosmetics.Kind.Avatar), me);
+            var nameLine = Ui.Rect("Name line", card.transform).Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(134f, 56f), new Vector2(700f, 36f));
+            Ui.Row(nameLine, 8f, null, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            var myName = Ui.Text(nameLine, "Name", me, 28f, Color.white, Theme.Bold);
+            myName.gameObject.AddComponent<ThemeKeep>();
+            myName.textWrappingMode = TextWrappingModes.NoWrap;
+            myName.Size(myName.preferredWidth + 2f, 36f);
             Badges.Beside(myName, Badges.Text);
             Ranked.Beside(myName, Ranked.Enabled ? Ranked.KeyText(Ranked.Mine) : null);   // V2 (build 156): hidden until ranked opens
-            Ui.Text(whoText, "Status", guest ? "Guest on this computer" : "Account · " + Accounts.Username, Theme.FontSmall, new Color(1f, 1f, 1f, 0.6f)).Size(-1, 22f);
+            var statusLine = Ui.Text(card.transform, "Status", guest ? "Guest on this computer" : "Account · " + Accounts.Username, 15f, new Color(1f, 1f, 1f, 0.8f));
+            statusLine.gameObject.AddComponent<ThemeKeep>();
+            statusLine.rectTransform.Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(134f, 30f), new Vector2(600f, 22f));
+            var change = Ui.Button(card.transform, "Change", "Change picture and background", () => { SetLockerTab(false); invSection = InvSection.Profile; Show(Page.Locker); }, false, Theme.Radius, 15f);
+            change.targetGraphic.color = new Color(0f, 0f, 0f, 0.45f);
+            change.targetGraphic.gameObject.AddComponent<ThemeKeep>();
+            change.GetComponentInChildren<TextMeshProUGUI>().color = Color.white;
+            var cr = (RectTransform)change.transform;
+            Destroy(change.GetComponent<HorizontalLayoutGroup>());
+            cr.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-20f, 22f), new Vector2(270f, 38f));
             // V2: a player under 13 (children's privacy law): what that means here.
             if (child) {
-                var note = Ui.Text(content, "Under 13", Accounts.UnderThirteen, Theme.FontSmall, new Color(1f, 1f, 1f, 0.6f));
+                var note = Ui.Text(content, "Under 13", Accounts.UnderThirteen, Theme.FontSmall, Theme.TextDim);
                 note.textWrappingMode = TextWrappingModes.Normal;
                 note.Size(-1, 36f);
             }
@@ -779,7 +830,7 @@ namespace Protobot.Online {
             // (they're beside your name above; this row only says how to earn the beta one)
             if (Badges.BetaOpen && !Badges.Mine.Contains(Badges.Beta)) {
                 var badgeRow = Row(30f);
-                Ui.Text(badgeRow, "Label", "Badges", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 30f);
+                Ui.Text(badgeRow, "Label", "Badges", Theme.FontBody, Theme.TextDim).Size(140f, 30f);
                 {
                     var left = Mathf.Max(0f, Badges.BetaSeconds - Badges.BetaPlayed);
                     Ui.Text(badgeRow, "Beta", Badges.BetaEarnedHere ? (guest ? "Beta tester: earned! Make an account below to claim it." : "Beta tester: earned, adding it to your account…")
@@ -796,17 +847,17 @@ namespace Protobot.Online {
                 tile.Size(-1, 66f, 1f);
                 var column = Ui.Rect("Column", tile.transform).Fill(12, 8, 12, 8);
                 Ui.Column(column, 0f);
-                Ui.Text(column, "Label", label, Theme.FontSmall, new Color(1f, 1f, 1f, 0.6f)).Size(-1, 20f);
-                Ui.Text(column, "Value", statsLoading ? "…" : value, 22f, Color.white, Theme.Medium).Size(-1, 30f);
+                Ui.Text(column, "Label", label, Theme.FontSmall, Theme.TextDim).Size(-1, 20f);
+                Ui.Text(column, "Value", statsLoading ? "…" : value, 22f, Theme.Text, Theme.Medium).Size(-1, 30f);
             }
             if (guest) {
                 var userRow = Row(44f);
-                Ui.Text(userRow, "Label", "Username", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 40f);
+                Ui.Text(userRow, "Label", "Username", Theme.FontBody, Theme.TextDim).Size(140f, 40f);
                 var user = DarkField(userRow, "Username", accountUser, v => accountUser = v);
                 user.characterLimit = 20;
                 user.Size(320f, 40f);
                 var passRow = Row(44f);
-                Ui.Text(passRow, "Label", "Password", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 40f);
+                Ui.Text(passRow, "Label", "Password", Theme.FontBody, Theme.TextDim).Size(140f, 40f);
                 var pass = DarkField(passRow, "Password", accountPassword, v => accountPassword = v);
                 pass.contentType = TMP_InputField.ContentType.Password;
                 pass.ForceLabelUpdate();
@@ -814,7 +865,7 @@ namespace Protobot.Online {
                 pass.Size(320f, 40f);
                 // V2: the birthday is required (children's privacy law); see AgeCheck.
                 var birthRow = Row(44f);
-                Ui.Text(birthRow, "Label", "Birthday", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(140f, 40f);
+                Ui.Text(birthRow, "Label", "Birthday", Theme.FontBody, Theme.TextDim).Size(140f, 40f);
                 AgeCheck.Picker(birthRow, (m, y) => {
                     accountMonth = m;
                     accountYear = y;
@@ -832,7 +883,7 @@ namespace Protobot.Online {
                 create.interactable = !accountBusy;
                 Ui.Tip(create, "Create account", null, "Makes this guest an account: your stats and scores so far stay.");
                 var signIn = Ui.Button(buttons, "Sign in", "Sign in", () => AccountAction(() => Accounts.SignIn(accountUser, accountPassword)), false, 8f);
-                signIn.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+                signIn.targetGraphic.color = Theme.Hover;
                 signIn.Size(140f, 40f);
                 signIn.interactable = !accountBusy;
                 Ui.Tip(signIn, "Sign in", null, "Signs in to an account you made before (on any computer).");
@@ -845,7 +896,7 @@ namespace Protobot.Online {
                 // V2: an account made before birthdays were asked: it needs one (once; it can't be changed after).
                 if (Accounts.Birth == "") {
                     var birthRow = Row(44f);
-                    Ui.Text(birthRow, "Label", "Add your birthday", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(160f, 40f);
+                    Ui.Text(birthRow, "Label", "Add your birthday", Theme.FontBody, Theme.TextDim).Size(160f, 40f);
                     AgeCheck.Picker(birthRow, (m, y) => {
                         accountMonth = m;
                         accountYear = y;
@@ -863,7 +914,7 @@ namespace Protobot.Online {
                     await Accounts.SignOut();
                     return null;
                 }), false, 8f);
-                signOut.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+                signOut.targetGraphic.color = Theme.Hover;
                 signOut.Size(140f, 40f);
             }
             if (accountProblem != null) {
@@ -874,7 +925,7 @@ namespace Protobot.Online {
             // V2: appeals go to the moderators (a run taken off the leaderboard, a warning).
             var appealRow = Row(40f);
             var appeal = Ui.Button(appealRow, "Appeal", "Appeal a moderators' decision…", PlayerReports.OpenAppeal, false, 8f, Theme.FontSmall);
-            appeal.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+            appeal.targetGraphic.color = Theme.Hover;
             appeal.Size(260f, 34f);
             Ui.Tip(appeal, "Appeal", null, "If a run of yours was taken off the leaderboard or you were warned, and you think it was a mistake.");
 
@@ -896,10 +947,10 @@ namespace Protobot.Online {
             // V2: your data: read the policy and terms, or delete everything kept online about you.
             var dataRow = Row(40f);
             var privacy = Ui.Button(dataRow, "Privacy", "Privacy Policy", () => LegalDocs.Open(LegalDocs.Doc.Privacy), false, 8f, Theme.FontSmall);
-            privacy.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+            privacy.targetGraphic.color = Theme.Hover;
             privacy.Size(150f, 34f);
             var terms = Ui.Button(dataRow, "Terms", "Terms of Use", () => LegalDocs.Open(LegalDocs.Doc.Terms), false, 8f, Theme.FontSmall);
-            terms.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+            terms.targetGraphic.color = Theme.Hover;
             terms.Size(150f, 34f);
             var delete = Ui.Button(dataRow, "Delete", "Delete my online data…", () => DeleteDialog(guest), false, 8f, Theme.FontSmall);
             delete.targetGraphic.color = new Color(0.9f, 0.3f, 0.3f, 0.3f);
@@ -941,8 +992,8 @@ namespace Protobot.Online {
             var invite = Ui.Image(content, "Invite", OnlineWindow.GlassDeep, 12f).rectTransform;
             Ui.Row(invite, 16f, new RectOffset(20, 14, 8, 8));
             invite.Size(-1, 76f);
-            Ui.Text(invite, "Label", "Invite code", Theme.FontBody, new Color(1f, 1f, 1f, 0.65f)).Size(110f, 56f);
-            var code = Ui.Text(invite, "Code", OnlineWindow.Spaced(session.Code), 36f, Color.white, Theme.Medium);
+            Ui.Text(invite, "Label", "Invite code", Theme.FontBody, Theme.TextDim).Size(110f, 56f);
+            var code = Ui.Text(invite, "Code", OnlineWindow.Spaced(session.Code), 36f, Theme.Text, Theme.Medium);
             code.characterSpacing = 10f;
             code.Size(-1, 56f, 1f);
             var copy = Ui.Button(invite, "Copy", copiedUntil > Time.unscaledTime ? "Copied!" : "Copy invite", () => {
@@ -963,14 +1014,14 @@ namespace Protobot.Online {
                 var team = MatchSessions.Get(player, MatchSessions.TeamKey);
                 var ready = MatchSessions.Get(player, MatchSessions.ReadyKey) == "1";
                 if (!ready || team == "" || string.IsNullOrEmpty(MatchSessions.Get(player, MatchSessions.RobotKey))) everyoneReady = false;
-                var row = Ui.Image(list, "Player", player.Id == me ? new Color(1f, 1f, 1f, 0.1f) : OnlineWindow.GlassRow, 8f).rectTransform;
+                var row = Ui.Image(list, "Player", player.Id == me ? Theme.AccentSoft : OnlineWindow.GlassRow, 8f).rectTransform;
                 Ui.Row(row, 12f, new RectOffset(14, 10, 2, 2));
                 row.Size(-1, 46f);
                 var dot = Ui.Image(row, "Team", team == "red" ? Theme.AxisX : team == "blue" ? Theme.AxisZ : new Color(1f, 1f, 1f, 0.3f), 8f);
                 dot.Size(16f, 16f);
                 var who = MatchSessions.Get(player, MatchSessions.NameKey);
                 if (string.IsNullOrEmpty(who)) who = "Player";
-                var name = Ui.Text(row, "Name", who + (player.Id == session.Host ? "  · host" : "") + (player.Id == me ? "  · you" : ""), Theme.FontBody + 1f, Color.white, Theme.Medium);
+                var name = Ui.Text(row, "Name", who + (player.Id == session.Host ? "  · host" : "") + (player.Id == me ? "  · you" : ""), Theme.FontBody + 1f, Theme.Text, Theme.Medium);
                 name.Size(-1, 40f, 1f);
                 Badges.Beside(name, MatchSessions.Get(player, MatchSessions.BadgesKey));   // V2
                 Ranked.Beside(name, MatchSessions.Get(player, Ranked.RankKey));   // V2 (build 156): hidden until ranked opens
@@ -978,17 +1029,17 @@ namespace Protobot.Online {
                     OnlineWindow.CantHearIcon(row, player.Id == me ? "You can't hear voice chat" : who + " can't hear voice chat").SetSiblingIndex(name.transform.GetSiblingIndex());
                 var robot = MatchSessions.Get(player, MatchSessions.RobotKey);
                 Ui.Text(row, "Robot", string.IsNullOrEmpty(robot) ? "no robot yet" : robot, Theme.FontSmall, new Color(1f, 1f, 1f, string.IsNullOrEmpty(robot) ? 0.4f : 0.7f)).Size(200f, 40f);
-                Ui.Text(row, "Ready", ready ? "Ready" : "Not ready", Theme.FontSmall, ready ? Theme.Success : new Color(1f, 1f, 1f, 0.45f), Theme.Medium, TextAlignmentOptions.Center).Size(80f, 40f);
+                Ui.Text(row, "Ready", ready ? "Ready" : "Not ready", Theme.FontSmall, ready ? Theme.Success : Theme.TextFaint, Theme.Medium, TextAlignmentOptions.Center).Size(80f, 40f);
                 if (player.Id != me) PlayerButtons(row, player.Id, who);
                 if (session.IsHost && player.Id != me) {
                     var id = player.Id;
                     var kick = Ui.Button(row, "Remove", "Remove", () => MatchSessions.Kick(id), false, 8f, Theme.FontSmall);
-                    kick.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+                    kick.targetGraphic.color = Theme.Hover;
                     kick.Size(-1, 30f);
                 }
             }
             for (var i = session.Players.Count; i < session.MaxPlayers; i++) {
-                var empty = Ui.Text(list, "Open", "Open slot", Theme.FontSmall, new Color(1f, 1f, 1f, 0.35f));
+                var empty = Ui.Text(list, "Open", "Open slot", Theme.FontSmall, Theme.TextFaint);
                 empty.margin = new Vector4(42, 0, 0, 0);
                 empty.Size(-1, 34f);
             }
@@ -998,7 +1049,7 @@ namespace Protobot.Online {
             var myTeam = MatchSessions.Get(mine, MatchSessions.TeamKey);
             var myReady = MatchSessions.Get(mine, MatchSessions.ReadyKey) == "1";
             var choices = Row(44f);
-            Ui.Text(choices, "Alliance", "Alliance", Theme.FontBody, new Color(1f, 1f, 1f, 0.7f)).Size(80f, 40f);
+            Ui.Text(choices, "Alliance", "Alliance", Theme.FontBody, Theme.TextDim).Size(80f, 40f);
             ToolOptions.Segmented(choices, new[] { "Red", "Blue" }, myTeam == "red" ? 0 : myTeam == "blue" ? 1 : -1,
                 i => MatchSessions.Set(MatchSessions.TeamKey, i == 0 ? "red" : "blue"), 90f);
             Fixed(choices, 200f);
@@ -1006,7 +1057,7 @@ namespace Protobot.Online {
             var myRobot = MatchSessions.Get(mine, MatchSessions.RobotKey);
             var use = Ui.Button(choices, "Robot", string.IsNullOrEmpty(myRobot) ? "Choose robot…" : "Robot: " + myRobot + "  (change)", ChooseRobot,
                 string.IsNullOrEmpty(myRobot), 8f, Theme.FontSmall);
-            if (!string.IsNullOrEmpty(myRobot)) use.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+            if (!string.IsNullOrEmpty(myRobot)) use.targetGraphic.color = Theme.Hover;
             use.Size(-1, 34f);
             Ui.Tip(use, "Your robot", null, "Open the build of the robot you're bringing. It needs a V5 Brain: on the field the robot is the Brain "
                                             + "and everything connected to it.");
@@ -1023,7 +1074,7 @@ namespace Protobot.Online {
                 }
                 MatchSessions.Set(MatchSessions.ReadyKey, myReady ? "0" : "1");
             }, !myReady, 8f);
-            if (myReady) readyButton.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+            if (myReady) readyButton.targetGraphic.color = Theme.Hover;
             readyButton.Size(120f, 40f);
             if (session.IsHost) {
                 var start = Ui.Button(choices, "Start", "Start match", () => {
@@ -1250,6 +1301,18 @@ namespace Protobot.Online {
             vh.AddVert(new UnityEngine.Vector3(r.xMin, r.yMax), c, UnityEngine.Vector2.zero);
             vh.AddVert(new UnityEngine.Vector3(r.xMax, r.center.y), c, UnityEngine.Vector2.zero);
             vh.AddTriangle(0, 1, 2);
+        }
+    }
+}
+
+namespace Protobot.Online {
+    /// <summary>V2 (build 177): a pale wash over a picture behind a page while the theme is light (dark text on it).</summary>
+    public class LightWash : MonoBehaviour {
+        private UnityEngine.UI.Image image;
+        private void Update() {
+            if (image == null) image = GetComponent<UnityEngine.UI.Image>();
+            var w = Protobot.Interface.Theme.Window;
+            image.color = Protobot.Interface.Theme.IsLight ? new Color(w.r, w.g, w.b, 0.62f) : Color.clear;
         }
     }
 }

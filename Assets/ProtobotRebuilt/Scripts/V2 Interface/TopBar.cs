@@ -16,7 +16,7 @@ namespace Protobot.Interface {
     // Code, Play, Notebook); on the right the build's name (a dot while unsaved), chips for plastic (when there is
     // some), weight and size, and the settings gear. The grid/holes/shadows toggles moved under the view cube.
     public class TopBar : MonoBehaviour {
-        public const float Height = 44f;
+        public const float Height = 48f;   // V2 (build 176): the theme template
         public static TopBar Instance { get; private set; }
 
         /// <summary>V2 (build 93): the weight chip's text ("9.41 lb"), or null.</summary>
@@ -103,6 +103,13 @@ namespace Protobot.Interface {
             line.rectTransform.anchorMax = new Vector2(1f, 0f);
             line.rectTransform.pivot = new Vector2(0.5f, 0f);
             line.rectTransform.sizeDelta = new Vector2(0f, 1f);
+            // V2 (build 177): a case theme with a moving background glows along the bar's bottom edge
+            var glow = (RectTransform)ThemeFx.Edge(bar).transform;
+            glow.anchorMin = new Vector2(0f, 0f);
+            glow.anchorMax = new Vector2(1f, 0f);
+            glow.pivot = new Vector2(0.5f, 0.5f);
+            glow.sizeDelta = new Vector2(0f, 2f);
+            glow.anchoredPosition = Vector2.zero;
 
             // Left: logo, menus, quick actions.
             var left = Ui.Rect("Left", bar);
@@ -116,7 +123,7 @@ namespace Protobot.Interface {
             var splash = OldButton("Splash Screen Button");
             var logo = Ui.IconButton(left, "Logo", splash != null ? splash.GetComponent<Image>().sprite : null, () => Press(splash), 34f, 22f);
             logo.Size(34f, 34f);
-            logo.transform.Find("Icon").GetComponent<Image>().color = Color.white;
+            logo.transform.Find("Icon").GetComponent<Image>().color = Theme.Text;   // V2 (build 176): follows the theme
             Ui.Tip(logo, "Protobot", null, "The start window: recent builds and news");
 
             MenuButton(left, "File", FileMenu);
@@ -128,12 +135,9 @@ namespace Protobot.Interface {
 
             var undo = OldButton("Functions Bar/Undo");
             var redo = OldButton("Functions Bar/Redo");
-            var undoButton = QuickButton(left, "Undo", undo != null ? undo.GetComponent<Image>().sprite : null, () => Press(undo), "Undo", Key("Undo"));
-            QuickButton(left, "Redo", redo != null ? redo.GetComponent<Image>().sprite : null, () => Press(redo), "Redo", Key("Redo"));
-            // V2 (build 170): the sprite's arrow turns clockwise (redo); the original turns its Undo round (180 about y),
-            // so undo is the mirrored one (it was redo: both looked backwards).
-            var undoIcon = undoButton.transform.Find("Icon");
-            if (undoIcon != null) undoIcon.localScale = new Vector3(-1f, 1f, 1f);
+            // V2 (build 176): Lucide's undo/redo arrows (the original's one sprite had to be mirrored for undo).
+            QuickButton(left, "Undo", Theme.Icon("undo-2"), () => Press(undo), "Undo", Key("Undo"));
+            QuickButton(left, "Redo", Theme.Icon("redo-2"), () => Press(redo), "Redo", Key("Redo"));
 
             // V2 (build 89): the grid, holes-only and shadow toggles sit under the view cube now (ViewToggles);
             // they're in the View menu too.
@@ -156,11 +160,12 @@ namespace Protobot.Interface {
             middle.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             foreach (Workspace.Kind kind in Enum.GetValues(typeof(Workspace.Kind))) {
                 var k = kind;
-                var button = Ui.Button(middle, kind.ToString(), kind.ToString(), () => OnWorkspace(k), false, 6f, Theme.FontSmall);
+                var button = Ui.Button(middle, kind.ToString(), kind.ToString(), () => OnWorkspace(k), false, Theme.RadiusSmall, Theme.FontSmall);
                 button.transition = Selectable.Transition.None;
                 button.targetGraphic.color = new Color(1f, 1f, 1f, 0f);
                 button.Size(-1, 28f);
                 var label = button.GetComponentInChildren<TextMeshProUGUI>();
+                label.font = Theme.SemiBold;
                 ((HorizontalLayoutGroup)button.GetComponent<HorizontalLayoutGroup>()).padding = new RectOffset(14, 14, 0, 0);
                 Ui.Tip(button, kind.ToString(), null, Workspace.Describe(kind));
                 spaces.Add((kind, (Image)button.targetGraphic, label, (RectTransform)button.transform));
@@ -207,9 +212,12 @@ namespace Protobot.Interface {
             sizeChip = Chip(right, "Size", null, out size);
             Ui.Tip(sizeChip, "Size", null, "The box round every part: across × front to back × height. A robot must start inside 18 × 18 × 18 in; a side over 18 in shows in yellow.");
 
+            // V2 (build 176): hidden until there's something to show (an empty build showed two blank pills).
+            inspectChip.gameObject.SetActive(false);
+            sizeChip.gameObject.SetActive(false);
+
             // V2 (build 77): every setting in one window.
-            var gear = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(x => x.name == "settings-gears");
-            var settings = QuickButton(right, "Settings", gear, SettingsWindow.Open, "Settings", null);
+            var settings = QuickButton(right, "Settings", Theme.Icon("settings"), SettingsWindow.Open, "Settings", null);
             Ui.Tip(settings, "Settings", null, "Preferences, camera speeds, graphics, keyboard shortcuts and the controller, all in one window.");
 
             Polycarb.SheetUsage.Changed += UpdatePlastic;
@@ -386,48 +394,91 @@ namespace Protobot.Interface {
             };
         }
 
+        // V2 (build 177, Design/mockups/Menus.png): a Lucide icon before each menu item (by its words).
+        private static readonly (string start, string icon)[] MenuIcons = {
+            ("New build", "file-plus"), ("Build together", "users"), ("Multiplayer", "users"), ("Open replay", "video"), ("Open backups", "history"), ("Open bug log", "bug"), ("Open", "folder-open"),
+            ("Save picture", "image"), ("Save as", "save-all"), ("Save", "save"), ("Autosave", "clock"),
+            ("Import robot", "download"), ("Import part", "package-open"), ("Export plastic", "scissors"), ("Export 3D", "box"),
+            ("Custom parts", "library"), ("Exit", "log-out"), ("Undo", "undo-2"), ("Redo", "redo-2"), ("Copy", "copy"), ("Paste", "clipboard"),
+            ("Mirror", "flip-horizontal-2"), ("Settings", "settings"), ("Controller", "gamepad-2"), ("Devices", "cpu"), ("Robot code", "code"),
+            ("Make a chain", "link"), ("String", "spline"), ("Mechanism check", "gauge"), ("Check for collisions", "scan-search"),
+            ("Parts list", "list"), ("Plastic sheets", "layout-grid"), ("New polycarbonate", "pen-tool"), ("Look at the origin", "crosshair"),
+            ("Move the field", "map"), ("Report a bug", "bug"), ("Request a part", "package"), ("Patch notes", "scroll-text"),
+            ("Check for updates", "refresh-cw"), ("Join the Protobot Discord", "message-square"), ("Protobot V2 on GitHub", "external-link"),
+            ("Privacy", "shield"), ("Terms", "file-text"), ("Credits", "award"), ("Top view", "square"), ("Front view", "square"),
+            ("Back view", "square"), ("Left view", "square"), ("Right view", "square"), ("Bottom view", "square"), ("Isometric", "box"),
+        };
+
+        private static string MenuIcon(string label) {
+            foreach (var (start, icon) in MenuIcons)
+                if (label.StartsWith(start, StringComparison.Ordinal)) return icon;
+            return null;
+        }
+
         private void OpenMenu(string name, RectTransform anchor, List<Item> items) {
             CloseMenu();
             openName = name;
             ((Image)anchor.GetComponent<Button>().targetGraphic).color = Theme.Hover;
-            var height = items.Sum(i => i.divider ? 9f : 30f) + 8f;
+            var height = items.Sum(i => i.divider ? 9f : 34f) + 12f;
             // Above everything else (the tool rail and options sit under the menus).
-            openMenu = Ui.Panel(Interface.Root, name + " Menu", Theme.PanelRaised, 8f).rectTransform;
+            openMenu = Ui.Panel(Interface.Root, name + " Menu", Theme.PanelRaised, Theme.RadiusPanel).rectTransform;
             openMenu.SetAsLastSibling();
             var corners = new Vector3[4];
             anchor.GetWorldCorners(corners);
             var bottomLeft = Layout.FromScreen(corners[0]);
-            openMenu.Place(Vector2.zero, new Vector2(0f, 1f), bottomLeft + new Vector2(0f, -4f), new Vector2(250f, height));
-            var y = -4f;
             var checks = items.Any(i => i.check.HasValue);
+            // V2 (build 181): as wide as its longest item (labels were cut off with "…" at a fixed 272).
+            var probe = Ui.Text(openMenu, "Probe", "", Theme.FontSmall, Theme.Text);
+            var shortProbe = Ui.Text(openMenu, "Probe", "", 12.5f, Theme.TextFaint);
+            var width = 272f;
+            foreach (var item in items) {
+                if (item.divider) continue;
+                var indent = item.note ? 12f : checks ? 34f : 42f;
+                var label = item.note ? 0f : probe.GetPreferredValues(item.label).x;
+                if (item.note) { shortProbe.fontSize = 13f; label = shortProbe.GetPreferredValues(item.label).x; shortProbe.fontSize = 12.5f; }
+                var right = string.IsNullOrEmpty(item.shortcut) ? 10f : shortProbe.GetPreferredValues(item.shortcut).x + 30f;
+                width = Mathf.Max(width, indent + label + right + 16f);
+            }
+            DestroyImmediate(probe.gameObject);
+            DestroyImmediate(shortProbe.gameObject);
+            width = Mathf.Min(Mathf.Ceil(width), 520f);
+            var canvasWidth = ((RectTransform)Interface.Root).rect.width;
+            bottomLeft.x = Mathf.Min(bottomLeft.x, canvasWidth - width - 8f);
+            openMenu.Place(Vector2.zero, new Vector2(0f, 1f), bottomLeft + new Vector2(0f, -6f), new Vector2(width, height));
+            var y = -6f;
             foreach (var item in items) {
                 if (item.divider) {
                     var line = Ui.Image(openMenu, "Divider", Theme.Divider);
-                    line.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, y - 4f), new Vector2(230f, 1f));
+                    line.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, y - 4f), new Vector2(width - 24f, 1f));
                     y -= 9f;
                     continue;
                 }
-                var row = Ui.Image(openMenu, item.label, new Color(1f, 1f, 1f, 0f), 5f, true);
+                var row = Ui.Image(openMenu, item.label, new Color(1f, 1f, 1f, 0f), Theme.RadiusSmall, true);
                 row.rectTransform.anchorMin = new Vector2(0f, 1f);
                 row.rectTransform.anchorMax = new Vector2(1f, 1f);
                 row.rectTransform.pivot = new Vector2(0.5f, 1f);
                 row.rectTransform.anchoredPosition = new Vector2(0f, y);
-                row.rectTransform.sizeDelta = new Vector2(-8f, 28f);
+                row.rectTransform.sizeDelta = new Vector2(-12f, 32f);
                 if (item.note) {
                     // V2 (build 89): a faint line, not clickable.
                     Ui.Text(row.transform, "Label", item.label, 13f, Theme.TextFaint).rectTransform.Fill(12, 0, 10, 0);
-                    y -= 30f;
+                    y -= 34f;
                     continue;
                 }
                 row.gameObject.AddComponent<HoverTint>().target = row;
-                var indent = checks ? 34 : 12;
+                var iconName = checks ? null : MenuIcon(item.label);
+                var indent = checks ? 34 : iconName != null && Theme.Icon(iconName) != null ? 42 : 12;                if (indent == 42) {
+                    var glyph = Ui.Image(row.transform, "Icon", Theme.TextDim);
+                    glyph.sprite = Theme.Icon(iconName);
+                    glyph.preserveAspect = true;
+                    glyph.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(16f, 16f));
+                }
                 if (item.check.HasValue) {
-                    // V2 (build 89): a box, filled when the setting is on.
-                    var box = Ui.Image(row.transform, "Check", item.check.Value ? Theme.Accent : new Color(1f, 1f, 1f, 0.16f), 3f);
-                    box.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(12f, 12f));
+                    // V2 (build 176): a tick when the setting is on, as desktop menus show it.
                     if (item.check.Value) {
-                        var inner = Ui.Image(box.transform, "Dot", Color.white, 2f);
-                        inner.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(5f, 5f));
+                        var tick = Ui.Image(row.transform, "Check", Theme.AccentText);
+                        tick.sprite = Theme.Icon("check");
+                        tick.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(16f, 16f));
                     }
                 }
                 Ui.Text(row.transform, "Label", item.label, Theme.FontSmall, Theme.Text).rectTransform.Fill(indent, 0, string.IsNullOrEmpty(item.shortcut) ? 10 : 80, 0);
@@ -443,7 +494,7 @@ namespace Protobot.Interface {
                     CloseMenu();
                     action?.Invoke();
                 });
-                y -= 30f;
+                y -= 34f;
             }
         }
 
@@ -458,8 +509,9 @@ namespace Protobot.Interface {
         // ------------------------------------------------------------------ buttons
 
         private static Button QuickButton(RectTransform parent, string name, Sprite icon, Action action, string tip, string key) {
-            var button = Ui.IconButton(parent, name, icon, action, 32f, 16f);
-            button.Size(32f, 32f);
+            var button = Ui.IconButton(parent, name, icon, action, 34f, 18f);
+            button.Size(34f, 34f);
+            button.transform.Find("Icon").GetComponent<Image>().color = Theme.TextDim;
             Ui.Tip(button, tip, key);
             return button;
         }
@@ -491,7 +543,7 @@ namespace Protobot.Interface {
                 var over = !on && RectTransformUtility.RectangleContainsScreenPoint(rect, point);
                 var color = on ? Theme.Accent : over ? Theme.Hover : new Color(1f, 1f, 1f, 0f);
                 if (background.color != color) background.color = color;
-                var text = on ? Color.white : over ? Theme.Text : Theme.TextDim;
+                var text = on ? Theme.OnAccent : over ? Theme.Text : Theme.TextDim;
                 if (label.color != text) label.color = text;
             }
         }
@@ -525,7 +577,7 @@ namespace Protobot.Interface {
             var problems = Builds.Inspection.Problems;
             var text = problems == 0 ? "Legal" : problems + " to fix";
             if (inspectText.text != text) inspectText.text = text;
-            inspectText.color = problems == 0 ? new Color(0.5f, 0.86f, 0.68f, 1f) : Theme.Warning;
+            inspectText.color = problems == 0 ? Theme.Success : Theme.Warning;
         }
 
         // V2 (build 89): the box round every part, in inches (across x front to back x height).

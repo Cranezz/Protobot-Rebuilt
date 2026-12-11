@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Protobot.Motion;
 using TMPro;
@@ -44,7 +44,15 @@ namespace Protobot.Interface {
 
         private void Update() {
             if (Interface.Root == null) return;
-            if (root == null) Build();
+            if (root != null && !ReferenceEquals(builtTheme, Theme.Current)) {   // V2 (build 177): built again in the new theme
+                Destroy(root.gameObject);
+                root = null;
+                shownVersion = -1;
+            }
+            if (root == null) {
+                builtTheme = Theme.Current;
+                using (Theme.IsLight ? Theme.Borrow(Theme.Default) : null) Build();   // V2 (build 177): a dark card: dark-theme colors
+            }
             var part = Wanted();
             if (part != closedFor) closedFor = null;
             if (closedFor != null) part = null;
@@ -56,7 +64,7 @@ namespace Protobot.Interface {
             if (part != null && (part != shownPart || Dynamics.Version != shownVersion)) {
                 shownPart = part;
                 shownVersion = Dynamics.Version;
-                Fill(part);
+                using (Theme.IsLight ? Theme.Borrow(Theme.Default) : null) Fill(part);
             }
             var target = part != null ? 1f : 0f;
             shownK = Mathf.MoveTowards(shownK, target, Time.unscaledDeltaTime * 7f);
@@ -75,10 +83,17 @@ namespace Protobot.Interface {
             if (tooltip != null && root.GetSiblingIndex() > tooltip.GetSiblingIndex()) root.SetSiblingIndex(tooltip.GetSiblingIndex());
         }
 
+        private object builtTheme;
+
         private void Build() {
             // V2 (build 150): redone (the owner: "needs to be 10 times better"): a dark rounded card with a shadow, a
             // hero header (a render of the part as it looks now, its name, chips), Style / Actions tabs.
-            var image = Ui.Image(Interface.Root, "Part Properties", new Color(0.07f, 0.075f, 0.1f, 0.97f), 16f, true);
+            // V2 (build 177): a dark card in every theme (its texts are white); dark themes tint it with their window color.
+            // ThemeKeep: the theme repaint turned some of its words dark in light themes.
+            var back = ReferenceEquals(Theme.Current, Theme.Default) ? new Color(0.07f, 0.075f, 0.1f, 0.97f) : Color.Lerp(Theme.Window, Color.black, 0.35f);
+            back.a = 0.97f;
+            var image = Ui.Image(Interface.Root, "Part Properties", back, 16f, true);
+            image.gameObject.AddComponent<ThemeKeep>();
             root = image.rectTransform;
             var shadow = image.gameObject.AddComponent<Shadow>();
             shadow.effectColor = new Color(0f, 0f, 0f, 0.45f);
@@ -221,7 +236,7 @@ namespace Protobot.Interface {
             row.childForceExpandHeight = true;
             void One(int index, string label, Sprite icon) {
                 var on = Tab == index;
-                var b = Ui.Image(bar, label, on ? Chunky.Blue : new Color(1f, 1f, 1f, 0f), 8f, true);
+                var b = Ui.Image(bar, label, on ? Theme.Accent : new Color(1f, 1f, 1f, 0f), 8f, true);
                 var button = b.gameObject.AddComponent<Button>();
                 button.transition = Selectable.Transition.ColorTint;
                 var colors = button.colors;
@@ -298,7 +313,8 @@ namespace Protobot.Interface {
                 var label = Ui.Text(holder, "Name", a.name, 11f, chosen ? Color.white : Theme.TextDim, chosen ? Theme.Bold : Theme.Medium, TextAlignmentOptions.Top);
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.overflowMode = TextOverflowModes.Ellipsis;
-                label.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(cell, 16f));
+                label.Fit(0.75f);   // V2 (build 181): "Black Plastic" shrinks rather than "…"
+                label.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(cell + 8f, 16f));
                 var b = ring.gameObject.AddComponent<Button>();
                 b.transition = Selectable.Transition.ColorTint;
                 var colors = b.colors;
@@ -491,7 +507,7 @@ namespace Protobot.Interface {
         }
 
         private static void Pill(RectTransform parent, string label, bool on, System.Action click) {
-            var b = Ui.Image(parent, label, on ? Chunky.Blue : new Color(1f, 1f, 1f, 0f), 7f, true);
+            var b = Ui.Image(parent, label, on ? Theme.Accent : new Color(1f, 1f, 1f, 0f), 7f, true);
             var button = b.gameObject.AddComponent<Button>();
             button.onClick.AddListener(() => click());
             var t = Ui.Text(b.rectTransform, "Label", label, 11.5f, on ? Color.white : Theme.TextDim, Theme.Bold, TextAlignmentOptions.Center);
@@ -731,6 +747,17 @@ namespace Protobot.Interface {
         private Online.Cosmetics.Item lastPlacing;
 
         /// <summary>V2 (build 166): "left/owned" in a small pill at a tile's top right.</summary>
+        /// <summary>V2 (build 182): a stat tracker's number along the bottom of its tile, in the counter's orange.</summary>
+        public static void TrackerStrip(RectTransform tile, Online.Cosmetics.Tracker tracker) {
+            var strip = Ui.Image(tile, "Tracker", new Color(0.12f, 0.07f, 0.02f, 0.92f), 6f);
+            strip.raycastTarget = false;
+            strip.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(52f, 15f));
+            var t = Ui.Text(strip.rectTransform, "Text", Online.StatTrackers.Digits(Online.StatTrackers.Value(tracker.id)), 10f, new Color(1f, 0.62f, 0.18f), Theme.Bold, TextAlignmentOptions.Center).Fit(0.7f);
+            t.rectTransform.Fill(2, 0, 2, 0);
+            t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+        }
+
         public static void CountBadge(RectTransform tile, int left, int owned) {
             var pill = Ui.Image(tile, "Count", left > 0 ? new Color(0.1f, 0.1f, 0.12f, 0.9f) : new Color(0.45f, 0.1f, 0.12f, 0.9f), 7f);
             pill.raycastTarget = false;
@@ -769,7 +796,12 @@ namespace Protobot.Interface {
                 pic.raycastTarget = false;
                 var hidden = mask != null && i < mask.Length && !mask[i];
                 if (hidden) pic.color = new Color(1f, 1f, 1f, 0.3f);
-                Ui.Tip(back, item.name, null, hidden ? "You don't have this charm, so it doesn't show for you · × takes it off" : item.rarity + " charm · × takes it off");
+                var tracker = !hidden && spots[i].tracker != null ? Online.Cosmetics.FindTracker(spots[i].tracker) : null;
+                if (tracker != null) TrackerStrip(back.rectTransform, tracker);   // V2 (build 182)
+                Ui.Tip(back, item.name + (tracker != null ? " · stat tracker" : ""), null,
+                       hidden ? "You don't have this charm, so it doesn't show for you · × takes it off"
+                              : tracker != null ? Online.Cosmetics.StatName(tracker.stat) + ": " + Online.StatTrackers.Digits(Online.StatTrackers.Value(tracker.id)) + " · × takes it off"
+                                                : item.rarity + " charm · × takes it off");
                 var index = i;
                 var x = Ui.Button(back.rectTransform, "Off", "×", () => { Online.PartCharms.TakeOff(part, index); shownVersion = -1; }, false, 9f, 13f);
                 x.GetComponent<Image>().color = new Color(0.85f, 0.25f, 0.25f, 1f);
@@ -808,7 +840,12 @@ namespace Protobot.Interface {
                 return;
             }
             if (!charmTray) return;
-            var owned = Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm).Where(i => Online.Cosmetics.CountOf(i.id) > 0).OrderByDescending(i => i.rarity).ToList();
+            // V2 (build 182): plain copies, then each stat tracker copy as a tile of its own
+            var owned = Online.Cosmetics.Of(Online.Cosmetics.Kind.Charm)
+                              .Where(i => Online.Cosmetics.CountOf(i.id) - Online.Cosmetics.TrackersOf(i.id).Count() > 0).OrderByDescending(i => i.rarity)
+                              .Select(i => (item: i, tracker: (Online.Cosmetics.Tracker)null))
+                              .Concat(Online.Cosmetics.Trackers.Where(t => Online.Cosmetics.Find(t.charm) != null).Select(t => (item: Online.Cosmetics.Find(t.charm), tracker: t)))
+                              .ToList();
             var tray = Ui.Image(body, "Charms", new Color(0f, 0f, 0f, 0.28f), 12f).rectTransform;
             if (owned.Count == 0) {
                 var column = Ui.Column(tray, 8f, new RectOffset(10, 10, 10, 10));
@@ -831,8 +868,8 @@ namespace Protobot.Interface {
             grid.spacing = new Vector2(6f, 6f);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = perRow;
-            foreach (var item in owned) {
-                var refusal = Online.PartCharms.Refusal(item);
+            foreach (var (item, tracker) in owned) {
+                var refusal = Online.PartCharms.Refusal(item, tracker?.id);
                 var rarity = Online.Cosmetics.RarityColor(item.rarity);
                 var cellRect = Ui.Rect(item.id, tray);
                 var back = Ui.Image(cellRect, "Tile", new Color(rarity.r * 0.22f, rarity.g * 0.22f, rarity.b * 0.22f, 1f), 12f, true);
@@ -844,7 +881,10 @@ namespace Protobot.Interface {
                 pic.texture = Online.OnlineScreen.Icon(item);
                 pic.raycastTarget = false;
                 if (refusal != null) pic.color = new Color(1f, 1f, 1f, 0.35f);
-                CountBadge(back.rectTransform, Online.PartCharms.Left(item.id), Online.Cosmetics.CountOf(item.id));
+                if (tracker != null) TrackerStrip(back.rectTransform, tracker);
+                else if (Online.Cosmetics.TrackersOf(item.id).Any())
+                    CountBadge(back.rectTransform, Online.PartCharms.PlainLeft(item.id), Online.Cosmetics.CountOf(item.id) - Online.Cosmetics.TrackersOf(item.id).Count());
+                else CountBadge(back.rectTransform, Online.PartCharms.Left(item.id), Online.Cosmetics.CountOf(item.id));
                 var label = Ui.Text(cellRect, "Name", item.name, 10.5f, refusal == null ? Theme.TextDim : Theme.TextFaint, Theme.Medium, TextAlignmentOptions.Top);
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.overflowMode = TextOverflowModes.Ellipsis;
@@ -855,8 +895,11 @@ namespace Protobot.Interface {
                 colors.highlightedColor = new Color(1.6f, 1.6f, 1.6f, 1f);
                 b.colors = colors;
                 var chosen = item;
-                b.onClick.AddListener(() => { charmTray = false; Online.PartCharms.BeginPlacing(chosen); shownVersion = -1; });
-                Ui.Tip(back, item.name, null, refusal ?? item.rarity + " charm · click, then click the robot where it hangs");
+                var chosenTracker = tracker?.id;
+                b.onClick.AddListener(() => { charmTray = false; Online.PartCharms.BeginPlacing(chosen, chosenTracker); shownVersion = -1; });
+                Ui.Tip(back, item.name + (tracker != null ? " · stat tracker" : ""), null,
+                       refusal ?? (tracker != null ? "Counts " + Online.Cosmetics.StatName(tracker.stat).ToLowerInvariant() + " while it hangs on your robot · click, then click where it hangs"
+                                                   : item.rarity + " charm · click, then click the robot where it hangs"));
             }
         }
 

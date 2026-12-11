@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -93,6 +93,74 @@ namespace Protobot.Interface {
             // Show the chosen item.
             if (selected > 0)
                 content.anchoredPosition = new Vector2(0f, Mathf.Clamp(selected * itemHeight - height / 2f, 0f, Mathf.Max(0f, labels.Length * itemHeight - height + 8f)));
+        }
+
+        /// <summary>V2 (build 177, Design/mockups/Menus.png): a right-click menu: a header (what it's for and a line under it),
+        /// a Lucide icon before each item (<paramref name="icon"/> names it, null for none), kept on the screen.</summary>
+        public static void OpenMenu(RectTransform anchor, string title, string subtitle, string[] labels, Func<string, string> icon, Action<int> onSelect) {
+            Close();
+            var go = Ui.Rect("Popup", Interface.Root).Fill().gameObject;
+            open = go.AddComponent<Popup>();
+            const float itemHeight = 34f;
+            var header = string.IsNullOrEmpty(title) ? 0f : 54f;
+            var height = labels.Length * itemHeight + header + 12f;
+            var corners = new Vector3[4];
+            anchor.GetWorldCorners(corners);
+            var at = Layout.FromScreen(corners[0]) + new Vector2(0f, -4f);
+            var canvasHeight = ((RectTransform)Interface.Root).rect.height;
+            var canvasWidth = ((RectTransform)Interface.Root).rect.width;
+            // V2 (build 181): as wide as its longest item or its title (items were cut off with "…" at a fixed 280).
+            var width = 280f;
+            var probe = Ui.Text(go.transform, "Probe", "", Theme.FontSmall + 0.5f, Theme.Text, Theme.Medium);
+            foreach (var label in labels) width = Mathf.Max(width, probe.GetPreferredValues(label).x + 38f + 10f + 12f);
+            if (header > 0f) {
+                probe.fontSize = Theme.FontBody + 1f;
+                probe.font = Theme.SemiBold;
+                width = Mathf.Max(width, probe.GetPreferredValues(title).x + 28f);
+            }
+            DestroyImmediate(probe.gameObject);
+            width = Mathf.Min(Mathf.Ceil(width), 520f);
+            at.y = Mathf.Clamp(at.y, height + 8f, canvasHeight - 8f);
+            at.x = Mathf.Clamp(at.x, 8f, Mathf.Max(8f, canvasWidth - width - 8f));
+            var panel = Ui.Panel(go.transform, "Panel", Theme.PanelRaised, Theme.RadiusPanel).rectTransform;
+            panel.Place(Vector2.zero, new Vector2(0f, 1f), at, new Vector2(width, height));
+            open.list = panel;
+            var y = -6f;
+            if (header > 0f) {
+                var t = Ui.Text(panel, "Title", title, Theme.FontBody + 1f, Theme.Text, Theme.SemiBold);
+                t.overflowMode = TextOverflowModes.Ellipsis;
+                t.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -10f), new Vector2(width - 28f, 22f));
+                var sub = Ui.Text(panel, "Subtitle", subtitle ?? "", 12f, Theme.TextFaint);
+                sub.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -31f), new Vector2(width - 28f, 16f));
+                var line = Ui.Image(panel, "Divider", Theme.Divider);
+                line.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, -header - 2f), new Vector2(width - 20f, 1f));
+                y = -header - 6f;
+            }
+            for (var i = 0; i < labels.Length; i++) {
+                var index = i;
+                var danger = labels[i].StartsWith("Delete", StringComparison.Ordinal);
+                var item = Ui.Image(panel, labels[i], new Color(1f, 1f, 1f, 0f), Theme.RadiusSmall, true);
+                item.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(6f, y), new Vector2(width - 12f, itemHeight - 2f));
+                item.gameObject.AddComponent<HoverTint>().target = item;
+                var name = icon?.Invoke(labels[i]);
+                var sprite = Theme.Icon(name);
+                if (sprite != null) {
+                    var glyph = Ui.Image(item.transform, "Icon", danger ? Theme.Danger : Theme.TextDim);
+                    glyph.sprite = sprite;
+                    glyph.preserveAspect = true;
+                    glyph.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(16f, 16f));
+                }
+                var text = Ui.Text(item.transform, "Text", labels[i], Theme.FontSmall + 0.5f, danger ? Theme.Danger : Theme.Text, Theme.Medium);
+                text.overflowMode = TextOverflowModes.Ellipsis;
+                text.rectTransform.Fill(sprite != null ? 38 : 12, 0, 10, 0);
+                var button = item.gameObject.AddComponent<Button>();
+                button.transition = Selectable.Transition.None;
+                button.onClick.AddListener(() => {
+                    Close();
+                    onSelect(index);
+                });
+                y -= itemHeight;
+            }
         }
 
         public static void Close() {

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Protobot.Interface;
 using TMPro;
@@ -42,13 +42,12 @@ namespace Protobot.Polycarb {
         // ------------------------------------------------------------------ the bar
 
         private void BuildPaintBar() {
-            paintBar = Ui.Panel(transform, "Paint Bar", Theme.Panel, 10f).rectTransform;
+            paintBar = Ui.Image(transform, "Paint Bar", Theme.Panel).rectTransform;   // V2 (build 177): as the toolbar
             paintBar.anchorMin = new Vector2(0f, 1f);
             paintBar.anchorMax = new Vector2(1f, 1f);
             paintBar.pivot = new Vector2(0.5f, 1f);
-            paintBar.offsetMin = new Vector2(14f, -126f);
-            paintBar.offsetMax = new Vector2(-14f, -60f);
-            paintBar.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            paintBar.offsetMin = new Vector2(0f, -TopHeight - ToolbarHeight);
+            paintBar.offsetMax = new Vector2(0f, -TopHeight);
             Ui.Row(paintBar, 4f, new RectOffset(10, 10, 4, 4));
             paintBar.gameObject.SetActive(false);
 

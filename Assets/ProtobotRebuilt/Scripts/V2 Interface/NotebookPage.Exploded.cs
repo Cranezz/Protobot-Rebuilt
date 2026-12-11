@@ -194,35 +194,15 @@ namespace Protobot.Interface {
 
         // ------------------------------------------------------------------ the section
 
-        private void ExplodedPage(RectTransform content) {
+        private void ExplodedPage() {
             EnterExploded();
-            PageStyle.Heading(content, "Exploded view", "The robot pulled apart so every part shows, with screws and nuts out along their axes. Its angle and background are its own; the size is the one set in Pictures.");
-            var middle = Ui.Rect("Middle", content);
-            var row = Ui.Row(middle, 24f);
-            row.childForceExpandHeight = true;
-            middle.Size(-1, 380f);
-            middle.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
+            StagePreview(background == 1 ? Color.white : PageStyle.Stage);
+            box.GetComponent<Image>().color = Color.clear;
+            StageHint("Drag to turn · right-drag to pan · scroll to zoom");
+            ZoomButtons(FitExploded);
 
-            var left = Ui.Rect("Left", middle);
-            Ui.Column(left, 6f);
-            left.Size(-1, -1, 1f);
-            var frame = Ui.Image(left, "Picture", background == 1 ? Color.white : PageStyle.Stage, 12f);
-            frame.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
-            image = Ui.Rect("Preview", frame.transform).gameObject.AddComponent<RawImage>();
-            image.color = Color.white;
-            var fitter = image.gameObject.AddComponent<AspectRatioFitter>();
-            fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            fitter.aspectRatio = Aspect;
-            image.gameObject.AddComponent<PreviewInput>().page = this;
-            box = Ui.Image(image.transform, "Box", Color.clear).rectTransform;
-            box.gameObject.SetActive(false);
-            redraw = Mathf.Max(redraw, 1);
-            Ui.Text(left, "Hint", "Drag to turn · right-drag to pan · scroll to zoom", 13f, PageStyle.Faint, null, TextAlignmentOptions.Center).Size(-1, 20f);
-
-            var options = Ui.Rect("Options", middle);
-            Ui.Column(options, 6f);
-            options.Size(380f, -1f, 0f);
-            PageStyle.Label(options, "How far apart");
+            var options = sideOptions;
+            Group(options, "How far apart");
             var holder = Ui.Rect("Amount", options);
             holder.Size(-1, 30f);
             Ui.Row(holder, 0f);
@@ -231,14 +211,14 @@ namespace Protobot.Interface {
                 PoseExploded();
             });
             slider.Size(-1, 26f, 1f);
-            PageStyle.Label(options, "Parts move");
+            Group(options, "Parts move");
             PageStyle.Pills(options, ExplodeWays, ExplodeWay, i => {
                 ExplodeWay = i;
                 PoseExploded();
                 Show(section);
             });
-            PageStyle.Label(options, "Screws, nuts and spacers");
-            PageStyle.Pills(options, new[] { "With their part", "Out along their axis" }, ExplodeFasteners ? 1 : 0, i => {
+            Group(options, "Screws, nuts and spacers");
+            PageStyle.Pills(options, new[] { "With their part", "Out along axis" }, ExplodeFasteners ? 1 : 0, i => {
                 ExplodeFasteners = i == 1;
                 PoseExploded();
                 Show(section);
@@ -250,7 +230,7 @@ namespace Protobot.Interface {
                     Show(section);
                 });
             ViewOptions(options);   // V2 (build 171): its own angle and background
-            PageStyle.Label(options, "Parts");
+            Group(options, "Parts");
             PageStyle.Pills(options, new[] { "Whole robot", chosen.Count > 0 ? "Chosen (" + chosen.Count + ")" : "Chosen parts" }, chosenOnly && chosen.Count > 0 ? 1 : 0, i => {
                 if (i == 1 && chosen.Count == 0) {
                     Interface.Say("Choose the parts in Pictures (Parts > Chosen parts), then come back", false);
@@ -261,18 +241,8 @@ namespace Protobot.Interface {
                 FitExploded();
                 Show(section);
             });
-            PageStyle.Soft(options, "Fit", "Fit the view", () => {
-                FitExploded();
-                redraw = Mathf.Max(redraw, 1);
-            }, 36f);
-
-            var bottom = Ui.Rect("Bottom", content);
-            Ui.Row(bottom, 10f);
-            bottom.Size(-1, 48f);
-            PageStyle.Soft(bottom, "Folder", "Show the folder", Builds.PictureSaver.OpenFolder, 48f);
-            Ui.Rect("Space", bottom).Size(-1, -1, 1f);
-            var save = Ui.Button(bottom, "Save", "Save picture", () => Save("exploded"), true, 10f, Theme.FontTitle);
-            save.Size(200f, 48f);
+            Primary("Save picture", () => Save("exploded"));
+            Secondary("Show the folder", Builds.PictureSaver.OpenFolder);
         }
 
         /// <summary>Frames the exploded parts from the side the view looks from.</summary>

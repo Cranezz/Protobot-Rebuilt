@@ -37,6 +37,7 @@ namespace Protobot.Online {
         public struct Spot {
             public string id;
             public Vector3 local;
+            public string tracker;   // V2 (build 182): a stat tracker copy ("charm.dice~t123@x,y,z"), else null
         }
 
         public static List<Spot> Of(GameObject part) {
@@ -49,14 +50,15 @@ namespace Protobot.Online {
                 var xyz = bits[1].Split(',');
                 if (xyz.Length < 3) continue;
                 float F(string s) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 0f;
-                list.Add(new Spot { id = bits[0], local = new Vector3(F(xyz[0]), F(xyz[1]), F(xyz[2])) });
+                var name = bits[0].Split('~');
+                list.Add(new Spot { id = name[0], tracker = name.Length > 1 && name[1].Length > 0 ? name[1] : null, local = new Vector3(F(xyz[0]), F(xyz[1]), F(xyz[2])) });
             }
             return list;
         }
 
         private static string Write(IEnumerable<Spot> spots) {
             string F(float f) => f.ToString("0.###", CultureInfo.InvariantCulture);
-            var list = spots.Select(s => s.id + "@" + F(s.local.x) + "," + F(s.local.y) + "," + F(s.local.z)).ToList();
+            var list = spots.Select(s => s.id + (s.tracker != null ? "~" + s.tracker : "") + "@" + F(s.local.x) + "," + F(s.local.y) + "," + F(s.local.z)).ToList();
             return list.Count > 0 ? string.Join("|", list) : null;
         }
 
@@ -85,6 +87,7 @@ namespace Protobot.Online {
         public static Dictionary<SavedObject, bool[]> Allowance() {
             var shown = new Dictionary<SavedObject, bool[]>();
             var left = new Dictionary<string, int>();
+            var trackersUsed = new HashSet<string>();   // V2 (build 182): each tracker copy shows once
             foreach (var saved in Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None)
                          .Where(x => !x.gameObject.IsDeleted() && !string.IsNullOrEmpty(x.state) && x.state.Contains(Key + ":")).OrderBy(x => x.uid).ThenBy(x => x.GetInstanceID())) {
                 var spots = Of(saved.gameObject);
@@ -92,7 +95,11 @@ namespace Protobot.Online {
                 var others = saved.GetComponent<NetPart>() is NetPart net && net.robot != Sandbox.LocalRobot;
                 for (var i = 0; i < spots.Count; i++) {
                     if (others) { mask[i] = true; continue; }
-                    if (!left.TryGetValue(spots[i].id, out var n)) n = Cosmetics.CountOf(spots[i].id);
+                    // V2 (build 182): a tracker this player owns shows as itself; plain copies use what's left after
+                    // the player's trackers of that charm
+                    if (spots[i].tracker != null && Cosmetics.FindTracker(spots[i].tracker) is Cosmetics.Tracker mine && mine.charm == spots[i].id
+                        && trackersUsed.Add(spots[i].tracker)) { mask[i] = true; continue; }
+                    if (!left.TryGetValue(spots[i].id, out var n)) n = Cosmetics.CountOf(spots[i].id) - Cosmetics.TrackersOf(spots[i].id).Count();
                     mask[i] = n > 0;
                     left[spots[i].id] = n - 1;
                 }
@@ -101,9 +108,46 @@ namespace Protobot.Online {
             return shown;
         }
 
-        /// <summary>Why this charm can't be hung now (null: it can).</summary>
-        public static string Refusal(Cosmetics.Item charm) {
+        /// <summary>V2 (build 182): the stat trackers hanging (and shown) on the open robot.</summary>
+        public static List<(SavedObject part, Cosmetics.Tracker tracker)> HungTrackers() {
+            var list = new List<(SavedObject, Cosmetics.Tracker)>();
+            foreach (var pair in Allowance()) {
+                if (pair.Key.GetComponent<NetPart>() is NetPart net && net.robot != Sandbox.LocalRobot) continue;
+                if (!pair.Key.gameObject.activeInHierarchy) continue;
+                var spots = Of(pair.Key.gameObject);
+                for (var i = 0; i < spots.Count && i < pair.Value.Length; i++)
+                    if (pair.Value[i] && spots[i].tracker != null && Cosmetics.FindTracker(spots[i].tracker) is Cosmetics.Tracker t && t.charm == spots[i].id)
+                        list.Add((pair.Key, t));
+            }
+            return list;
+        }
+
+        /// <summary>V2 (build 182): plain (not tracker) copies of a charm the player can still hang.</summary>
+        public static int PlainLeft(string id) {
+            var plainUsed = 0;
+            foreach (var pair in Allowance()) {
+                var spots = Of(pair.Key.gameObject);
+                for (var i = 0; i < spots.Count && i < pair.Value.Length; i++)
+                    if (pair.Value[i] && spots[i].id == id && !(spots[i].tracker != null && Cosmetics.FindTracker(spots[i].tracker) != null)) plainUsed++;
+            }
+            return Mathf.Max(0, Cosmetics.CountOf(id) - Cosmetics.TrackersOf(id).Count() - plainUsed);
+        }
+
+        public static bool TrackerHung(string tracker) => HungTrackers().Any(h => h.tracker.id == tracker);
+
+        /// <summary>Why this charm (or this tracker copy of it) can't be hung now (null: it can).</summary>
+        public static string Refusal(Cosmetics.Item charm, string tracker = null) {
             if (charm == null || Cosmetics.CountOf(charm.id) <= 0) return "Not yours yet: open the Charm case in the Shop to win it";
+            if (tracker != null) {
+                if (Cosmetics.FindTracker(tracker) == null) return "That stat tracker isn't yours";
+                if (TrackerHung(tracker)) return "That stat tracker is already on this robot";
+                if (Used() >= MaxPerBuild) return "A robot can carry " + MaxPerBuild + " charms: take one off first";
+                return null;
+            }
+            if (Cosmetics.TrackersOf(charm.id).Any() && PlainLeft(charm.id) <= 0) {
+                var have = Cosmetics.CountOf(charm.id) - Cosmetics.TrackersOf(charm.id).Count();
+                return have <= 0 ? "Your " + charm.name + " is a stat tracker: hang it from its own tile" : "All your plain " + charm.name + " charms are on this robot";
+            }
             if (Left(charm.id) <= 0) {
                 var have = Cosmetics.CountOf(charm.id);
                 return have == 1 ? "Your " + charm.name + " is already on this robot: take it off there first"
@@ -113,14 +157,14 @@ namespace Protobot.Online {
             return null;
         }
 
-        public static void Hang(GameObject part, Cosmetics.Item charm, Vector3 local) {
-            var refusal = Refusal(charm);
+        public static void Hang(GameObject part, Cosmetics.Item charm, Vector3 local, string tracker = null) {
+            var refusal = Refusal(charm, tracker);
             if (refusal != null) {
                 Interface.Interface.Say(refusal, false);
                 return;
             }
             var spots = Of(part);
-            spots.Add(new Spot { id = charm.id, local = local });
+            spots.Add(new Spot { id = charm.id, local = local, tracker = tracker });
             Change(part, spots);
             Audio.Sounds.Play(Audio.Sounds.Clack, 0.45f);
         }
@@ -144,15 +188,17 @@ namespace Protobot.Online {
         // ------------------------------------------------------------------ hanging one: a click on the robot
 
         public static Cosmetics.Item Placing { get; private set; }
+        public static string PlacingTracker { get; private set; }   // V2 (build 182)
 
-        public static void BeginPlacing(Cosmetics.Item charm) {
-            var refusal = Refusal(charm);
+        public static void BeginPlacing(Cosmetics.Item charm, string tracker = null) {
+            var refusal = Refusal(charm, tracker);
             if (refusal != null) {
                 Interface.Interface.Say(refusal, false);
                 return;
             }
             if (Placing == null) ToolBlock.Push();
             Placing = charm;
+            PlacingTracker = tracker;
             placingSince = Time.frameCount;
         }
 
@@ -193,8 +239,9 @@ namespace Protobot.Online {
             ghost.rotation = Quaternion.identity;
             if (!mouse.leftButton.wasPressedThisFrame || Time.frameCount <= placingSince + 1) return;
             var charm = Placing;
+            var tracker = PlacingTracker;
             StopPlacing();
-            Hang(part, charm, part.transform.InverseTransformPoint(point));
+            Hang(part, charm, part.transform.InverseTransformPoint(point), tracker);
         }
 
         // The part under the screen point and where a charm would hang from it.
@@ -270,6 +317,9 @@ namespace Protobot.Online {
             public Vector3 bob, last;
             public float spin;
             public bool started;
+            public Cosmetics.Tracker tracker;   // V2 (build 182)
+            public TMPro.TextMeshPro[] digits;
+            public long shownValue = -1;
         }
 
         private void LateUpdate() {
@@ -280,7 +330,7 @@ namespace Protobot.Online {
                 var shown = Allowance();   // V2 (build 166): only the charms this player owns
                 foreach (var saved in Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None)) {
                     shown.TryGetValue(saved, out var mask);
-                    var token = (Dynamics.Token(saved.gameObject, Key) ?? "") + "#" + (mask == null ? "" : string.Concat(mask.Select(b => b ? '1' : '0')));
+                    var token = (Dynamics.Token(saved.gameObject, Key) ?? "") + "#" + (mask == null ? "" : string.Concat(mask.Select(b => b ? '1' : '0'))) + "#" + owns;
                     applied.TryGetValue(saved, out var was);
                     if ((was ?? "") == token) continue;
                     Rebuild(saved, mask);
@@ -301,13 +351,21 @@ namespace Protobot.Online {
                     if (h.root == null) continue;
                     if (h.root.gameObject.activeSelf != shown) h.root.gameObject.SetActive(shown);
                     if (shown) Swing(h, dt);
+                    if (shown && h.digits != null) {   // V2 (build 182): the tracker's number
+                        var value = StatTrackers.Value(h.tracker.id);
+                        if (value != h.shownValue) {
+                            h.shownValue = value;
+                            foreach (var d in h.digits) if (d != null) d.text = StatTrackers.Digits(value);
+                        }
+                    }
                 }
             }
         }
 
         private string seenOwns;
         private static string OwnsSignature() =>
-            string.Join(",", Cosmetics.All.Where(i => i.kind == Cosmetics.Kind.Charm).Select(i => Cosmetics.CountOf(i.id))) + "/" + Sandbox.LocalRobot;
+            string.Join(",", Cosmetics.All.Where(i => i.kind == Cosmetics.Kind.Charm).Select(i => Cosmetics.CountOf(i.id))) + "/" + Sandbox.LocalRobot
+            + "/" + string.Join(",", Cosmetics.Trackers.Select(t => t.id));   // V2 (build 182)
 
         private void Rebuild(SavedObject saved, bool[] mask) {
             if (hung.TryGetValue(saved, out var old)) foreach (var h in old) if (h.root != null) Destroy(h.root.gameObject);
@@ -319,10 +377,49 @@ namespace Protobot.Online {
                 var item = Cosmetics.Find(spot.id);
                 if (item == null) continue;   // a charm from a newer version
                 var root = Rig(item, transform, false, out var loop, out var link, out var model);
-                list.Add(new Hanging { part = saved.gameObject, local = spot.local, root = root, loop = loop, link = link, model = model });
+                var h = new Hanging { part = saved.gameObject, local = spot.local, root = root, loop = loop, link = link, model = model };
+                // V2 (build 182): a stat tracker this player owns carries its counter tag (other players' robots online
+                // don't send their numbers: no tag there)
+                var others = saved.GetComponent<NetPart>() is NetPart net && net.robot != Sandbox.LocalRobot;
+                if (!others && spot.tracker != null && Cosmetics.FindTracker(spot.tracker) is Cosmetics.Tracker t && t.charm == spot.id) {
+                    h.tracker = t;
+                    h.digits = Tag(model);
+                }
+                list.Add(h);
             }
             if (list.Count > 0) hung[saved] = list;
             else hung.Remove(saved);
+        }
+
+        // V2 (build 182): the stat tracker's tag: a little dark plate clipped beside the charm with orange digits on both
+        // faces (like a counter display), in the model's own units.
+        private static TMPro.TextMeshPro[] Tag(Transform model) {
+            var tag = new GameObject("Tracker tag").transform;
+            tag.SetParent(model, false);
+            tag.localPosition = new Vector3(0.36f, -0.22f, 0f);
+            var plate = Piece(tag, "Plate", Cosmetics.Cached("trackerplate", () => Box(1f, 0f)), Cosmetics.Lit(new Color(0.07f, 0.07f, 0.08f), 0.1f, 0.6f));
+            plate.localScale = new Vector3(0.42f, 0.17f, 0.045f);
+            var rim = Piece(tag, "Rim", Cosmetics.Cached("trackerplate", () => Box(1f, 0f)), Cosmetics.Lit(new Color(1f, 0.55f, 0.12f), 0.2f, 0.6f, 0.4f));
+            rim.localScale = new Vector3(0.44f, 0.19f, 0.03f);
+            var faces = new List<TMPro.TextMeshPro>();
+            foreach (var side in new[] { 1f, -1f }) {
+                var go = new GameObject("Digits");
+                go.transform.SetParent(tag, false);
+                go.transform.localPosition = new Vector3(0f, 0f, side * 0.024f);
+                go.transform.localRotation = Quaternion.Euler(0f, side > 0f ? 180f : 0f, 0f);
+                var tmp = go.AddComponent<TMPro.TextMeshPro>();
+                tmp.rectTransform.sizeDelta = new Vector2(0.38f, 0.14f);
+                tmp.alignment = TMPro.TextAlignmentOptions.Center;
+                tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMin = 0.05f;
+                tmp.fontSizeMax = 1.2f;
+                tmp.color = new Color(1f, 0.62f, 0.18f);
+                if (Theme.Bold != null) tmp.font = Theme.Bold;
+                tmp.text = "0";
+                faces.Add(tmp);
+            }
+            return faces.ToArray();
         }
 
         private static Material Steel => Cosmetics.Lit(new Color(0.75f, 0.77f, 0.8f), 0.35f, 0.7f);
@@ -425,11 +522,80 @@ namespace Protobot.Online {
                     Part(handle, gold, new Vector3(-0.29f, -0.27f, 0f), side);
                     break;
                 }
-                default:   // charm.crystal: a glowing gem
+                // V2 (build 182): more charms
+                case "charm.donut":
+                    Part(Cosmetics.Cached("charmdough", () => Cosmetics.Torus(0.24f, 0.12f, 32, 12)), Cosmetics.Lit(new Color(0.85f, 0.6f, 0.3f), 0f, 0.3f), new Vector3(0f, -0.4f, 0f), side);
+                    Part(Cosmetics.Cached("charmicing", () => Cosmetics.Torus(0.24f, 0.1f, 32, 12)), Cosmetics.Lit(c, 0f, 0.6f), new Vector3(0f, -0.4f, 0.035f), side);
+                    break;
+                case "charm.battery": {
+                    Part(Cosmetics.Cached("charmcell", () => Cosmetics.Lathe(new[] { (0.15f, 0f), (0.15f, 0.62f), (0f, 0.62f) }, 24)), Cosmetics.Lit(new Color(0.1f, 0.1f, 0.11f), 0f, 0.5f), new Vector3(0f, -0.82f, 0f));
+                    Part(Cosmetics.Cached("charmcellband", () => Cosmetics.Lathe(new[] { (0.155f, 0f), (0.155f, 0.24f), (0f, 0.24f) }, 24)), Cosmetics.Lit(c, 0f, 0.5f), new Vector3(0f, -0.82f, 0f));
+                    Part(Cosmetics.Cached("charmnub", () => Cosmetics.Lathe(new[] { (0.06f, 0f), (0.06f, 0.06f), (0f, 0.06f) }, 16)), Steel, new Vector3(0f, -0.2f, 0f));
+                    break;
+                }
+                case "charm.cup":   // the Override cup, small
+                    Part(Cosmetics.Cached("charmovcup", () => Cosmetics.Lathe(new[] { (0.22f, 0f), (0.22f, 0.05f), (0.3f, 0.5f), (0.26f, 0.5f), (0.18f, 0.1f), (0f, 0.1f) }, 24)), Cosmetics.Lit(c, 0f, 0.35f), new Vector3(0f, -0.7f, 0f));
+                    Part(Cosmetics.Cached("charmcupring", () => Cosmetics.Torus(0.29f, 0.025f, 24, 6)), Cosmetics.Lit(new Color(1f, 0.82f, 0.1f)), new Vector3(0f, -0.2f, 0f));
+                    break;
+                case "charm.bulb":
+                    Part(Cosmetics.Cached("charmglass", () => Cosmetics.Lathe(new[] { (0f, 0f), (0.16f, 0.06f), (0.27f, 0.25f), (0.25f, 0.45f), (0.12f, 0.6f), (0.11f, 0.7f) }, 24)), Cosmetics.Lit(c, 0f, 0.9f, 1.4f), new Vector3(0f, -0.95f, 0f));
+                    Part(Cosmetics.Cached("charmbase", () => Cosmetics.Lathe(new[] { (0.12f, 0f), (0.12f, 0.2f), (0.05f, 0.26f), (0f, 0.26f) }, 20)), Steel, new Vector3(0f, -0.27f, 0f));
+                    break;
+                case "charm.rocket": {
+                    Part(Cosmetics.Cached("charmrocket", () => Cosmetics.Lathe(new[] { (0.1f, 0f), (0.14f, 0.1f), (0.14f, 0.5f), (0.08f, 0.68f), (0f, 0.78f) }, 24)), Cosmetics.Lit(c, 0.1f, 0.6f), new Vector3(0f, -0.9f, 0f));
+                    var red = Cosmetics.Lit(new Color(0.9f, 0.18f, 0.15f), 0f, 0.5f);
+                    var fin = Cosmetics.Cached("charmfin", () => Box(0.02f, 0f, 0.2f));
+                    for (var k = 0; k < 3; k++) {
+                        var turn = Quaternion.Euler(0f, k * 120f, 0f);
+                        Part(fin, red, new Vector3(0f, -0.82f, 0f) + turn * new Vector3(0.17f, 0f, 0f), turn, new Vector3(10f, 1f, 1f));
+                    }
+                    Part(Cosmetics.Cached("charmflame", () => Cosmetics.Lathe(new[] { (0.08f, 0f), (0f, -0.22f) }, 12)), Cosmetics.Lit(new Color(1f, 0.55f, 0.1f), 0f, 0.3f, 2f), new Vector3(0f, -0.9f, 0f));
+                    break;
+                }
+                case "charm.star":
+                    Part(Cosmetics.Cached("charmstar", () => Star(0.36f, 0.16f, 0.1f)), Cosmetics.Lit(c, 0.3f, 0.75f, 0.5f), new Vector3(0f, -0.42f, 0f));
+                    break;
+
                     Part(Cosmetics.Cached("charmgem", () => Cosmetics.Lathe(new[] { (0f, 0f), (0.24f, 0.32f), (0.24f, 0.42f), (0f, 0.78f) }, 6)), Cosmetics.Lit(c, 0.2f, 0.85f, 1.6f), new Vector3(0f, -0.85f, 0f));
                     break;
             }
             return root;
+        }
+
+        // V2 (build 182): a five-pointed star facing +z, `thick` deep, centred on the origin.
+        private static Mesh Star(float outer, float inner, float thick) {
+            var outline = new List<Vector2>();
+            for (var i = 0; i < 10; i++) {
+                var a = Mathf.PI / 2f + i * Mathf.PI / 5f;
+                outline.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (i % 2 == 0 ? outer : inner));
+            }
+            var v = new List<Vector3>();
+            var t = new List<int>();
+            foreach (var z in new[] { thick / 2f, -thick / 2f }) {
+                var center = v.Count;
+                v.Add(new Vector3(0f, 0f, z * 1.6f));   // a little raised in the middle
+                for (var i = 0; i < 10; i++) v.Add(new Vector3(outline[i].x, outline[i].y, z));
+                for (var i = 0; i < 10; i++) {
+                    int p = center + 1 + i, q = center + 1 + (i + 1) % 10;
+                    if (z > 0) t.AddRange(new[] { center, q, p }); else t.AddRange(new[] { center, p, q });
+                }
+            }
+            var s = v.Count;
+            for (var i = 0; i < 10; i++) {
+                var o = outline[i];
+                v.Add(new Vector3(o.x, o.y, thick / 2f));
+                v.Add(new Vector3(o.x, o.y, -thick / 2f));
+            }
+            for (var i = 0; i < 10; i++) {
+                int p = s + i * 2, q = s + (i + 1) % 10 * 2;
+                t.AddRange(new[] { p, p + 1, q, q, p + 1, q + 1 });
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(v);
+            mesh.SetTriangles(t, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         // A box with chamfered-looking edges (just a box: size across, height, depth = size unless given).

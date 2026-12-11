@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Protobot.Interface;
@@ -161,8 +161,11 @@ namespace Protobot.Polycarb {
                     var def = Def(tool);
                     SketchIcons.Draw(icon, def.icon, Theme.Text);
                 }
-                bg.color = on ? Theme.Accent : new Color(1f, 1f, 1f, 0f);
+                bg.color = on ? Theme.AccentSoft : new Color(1f, 1f, 1f, 0f);   // V2 (build 177): as the design
                 bg.GetComponent<HoverTint>().enabled = !on;
+                name.color = on ? Theme.AccentText : Theme.TextDim;
+                if (on) SketchIcons.Draw(icon, Def(tool).icon, Theme.AccentText);
+                else SketchIcons.Draw(icon, Def(groupChoice.TryGetValue(i, out var shown) ? shown : tools[0]).icon, Theme.Text);
             }
             BuildSide();
         }

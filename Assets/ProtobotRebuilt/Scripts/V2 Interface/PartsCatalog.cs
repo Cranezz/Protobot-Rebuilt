@@ -251,6 +251,11 @@ namespace Protobot.Interface {
                     section = s, name = c.name, action = "charm:" + c.id,
                     tip = c.rarity + " charm. Click it, then click the robot where it hangs: it swings as the robot moves. A robot carries up to "
                           + Online.PartCharms.MaxPerBuild + " charms, as many of each as you own." });
+            // V2 (build 182): each stat tracker copy is a tile of its own (it hangs as itself, with its counter)
+            foreach (var t in Online.Cosmetics.Trackers.Where(t => Online.Cosmetics.Find(t.charm) != null).OrderBy(t => t.charm))
+                nodes.Add(new CatalogNode {
+                    section = s, name = Online.Cosmetics.Find(t.charm).name + " tracker", action = "charm:" + t.charm + "~" + t.id,
+                    tip = "Stat tracker: " + Online.Cosmetics.StatName(t.stat) + ". It counts while it hangs on your robot, and shows the number on a tag beside the charm." });
             nodes.Add(new CatalogNode { section = s, name = "Shop", action = "shop", tip = "Open cases and crates for charms and more (Multiplayer > Shop)." });
         }
 

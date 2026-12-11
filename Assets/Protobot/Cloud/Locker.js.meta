@@ -15,4 +15,7 @@ ScriptedImporter:
   - Name: box
     ParameterType: 0
     Required: 0
+  - Name: adds
+    ParameterType: 0
+    Required: 0
   Source: 0

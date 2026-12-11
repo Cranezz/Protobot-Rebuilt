@@ -70,7 +70,7 @@ namespace Protobot.Game {
             }
 
             // The total, in a glass card at the top middle.
-            panel = Online.OnlineWindow.GlassPanel(root, "Score", new Color(0.07f, 0.08f, 0.1f, 0.72f), 16f).rectTransform;
+            panel = Online.OnlineWindow.GlassPanel(root, "Score", new Color(0.07f, 0.08f, 0.1f, 0.92f), 16f).rectTransform;   // V2 (build 177): 0.92 (0.72 let the field fight the text)
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 1f);
             panel.pivot = new Vector2(0.5f, 1f);
             panel.anchoredPosition = new Vector2(0f, -(Layout.TopBarBottom + 24f));
@@ -259,79 +259,137 @@ namespace Protobot.Game {
             if (done) return;
             done = true;
             var s = game.score;
-            var rows = new List<(string label, string count, int points, bool heading)>();
-            if (s.match) {   // V2: an online match
-                rows.Add((s.red > s.blue ? "Red wins" : s.blue > s.red ? "Blue wins" : "A tie", "", -1, true));
-                rows.Add(("Red Alliance", "", s.red, false));
-                rows.Add(("Blue Alliance", "", s.blue, false));
-                rows.Add(("Your Alliance's points", "", -1, true));
+            // V2 (build 177, Design/mockups/ScoreReveal.png): the card widens into two columns, what scored (a dot per
+            // kind, count × value, points) and where (a bar per goal), then the best line and the buttons in one row.
+            panel.sizeDelta = new Vector2(820f, 0f);
+            totalText.alignment = TextAlignmentOptions.Center;
+            if (s.match) {
+                var verdict = s.red > s.blue ? "RED WINS" : s.blue > s.red ? "BLUE WINS" : "A TIE";
+                var vc = s.red > s.blue ? new Color(0.86f, 0.22f, 0.25f) : s.blue > s.red ? new Color(0.1f, 0.48f, 0.88f) : new Color(0.45f, 0.47f, 0.52f);
+                var chipRow = Ui.Rect("Verdict", breakdown);
+                Ui.Row(chipRow, 0f).childAlignment = TextAnchor.MiddleCenter;
+                chipRow.Size(-1, 30f);
+                var chip = Ui.Image(chipRow, "Chip", vc, 6f);
+                chip.Size(130f, 26f);
+                var chipText = Ui.Text(chip.transform, "Label", verdict, 12f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+                chipText.characterSpacing = 3f;
+                chipText.rectTransform.Fill();
+                var both = Ui.Text(breakdown, "Both", $"<color=#F07A7D>{s.red}</color>  <alpha=#66>–</alpha>  <color=#6FB0F5>{s.blue}</color>", 30f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+                both.Size(-1, 40f);
             }
-            if (s.items.Count == 0) rows.Add(("No points this time", "", -1, false));
+            var columns = Ui.Rect("Columns", breakdown);
+            var columnsRow = Ui.Row(columns, 36f, new RectOffset(0, 0, 10, 4));
+            columnsRow.childAlignment = TextAnchor.UpperLeft;
+            columnsRow.childForceExpandHeight = false;
+            var left = Ui.Rect("What scored", columns);
+            Ui.Column(left, 0f);
+            left.Size(-1, -1, 1f);
+            var right = Ui.Rect("Where", columns);
+            Ui.Column(right, 0f);
+            right.Size(-1, -1, 1f);
+            TextMeshProUGUI Caps(RectTransform parent, string words) {
+                var h = Ui.Text(parent, "Heading", words, 11.5f, new Color(1f, 1f, 1f, 0.5f), Theme.SemiBold);
+                h.characterSpacing = 3f;
+                h.Size(-1, 30f);
+                return h;
+            }
+            Color DotFor(string kind) {
+                var k = kind.ToLowerInvariant();
+                if (k.Contains("red")) return new Color(0.9f, 0.3f, 0.32f);
+                if (k.Contains("blue")) return new Color(0.25f, 0.55f, 0.95f);
+                if (k.Contains("yellow")) return new Color(0.98f, 0.78f, 0.25f);
+                if (k.Contains("robot") || k.Contains("climb")) return new Color(0.2f, 0.6f, 1f);
+                if (k.Contains("toggle") || k.Contains("corner")) return new Color(0.25f, 0.8f, 0.5f);
+                return new Color(0.82f, 0.84f, 0.88f);
+            }
+            var delay = 0f;
+            void Fade(Component c) {
+                var fade = c.gameObject.AddComponent<FadeIn>();
+                fade.delay = delay;
+                delay += 0.1f;
+            }
+            Caps(left, "WHAT SCORED");
+            if (s.items.Count == 0) {
+                var none = Ui.Text(left, "None", "No points this time", Theme.FontBody, new Color(1f, 1f, 1f, 0.6f));
+                none.Size(-1, 36f);
+                Fade(none);
+            }
             foreach (var group in s.items.GroupBy(i => i.kind)) {
                 var each = group.First().points;
                 var count = group.Count();
-                rows.Add((group.Key, count > 1 || each != group.Sum(g => g.points) ? count + " × " + each : "", group.Sum(g => g.points), false));
+                var row = Ui.Rect("Row", left);
+                Ui.Row(row, 10f).childAlignment = TextAnchor.MiddleLeft;
+                row.Size(-1, 37f);
+                var dot = Ui.Image(row, "Dot", DotFor(group.Key), 3f);
+                dot.Size(10f, 10f);
+                Ui.Text(row, "Label", group.Key, Theme.FontBody, Color.white, Theme.Medium).Size(-1, 36f, 1f);
+                Ui.Text(row, "Count", count + " × " + each, Theme.FontSmall, new Color(1f, 1f, 1f, 0.55f), null, TextAlignmentOptions.MidlineRight).Size(80f, 36f);
+                Ui.Text(row, "Points", group.Sum(g => g.points).ToString(), Theme.FontBody + 1f, Color.white, Theme.Bold, TextAlignmentOptions.MidlineRight).Size(48f, 36f);
+                var line = Ui.Image(left, "Line", new Color(1f, 1f, 1f, 0.07f));
+                line.Size(-1, 1f);
+                Fade(row);
             }
-            var places = s.items.Where(i => !string.IsNullOrEmpty(i.where)).GroupBy(i => i.where).ToList();
-            if (places.Count > 0) {
-                rows.Add(("Where", "", -1, true));
-                foreach (var place in places.OrderByDescending(p => p.Sum(i => i.points)))
-                    rows.Add((place.Key, place.Count() + (place.Count() == 1 ? " scored" : " scored"), place.Sum(i => i.points), false));
+            Caps(right, "WHERE");
+            var places = s.items.Where(i => !string.IsNullOrEmpty(i.where)).GroupBy(i => i.where).OrderByDescending(p => p.Sum(i => i.points)).ToList();
+            if (places.Count == 0) {
+                var none = Ui.Text(right, "None", s.items.Count == 0 ? "Nothing on the goals yet" : "Points not on a goal", Theme.FontBody, new Color(1f, 1f, 1f, 0.6f));
+                none.Size(-1, 36f);
+                Fade(none);
             }
-            var delay = 0f;
-            foreach (var (label, count, points, heading) in rows) {
-                var row = Ui.Rect("Row", breakdown);
-                Ui.Row(row, 8f);
-                row.Size(-1, heading ? 28f : 26f);
-                if (heading) {
-                    var h = Ui.Text(row, "Heading", label.ToUpperInvariant(), 12f, new Color(1f, 1f, 1f, 0.5f), Theme.Medium);
-                    h.characterSpacing = 5f;
-                    h.Size(-1, 28f, 1f);
-                }
-                else {
-                    Ui.Text(row, "Label", label, Theme.FontBody, Color.white).Size(-1, 26f, 1f);
-                    Ui.Text(row, "Count", count, Theme.FontSmall, new Color(1f, 1f, 1f, 0.6f), null, TextAlignmentOptions.MidlineRight).Size(90f, 26f);
-                    Ui.Text(row, "Points", points >= 0 ? points.ToString() : "", Theme.FontBody, Glow, Theme.Bold, TextAlignmentOptions.MidlineRight).Size(60f, 26f);
-                }
-                var fade = row.gameObject.AddComponent<FadeIn>();
-                fade.delay = delay;
-                delay += 0.12f;
+            var most = places.Count > 0 ? Mathf.Max(1, places.Max(p => p.Sum(i => i.points))) : 1;
+            foreach (var place in places) {
+                var points = place.Sum(i => i.points);
+                var row = Ui.Rect("Row", right);
+                Ui.Row(row, 8f).childAlignment = TextAnchor.MiddleLeft;
+                row.Size(-1, 28f);
+                Ui.Text(row, "Label", place.Key, Theme.FontBody, Color.white, Theme.Medium).Size(-1, 28f, 1f);
+                Ui.Text(row, "Points", points.ToString(), Theme.FontBody + 1f, Color.white, Theme.Bold, TextAlignmentOptions.MidlineRight).Size(48f, 28f);
+                var track = Ui.Image(right, "Track", new Color(1f, 1f, 1f, 0.1f), 2f);
+                track.Size(-1, 4f);
+                var bar = Ui.Image(track.transform, "Bar", Glow, 2f);
+                bar.rectTransform.anchorMin = Vector2.zero;
+                bar.rectTransform.anchorMax = new Vector2(points / (float)most, 1f);
+                bar.rectTransform.offsetMin = bar.rectTransform.offsetMax = Vector2.zero;
+                var gap = Ui.Rect("Gap", right);
+                gap.Size(-1, 14f);
+                Fade(row);
             }
-            var placed = Ui.Text(breakdown, "Placed", (game.field != null && game.field.HighStakes ? $"{s.scoredRedBlueHalves} red Rings scored, {s.placedCups} Mobile Goals in corners" : $"{s.placedPins} pins and {s.placedCups} cups placed"), Theme.FontSmall, new Color(1f, 1f, 1f, 0.45f), null, TextAlignmentOptions.Center);
-            placed.Size(-1, 24f);
-            placed.gameObject.AddComponent<FadeIn>().delay = delay;
-            var best = Ui.Text(breakdown, "Best", newBest ? "New best for this robot!" : $"Best for this robot: {game.best}", Theme.FontBody,
-                newBest ? Theme.Success : new Color(1f, 1f, 1f, 0.6f), Theme.Medium, TextAlignmentOptions.Center);
-            best.Size(-1, 28f);
-            best.gameObject.AddComponent<FadeIn>().delay = delay + 0.1f;
+            var placedText = game.field != null && game.field.HighStakes ? $"{s.scoredRedBlueHalves} red Rings scored, {s.placedCups} Mobile Goals in corners" : $"{s.placedPins} pins and {s.placedCups} cups placed";
+            var divider = Ui.Image(breakdown, "Divider", new Color(1f, 1f, 1f, 0.08f));
+            divider.Size(-1, 1f);
 
             buttons.gameObject.SetActive(true);
             buttons.gameObject.AddComponent<FadeIn>().delay = delay + 0.2f;
+            foreach (Transform child in buttons) Destroy(child.gameObject);
+            var layout = buttons.GetComponent<VerticalLayoutGroup>();
+            if (layout != null) DestroyImmediate(layout);
+            var footer = Ui.Row(buttons, 10f, new RectOffset(0, 0, 12, 0));
+            footer.childAlignment = TextAnchor.MiddleLeft;
+            buttons.Size(-1, 58f);
+            var best = Ui.Text(buttons, "Best", (newBest ? "<color=#F5C451>New best!</color>  " : "Best " + game.best + "  ·  ") + placedText, Theme.FontSmall,
+                new Color(1f, 1f, 1f, 0.6f), Theme.Medium);
+            best.overflowMode = TextOverflowModes.Ellipsis;
+            best.Size(-1, 44f, 1f);
+            Button Ghost(string name, string label, System.Action click, float width) {
+                var b = Ui.Button(buttons, name, label, click, false, Theme.Radius);
+                b.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
+                b.gameObject.AddComponent<ThemeKeep>();
+                foreach (var t in b.GetComponentsInChildren<TextMeshProUGUI>()) t.color = Color.white;
+                b.Size(width, 44f);
+                return b;
+            }
             if (game.online) {   // V2: an online match goes back to its lobby (the host starts the next one)
-                var lobby = Ui.Button(buttons, "Lobby", "Back to the lobby", game.Exit, true, 8f);
-                lobby.Size(-1, 42f);
+                var lobby = Ui.Button(buttons, "Lobby", "Back to the lobby", game.Exit, true, Theme.Radius);
+                lobby.Size(190f, 44f);
                 Audio.Sounds.Play(Audio.Sounds.Pop, 0.5f);
                 return;
             }
-            var top = Ui.Rect("Top", buttons);
-            Ui.Row(top, 8f);
-            top.Size(-1, 42f);
-            var again = Ui.Button(top, "Again", "Run again", game.StartRunNextFrame, true, 8f);
-            again.Size(-1, 42f, 1f);
-            if (Replays.Last != null) {   // V2
-                var watch = Ui.Button(top, "Replay", "Watch replay", () => ReplayViewer.Open(Replays.Last), false, 8f);
-                watch.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-                watch.Size(-1, 42f, 1f);
-            }
-            var bottom = Ui.Rect("Bottom", buttons);
-            Ui.Row(bottom, 8f);
-            bottom.Size(-1, 42f);
-            var change = Ui.Button(bottom, "Setup", "Change start", game.BackToSetup, false, 8f);
-            change.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-            change.Size(-1, 42f, 1f);
-            var exit = Ui.Button(bottom, "Exit", "Exit game", game.Exit, false, 8f);
-            exit.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-            exit.Size(-1, 42f, 1f);
+            var exit = Ghost("Exit", "Exit", game.Exit, 70f);
+            exit.targetGraphic.color = Color.clear;
+            if (Replays.Last != null) Ghost("Replay", "Watch replay", () => ReplayViewer.Open(Replays.Last), 140f);   // V2
+            Ghost("Setup", "Change start", game.BackToSetup, 134f);
+            var again = Ui.Button(buttons, "Again", "Run again", game.StartRunNextFrame, true, Theme.Radius);
+            again.Size(130f, 44f);
             Audio.Sounds.Play(Audio.Sounds.Pop, 0.5f);
         }
 

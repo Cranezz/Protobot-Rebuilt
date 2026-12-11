@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Protobot.InputEvents;
@@ -17,8 +17,18 @@ namespace Protobot.Interface {
             public Toggle sidebarToggle;
             public InputEvent input;
             public Image background, icon, marker;
-            public TextMeshProUGUI keyLabel;
+            public TextMeshProUGUI keyLabel, nameLabel;
         }
+
+        // V2 (build 176, the theme template): what each tool is called on the rail and its Lucide icon. The saw is
+        // "Cut" to players (the user's ask); its name in code stays "Saw".
+        private static readonly Dictionary<string, (string label, string icon)> Looks = new() {
+            ["Transform"] = ("Transform", "mouse-pointer-2"), ["Move"] = ("Move", "move"), ["Paint"] = ("Color", "paintbrush"),
+            ["Saw"] = ("Cut", "scissors"), ["Drill"] = ("Drill", "drill"), ["Bend"] = ("Bend", "bend"), ["Measure"] = ("Measure", "ruler"),
+        };
+
+        /// <summary>What players call a tool ("Cut" for the saw).</summary>
+        public static string LabelOf(string tool) => Looks.TryGetValue(tool, out var look) ? look.label : tool;
 
         private static readonly (string name, string sidebar, string keyEvent, int group, string description)[] Tools = {
             ("Select", "Select Tool", "Enable Select Tool", 0, "Click parts to select them. Esc in any tool comes back here. Plastic pieces and imported parts can be edited from here."),
@@ -77,11 +87,11 @@ namespace Protobot.Interface {
             oldSidebar = buildCanvas != null ? buildCanvas.transform.Find("Tools Sidebar") : null;
             var keybindings = FindObjectsByType<InputEvent>(FindObjectsInactive.Include, FindObjectsSortMode.None);
 
-            panel = Ui.Panel(transform, "Panel", Theme.Panel, 10f).rectTransform;
+            panel = Ui.Panel(transform, "Panel", Theme.Panel, Theme.RadiusPanel).rectTransform;
             panel.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Ui.Column(panel, 4f, new RectOffset(6, 6, 6, 6));
+            Ui.Column(panel, 4f, new RectOffset(5, 5, 5, 5));
             panel.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            panel.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -60f), new Vector2(56f, 0f));
+            panel.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -60f), new Vector2(VTile + 10f, 0f));
 
             var group = -1;
             foreach (var def in Tools) {
@@ -111,7 +121,14 @@ namespace Protobot.Interface {
             }
         }
 
+        private const float VTile = 66f, HTile = 60f;
+
+        /// <summary>The rail's right edge from the screen's left (canvas pixels): panels beside it start past this.</summary>
+        public const float Right = 14f + VTile + 10f;
+
         private static Sprite IconOf(Transform sidebarButton, string name) {
+            if (Looks.TryGetValue(name, out var look) && Theme.Icon(look.icon) is Sprite lucide)
+                return lucide;
             if (name == "Measure" && Interface.Instance.measureIcon != null)
                 return Interface.Instance.measureIcon;
             if (name == "Saw" && Interface.Instance.sawIcon != null)
@@ -123,8 +140,8 @@ namespace Protobot.Interface {
         }
 
         private void BuildButton(Tool tool, Sprite icon) {
-            tool.background = Ui.Image(panel, tool.name, new Color(1f, 1f, 1f, 0f), 7f, true);
-            tool.background.Size(44f, 44f);
+            tool.background = Ui.Image(panel, tool.name, new Color(1f, 1f, 1f, 0f), Theme.Radius, true);
+            tool.background.Size(VTile, HTile);
             var button = tool.background.gameObject.AddComponent<Button>();
             button.transition = Selectable.Transition.None;
             var navigation = button.navigation;
@@ -143,11 +160,15 @@ namespace Protobot.Interface {
             tool.icon = Ui.Image(tool.background.transform, "Icon", Theme.TextDim);
             tool.icon.sprite = icon;
             tool.icon.preserveAspect = true;
-            tool.icon.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(22f, 22f));
+            tool.icon.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -11f), new Vector2(24f, 24f));
 
-            tool.keyLabel = Ui.Text(tool.background.transform, "Key", "", 10f, Theme.TextFaint, Theme.Medium, TextAlignmentOptions.BottomRight);
-            tool.keyLabel.rectTransform.Fill(0, 0, 4, 2);
-            Ui.Tip(tool.background, tool.name, null, tool.description);
+            // The tool's name under its icon (a rail of bare icons was hard to read) and its key in the corner.
+            tool.nameLabel = Ui.Text(tool.background.transform, "Name", LabelOf(tool.name), 12f, Theme.TextDim, Theme.SemiBold,
+                TextAlignmentOptions.Bottom);
+            tool.nameLabel.rectTransform.Fill(2, 0, 2, 8);
+            tool.keyLabel = Ui.Text(tool.background.transform, "Key", "", 11f, Theme.TextFaint, Theme.SemiBold, TextAlignmentOptions.TopRight);
+            tool.keyLabel.rectTransform.Fill(0, 5, 6, 0);
+            Ui.Tip(tool.background, LabelOf(tool.name), null, tool.description);
         }
 
         private void LateUpdate() {
@@ -165,7 +186,8 @@ namespace Protobot.Interface {
                 var on = tool.sidebarToggle != null && tool.sidebarToggle.isOn;
                 if (on) active = tool;
                 tool.background.color = on ? Theme.Accent : new Color(1f, 1f, 1f, 0f);
-                tool.icon.color = on ? Color.white : Theme.TextDim;
+                tool.icon.color = on ? Theme.OnAccent : Theme.TextDim;
+                tool.nameLabel.color = on ? Theme.OnAccent : Theme.TextDim;
                 tool.marker.enabled = false;
                 var key = tool.input != null ? tool.input.GetCurrentKeybind() : "";
                 if (tool.keyLabel.text != key) {
@@ -173,7 +195,7 @@ namespace Protobot.Interface {
                     var tip = tool.background.GetComponent<TipSource>();
                     if (tip != null) tip.shortcut = key;
                 }
-                tool.keyLabel.color = on ? new Color(1f, 1f, 1f, 0.7f) : Theme.TextFaint;
+                tool.keyLabel.color = on ? new Color(1f, 1f, 1f, 0.75f) : Theme.TextFaint;
                 tool.background.GetComponent<HoverTint>().enabled = !on;
             }
 
@@ -193,7 +215,6 @@ namespace Protobot.Interface {
             if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !busyLastFrame && currentName != "Transform"
                 && !TextInput.IsTyping && !TextInput.ShortcutsPaused) {
                 Select("Transform");
-                Interface.Say("Transform tool");
             }
             if (active != shown) {
                 if (shown != null && active != null && placement != null && placement.placing && active.name != "Move" && active.name != "Transform")

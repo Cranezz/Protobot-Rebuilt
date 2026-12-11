@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Protobot.Interface;
@@ -23,6 +23,8 @@ namespace Protobot.Online {
             public float age, life, drag, gravity, spin;
             public Color color;
         }
+
+        private static readonly Color TrackerOrange = new(1f, 0.6f, 0.15f);   // V2 (build 182): stat trackers' color
 
         private IEnumerator Reveal(Cosmetics.Case box, Cosmetics.Opened result) {
             revealing = true;
@@ -268,9 +270,10 @@ namespace Protobot.Online {
                         Ui.Column(front, 6f, new RectOffset(0, 0, 0, 0)).childAlignment = TextAnchor.MiddleCenter;
                         var g = got[i];
                         ItemTile(front, g.item, 214f, true, null);
-                        var line = Cosmetics.IsSkin(g.item) ? "+" + g.count + (g.count == 1 ? " skin" : " skins")
+                        var line = g.tracker != null ? "STAT TRACKER · " + Cosmetics.StatName(g.tracker.stat)   // V2 (build 182)
+                                 : Cosmetics.IsSkin(g.item) ? "+" + g.count + (g.count == 1 ? " skin" : " skins")
                                  : g.duplicate ? "+" + g.refund + " Gears back" : "NEW!";
-                        var tag = Ui.Text(front, "Got", line, 20f, g.duplicate && !Cosmetics.IsSkin(g.item) ? new Color(1f, 0.82f, 0.35f) : Color.white, Theme.Bold, TextAlignmentOptions.Center);
+                        var tag = Ui.Text(front, "Got", line, 20f, g.tracker != null ? TrackerOrange : g.duplicate && !Cosmetics.IsSkin(g.item) ? new Color(1f, 0.82f, 0.35f) : Color.white, Theme.Bold, TextAlignmentOptions.Center).Fit(0.6f);
                         tag.Size(-1, 28f);
                         front.gameObject.SetActive(false);
                         holders.Add(holder);
@@ -439,8 +442,18 @@ namespace Protobot.Online {
                 hint.text = "";
                 var card = Ui.Rect("Result", stage);
                 card.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1200f, 700f));
-                var picture = Raw(card, "Picture", Icon(item), new Vector2(340f, 340f), Color.white);
+                var drawn = DrawnArt(item);   // V2 (build 177)
+                var picture = Raw(card, "Picture", drawn ? null : Icon(item), drawn && item.kind != Cosmetics.Kind.Avatar ? new Vector2(460f, 300f) : new Vector2(340f, 340f), drawn ? Color.clear : Color.white);
                 picture.rectTransform.anchoredPosition = new Vector2(0f, 110f);
+                if (drawn) {
+                    var drawnArt = Ui.Rect("Art", picture.rectTransform).Fill();
+                    ItemArt(drawnArt, item);
+                    if (item.kind != Cosmetics.Kind.Avatar) {
+                        var outline = drawnArt.GetChild(0).gameObject.AddComponent<Outline>();
+                        outline.effectColor = new Color(rc.r, rc.g, rc.b, 0.9f);
+                        outline.effectDistance = new Vector2(3f, -3f);
+                    }
+                }
                 var kind = Ui.Text(card, "Kind", Cosmetics.KindName(item.kind).ToUpperInvariant(), 20f, new Color(1f, 1f, 1f, 0.55f), Theme.Bold, TextAlignmentOptions.Center);
                 kind.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -88f), new Vector2(800f, 28f));
                 kind.characterSpacing = 8f;
@@ -449,11 +462,25 @@ namespace Protobot.Online {
                 rarity.characterSpacing = 14f;
                 var words = Ui.Text(card, "Words", item.name, 60f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
                 words.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -180f), new Vector2(1100f, 72f));
-                var detail = Ui.Text(card, "Detail", skin ? "+" + result.count + " of this skin  ·  you have " + Cosmetics.CountOf(item.id) + " to put on parts"
+                var detail = Ui.Text(card, "Detail", result.tracker != null ? "Stat tracker: it counts " + Cosmetics.StatName(result.tracker.stat).ToLowerInvariant() + " while it hangs on your robot."
+                                                    : skin ? "+" + result.count + " of this skin  ·  you have " + Cosmetics.CountOf(item.id) + " to put on parts"
                                                     : result.duplicate ? "Already in your Locker:  +" + result.refund + " Gears back" : "New! It's in your Locker.",
                     24f, new Color(1f, 1f, 1f, 0.7f), null, TextAlignmentOptions.Center);
                 detail.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -232f), new Vector2(900f, 34f));
                 RectTransform stamp = null;
+                if (result.tracker != null) {   // V2 (build 182): the rarer find: a stat tracker copy
+                    var badge = Ui.Image(card, "Tracker", new Color(0.16f, 0.08f, 0.02f, 0.96f), 12f).rectTransform;
+                    badge.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-220f, 250f), new Vector2(280f, 76f));
+                    var rim = badge.gameObject.AddComponent<Outline>();
+                    rim.effectColor = TrackerOrange;
+                    rim.effectDistance = new Vector2(3f, -3f);
+                    var top = Ui.Text(badge, "Label", "STAT TRACKER", 26f, TrackerOrange, Theme.Bold, TextAlignmentOptions.Center);
+                    top.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(270f, 34f));
+                    top.characterSpacing = 6f;
+                    var what = Ui.Text(badge, "Stat", Cosmetics.StatName(result.tracker.stat), 18f, new Color(1f, 0.85f, 0.65f), Theme.Medium, TextAlignmentOptions.Center).Fit(0.7f);
+                    what.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(260f, 26f));
+                    badge.localRotation = Quaternion.Euler(0f, 0f, 10f);
+                }
                 if (!result.duplicate) {
                     stamp = Ui.Image(card, "New", rc, 10f).rectTransform;
                     stamp.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(200f, 250f), new Vector2(150f, 56f));
@@ -472,8 +499,13 @@ namespace Protobot.Online {
                     else Rebuild();
                 }
                 if (!result.duplicate && !skin) {
-                    var wear = Chunky.Make(buttons, "Wear", "Wear it", () => {
-                        if (Cosmetics.Equipped(item.kind)?.id != item.id) Cosmetics.Toggle(item);
+                    var isTheme = item.kind == Cosmetics.Kind.Theme;   // V2 (build 177): a theme is used, not worn
+                    var wear = Chunky.Make(buttons, "Wear", isTheme ? "Use it now" : "Wear it", () => {
+                        if (isTheme) {
+                            var palette = ThemeCatalog.Find(item.id);
+                            if (palette != null) Theme.Use(palette);
+                        }
+                        else if (Cosmetics.Equipped(item.kind)?.id != item.id) Cosmetics.Toggle(item);
                         Close(false);
                     }, Chunky.Blue, ButtonSize + 2f, 62f);
                     wear.Size(210f, 62f);

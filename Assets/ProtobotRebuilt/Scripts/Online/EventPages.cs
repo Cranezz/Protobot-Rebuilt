@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -95,7 +95,7 @@ namespace Protobot.Online {
             dirty = true;
         }
 
-        private static Color Dim(float a) => new(1f, 1f, 1f, a);
+        private static Color Dim(float a) => a >= 0.6f ? Theme.TextDim : a >= 0.35f ? Theme.TextFaint : new Color(Theme.Text.r, Theme.Text.g, Theme.Text.b, a);   // V2 (build 177): theme text
 
         private Button SmallButton(Transform parent, string label, Action click, float width, bool primary = false) {
             var button = Ui.Button(parent, label, label, click, primary, 6f, Theme.FontSmall);
@@ -108,7 +108,7 @@ namespace Protobot.Online {
 
         private void EventsPage() {
             var head = Row(42f);
-            Ui.Text(head, "Heading", "Events", 28f, Color.white, Theme.Medium).Size(-1, 40f, 1f);
+            Ui.Text(head, "Heading", "Events", 28f, Theme.Text, Theme.Medium).Size(-1, 40f, 1f);
             var refresh = SmallButton(head, eventsLoading ? "Loading…" : "Refresh", () => {
                 eventsList = null;
                 Rebuild();
@@ -144,7 +144,7 @@ namespace Protobot.Online {
                 foreach (var e in listed.OfType<JObject>().Where(e => (string)e["host"] == Online.Events.Me))   // hosted, not playing
                     if (mine.All(m => (string)m["code"] != (string)e["code"]) && Online.Events.Known.TryGetValue((string)e["code"], out var full)) mine.Add(full);
             if (mine.Count > 0) {
-                Ui.Text(content, "Yours", "Your events", Theme.FontTitle, Color.white, Theme.Medium).Size(-1, 28f);
+                Ui.Text(content, "Yours", "Your events", Theme.FontTitle, Theme.Text, Theme.Medium).Size(-1, 28f);
                 foreach (var ev in mine.Take(4)) EventRow(content, ev, true);
             }
 
@@ -187,7 +187,7 @@ namespace Protobot.Online {
             Ui.Row(row, 12f, new RectOffset(14, 10, 2, 2));
             row.Size(-1, 46f);
             var code = (string)ev["code"];
-            Ui.Text(row, "Name", NameFilter.Shown((string)ev["name"], "Event"), Theme.FontBody + 1f, Color.white, Theme.Medium).Size(-1, 40f, 1f);
+            Ui.Text(row, "Name", NameFilter.Shown((string)ev["name"], "Event"), Theme.FontBody + 1f, Theme.Text, Theme.Medium).Size(-1, 40f, 1f);
             Ui.Text(row, "Host", NameFilter.Shown((string)ev["hostName"]), Theme.FontSmall, Dim(0.6f)).Size(140f, 40f);
             var players = full ? ((ev["players"] as JArray)?.OfType<JObject>().Count(p => (bool?)p["out"] != true) ?? 0) : (int?)ev["players"] ?? 0;
             Ui.Text(row, "Players", players + (players == 1 ? " player" : " players"), Theme.FontSmall, Dim(0.6f)).Size(80f, 40f);
@@ -444,7 +444,7 @@ namespace Protobot.Online {
             var top = Ui.Image(content, "Status", OnlineWindow.GlassDeep, 12f).rectTransform;
             Ui.Row(top, 16f, new RectOffset(20, 14, 6, 6));
             top.Size(-1, 72f);
-            var big = Ui.Text(top, "When", "", 24f, Color.white, Theme.Medium);
+            var big = Ui.Text(top, "When", "", 24f, Theme.Text, Theme.Medium);
             big.Size(-1, 60f, 1f);
             Live(big, () => BigLine(ev));
             var codeText = Ui.Text(top, "Code", OnlineWindow.Spaced(code), 26f, Dim(0.9f), Theme.Medium, TextAlignmentOptions.Center);
@@ -523,7 +523,7 @@ namespace Protobot.Online {
                 var card = Ui.Image(row, "Match", new Color(0.157f, 0.522f, 0.957f, 0.35f), 10f).rectTransform;
                 Ui.Row(card, 10f, new RectOffset(14, 8, 4, 4));
                 card.Size(-1, 44f, 1f);
-                var line = Ui.Text(card, "Line", "", Theme.FontBody + 1f, Color.white, Theme.Medium);
+                var line = Ui.Text(card, "Line", "", Theme.FontBody + 1f, Theme.Text, Theme.Medium);
                 line.Size(-1, 36f, 1f);
                 var m = match;
                 Live(line, () => {
@@ -557,7 +557,7 @@ namespace Protobot.Online {
                 Ui.Text(row, "You", "When it starts you'll have " + Online.Events.Minutes((int?)ev["settings"]?["buildMinutes"] ?? 60) + " to build a new robot.", Theme.FontBody, Dim(0.8f)).Size(-1, 42f, 1f);
             }
             else if (state == "building") {
-                var text = Ui.Text(row, "You", "", Theme.FontBody, Color.white);
+                var text = Ui.Text(row, "You", "", Theme.FontBody, Theme.Text);
                 text.Size(-1, 42f, 1f);
                 if (locked) Live(text, () => "Your robot is locked in: " + NameFilter.Shown(robot, "Robot") + ". Matches start when building ends.");
                 else {
@@ -572,7 +572,7 @@ namespace Protobot.Online {
             }
             else if (state == "waiting" || state == "playing") {
                 var file = Online.Events.RobotFile(code);
-                var text = Ui.Text(row, "You", "", Theme.FontBody, Color.white);
+                var text = Ui.Text(row, "You", "", Theme.FontBody, Theme.Text);
                 text.Size(-1, 42f, 1f);
                 if (locked && file != null) {
                     text.text = "Your robot: " + NameFilter.Shown(robot, "Robot") + " (locked in)" + (state == "playing" ? ". Wait for your match to be called." : "");
@@ -598,7 +598,7 @@ namespace Protobot.Online {
                     var after = state == "playing" ? "Leaving now forfeits your match. Leave the event?" : "Leave the event?";
                     var dialog = OnlineWindow.GlassDialog("Leave event", new Vector2(420f, 190f));
                     Ui.Column(dialog.Body, 8f);
-                    var text = Ui.Text(dialog.Body, "Text", after, Theme.FontBody, Color.white);
+                    var text = Ui.Text(dialog.Body, "Text", after, Theme.FontBody, Theme.Text);
                     text.textWrappingMode = TextWrappingModes.Normal;
                     text.Size(-1, 50f);
                     Ui.Button(dialog.Footer, "Stay", "Stay", dialog.Close, false, 6f).Size(-1, 34f);

@@ -11,7 +11,7 @@ namespace Protobot.Interface {
         public static Interface Instance { get; private set; }
         public static RectTransform Root { get; private set; }
 
-        [SerializeField] private TMP_FontAsset regular, medium, bold;
+        [SerializeField] private TMP_FontAsset regular, medium, semibold, bold;   // V2 (build 176): Inter
         public Sprite measureIcon, chevronIcon, closeIcon, searchIcon;
         public Sprite sawIcon, polycarbIcon, importIcon, sheetsIcon;
         [UnityEngine.Serialization.FormerlySerializedAs("joinIcon")] public Sprite selectIcon;  // V2: the Join tool was removed
@@ -24,6 +24,7 @@ namespace Protobot.Interface {
             Theme.Regular = regular;
             Theme.Medium = medium != null ? medium : regular;
             Theme.Bold = bold != null ? bold : Theme.Medium;
+            Theme.SemiBold = semibold != null ? semibold : Theme.Bold;
             feedback = FindFirstObjectByType<FeedbackDisplay>(FindObjectsInactive.Include);
 
             var canvas = gameObject.GetOrAdd<Canvas>();
@@ -54,6 +55,14 @@ namespace Protobot.Interface {
                 // Where it rests when nothing is shown: UIMovement.Awake may have run first and kept the old top
                 // position (30 px up), which left the empty toast ("Feedback text goes here!") on screen.
                 movement.SetInitPos(movement.inactivePos);
+            }
+            // V2 (build 178): the toast stays dark in every theme (the theme repaint made it a light card with white words)
+            if (feedback != null) {
+                foreach (var image in feedback.GetComponentsInChildren<UnityEngine.UI.Image>(true))
+                    if (image != feedback.displayImage) image.color = new Color(0.11f, 0.12f, 0.14f, 0.96f);
+                foreach (var text in feedback.GetComponentsInChildren<UnityEngine.UI.Text>(true)) text.color = new Color(0.95f, 0.96f, 0.97f);
+                foreach (var text in feedback.GetComponentsInChildren<TMPro.TMP_Text>(true)) text.color = new Color(0.95f, 0.96f, 0.97f);
+                feedback.gameObject.GetOrAdd<ThemeKeep>();
             }
 
             // The original's pop-ups in the new colors.

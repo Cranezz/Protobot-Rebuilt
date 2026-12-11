@@ -1,4 +1,4 @@
-using Protobot.Custom;
+﻿using Protobot.Custom;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -57,7 +57,36 @@ namespace Protobot.Interface {
             anchor.pivot = new Vector2(0f, 1f);
             anchor.sizeDelta = new Vector2(200f, 0f);
             anchor.anchoredPosition = Layout.FromScreen(pressedAt);
-            Popup.Open(anchor, options.ConvertAll(o => o.label).ToArray(), -1, i => options[i].action());
+            // V2 (build 177): a context menu with the part's name on top and an icon per action
+            Popup.OpenMenu(anchor, PartLabels.Short(saved.gameObject), "Right-click on a part", options.ConvertAll(o => o.label).ToArray(), MenuIcon, i => options[i].action());
+        }
+
+        /// <summary>V2 (build 177): the Lucide icon for an action, by its words.</summary>
+        private static string MenuIcon(string label) {
+            var l = label.ToLowerInvariant();
+            if (l.StartsWith("run forward") || l.StartsWith("extend") || l.StartsWith("open")) return "play";
+            if (l.StartsWith("run in reverse") || l.StartsWith("retract") || l.StartsWith("close")) return "rewind";
+            if (l == "stop") return "square";
+            if (l.Contains("cartridge")) return "circle";
+            if (l.StartsWith("device info")) return "info";
+            if (l.StartsWith("mechanism")) return "gauge";
+            if (l.StartsWith("ground") || l.StartsWith("unground")) return "anchor";
+            if (l.StartsWith("make it a joint") || l.StartsWith("swing") || l.StartsWith("hinge") || l.StartsWith("bend")) return "rotate-cw";
+            if (l.StartsWith("fasten tight")) return "lock";
+            if (l.Contains("insert")) return "hexagon";
+            if (l.StartsWith("mirror")) return "flip-horizontal-2";
+            if (l.StartsWith("save group")) return "save";
+            if (l.Contains("chain")) return "link";
+            if (l.Contains("string")) return "spline";
+            if (l.Contains("tubing")) return "droplet";
+            if (l.Contains("band")) return "infinity";
+            if (l.StartsWith("team number")) return "hash";
+            if (l.StartsWith("change length")) return "ruler";
+            if (l.Contains("sketch") || l.Contains("holes") || l.StartsWith("edit")) return "pencil";
+            if (l.StartsWith("rod position")) return "sliders-horizontal";
+            if (l.StartsWith("delete")) return "trash-2";
+            if (l.Contains("library")) return "library";
+            return "dot";
         }
 
         /// <summary>V2 (build 147): what can be done to a part: the right-click menu and the properties panel's buttons.</summary>

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Protobot.InputEvents;
 using Protobot.Interface;
@@ -48,7 +48,7 @@ namespace Protobot.Tools {
             var field = Ui.Field(top, "Search", "", text => { search = text ?? ""; Rebuild(); });
             field.Size(-1, 32f, 1f);
             field.onValueChanged.AddListener(text => { search = text ?? ""; Rebuild(); });
-            if (field.placeholder is TMP_Text hint) hint.text = "Search shortcuts";
+            field.Searchable("Search shortcuts");   // V2 (build 176): it had no placeholder, so the hint never showed
 
             var frame = Ui.Image(body, "List", Theme.Field, 8f);
             frame.Size(-1, -1).GetComponent<LayoutElement>().flexibleHeight = 1f;
@@ -147,9 +147,11 @@ namespace Protobot.Tools {
             text.Size(-1, 30f, 1f);
             text.overflowMode = TextOverflowModes.Ellipsis;
             if (clash != null) {
-                var warn = Ui.Text(row, "Clash", "also " + clash, 12f, Theme.Danger, null, TextAlignmentOptions.MidlineRight);
+                // V2 (build 181): a short "Same key" with the other action in its tip (the action's name was cut off with "…").
+                var warn = Ui.Text(row, "Clash", "Same key as another", 12f, Theme.Danger, null, TextAlignmentOptions.MidlineRight);
                 warn.Size(150f, 30f);
-                warn.overflowMode = TextOverflowModes.Ellipsis;
+                warn.raycastTarget = true;
+                Ui.Tip(warn, "Also: " + clash);
             }
             var chip = Ui.Button(row, "Key", key, change, false, 5f, Theme.FontSmall);
             chip.targetGraphic.color = Theme.PanelRaised;

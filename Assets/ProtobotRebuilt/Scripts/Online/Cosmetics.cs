@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -18,7 +18,7 @@ namespace Protobot.Online {
     /// match Locker.js (cs/_lockercheck.cs).
     /// </summary>
     public static class Cosmetics {
-        public enum Kind { Hat, Aura, Trail, Glow, Neon, Finish, Plate, Charm }   // build 150: charms (PartCharms)   // V2 (build 146): neon edges, plastic finishes, name plates
+        public enum Kind { Hat, Aura, Trail, Glow, Neon, Finish, Plate, Charm, Theme, Avatar, Banner }   // build 177: app themes, profile pictures, profile backgrounds   // build 150: charms (PartCharms)   // V2 (build 146): neon edges, plastic finishes, name plates
         public enum Rarity { Common, Rare, Epic, Legendary, Mythic }
 
         public class Item {
@@ -35,6 +35,9 @@ namespace Protobot.Online {
             public bool pulse, flow, glowEdge, rainbowText;
             // build 166: no longer given by any case (the old plain colors: the Color tool paints those now); owned ones still work
             public bool retired;
+            // build 177: a profile picture's glyph (Theme.Icon name) and a theme's / background's look (ProfileArt)
+            public string icon;
+            public bool animated;
         }
 
         public class Case {
@@ -72,6 +75,9 @@ namespace Protobot.Online {
             new Case { id = "color", name = "Color case", price = 60, about = "Metal flake, candy, pearl, color shift and glitter colors, lots of each.", kinds = new[] { Kind.Finish }, art = new Color(1f, 0.45f, 0.25f), tier = "",
                        odds = new[] { 80, 20, 0, 0, 0 } },
             new Case { id = "charm", name = "Charm case", price = 150, about = "Charms that swing from your robot.", kinds = new[] { Kind.Charm }, art = new Color(1f, 0.42f, 0.7f), tier = "" },
+            // build 177: themes for the app, and profile pictures with backgrounds
+            new Case { id = "theme", name = "Theme case", price = 200, about = "A new look for the whole app. Rarer ones move and glow.", kinds = new[] { Kind.Theme }, art = new Color(0.36f, 0.88f, 0.63f), tier = "" },
+            new Case { id = "profile", name = "Profile case", price = 120, about = "Profile pictures and backgrounds others see.", kinds = new[] { Kind.Avatar, Kind.Banner }, art = new Color(0.98f, 0.66f, 0.25f), tier = "" },
             new Case { id = "plate", name = "Name plate case", price = 150, about = "Styles for your name plate.", kinds = new[] { Kind.Plate }, art = new Color(0.3f, 0.6f, 1f), tier = "" },
             // build 148: crates open in stages and give several items
             // build 157: the cheap crate a day of building pays for (Locker.js "workbench")
@@ -96,6 +102,18 @@ namespace Protobot.Online {
         // build 166: the plain colors of builds 148-165, kept so the ones players own still work; no case gives them now
         private static Item R(string id, string name, Rarity rarity, Color color) =>
             new Item { id = id, name = name, kind = Kind.Finish, rarity = rarity, pattern = 0, color = color, color2 = color, retired = true };
+        // build 177: a theme (its colors come from ThemeCatalog: the accent and the window's color), a profile picture
+        // (ring, disc from/to, glyph color, the Lucide glyph), a profile background (pattern, two colors)
+        private static Item T(string id, string name, Rarity rarity) {
+            var palette = Protobot.Interface.ThemeCatalog.Find(id);
+            return new Item { id = id, name = name, kind = Kind.Theme, rarity = rarity, color = palette?.accent ?? Color.gray, color2 = palette?.window ?? Color.black,
+                              animated = palette != null && palette.fx >= 0, pattern = palette?.fx ?? -1 };
+        }
+        private static Color H(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
+        private static Item A(string id, string name, Rarity rarity, string icon, string ring, string discA, string discB, string glyph, bool animated = false, bool rainbow = false) =>
+            new Item { id = id, name = name, kind = Kind.Avatar, rarity = rarity, icon = icon, edge = H(ring), color = H(discA), color2 = H(discB), text = H(glyph), animated = animated, rainbow = rainbow };
+        private static Item B(string id, string name, Rarity rarity, int pattern, string a, string b, bool animated = false, bool rainbow = false) =>
+            new Item { id = id, name = name, kind = Kind.Banner, rarity = rarity, pattern = pattern, color = H(a), color2 = H(b), animated = animated, rainbow = rainbow };
         private static Item P(string id, string name, Rarity rarity, int pattern, Color a, Color b, Color text, Color edge, bool glowEdge = false, bool rainbowText = false) =>
             new Item { id = id, name = name, kind = Kind.Plate, rarity = rarity, pattern = pattern, color = a, color2 = b, text = text, edge = edge, glowEdge = glowEdge, rainbowText = rainbowText };
 
@@ -167,6 +185,17 @@ namespace Protobot.Online {
             F("finish.holo", "Holographic", Rarity.Legendary, 6, new Color(0.8f, 0.82f, 0.9f), Color.white),
             F("finish.galaxy", "Galaxy", Rarity.Legendary, 7, new Color(0.03f, 0.02f, 0.1f), new Color(0.55f, 0.2f, 0.9f)),
             F("finish.lava", "Lava", Rarity.Mythic, 8, new Color(0.08f, 0.05f, 0.05f), new Color(1f, 0.38f, 0.05f)),
+            // build 182: more skins (Finish.shader patterns 19-28)
+            F("finish.checker", "Checkered flag", Rarity.Common, 19, new Color(0.9f, 0.9f, 0.9f), new Color(0.05f, 0.05f, 0.06f)),
+            F("finish.dots", "Polka dots", Rarity.Common, 23, new Color(0.78f, 0.1f, 0.14f), new Color(0.95f, 0.93f, 0.9f)),
+            F("finish.digicamo", "Digital camo", Rarity.Common, 26, new Color(0.36f, 0.42f, 0.26f), new Color(0.14f, 0.16f, 0.1f)),
+            F("finish.topo", "Topographic", Rarity.Rare, 21, new Color(0.12f, 0.2f, 0.16f), new Color(0.55f, 0.95f, 0.7f)),
+            F("finish.snake", "Snakeskin", Rarity.Rare, 20, new Color(0.42f, 0.5f, 0.18f), new Color(0.08f, 0.1f, 0.04f)),
+            F("finish.tiedye", "Tie-dye", Rarity.Rare, 25, new Color(1f, 0.3f, 0.55f), new Color(0.2f, 0.6f, 1f)),
+            F("finish.circuit", "Circuit board", Rarity.Epic, 22, new Color(0.03f, 0.22f, 0.1f), new Color(0.35f, 1f, 0.55f)),
+            F("finish.damascus", "Damascus steel", Rarity.Epic, 28, new Color(0.62f, 0.64f, 0.68f), new Color(0.2f, 0.21f, 0.24f)),
+            F("finish.electric", "Electric", Rarity.Legendary, 27, new Color(0.04f, 0.05f, 0.12f), new Color(0.45f, 0.75f, 1f)),
+            F("finish.aurora", "Aurora", Rarity.Mythic, 24, new Color(0.03f, 0.06f, 0.1f), new Color(0.25f, 1f, 0.7f)),
 
             // build 166: the Color case's colors: ones no paint can give (the Color tool anodizes plain colors for free)
             C("color.flake.red", "Red metal flake", Rarity.Common, 11, new Color(0.62f, 0.05f, 0.07f), new Color(1f, 0.75f, 0.7f)),
@@ -185,6 +214,14 @@ namespace Protobot.Online {
             C("color.glitter.black", "Black glitter", Rarity.Rare, 15, new Color(0.04f, 0.04f, 0.05f), Color.white),
             C("color.glitter.pink", "Pink glitter", Rarity.Rare, 15, new Color(0.85f, 0.3f, 0.6f), Color.white),
             C("color.brushed.rose", "Brushed rose gold", Rarity.Rare, 13, new Color(0.85f, 0.55f, 0.48f), new Color(1f, 0.85f, 0.8f)),
+            // build 182
+            C("color.flake.orange", "Orange metal flake", Rarity.Common, 11, new Color(0.85f, 0.32f, 0.04f), new Color(1f, 0.85f, 0.6f)),
+            C("color.candy.purple", "Candy purple", Rarity.Common, 14, new Color(0.45f, 0.08f, 0.75f), new Color(0.85f, 0.5f, 1f)),
+            C("color.brushed.copper", "Brushed copper", Rarity.Common, 13, new Color(0.72f, 0.38f, 0.2f), new Color(1f, 0.75f, 0.55f)),
+            C("color.candy.green", "Candy green", Rarity.Common, 14, new Color(0.06f, 0.6f, 0.2f), new Color(0.55f, 1f, 0.5f)),
+            C("color.chameleon.fire", "Chameleon fire", Rarity.Rare, 12, new Color(0.85f, 0.15f, 0.08f), new Color(1f, 0.85f, 0.1f)),
+            C("color.glitter.blue", "Blue glitter", Rarity.Rare, 15, new Color(0.08f, 0.2f, 0.7f), Color.white),
+            C("color.pearl.mint", "Mint pearl", Rarity.Rare, 12, new Color(0.6f, 0.92f, 0.8f), new Color(0.9f, 0.75f, 1f)),
 
             // build 148: plain color skins (retired in build 166)
             R("color.red", "Red", Rarity.Common, new Color(0.78f, 0.08f, 0.1f)),
@@ -224,7 +261,111 @@ namespace Protobot.Online {
             I("charm.duck", "Rubber duck", Kind.Charm, Rarity.Epic, new Color(1f, 0.84f, 0.15f)),
             I("charm.trophy", "Trophy", Kind.Charm, Rarity.Legendary, new Color(1f, 0.74f, 0.2f)),
             I("charm.crystal", "Crystal", Kind.Charm, Rarity.Mythic, new Color(0.55f, 0.35f, 1f)),
+            // build 182
+            I("charm.donut", "Donut", Kind.Charm, Rarity.Common, new Color(1f, 0.55f, 0.75f)),
+            I("charm.battery", "Battery", Kind.Charm, Rarity.Common, new Color(0.2f, 0.8f, 0.35f)),
+            I("charm.cup", "Mini cup", Kind.Charm, Rarity.Rare, new Color(0.15f, 0.15f, 0.16f)),
+            I("charm.bulb", "Light bulb", Kind.Charm, Rarity.Rare, new Color(1f, 0.9f, 0.45f)),
+            I("charm.rocket", "Rocket", Kind.Charm, Rarity.Epic, new Color(0.92f, 0.92f, 0.95f)),
+            I("charm.star", "Gold star", Kind.Charm, Rarity.Legendary, new Color(1f, 0.78f, 0.2f)),
+
+            // build 177: themes for the whole app (Interface/ThemeCatalog has their palettes; the rarer ones are animated)
+            T("theme.slate", "Slate", Rarity.Common), T("theme.forest", "Forest", Rarity.Common), T("theme.crimson", "Crimson", Rarity.Common),
+            T("theme.sand", "Sand", Rarity.Common),
+            T("theme.ocean", "Deep ocean", Rarity.Rare), T("theme.grape", "Grape", Rarity.Rare), T("theme.red", "Red alliance", Rarity.Rare),
+            T("theme.blue", "Blue alliance", Rarity.Rare), T("theme.mint", "Mint", Rarity.Rare),
+            T("theme.aurora", "Aurora", Rarity.Epic), T("theme.synthwave", "Synthwave", Rarity.Epic), T("theme.circuit", "Circuit", Rarity.Epic),
+            T("theme.nebula", "Nebula", Rarity.Legendary), T("theme.molten", "Molten", Rarity.Legendary),
+            T("theme.prism", "Prism", Rarity.Mythic),
+            // build 182: more themes (and four new animated backgrounds: code rain, city lights, snow, plasma)
+            T("theme.charcoal", "Charcoal", Rarity.Common), T("theme.olive", "Olive", Rarity.Common), T("theme.cobalt", "Cobalt", Rarity.Common),
+            T("theme.blossom", "Blossom", Rarity.Common),
+            T("theme.sunset", "Sunset", Rarity.Rare), T("theme.coffee", "Coffee", Rarity.Rare), T("theme.lime", "Lime", Rarity.Rare),
+            T("theme.glacier", "Glacier", Rarity.Rare),
+            T("theme.matrix", "Code rain", Rarity.Epic), T("theme.citylights", "City lights", Rarity.Epic), T("theme.winter", "Winter", Rarity.Epic),
+            T("theme.plasma", "Plasma", Rarity.Legendary), T("theme.deepspace", "Deep space", Rarity.Legendary),
+            T("theme.gilded", "Gilded", Rarity.Mythic),
+
+            // build 177: profile pictures (a ring, a disc and a glyph: ProfileArt.Avatar; the rarer ones animate)
+            A("avatar.gear", "Gear", Rarity.Common, "cog", "#8A94A6", "#2A303A", "#151A21", "#D6DCE6"),
+            A("avatar.wrench", "Wrench", Rarity.Common, "wrench", "#F5A623", "#3A2A12", "#1E160A", "#FFD089"),
+            A("avatar.leaf", "Leaf", Rarity.Common, "leaf", "#3DD68C", "#123A27", "#0A1F15", "#9BF0C6"),
+            A("avatar.heart", "Heart", Rarity.Common, "heart", "#FF5C7A", "#3D1520", "#200A10", "#FFB3C1"),
+            A("avatar.cat", "Cat", Rarity.Common, "cat", "#FFB03B", "#3A2A15", "#1F160A", "#FFE0A8"),
+            A("avatar.dog", "Dog", Rarity.Common, "dog", "#C08A5A", "#36261A", "#1C140D", "#F0D3B5"),
+            A("avatar.target", "Bullseye", Rarity.Rare, "target", "#E5343D", "#3A1014", "#1E080A", "#FFFFFF"),
+            A("avatar.gamepad", "Gamepad", Rarity.Rare, "gamepad-2", "#7C5CFF", "#231A47", "#120D26", "#D2C6FF"),
+            A("avatar.cpu", "Brain chip", Rarity.Rare, "cpu", "#19B6C9", "#0D3138", "#06191D", "#A6F1FA"),
+            A("avatar.bird", "Bird", Rarity.Rare, "bird", "#5CC8FF", "#123247", "#091A26", "#D3F0FF"),
+            A("avatar.music", "Music", Rarity.Rare, "music", "#FF7AC8", "#3D1530", "#200A19", "#FFD0EC"),
+            A("avatar.rocket", "Rocket", Rarity.Epic, "rocket", "#FF7A1A", "#3B1A06", "#1C0C03", "#FFD36B", true),
+            A("avatar.zap", "Lightning", Rarity.Epic, "zap", "#FFD23F", "#2E2608", "#171304", "#FFF2B3", true),
+            A("avatar.ghost", "Ghost", Rarity.Epic, "ghost", "#B9C4FF", "#20244A", "#0F1126", "#FFFFFF", true),
+            A("avatar.skull", "Skull", Rarity.Epic, "skull", "#E8E8E8", "#26262A", "#101012", "#FFFFFF", true),
+            A("avatar.flame", "Flame", Rarity.Legendary, "flame", "#FF5A1F", "#4A1606", "#1F0802", "#FFC56B", true),
+            A("avatar.atom", "Atom", Rarity.Legendary, "atom", "#36E0A0", "#0F3A2B", "#061A13", "#B8FFE3", true),
+            A("avatar.crown", "Crown", Rarity.Legendary, "crown", "#FFC83D", "#3D2C08", "#1C1404", "#FFE9A3", true),
+            A("avatar.gem", "Gem", Rarity.Mythic, "gem", "#FFFFFF", "#2A1650", "#0E0720", "#E3D4FF", true, true),
+            A("avatar.trophy", "Champion", Rarity.Mythic, "trophy", "#FFD24A", "#3D2A05", "#140D01", "#FFF0B8", true, true),
+            // build 182
+            A("avatar.fish", "Fish", Rarity.Common, "fish", "#3FA9F5", "#0F2A3D", "#081620", "#BFE6FF"),
+            A("avatar.mountain", "Mountain", Rarity.Common, "mountain", "#7FA37A", "#1F2B1E", "#10170F", "#D6EBD2"),
+            A("avatar.anchor", "Anchor", Rarity.Common, "anchor", "#5B8DEF", "#16223D", "#0B1220", "#C9DAFF"),
+            A("avatar.bot", "Robot", Rarity.Rare, "bot", "#19B6C9", "#0D2F36", "#06181C", "#B5F4FB"),
+            A("avatar.puzzle", "Puzzle", Rarity.Rare, "puzzle", "#9B6BFF", "#251847", "#130C26", "#DCCBFF"),
+            A("avatar.snowflake", "Snowflake", Rarity.Epic, "snowflake", "#9FD8FF", "#122638", "#08131D", "#FFFFFF", true),
+            A("avatar.swords", "Swords", Rarity.Epic, "swords", "#E5484D", "#3A1214", "#1C090A", "#FFC9CB", true),
+            A("avatar.moon", "Night owl", Rarity.Legendary, "moon-star", "#B9A4FF", "#1E1640", "#0C0920", "#F1EBFF", true),
+
+            // build 177: profile backgrounds (the Profile page's header and the home menu's picture: ProfileArt.Banner)
+            B("banner.steel", "Brushed steel", Rarity.Common, 0, "#3B4250", "#1A1E25"),
+            B("banner.dusk", "Dusk", Rarity.Common, 0, "#3A2B5C", "#E06A4E"),
+            B("banner.stripes", "Hazard stripes", Rarity.Common, 1, "#F5B83D", "#1A1A1A"),
+            B("banner.field", "Field tiles", Rarity.Common, 5, "#2B2F36", "#3B414B"),
+            B("banner.dots", "Polka", Rarity.Rare, 2, "#0080D6", "#0B2D4A"),
+            B("banner.waves", "Waves", Rarity.Rare, 3, "#19B6C9", "#0B2540"),
+            B("banner.hex", "Hex plating", Rarity.Rare, 6, "#5A6372", "#20252D"),
+            B("banner.red", "Red alliance", Rarity.Rare, 1, "#E5343D", "#5A0D12"),
+            B("banner.blue", "Blue alliance", Rarity.Rare, 1, "#2F7BFF", "#0D225A"),
+            B("banner.stars", "Starfield", Rarity.Epic, 4, "#2A1F5C", "#05040F", true),
+            B("banner.sunset", "Synth sunset", Rarity.Epic, 3, "#FF3EA5", "#2A0F45", true),
+            B("banner.aurora", "Northern lights", Rarity.Legendary, 3, "#36E0A0", "#0A1A2A", true),
+            B("banner.lava", "Lava", Rarity.Legendary, 2, "#FF7A1A", "#3A0A04", true),
+            B("banner.prism", "Prism", Rarity.Mythic, 3, "#7C5CFF", "#0F0F14", true, true),
+            // build 182
+            B("banner.mint", "Mint stripes", Rarity.Common, 1, "#3DD68C", "#0F2A1E"),
+            B("banner.blueprint", "Blueprint", Rarity.Common, 5, "#2F6FD6", "#0E2550"),
+            B("banner.candy", "Candy", Rarity.Rare, 2, "#FF7AC8", "#3D1530"),
+            B("banner.ocean", "Deep sea", Rarity.Rare, 3, "#0E8FA8", "#061A24"),
+            B("banner.honey", "Honeycomb", Rarity.Epic, 6, "#F5B83D", "#2E2008", true),
+            B("banner.galaxy", "Galaxy", Rarity.Legendary, 4, "#B57BFF", "#0A0718", true),
         };
+
+        // ------------------------------------------------------------------ stat trackers (build 182)
+
+        /// <summary>V2 (build 182, the owner's ask): now and then a charm from a case is a stat tracker copy: it keeps one
+        /// stat, chosen at random when it was won (Locker.js TRACKER_STATS), counted while it hangs on the player's robot
+        /// (StatTrackers counts, Locker.js "track" keeps the number) and shown on a little tag beside the charm.</summary>
+        public class Tracker {
+            public string id, charm, stat;
+            public long n;
+        }
+
+        public static List<Tracker> Trackers { get; private set; } = LoadTrackers();
+        private const string TrackersKey = "V2.Cosmetics.Trackers";
+        private static List<Tracker> LoadTrackers() {
+            try { return JsonConvert.DeserializeObject<List<Tracker>>(PlayerPrefs.GetString(TrackersKey, "[]")) ?? new List<Tracker>(); }
+            catch { return new List<Tracker>(); }
+        }
+        public static Tracker FindTracker(string id) => string.IsNullOrEmpty(id) ? null : Trackers.FirstOrDefault(t => t.id == id);
+        public static IEnumerable<Tracker> TrackersOf(string charm) => Trackers.Where(t => t.charm == charm);
+
+        /// <summary>The stats a tracker can keep (the same keys as Locker.js), and how each reads.</summary>
+        public static readonly (string key, string name)[] TrackerStats = {
+            ("points", "Points scored"), ("matches", "Matches played"), ("wins", "Wins"), ("runs", "Skills runs"),
+            ("inches", "Inches driven"), ("parts", "Parts placed"),
+        };
+        public static string StatName(string key) => TrackerStats.FirstOrDefault(s => s.key == key).name ?? key;
 
         public static Item Find(string id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(i => i.id == id);
         // build 166: retired items only show for players who have some
@@ -254,9 +395,9 @@ namespace Protobot.Online {
         }
 
         public static string KindName(Kind k) => k switch {
-            Kind.Hat => "Hat", Kind.Aura => "Aura", Kind.Trail => "Trail", Kind.Glow => "Underglow", Kind.Neon => "Neon", Kind.Finish => "Skin", Kind.Charm => "Charm", _ => "Name plate" };
+            Kind.Hat => "Hat", Kind.Aura => "Aura", Kind.Trail => "Trail", Kind.Glow => "Underglow", Kind.Neon => "Neon", Kind.Finish => "Skin", Kind.Charm => "Charm", Kind.Theme => "Theme", Kind.Avatar => "Profile picture", Kind.Banner => "Profile background", _ => "Name plate" };
         public static string KindNames(Kind k) => k switch {
-            Kind.Hat => "Hats", Kind.Aura => "Auras", Kind.Trail => "Trails", Kind.Glow => "Glows", Kind.Neon => "Neon", Kind.Finish => "Skins", Kind.Charm => "Charms", _ => "Plates" };
+            Kind.Hat => "Hats", Kind.Aura => "Auras", Kind.Trail => "Trails", Kind.Glow => "Glows", Kind.Neon => "Neon", Kind.Finish => "Skins", Kind.Charm => "Charms", Kind.Theme => "Themes", Kind.Avatar => "Pictures", Kind.Banner => "Backgrounds", _ => "Plates" };
 
         public static Color RarityColor(Rarity r) => r switch {
             Rarity.Common => new Color(0.62f, 0.66f, 0.72f),
@@ -314,6 +455,11 @@ namespace Protobot.Online {
             if (result.TryGetValue("gears", out var g)) Gears = g.Value<int>();
             if (result.TryGetValue("owned", out var o) && o is JArray list) Owned = new HashSet<string>(list.Select(x => x.ToString()));
             if (result.TryGetValue("counts", out var c) && c is JObject counts) Counts = counts.Properties().ToDictionary(x => x.Name, x => x.Value.Value<int>());
+            if (result.TryGetValue("trackers", out var tr) && tr is JArray trackers) {   // build 182
+                Trackers = trackers.OfType<JObject>().Select(t => new Tracker { id = t.Value<string>("id"), charm = t.Value<string>("charm"), stat = t.Value<string>("stat"),
+                                                                                n = t.Value<long?>("n") ?? 0 }).Where(t => !string.IsNullOrEmpty(t.id)).ToList();
+                PlayerPrefs.SetString(TrackersKey, JsonConvert.SerializeObject(Trackers));
+            }
             PlayerPrefs.SetString(OwnedKey, string.Join(",", Owned));
             PlayerPrefs.SetString(CountsKey, JsonConvert.SerializeObject(Counts));
             PlayerPrefs.SetInt(GearsKey, Gears);
@@ -342,6 +488,7 @@ namespace Protobot.Online {
             public int count = 1;        // build 148: skins come several at a time
             public string problem;
             public List<Opened> items;   // build 148: a crate's items (the first is `item`)
+            public Tracker tracker;      // build 182: the charm came as a stat tracker
         }
 
         /// <summary>Opens a case (the server takes its price and rolls the item).</summary>
@@ -359,17 +506,42 @@ namespace Protobot.Online {
                 var item = Find(result.Value<string>("item"));
                 Builds.ActionLog.Write("online", "case " + box.id + ": " + result.Value<string>("item") + (result.Value<bool>("duplicate") ? " (duplicate)" : ""));
                 var opened = new Opened { item = item, duplicate = result.Value<bool>("duplicate"), refund = result.Value<int>("refund"),
-                                          count = Math.Max(1, result.Value<int?>("count") ?? 1),
+                                          count = Math.Max(1, result.Value<int?>("count") ?? 1), tracker = TrackerIn(result),
                                           problem = item == null ? "That item needs a newer version of Protobot" : null };
                 if (result.TryGetValue("items", out var many) && many is JArray got)
                     opened.items = got.OfType<JObject>().Select(g => new Opened { item = Find(g.Value<string>("item")), duplicate = g.Value<bool>("duplicate"),
-                                                                                    refund = g.Value<int>("refund"), count = Math.Max(1, g.Value<int?>("count") ?? 1) })
+                                                                                    refund = g.Value<int>("refund"), count = Math.Max(1, g.Value<int?>("count") ?? 1),
+                                                                                    tracker = TrackerIn(g) })
                                       .Where(g => g.item != null).ToList();
                 return opened;
             }
             catch (Exception e) {
                 Debug.LogWarning("[Online] case: " + e.Message);
                 return new Opened { problem = "The case couldn't be opened: " + e.Message };
+            }
+        }
+
+        private static Tracker TrackerIn(JObject result) {
+            if (!(result.GetValue("tracker") is JObject t)) return null;
+            return FindTracker(t.Value<string>("id")) ?? new Tracker { id = t.Value<string>("id"), charm = result.Value<string>("item"), stat = t.Value<string>("stat") };
+        }
+
+        /// <summary>V2 (build 182): adds counted stats to the player's trackers (Locker.js "track"); true when the server
+        /// took them.</summary>
+        public static async Task<bool> Track(Dictionary<string, long> adds) {
+            if (adds == null || adds.Count == 0) return true;
+            if (!await OnlineServices.Start()) return false;
+            try {
+                var json = await CloudCodeService.Instance.CallEndpointAsync("Locker", new Dictionary<string, object> {
+                    { "action", "track" }, { "adds", JsonConvert.SerializeObject(adds) } });
+                var result = JsonConvert.DeserializeObject<JObject>(json);
+                if (result == null || result.ContainsKey("error")) return false;
+                Store(result);
+                return true;
+            }
+            catch (Exception e) {
+                Debug.LogWarning("[Online] trackers: " + e.Message);
+                return false;
             }
         }
 

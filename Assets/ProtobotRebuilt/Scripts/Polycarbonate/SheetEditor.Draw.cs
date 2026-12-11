@@ -9,6 +9,8 @@ namespace Protobot.Polycarb {
     // mouse (a square for a point, a triangle for a midpoint, a cross where curves meet...) with its name and the
     // dotted lines in line with other points; and a faint preview of what each tool will make.
     public partial class SheetEditor {
+        /// <summary>V2 (build 177): text and marks drawn on the sketch canvas, which stays dark in light themes.</summary>
+        private static readonly Color CanvasInk = new Color(0.62f, 0.65f, 0.7f, 1f);
         private static readonly Color UnderDefined = new(0.45f, 0.72f, 1f, 1f);
         private static readonly Color Projected = new(0.78f, 0.52f, 1f, 1f);
         private static readonly Color PreviewInk = new(1f, 1f, 1f, 0.45f);
@@ -142,7 +144,7 @@ namespace Protobot.Polycarb {
             var edge = new Color(Theme.Accent.r, Theme.Accent.g, Theme.Accent.b, 0.7f);
             shapes.Polyline(corners, edge, 1.5f, true);
             Label(ToCanvas(new Vector2(sheet.x / 2f, sheet.y)) + new Vector2(0f, 14f),
-                SheetUsage.CurrentRules == SheetUsage.Rules.Current ? "Largest piece allowed: 4\" × 8\"" : "Sheet: 12\" × 24\"", Theme.TextDim, false);
+                SheetUsage.CurrentRules == SheetUsage.Rules.Current ? "Largest piece allowed: 4\" × 8\"" : "Sheet: 12\" × 24\"", CanvasInk, false);   // V2 (build 177): the canvas is dark in every theme
         }
 
         // The sketch's origin: a red x arrow and a green y arrow, as SolidWorks shows it.
@@ -315,8 +317,8 @@ namespace Protobot.Polycarb {
                     name = "On " + (snap.entity.kind == EntityKind.Line ? "line" : snap.entity.kind == EntityKind.Circle ? "circle" : "arc");
                     break;
                 default:
-                    shapes.Line(c - new Vector2(6f, 0f), c + new Vector2(6f, 0f), Theme.TextDim, 1f);
-                    shapes.Line(c - new Vector2(0f, 6f), c + new Vector2(0f, 6f), Theme.TextDim, 1f);
+                    shapes.Line(c - new Vector2(6f, 0f), c + new Vector2(6f, 0f), CanvasInk, 1f);
+                    shapes.Line(c - new Vector2(0f, 6f), c + new Vector2(0f, 6f), CanvasInk, 1f);
                     break;
             }
             var infer = new Color(Theme.Warning.r, Theme.Warning.g, Theme.Warning.b, 0.6f);

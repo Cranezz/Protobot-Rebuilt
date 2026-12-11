@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Protobot.Custom;
@@ -142,44 +142,65 @@ namespace Protobot.Polycarb {
             background.color = new Color(0.07f, 0.075f, 0.09f, 1f);
             background.raycastTarget = true;
 
-            // Title bar.
+            // Title bar. V2 (build 177, the approved design: Design/mockups/Plastic.png): a back arrow, the title over what
+            // it's cut from, then undo/redo as icons, Sketch on a part, Cancel and Make piece.
             var top = Ui.Image(transform, "Top", Theme.Panel).rectTransform;
             top.anchorMin = new Vector2(0f, 1f);
             top.anchorMax = new Vector2(1f, 1f);
             top.pivot = new Vector2(0.5f, 1f);
-            top.sizeDelta = new Vector2(0f, 52f);
+            top.sizeDelta = new Vector2(0f, TopHeight);
             top.anchoredPosition = Vector2.zero;
-            Ui.Row(top, 10f, new RectOffset(18, 18, 0, 0));
-            Ui.Text(top, "Title", editing != null ? "Edit polycarbonate piece" : "New polycarbonate piece", Theme.FontTitle + 2f, Theme.Text, Theme.Medium).Size(-1, 52f);
-            var spacer = Ui.Rect("Spacer", top);
-            spacer.Size(-1, 10f, 1f);
-            undoButton = Ui.Button(top, "Undo", "Undo", Undo, false, 6f, Theme.FontSmall);
-            undoButton.Size(-1, 32f);
+            Ui.Row(top, 8f, new RectOffset(10, 14, 0, 0), TextAnchor.MiddleLeft);
+            var back = HeaderIcon(top, "Back", "arrow-left", () => Close());
+            Ui.Tip(back, "Close the editor");
+            var titles = Ui.Rect("Titles", top);
+            Ui.Column(titles, -1f).childAlignment = TextAnchor.MiddleLeft;
+            titles.Size(-1, TopHeight, 1f);
+            Ui.Text(titles, "Title", editing != null ? "Edit polycarbonate piece" : "New polycarbonate piece", 17f, Theme.Text, Theme.Bold).Size(-1, 24f);
+            titleLine = Ui.Text(titles, "Line", "", 13.5f, Theme.TextDim);
+            titleLine.textWrappingMode = TextWrappingModes.NoWrap;
+            titleLine.Size(-1, 18f);
+            undoButton = HeaderIcon(top, "Undo", "undo-2", Undo);
             Ui.Tip(undoButton, "Undo", "Ctrl+Z");
-            redoButton = Ui.Button(top, "Redo", "Redo", Redo, false, 6f, Theme.FontSmall);
-            redoButton.Size(-1, 32f);
+            redoButton = HeaderIcon(top, "Redo", "redo-2", Redo);
             Ui.Tip(redoButton, "Redo", "Ctrl+Y");
+            Ui.Rect("Gap", top).Size(6f, 10f);
             BuildPlaceButton(top);
             var cancel = Ui.Button(top, "Cancel", "Cancel", () => {
                 Close();
                 Interface.Interface.Say("Closed the polycarbonate editor", false);
-            }, false, 6f);
-            cancel.Size(-1, 32f);
-            backButton = Ui.Button(top, "Back", "Back to sketch", () => SetStage(stage == Stage.Draw ? Stage.Piece : Stage.Sketch), false, 6f);
-            backButton.Size(-1, 32f);
-            makeButton = Ui.Button(top, "Make", "Make piece", MakeOrCreate, true, 6f);
-            makeButton.Size(-1, 32f);
+            }, false, Theme.Radius, 15f);
+            cancel.targetGraphic.color = new Color(0f, 0f, 0f, 0f);
+            var cancelTint = cancel.gameObject.AddComponent<HoverTint>();
+            cancelTint.target = (Image)cancel.targetGraphic;
+            cancelTint.hover = Theme.Hover;
+            cancel.Size(-1, 40f);
+            backButton = Ui.Button(top, "Back to sketch", "Back to sketch", () => SetStage(stage == Stage.Draw ? Stage.Piece : Stage.Sketch), false, Theme.Radius, 15f);
+            backButton.targetGraphic.color = Theme.PanelRaised;
+            backButton.Size(-1, 40f);
+            makeButton = Ui.Button(top, "Make", "Make piece", MakeOrCreate, true, Theme.Radius, 15f);
+            makeButton.Size(-1, 40f);
             Ui.Tip(makeButton, "Make piece", "Enter", "Pick the areas that make the piece in 3D, then Create it.");
 
             // The toolbar of icons, like a CAD sketch's.
-            toolbar = Ui.Panel(transform, "Toolbar", Theme.Panel, 10f).rectTransform;
+            toolbar = Ui.Image(transform, "Toolbar", Theme.Panel).rectTransform;   // V2 (build 177): edge to edge under the title
             toolbar.anchorMin = new Vector2(0f, 1f);
             toolbar.anchorMax = new Vector2(1f, 1f);
             toolbar.pivot = new Vector2(0.5f, 1f);
-            toolbar.offsetMin = new Vector2(14f, -126f);
-            toolbar.offsetMax = new Vector2(-14f, -60f);
-            toolbar.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Ui.Row(toolbar, 1f, new RectOffset(8, 8, 4, 4));
+            toolbar.offsetMin = new Vector2(0f, -TopHeight - ToolbarHeight);
+            toolbar.offsetMax = new Vector2(0f, -TopHeight);
+            var topLine = Ui.Image(transform, "Top line", Theme.Divider);
+            topLine.rectTransform.anchorMin = new Vector2(0f, 1f);
+            topLine.rectTransform.anchorMax = new Vector2(1f, 1f);
+            topLine.rectTransform.offsetMin = new Vector2(0f, -TopHeight - 1f);
+            topLine.rectTransform.offsetMax = new Vector2(0f, -TopHeight);
+            var barLine = Ui.Image(toolbar, "Bottom line", Theme.Divider);
+            barLine.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            barLine.rectTransform.anchorMin = Vector2.zero;
+            barLine.rectTransform.anchorMax = new Vector2(1f, 0f);
+            barLine.rectTransform.offsetMin = Vector2.zero;
+            barLine.rectTransform.offsetMax = new Vector2(0f, 1f);
+            Ui.Row(toolbar, 2f, new RectOffset(10, 10, 4, 2), TextAnchor.MiddleLeft);
             BuildToolbar();
             BuildPaintBar();   // V2 (#24)
 
@@ -187,8 +208,8 @@ namespace Protobot.Polycarb {
             canvasRect = Ui.Rect("Canvas", transform);
             canvasRect.anchorMin = Vector2.zero;
             canvasRect.anchorMax = Vector2.one;
-            canvasRect.offsetMin = new Vector2(14f, 40f);
-            canvasRect.offsetMax = new Vector2(-344f, -136f);
+            canvasRect.offsetMin = new Vector2(0f, 36f);
+            canvasRect.offsetMax = new Vector2(-344f, -TopHeight - ToolbarHeight);
             canvasRect.gameObject.AddComponent<RectMask2D>();
             var canvasBackground = canvasRect.gameObject.AddComponent<Image>();
             canvasBackground.color = new Color(0.1f, 0.11f, 0.13f, 1f);
@@ -206,6 +227,10 @@ namespace Protobot.Polycarb {
             statusBar.anchoredPosition = Vector2.zero;
             status = Ui.Text(statusBar, "Text", "", Theme.FontSmall, Theme.TextDim);
             status.rectTransform.Fill(18, 0, 344, 0);
+            var statusBack = statusBar.gameObject.AddComponent<Image>();   // V2 (build 177)
+            statusBack.color = Theme.Panel;
+            statusBack.raycastTarget = false;
+            UpdateTitleLine();
 
             Interface.Interface.Instance.StartCoroutine(FitNextFrame());
             regions = Regions.Of(sketch);
@@ -215,19 +240,57 @@ namespace Protobot.Polycarb {
             Interface.Interface.Say("Draw the piece, then Make piece (or Sketch on a part to draw it on the robot)");
         }
 
+        // V2 (build 177): a group is its buttons over its name (DRAW, MODIFY...), as the design's toolbar.
+        private RectTransform groupRow;
+        private const float TopHeight = 64f, ToolbarHeight = 84f;
+        private TextMeshProUGUI titleLine;
+
         private void Group(string title) {
-            var label = Ui.Text(toolbar, title, title.ToUpperInvariant(), 10f, Theme.TextFaint, Theme.Medium, TextAlignmentOptions.Center);
-            label.Size(14f, 58f);
-            label.rectTransform.localEulerAngles = new Vector3(0f, 0f, 90f);
-            label.enableWordWrapping = false;
-            label.overflowMode = TextOverflowModes.Overflow;
+            var box = Ui.Rect(title, toolbar);
+            Ui.Column(box, 0f).childAlignment = TextAnchor.UpperCenter;
+            var fit = box.gameObject.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            box.gameObject.AddComponent<LayoutElement>().preferredHeight = ToolbarHeight - 6f;
+            groupRow = Ui.Rect("Buttons", box);
+            Ui.Row(groupRow, 2f);
+            groupRow.Size(-1, 60f);
+            var label = Ui.Text(box, "Name", title.ToUpperInvariant(), 10.5f, Theme.TextFaint, Theme.SemiBold, TextAlignmentOptions.Center);
+            label.characterSpacing = 3f;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.Size(-1, 16f);
         }
 
-        private void Separator() => Ui.Divider(toolbar, true).Size(1f, 46f);
+        private void Separator() {
+            Ui.Divider(toolbar, true).Size(1f, 62f);
+            groupRow = null;
+        }
+
+        // V2 (build 177): a 40 px icon button in the title bar (Lucide icon, clear until hovered).
+        private static Button HeaderIcon(RectTransform parent, string name, string icon, System.Action click) {
+            var button = Ui.Button(parent, name, null, click, false, Theme.Radius);
+            button.targetGraphic.color = new Color(0f, 0f, 0f, 0f);
+            var tint = button.gameObject.AddComponent<HoverTint>();
+            tint.target = (Image)button.targetGraphic;
+            tint.hover = Theme.Hover;
+            button.Size(40f, 40f);
+            var glyph = Ui.Image(button.transform, "Icon", Theme.Text);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(19f, 19f));
+            return button;
+        }
+
+        // What the piece is cut from, under the title.
+        private void UpdateTitleLine() {
+            if (titleLine == null) return;
+            var plastic = PlasticMaterials.Find(finish);
+            var line = (plastic != null ? plastic.name : "Polycarbonate") + " · " + (Core.Units.Fraction(thickness) ?? thickness.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)) + "\" thick";
+            if (titleLine.text != line) titleLine.text = line;
+        }
 
         // An icon over a small name; the tooltip says what it does.
         private (Image background, ShapeGraphic icon) ToolbarButton(string icon, string name, string key, string help, System.Action onClick, RectTransform parent = null) {
-            var background = Ui.Image(parent != null ? parent : toolbar, name, new Color(1f, 1f, 1f, 0f), 7f, true);
+            var background = Ui.Image(parent != null ? parent : groupRow != null ? groupRow : toolbar, name, new Color(1f, 1f, 1f, 0f), Theme.Radius, true);
             var button = background.gameObject.AddComponent<Button>();
             button.transition = Selectable.Transition.None;
             button.onClick.AddListener(() => onClick());
@@ -236,7 +299,7 @@ namespace Protobot.Polycarb {
             var holder = Ui.Rect("Icon", background.transform).Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(24f, 24f));
             var graphic = ShapeGraphic.Create(holder);
             SketchIcons.Draw(graphic, icon, Theme.Text);
-            var text = Ui.Text(background.transform, "Name", name, 10.5f, Theme.TextDim, Theme.Regular, TextAlignmentOptions.Center);
+            var text = Ui.Text(background.transform, "Name", name, 12f, Theme.TextDim, Theme.Medium, TextAlignmentOptions.Center);
             text.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(72f, 16f));
             text.enableWordWrapping = false;
             // Each button as wide as its label (labels never run into each other).
@@ -284,9 +347,9 @@ namespace Protobot.Polycarb {
             toolbar.gameObject.SetActive(stage == Stage.Sketch);
             paintBar.gameObject.SetActive(stage == Stage.Draw);
             // The 3D view takes the toolbar's room.
-            var topEdge = stage != Stage.Piece ? -136f : -66f;
+            var topEdge = stage != Stage.Piece ? -TopHeight - ToolbarHeight : -TopHeight;   // V2 (build 177)
             canvasRect.offsetMax = new Vector2(-344f, topEdge);
-            sidePanel.offsetMax = new Vector2(-14f, topEdge);
+            sidePanel.offsetMax = new Vector2(0f, topEdge);
             backButton.gameObject.SetActive(stage != Stage.Sketch);
             if (placeButton != null) placeButton.gameObject.SetActive(stage != Stage.Draw);
             backButton.GetComponentInChildren<TextMeshProUGUI>().text = stage == Stage.Draw ? "Done drawing" : "Back to sketch";
@@ -610,6 +673,7 @@ namespace Protobot.Polycarb {
         private bool Typing => InputEvents.TextInput.IsTyping;
 
         private void Update() {
+            UpdateTitleLine();   // V2 (build 177)
             var mouse = Mouse.current;
             var keyboard = Keyboard.current;
             if (mouse == null || canvasRect == null) return;

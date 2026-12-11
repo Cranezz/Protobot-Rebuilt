@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 namespace Protobot.Interface {
@@ -10,9 +10,11 @@ namespace Protobot.Interface {
     /// The section last shown is opened again (PlayerPrefs V2.Settings.Section).
     /// </summary>
     public class SettingsWindow : MonoBehaviour {
-        public enum Section { Preferences, Graphics, Keys, Controller }
+        public enum Section { Preferences, Graphics, Keys, Controller, Appearance }
 
-        private static readonly string[] Names = { "Preferences", "Graphics", "Keyboard shortcuts", "Controller" };
+        // V2 (build 176): Appearance (the theme) second; the enum keeps its old numbers (the last section is saved).
+        private static readonly Section[] Order = { Section.Preferences, Section.Appearance, Section.Graphics, Section.Keys, Section.Controller };
+        private static readonly string[] Names = { "Preferences", "Appearance", "Graphics", "Keyboard shortcuts", "Controller" };
         private static readonly Vector2 Size = new(1240f, 720f);
         private const string LastKey = "V2.Settings.Section";
 
@@ -40,7 +42,7 @@ namespace Protobot.Interface {
                 open = dialog.gameObject.AddComponent<SettingsWindow>();
                 open.dialog = dialog;
                 open.nav = Ui.Rect("Sections", dialog.Title.transform.parent)
-                    .Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(620f, 32f));
+                    .Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(720f, 32f));
                 Ui.Row(open.nav, 0f);
             }
             else if (open.page != null && open.section == to) return;
@@ -59,15 +61,16 @@ namespace Protobot.Interface {
             section = to;
             PlayerPrefs.SetInt(LastKey, (int)to);
             foreach (Transform child in nav) Destroy(child.gameObject);
-            ToolOptions.Segmented(nav, Names, (int)to, i => {
-                if ((Section)i == section) return;
+            ToolOptions.Segmented(nav, Names, Array.IndexOf(Order, to), i => {
+                if (Order[i] == section) return;
                 Audio.Sounds.Play(Audio.Sounds.Tick);
-                Show((Section)i);
+                Show(Order[i]);
             });
             page = to switch {
                 Section.Graphics => GraphicsWindow.Fill(dialog),
                 Section.Keys => Tools.KeybindsWindow.Fill(dialog),
                 Section.Controller => Devices.ControllerScreen.Fill(dialog),
+                Section.Appearance => AppearancePage.Fill(dialog),
                 _ => PreferencesWindow.Fill(dialog),
             };
         }

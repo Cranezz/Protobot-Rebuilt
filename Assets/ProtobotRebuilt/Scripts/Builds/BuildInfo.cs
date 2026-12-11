@@ -9,7 +9,7 @@ namespace Protobot.Builds {
     public static class BuildInfo {
         public const string Product = "Protobot Rebuilt V2";
         public const string Version = "2.0";
-        public const int Beta = 2;   // V2: Beta 2 from build 122 (Beta 1: builds 70-121); "2.0.0-beta.2.N" sorts after every beta.1
+        public const int Beta = 3;   // V2: Beta 3 from build 182 (Beta 2: builds 122-181, Beta 1: 70-121); "2.0.0-beta.3.N" sorts after every beta.2
 
         private static int? build;
 

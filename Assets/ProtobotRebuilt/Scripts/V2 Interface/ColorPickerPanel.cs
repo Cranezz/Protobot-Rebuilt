@@ -75,7 +75,7 @@ namespace Protobot.Interface {
             var parts = saved.Split(',');
             window.anchoredPosition = parts.Length == 2 && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x)
                                       && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y)
-                ? new Vector2(x, y) : new Vector2(82f, -(Layout.TopBarBottom + 70f));
+                ? new Vector2(x, y) : new Vector2(ToolRail.Right + 12f, -(Layout.TopBarBottom + 70f));
 
             header = Ui.Panel(window, "Header", Theme.PanelRaised, 10f).rectTransform;
             header.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, new Vector2(330f, 34f));

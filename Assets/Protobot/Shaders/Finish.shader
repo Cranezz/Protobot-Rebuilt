@@ -215,6 +215,107 @@ Shader "Protobot/Finish"
                     albedo = lerp(a, b, smoothstep(0.495, 0.505, along));
                     shine = 0.45;
                 }
+                // build 182: more skins
+                else if (pattern == 19) {
+                    // checkered flag: 1/2" squares
+                    float2 c = floor(uv * 2.0);
+                    albedo = fmod(c.x + c.y, 2.0) < 1.0 ? a : b;
+                    shine = 0.35;
+                }
+                else if (pattern == 20) {
+                    // snakeskin: rows of overlapping scales, darker at their edges, a lighter spot in each
+                    float2 g = uv * float2(3.0, 4.0);
+                    float row = floor(g.y);
+                    g.x += fmod(row, 2.0) * 0.5;
+                    float2 f = frac(g) - float2(0.5, 0.2);
+                    float d = length(f * float2(1.0, 1.4));
+                    float edge = smoothstep(0.38, 0.5, d);
+                    float h = Hash(floor(g));
+                    albedo = lerp(a * (0.8 + 0.35 * h), b, edge);
+                    albedo = lerp(albedo, a * 1.35, smoothstep(0.18, 0.0, d) * 0.5);
+                    shine = 0.5;
+                }
+                else if (pattern == 21) {
+                    // topographic: contour lines of a hilly map
+                    float hgt = Fbm(uv * 0.22) * 12.0;
+                    float lineW = abs(frac(hgt) - 0.5);
+                    float major = abs(frac(hgt / 5.0) - 0.5);
+                    float l = smoothstep(0.08, 0.0, lineW * 0.6) * 0.7 + smoothstep(0.03, 0.0, major * 0.25) * 0.3;
+                    albedo = lerp(a, b, saturate(l));
+                    glow = b * saturate(l) * 0.15;
+                    shine = 0.3;
+                }
+                else if (pattern == 22) {
+                    // circuit board: traces and pads on green, the traces' light running along them
+                    float2 q = uv * 4.0;
+                    float2 cell = floor(q);
+                    float2 f = frac(q);
+                    float h = Hash(cell);
+                    float lineH = smoothstep(0.08, 0.02, abs(f.y - 0.5)) * step(0.5, h);
+                    float lineV = smoothstep(0.08, 0.02, abs(f.x - 0.5)) * step(h, 0.35);
+                    float pad = smoothstep(0.2, 0.14, length(f - 0.5)) * step(0.9, Hash(cell + 3.1));
+                    float trace = saturate(max(max(lineH, lineV), pad));
+                    float run = smoothstep(0.85, 1.0, frac((cell.x + cell.y * 0.37) * 0.13 - _Time.y * 0.4 + h));
+                    albedo = lerp(a, lerp(half3(0.8, 0.65, 0.3), b, 0.4), trace);
+                    glow = b * trace * run * 1.2;
+                    shine = 0.4 + trace * 0.3;
+                }
+                else if (pattern == 23) {
+                    // polka dots
+                    float2 g = uv * 1.6;
+                    g.x += fmod(floor(g.y), 2.0) * 0.5;
+                    float d = length(frac(g) - 0.5);
+                    albedo = lerp(b, a, smoothstep(0.24, 0.26, d));
+                    shine = 0.4;
+                }
+                else if (pattern == 24) {
+                    // aurora: glowing curtains drifting over the part
+                    float n1 = Fbm(float2(uv.x * 0.25 + _Time.y * 0.05, uv.y * 0.12));
+                    float band = exp(-pow((frac(uv.y * 0.12 + n1 * 1.5 - _Time.y * 0.03) - 0.5) * 5.0, 2.0));
+                    half3 curtain = lerp(b, half3(0.55, 0.3, 1.0), smoothstep(0.3, 0.8, n1));
+                    albedo = a + curtain * band * 0.25;
+                    glow = curtain * band * 0.8;
+                    float2 sc = floor(uv * 5.0);
+                    glow += Hash(sc) > 0.988 ? half3(1, 1, 1) * (0.6 + 0.4 * sin(_Time.y * 2.0 + Hash(sc) * 40.0)) : 0;
+                    shine = 0.6;
+                }
+                else if (pattern == 25) {
+                    // tie-dye: a spiral of colors (one every 8")
+                    float2 f = frac(uv * 0.125) - 0.5;
+                    float swirl = atan2(f.y, f.x) / 6.28318 + length(f) * 2.5 + Fbm(uv * 0.2) * 0.3;
+                    half3 rainbow = Hue(swirl);
+                    albedo = lerp(lerp(a, b, frac(swirl * 2.0)), rainbow, 0.45);
+                    shine = 0.25;
+                }
+                else if (pattern == 26) {
+                    // digital camo: square pixels in four shades
+                    float2 c = floor(uv * 3.0);
+                    float m = Fbm(c * 0.12);
+                    float m2 = Hash(c);
+                    float level = floor(saturate(m * 1.4 + m2 * 0.25 - 0.2) * 4.0) / 3.0;
+                    albedo = lerp(a * 1.25, b, level);
+                    shine = 0.2;
+                }
+                else if (pattern == 27) {
+                    // electric: dark with bolts crackling across it
+                    float t = floor(_Time.y * 8.0);
+                    float glowSum = 0;
+                    for (int k = 0; k < 3; k++) {
+                        float lane = Fbm(float2(uv.x * 0.6 + t * 0.37 + k * 5.0, k * 3.1)) * 6.0 + k * 2.1;
+                        float d = abs(frac(uv.y * 0.18 + lane * 0.15) - 0.5);
+                        glowSum += smoothstep(0.03, 0.0, d) * step(0.35, Hash(float2(t, k)));
+                    }
+                    albedo = a;
+                    glow = b * saturate(glowSum) * 1.8 + b * 0.08;
+                    shine = 0.5;
+                }
+                else if (pattern == 28) {
+                    // damascus steel: wavy layers folded through the metal
+                    float w = uv.y * 2.4 + sin(uv.x * 0.9 + Fbm(uv * 0.25) * 5.0) * 1.2 + Fbm(uv * 0.6) * 1.5;
+                    float layer = abs(frac(w) - 0.5) * 2.0;
+                    albedo = lerp(b, a, smoothstep(0.2, 0.7, layer));
+                    shine = 0.75;
+                }
                 Light light = GetMainLight();
                 float diffuse = saturate(dot(n, light.direction));
                 float3 hv = normalize(light.direction + v);

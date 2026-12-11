@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using Protobot.GraphicsQuality;
@@ -250,9 +250,14 @@ namespace Protobot.Game {
                 scroll.movementType = ScrollRect.MovementType.Clamped;
                 scroll.scrollSensitivity = 30f;
 
-                var title = Ui.Text(column, "Title", game.ModeName, Theme.FontTitle + 4f, Theme.Text, Theme.Medium);
+                // V2 (build 177, Design/mockups/GameSetup.png): small caps of the mode and game, then the panel's title.
+                var caps = Ui.Text(column, "Caps", (game.ModeName + " · " + game.definition.Name).ToUpperInvariant(), 11.5f, Theme.TextFaint, Theme.SemiBold);
+                caps.characterSpacing = 3f;
+                caps.overflowMode = TextOverflowModes.Ellipsis;
+                caps.Size(-1, 18f);
+                var title = Ui.Text(column, "Title", "Set up your start", 21f, Theme.Text, Theme.Bold);
                 title.Size(-1, 30f);
-                var sub = Ui.Text(column, "Sub", $"{game.definition.Name} · " + (game.SkillsRun ? Clock(game.definition.skillsSeconds) + (game.mode == SkillsGame.Mode.Programming ? " of robot code" : "") : "0:15 autonomous + 1:45 driver"), Theme.FontSmall, Theme.TextDim);
+                var sub = Ui.Text(column, "Sub", game.SkillsRun ? Clock(game.definition.skillsSeconds) + (game.mode == SkillsGame.Mode.Programming ? " of robot code" : " of driving") : "0:15 autonomous + 1:45 driver", Theme.FontSmall, Theme.TextDim);
                 sub.Size(-1, 20f);
 
                 // V2 (build 80): set up as teams do it: pick the Quadrant on a map of the field, put the robot on a spot
@@ -263,12 +268,31 @@ namespace Protobot.Game {
                     seat.Size(-1, 26f);
                 }
                 else if (game.mode == SkillsGame.Mode.Match) {
-                    var allianceRow = Row(column, "Alliance", 34f);
+                    // V2 (build 177): two pills in a track; the chosen one tinted in its Alliance's color with a dot
+                    var track = Ui.Image(column, "Alliance", Theme.Field, Theme.Radius);
+                    track.Size(-1, 40f);
+                    Ui.Row(track.rectTransform, 4f, new RectOffset(4, 4, 4, 4));
                     foreach (var red in new[] { true, false }) {
                         var picked = game.redAlliance == red;
-                        var b = Ui.Button(allianceRow, red ? "Red" : "Blue", red ? "Red Alliance" : "Blue Alliance", () => { game.PushUndo(); game.SetAlliance(red); }, picked, 6f, Theme.FontSmall);
-                        if (picked) b.targetGraphic.color = red ? new Color(0.85f, 0.25f, 0.25f) : new Color(0.2f, 0.45f, 0.9f);
-                        b.Size(-1, 30f);
+                        var c = red ? new Color(0.9f, 0.3f, 0.32f) : new Color(0.25f, 0.55f, 0.95f);
+                        var b = Ui.Button(track.transform, red ? "Red" : "Blue", "", () => { game.PushUndo(); game.SetAlliance(red); }, false, Theme.RadiusSmall, Theme.FontSmall);
+                        b.targetGraphic.color = picked ? new Color(c.r, c.g, c.b, 0.2f) : Color.clear;
+                        b.gameObject.AddComponent<ThemeKeep>();
+                        if (picked) {
+                            var edge = b.gameObject.AddComponent<Outline>();
+                            edge.effectColor = new Color(c.r, c.g, c.b, 0.85f);
+                            edge.effectDistance = new Vector2(1f, -1f);
+                        }
+                        b.Size(-1, 32f, 1f);
+                        foreach (var t in b.GetComponentsInChildren<TextMeshProUGUI>()) Destroy(t.gameObject);
+                        var inner = Ui.Rect("Inner", b.transform).Fill();
+                        Ui.Row(inner, 8f).childAlignment = TextAnchor.MiddleCenter;
+                        var dot = Ui.Image(inner, "Dot", c);
+                        dot.sprite = Theme.Circle;
+                        dot.Size(8f, 8f);
+                        var word = Ui.Text(inner, "Label", red ? "Red alliance" : "Blue alliance", Theme.FontSmall + 1f, picked ? c : Theme.TextDim, picked ? Theme.SemiBold : Theme.Medium);
+                        word.Size(110f, 30f);
+                        if (picked) word.gameObject.AddComponent<ThemeKeep>();
                     }
                 }
                 var highStakes = game.field != null && game.field.HighStakes;   // V2 (build 141): High Stakes starts on its Starting Line
@@ -293,8 +317,7 @@ namespace Protobot.Game {
                 }
 
                 // V2 (Beta 2): where along the wall, to 1/8" (the map, dragging the robot, or these), and which way it faces.
-                Dialog.Heading(column, "Position");
-                var posRow = Row(column, "Position", 34f);
+                var posRow = Labeled(column, "Spot", 36f);   // V2 (build 177): a label on the left, as the design
                 var less = Ui.Button(posRow, "Less", "−", () => { game.PushUndo(); game.SlideBy(-0.125f); Audio.Sounds.Play(Audio.Sounds.Tick); }, false, 6f, Theme.FontBody);
                 less.Size(34f, 30f);
                 var posField = Ui.Field(posRow, "Along", Inch.Format(Mathf.Round(game.Slide * 8f) / 8f), text => {
@@ -312,27 +335,49 @@ namespace Protobot.Game {
                 gapText.Size(-1, 18f);
                 if (highStakes) NumberRow(column, "From the wall", () => game.FromWall, v => { game.PushUndo(); game.SetFromWall(v); }, "\"");   // V2 (build 141)
 
-                var faceRow = Row(column, "Facing", 32f);
+                var faceRow = Labeled(column, "Facing", 34f);
                 foreach (var (label, turn) in new[] { ("Straight", 0f), ("45° left", -45f), ("45° right", 45f), ("Backwards", 180f) }) {
                     var on = Mathf.Abs(Mathf.DeltaAngle(game.Turn, turn)) < 0.5f;
                     var b = Ui.Button(faceRow, label, label, () => { game.PushUndo(); game.Face(turn); Audio.Sounds.Play(Audio.Sounds.Tick); }, on, 6f, Theme.FontSmall - 1f);
                     b.Size(-1, 28f);
+                    foreach (var words in b.GetComponentsInChildren<TextMeshProUGUI>()) { words.rectTransform.offsetMin = new Vector2(3f, words.rectTransform.offsetMin.y); words.rectTransform.offsetMax = new Vector2(-3f, words.rectTransform.offsetMax.y); words.Fit(0.8f); }   // V2 (build 181): the four fit side by side
                 }
 
                 // Legal or not, in one line.
                 var checks = game.Checks();
                 var failed = checks.FirstOrDefault(c => !c.ok);
-                var status = Row(column, "Status", 26f);
-                var statusDot = Ui.Image(status, "Dot", failed.rule == null ? Theme.Success : Theme.Danger);
-                statusDot.sprite = Theme.Circle;
-                statusDot.Size(10f, 10f);
-                var statusText = Ui.Text(status, "Status", failed.rule == null ? "Legal start" : failed.rule, Theme.FontSmall, failed.rule == null ? Theme.Success : Theme.Danger, Theme.Medium);
-                statusText.Size(-1, 26f, 1f);
-                statusText.overflowMode = TextOverflowModes.Ellipsis;
-                Ui.Tip(statusText, "The start rules", null, string.Join("\n", checks.Select(c => (c.ok ? "✓ " : "✗ ") + c.rule)));
+                // V2 (build 177): a tinted card: an icon, "Legal start" / "Not legal yet", and the rule to fix
+                var isLegal = failed.rule == null;
+                var tone = isLegal ? Theme.Success : Theme.Danger;
+                var card = Ui.Image(column, "Status", new Color(tone.r, tone.g, tone.b, 0.13f), Theme.Radius);
+                card.gameObject.AddComponent<ThemeKeep>();
+                var cardEdge = card.gameObject.AddComponent<Outline>();
+                cardEdge.effectColor = new Color(tone.r, tone.g, tone.b, 0.35f);
+                cardEdge.effectDistance = new Vector2(1f, -1f);
+                card.Size(-1, isLegal ? 58f : 76f);
+                var cardIcon = Ui.Image(card.transform, "Icon", tone);
+                cardIcon.sprite = Theme.Icon(isLegal ? "circle-check" : "circle-alert");
+                cardIcon.preserveAspect = true;
+                cardIcon.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(24f, -21f), new Vector2(18f, 18f));
+                var statusText = Ui.Text(card.transform, "Status", isLegal ? "Legal start" : "Not legal yet", Theme.FontSmall + 1f, tone, Theme.SemiBold);
+                statusText.rectTransform.anchorMin = new Vector2(0f, 1f);
+                statusText.rectTransform.anchorMax = new Vector2(1f, 1f);
+                statusText.rectTransform.pivot = new Vector2(0f, 1f);
+                statusText.rectTransform.offsetMin = new Vector2(40f, -32f);
+                statusText.rectTransform.offsetMax = new Vector2(-12f, -10f);
+                var ruleText = Ui.Text(card.transform, "Rule", isLegal ? "Every start rule holds" : failed.rule   /* V2 (build 181): the list is in the tip */, Theme.FontSmall, Theme.Text);
+                ruleText.textWrappingMode = TextWrappingModes.Normal;
+                ruleText.overflowMode = TextOverflowModes.Ellipsis;
+                ruleText.rectTransform.anchorMin = new Vector2(0f, 1f);
+                ruleText.rectTransform.anchorMax = new Vector2(1f, 1f);
+                ruleText.rectTransform.pivot = new Vector2(0f, 1f);
+                ruleText.rectTransform.offsetMin = new Vector2(40f, isLegal ? -50f : -66f);
+                ruleText.rectTransform.offsetMax = new Vector2(-12f, -30f);
+                foreach (var t in new[] { cardIcon.gameObject, statusText.gameObject }) t.AddComponent<ThemeKeep>();
+                card.raycastTarget = true;
+                Ui.Tip(card, "The start rules", null, string.Join("\n", checks.Select(c => (c.ok ? "✓ " : "✗ ") + c.rule)));
 
                 // The preload: placed for you against the robot's front; Move it to put it anywhere touching the robot.
-                Dialog.Heading(column, "Preload");
                 ToolOptions.Switch(column, game.preload ? Cap(game.PreloadName) : "No preload", game.preload, on => game.SetPreload(on));
                 if (game.preload) {
                     var preRow = Row(column, "Preload", 32f);
@@ -347,8 +392,7 @@ namespace Protobot.Game {
 
                 // A match: the autonomous period.
                 if (game.mode == SkillsGame.Mode.Match && !game.online) {
-                    Dialog.Heading(column, "Autonomous");
-                    ToolOptions.Switch(column, "0:15 autonomous first (robot code)", !game.skipAutonomous, on => game.SetSkipAutonomous(!on));
+                    ToolOptions.Switch(column, "Autonomous first (0:15)"   /* V2 (build 181): fits the panel */, !game.skipAutonomous, on => game.SetSkipAutonomous(!on));
                 }
 
                 // V2 (build 80): everything else, folded away.
@@ -356,11 +400,19 @@ namespace Protobot.Game {
                 // facing, the preload and Ready, against a timer.
                 var moreOpen = !game.online && UnityEngine.PlayerPrefs.GetInt(MoreKey, 0) == 1;
                 if (!game.online) {
-                var moreButton = Ui.Button(column, "More", (moreOpen ? "Fewer options" : "More options"), () => {
+                var moreButton = Ui.Button(column, "More", "", () => {
                     UnityEngine.PlayerPrefs.SetInt(MoreKey, moreOpen ? 0 : 1);
                     dirty = true;
                 }, false, 6f, Theme.FontSmall);
-                moreButton.Size(-1, 30f);
+                moreButton.targetGraphic.color = Color.clear;   // V2 (build 177): a quiet link with a chevron
+                moreButton.Size(-1, 32f);
+                foreach (var t in moreButton.GetComponentsInChildren<TextMeshProUGUI>()) Destroy(t.gameObject);
+                var chevron = Ui.Image(moreButton.transform, "Chevron", Theme.TextDim);
+                chevron.sprite = Theme.Icon(moreOpen ? "chevron-down" : "chevron-right");
+                chevron.preserveAspect = true;
+                chevron.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(14f, 14f));
+                var moreWords = Ui.Text(moreButton.transform, "Label", (moreOpen ? "Fewer options" : "More options")   /* V2 (build 181): what is in it is in the tip */, Theme.FontSmall + 0.5f, Theme.Text, Theme.SemiBold);
+                moreWords.rectTransform.Fill(28, 0, 4, 0);
                 Ui.Tip(moreButton, "More options", null, "The robot's front, exact numbers, Line up and Measure, saved starts, the alignment tool and the full checklist.");
                 }
                 if (moreOpen) {
@@ -520,10 +572,18 @@ namespace Protobot.Game {
                     leave.Size(-1, 40f);
                 }
                 else {
-                var start = Ui.Button(buttons, "Start", "Start run", game.StartRun, true, 7f, Theme.FontBody + 1f);
-                start.Size(170f, 40f);
-                var exit = Ui.Button(buttons, "Exit", "Exit game", game.Exit, false, 7f);
-                exit.Size(-1, 40f);
+                // V2 (build 177): Exit on the left, the wide accent Start with a play icon
+                var exit = Ui.Button(buttons, "Exit", "Exit", game.Exit, false, Theme.Radius);
+                exit.Size(78f, 44f);
+                var start = Ui.Button(buttons, "Start", game.mode == SkillsGame.Mode.Match ? "    Start match" : "    Start run", game.StartRun, true, Theme.Radius, Theme.FontBody + 1f);
+                start.Size(-1, 44f, 1f);
+                var startWords = start.GetComponentInChildren<TextMeshProUGUI>();
+                if (startWords != null) startWords.fontStyle = FontStyles.Bold;
+                var play = Ui.Image(start.transform, "Icon", Theme.OnAccent);
+                play.sprite = Theme.Icon("play");
+                play.preserveAspect = true;
+                play.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;   // (the button's label layout would stretch it)
+                play.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-58f, 0f), new Vector2(16f, 16f));
                 }
 
                 if (scrolled > 0f) {
@@ -558,6 +618,15 @@ namespace Protobot.Game {
                 game.PushUndo();
                 game.SetSlide(spots[target].slide);
                 Audio.Sounds.Play(Audio.Sounds.Tick);
+            }
+
+            // V2 (build 177): a row with its name on the left (Spot / Facing), the controls filling the rest.
+            private static RectTransform Labeled(RectTransform parent, string name, float height) {
+                var row = Row(parent, name, height);
+                row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                var label = Ui.Text(row, "Name", name, Theme.FontSmall + 1f, Theme.TextDim, Theme.Medium);
+                label.Size(58f, height);
+                return row;
             }
 
             private static RectTransform Row(RectTransform parent, string name, float height) {
@@ -731,22 +800,62 @@ namespace Protobot.Game {
 
         private class Hud : MonoBehaviour {
             public SkillsGame game;
-            private TextMeshProUGUI clock, scoreText, details, countdown, loadsTitle, label;
+            private TextMeshProUGUI clock, scoreText, details, countdown, loadsTitle, label, redScore, blueScore;
+            private Image periodChip;
+            private RectTransform detailsBox;
             private readonly System.Collections.Generic.Dictionary<string, TextMeshProUGUI> loadLabels = new();
             private Button loaderButton, raiseButton;
 
             public void Build() {
-                var card = Ui.Panel(transform, "Score Card", Theme.Panel, 12f).rectTransform;
-                card.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -(Layout.TopBarBottom + 10f)), new Vector2(420f, 120f));
-                clock = Ui.Text(card, "Clock", "1:00", 44f, Theme.Text, Theme.Bold, TextAlignmentOptions.Center);
-                clock.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -10f), new Vector2(150f, 56f));
-                scoreText = Ui.Text(card, "Score", "0", 44f, Theme.Accent, Theme.Bold, TextAlignmentOptions.Center);
-                scoreText.rectTransform.Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -10f), new Vector2(150f, 56f));
-                label = Ui.Text(card, "Label", "TIME            SCORE", 11f, Theme.TextFaint, Theme.Medium, TextAlignmentOptions.Center);
-                label.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(120f, 18f));
-                details = Ui.Text(card, "Details", "", Theme.FontSmall, Theme.TextDim, null, TextAlignmentOptions.Top);
+                // V2 (build 177, the approved design: Design/mockups/MatchHud.png): a match shows RED and BLUE in their
+                // colors either side of the clock and its period; skills runs the clock beside the score. What scores is a
+                // line under the card.
+                var match = game.mode == SkillsGame.Mode.Match;
+                var card = Ui.Panel(transform, "Score Card", Theme.Panel, Theme.RadiusPanel).rectTransform;
+                card.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -(Layout.TopBarBottom + 10f)), new Vector2(match ? 400f : 360f, 92f));
+                card.gameObject.AddComponent<RectMask2D>();
+                TextMeshProUGUI Side(string name, Color back, float x0, float x1, out TextMeshProUGUI caps) {
+                    var block = Ui.Image(card, name, back);
+                    block.gameObject.AddComponent<ThemeKeep>();
+                    block.rectTransform.anchorMin = new Vector2(x0, 0f);
+                    block.rectTransform.anchorMax = new Vector2(x1, 1f);
+                    block.rectTransform.offsetMin = block.rectTransform.offsetMax = Vector2.zero;
+                    caps = Ui.Text(block.transform, "Caps", name.ToUpperInvariant(), 12f, new Color(1f, 1f, 1f, 0.85f), Theme.Bold, TextAlignmentOptions.Center);
+                    caps.characterSpacing = 4f;
+                    caps.gameObject.AddComponent<ThemeKeep>();
+                    caps.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(130f, 18f));
+                    var number = Ui.Text(block.transform, "Score", "0", 40f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+                    number.gameObject.AddComponent<ThemeKeep>();
+                    number.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(130f, 52f));
+                    return number;
+                }
+                if (match) {
+                    redScore = Side("Red", new Color(0.8f, 0.17f, 0.2f), 0f, 0.33f, out _);
+                    blueScore = Side("Blue", new Color(0.04f, 0.45f, 0.82f), 0.67f, 1f, out _);
+                }
+                else {
+                    scoreText = Side("Score", Theme.Accent, 0.55f, 1f, out _);
+                }
+                var middle = Ui.Rect("Middle", card);
+                middle.anchorMin = new Vector2(match ? 0.33f : 0f, 0f);
+                middle.anchorMax = new Vector2(match ? 0.67f : 0.55f, 1f);
+                middle.offsetMin = middle.offsetMax = Vector2.zero;
+                clock = Ui.Text(middle, "Clock", "1:00", 34f, Theme.Text, Theme.Bold, TextAlignmentOptions.Center);
+                clock.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(140f, 44f));
+                var chip = Ui.Image(middle, "Period", new Color(0.19f, 0.73f, 0.45f, 0.18f), 4f);
+                chip.gameObject.AddComponent<ThemeKeep>();
+                chip.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(104f, 22f));
+                label = Ui.Text(chip.transform, "Label", "DRIVER", 11.5f, new Color(0.3f, 0.85f, 0.55f), Theme.Bold, TextAlignmentOptions.Center);
+                label.characterSpacing = 3f;
+                label.gameObject.AddComponent<ThemeKeep>();
+                label.rectTransform.Fill();
+                periodChip = chip;
+                var detailBox = Ui.Panel(transform, "Score Details", Theme.Panel, Theme.Radius).rectTransform;
+                detailBox.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -(Layout.TopBarBottom + 10f + 92f + 8f)), new Vector2(560f, 40f));
+                details = Ui.Text(detailBox, "Details", "", 14f, Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
                 details.textWrappingMode = TextWrappingModes.Normal;
-                details.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(392f, 48f));
+                details.rectTransform.Fill(14, 4, 14, 4);
+                detailsBox = detailBox;
 
                 // Match Loads.
                 var loads = Ui.Panel(transform, "Match Loads", Theme.Panel, 12f).rectTransform;
@@ -792,6 +901,7 @@ namespace Protobot.Game {
                 countdown.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(600f, 200f));
                 countdown.outlineWidth = 0.15f;
                 countdown.outlineColor = new Color32(0, 0, 0, 180);
+                countdown.gameObject.AddComponent<ThemeKeep>();   // V2 (build 177): white in every theme
 
                 game.Changed += Refresh;
                 Refresh();
@@ -802,12 +912,17 @@ namespace Protobot.Game {
             }
 
             private void Refresh() {
-                if (scoreText == null) return;
+                if (details == null) return;
                 var s = game.score;
-                scoreText.text = s.match ? $"<color=#E5484D>{s.red}</color><size=55%> – </size><color=#3E8CF0>{s.blue}</color>" : s.total.ToString();   // V2: a match: both Alliances
+                if (redScore != null) {   // V2 (build 177): a match: both Alliances in their blocks
+                    redScore.text = s.red.ToString();
+                    blueScore.text = s.blue.ToString();
+                }
+                if (scoreText != null) scoreText.text = s.total.ToString();
                 details.text = s.details.Count > 0 ? string.Join("\n", s.details) : (game.state == SkillsGame.State.Countdown ? "Get ready…" : game.field != null && game.field.HighStakes
                     ? "Score Rings on stakes (Top Ring 3), put Mobile Goals in corners, climb the Ladder"   // V2 (build 141)
                     : "Stack pins on goals: red halves in red Quadrants, blue in blue, yellow where your Toggle is set");
+                if (detailsBox != null) detailsBox.sizeDelta = new Vector2(560f, Mathf.Clamp(details.GetPreferredValues(details.text, 532f, 0f).y + 14f, 36f, 140f));
                 foreach (var (kind, text) in loadLabels) {
                     game.matchLoads.TryGetValue(kind, out var left);
                     text.text = $"{char.ToUpper(SkillsGame.LoadName(kind)[0])}{SkillsGame.LoadName(kind).Substring(1)}  ({left} left)";
@@ -840,7 +955,16 @@ namespace Protobot.Game {
                 }
                 // V2: a match shows its period (autonomous counts its own 0:15).
                 clock.text = Clock(game.InAutonomous ? game.timeLeft - SkillsGame.DriverSeconds : game.timeLeft);
-                if (label != null) label.text = game.mode == SkillsGame.Mode.Programming ? "PROGRAM         SCORE" : game.mode == SkillsGame.Mode.Skills ? "TIME            SCORE" : game.InAutonomous ? "AUTONOMOUS        SCORE" : "DRIVER            SCORE";
+                if (label != null) {   // V2 (build 177): the period chip
+                    var auto = game.mode == SkillsGame.Mode.Programming || game.InAutonomous;
+                    var word = game.mode == SkillsGame.Mode.Programming ? "PROGRAM" : game.mode == SkillsGame.Mode.Skills ? "SKILLS" : game.InAutonomous ? "AUTONOMOUS" : "DRIVER";
+                    if (label.text != word) {
+                        label.text = word;
+                        var c = auto ? new Color(0.66f, 0.55f, 1f) : new Color(0.3f, 0.85f, 0.55f);
+                        label.color = c;
+                        periodChip.color = new Color(c.r, c.g, c.b, 0.18f);
+                    }
+                }
                 clock.color = game.state == SkillsGame.State.Running && game.timeLeft < 10f ? Theme.Danger : Theme.Text;
                 if (game.state == SkillsGame.State.Countdown) countdown.text = Mathf.CeilToInt(game.countdown).ToString();
                 else if (game.state == SkillsGame.State.Running && game.RunSeconds - game.timeLeft < 0.8f) countdown.text = game.InAutonomous || game.mode == SkillsGame.Mode.Programming ? "AUTO" : "GO";

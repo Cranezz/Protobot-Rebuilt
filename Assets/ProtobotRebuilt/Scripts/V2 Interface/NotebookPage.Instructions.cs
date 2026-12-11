@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -99,48 +99,95 @@ namespace Protobot.Interface {
 
         // ------------------------------------------------------------------ the section
 
-        private void InstructionsPage(RectTransform content) {
+        private void InstructionsPage() {
             EnterInstructions();
-            PageStyle.Heading(content, "Build instructions", "Your build's timeline as steps to follow, a page each, with the new parts outlined. Its angle and background are its own.");
             if (steps.Count == 0) {
-                Ui.Text(content, "None", "Nothing on the timeline yet: place some parts and they show up here as steps.", Theme.FontBody, PageStyle.Faint).Size(-1, 40f);
+                var none = Ui.Text(stageBody, "None", "Nothing on the timeline yet: place some parts and they show up here as steps.", Theme.FontBody, PageStyle.Faint, null, TextAlignmentOptions.Center);
+                none.textWrappingMode = TextWrappingModes.Normal;
+                none.rectTransform.Fill();
                 return;
             }
-            var middle = Ui.Rect("Middle", content);
-            var row = Ui.Row(middle, 24f);
-            row.childForceExpandHeight = true;
-            middle.Size(-1, 380f);
-            middle.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
+            var page = pages.Count > 0 ? pages[pageIndex] : null;
 
-            var left = Ui.Rect("Left", middle);
-            Ui.Column(left, 6f);
-            left.Size(-1, -1, 1f);
-            var frame = Ui.Image(left, "Picture", background == 1 ? Color.white : PageStyle.Stage, 12f);
-            frame.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
+            // V2 (build 178/182, Design/mockups/Notebook.png): page arrows in the stage's toolbar, the page as it prints
+            // on the stage: white paper, "Step N", the picture, the parts for the step and a footer
+            var back = PageStyle.Soft(stageBar, "Previous", "‹", () => { ShowPage(pageIndex - 1); Show(section); }, 36f);
+            back.Size(40f, 36f);
+            back.interactable = pageIndex > 0;
+            var where = page == null ? "No steps with these parts" : "Page " + page.number + " of " + pages.Count;
+            var whereBox = Ui.Image(stageBar, "Where", Theme.PanelRaised, Theme.Radius);
+            whereBox.Size(150f, 36f);
+            Ui.Text(whereBox.transform, "Text", where, Theme.FontBody, Theme.Text, Theme.SemiBold, TextAlignmentOptions.Center).Fit(0.75f).rectTransform.Fill(6, 0, 6, 0);
+            var next = PageStyle.Soft(stageBar, "Next", "›", () => { ShowPage(pageIndex + 1); Show(section); }, 36f);
+            next.Size(40f, 36f);
+            next.interactable = page != null && pageIndex < pages.Count - 1;
+            StageHint("Drag the picture to turn it · the arrows turn the pages");
+
+            var ink = new Color(0.09f, 0.1f, 0.12f);
+            var grey = new Color(0.45f, 0.47f, 0.5f);
+            var paper = Ui.Image(stageBody, "Paper", Color.white, 6f);
+            paper.gameObject.AddComponent<ThemeKeep>();   // white in every theme, as printed
+            paper.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, Theme.IsLight ? 0.15f : 0.45f);
+            var shape = paper.gameObject.AddComponent<AspectRatioFitter>();
+            shape.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            shape.aspectRatio = 11f / 8.5f;
+            Ui.Column(paper.rectTransform, 10f, new RectOffset(28, 28, 20, 14));
+            var head = Ui.Rect("Head", paper.transform);
+            Ui.Row(head, 8f);
+            head.Size(-1, 34f);
+            var stepWords = page == null ? "" : page.firstStep == page.lastStep ? "Step " + (page.lastStep + 1) : "Steps " + (page.firstStep + 1) + "-" + (page.lastStep + 1);
+            Ui.Text(head, "Step", stepWords, 24f, ink, Theme.Bold, TextAlignmentOptions.BottomLeft).Size(-1, 34f, 1f);
+            var kind = Ui.Text(head, "Kind", Builds.ModelExport.BuildName() + " · build instructions", 12f, grey, null, TextAlignmentOptions.BottomRight).Fit(0.75f);
+            kind.Size(240f, 30f);
+            Ui.Image(paper.transform, "Rule", ink).Size(-1, 2f);
+
+            var body = Ui.Rect("Body", paper.transform);
+            var bodyRow = Ui.Row(body, 16f);
+            bodyRow.childForceExpandHeight = true;
+            bodyRow.childForceExpandWidth = false;
+            body.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
+            var frame = Ui.Image(body, "Picture", background == 1 ? new Color(0.96f, 0.96f, 0.97f) : PageStyle.Stage, 8f);
+            frame.gameObject.AddComponent<ThemeKeep>();
+            frame.Size(-1, -1, 1f);
             instrImage = Ui.Rect("Preview", frame.transform).gameObject.AddComponent<RawImage>();
             var aspect = instrImage.gameObject.AddComponent<AspectRatioFitter>();
             aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             aspect.aspectRatio = Aspect;
             instrRedraw = 2;
-            var turn = Ui.Rect("Pages", left);
-            Ui.Row(turn, 8f);
-            turn.Size(-1, 36f);
-            PageStyle.Soft(turn, "Previous", "Previous", () => { ShowPage(pageIndex - 1); Show(section); }, 36f);
-            var page = pages.Count > 0 ? pages[pageIndex] : null;
-            var where = page == null ? "No steps with these parts" : "Page " + page.number + " of " + pages.Count
-                + " · step" + (page.firstStep == page.lastStep ? " " + (page.lastStep + 1) : "s " + (page.firstStep + 1) + "-" + (page.lastStep + 1));
-            Ui.Text(turn, "Where", where, Theme.FontBody, Color.white, null, TextAlignmentOptions.Center).Size(-1, 36f, 1f);
-            PageStyle.Soft(turn, "Next", "Next", () => { ShowPage(pageIndex + 1); Show(section); }, 36f);
 
-            var options = Ui.Rect("Options", middle);
-            Ui.Column(options, 6f);
-            options.Size(380f, -1f, 0f);
-            PageStyle.Label(options, "Pages (about)");
+            var side = Ui.Rect("Parts", body);
+            Ui.Column(side, 6f);
+            side.Size(200f, -1f, 0f);
+            Ui.Text(side, "Caps", "PARTS FOR THIS STEP", 11f, grey, Theme.SemiBold).Size(-1, 18f);
+            if (page != null) {
+                var list = Instructions.PartsList(page, liveParts);
+                if (list.Count == 0) Ui.Text(side, "None", "No new parts: parts move", 13f, grey).Size(-1, 24f);
+                foreach (var p in list.Take(7)) {
+                    var item = Ui.Image(side, p.name, new Color(0.95f, 0.95f, 0.96f), 6f);
+                    item.gameObject.AddComponent<ThemeKeep>();
+                    item.Size(-1, 34f);
+                    var name = Ui.Text(item.transform, "Name", p.name, 12.5f, ink).Fit(0.8f);
+                    name.overflowMode = TextOverflowModes.Ellipsis;
+                    name.rectTransform.Fill(10f, 0f, 40f, 0f);
+                    var count = Ui.Text(item.transform, "Count", "×" + p.count, 13f, ink, Theme.Bold, TextAlignmentOptions.Right);
+                    count.rectTransform.Fill(0f, 0f, 10f, 0f);
+                }
+                if (list.Count > 7) Ui.Text(side, "More", "+" + (list.Count - 7) + " more", 12f, grey).Size(-1, 20f);
+            }
+            Ui.Rect("Space", side).gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            var foot = Ui.Rect("Foot", paper.transform);
+            Ui.Row(foot, 8f);
+            foot.Size(-1, 18f);
+            Ui.Text(foot, "Made", "Made with Protobot", 11f, grey).Size(-1, 18f, 1f);
+            Ui.Text(foot, "Number", page == null ? "" : page.number.ToString(), 11f, grey, null, TextAlignmentOptions.Right).Size(60f, 18f);
+
+            var options = sideOptions;
+            Group(options, "Pages");
             Stepper(options, TargetPages + " pages, from " + steps.Count + " steps", () => { TargetPages -= 5; Repaginate(); Show(section); }, () => { TargetPages += 5; Repaginate(); Show(section); });
-            PageStyle.Label(options, "Steps");
+            Group(options, "Steps");
             Stepper(options, "Start at step " + fromStep, () => { fromStep--; Repaginate(); Show(section); }, () => { fromStep++; Repaginate(); Show(section); });
             Stepper(options, "End at step " + Mathf.Min(toStep, steps.Count), () => { toStep--; Repaginate(); Show(section); }, () => { toStep++; Repaginate(); Show(section); });
-            PageStyle.Label(options, "Moves");
+            Group(options, "Show parts moving");
             PageStyle.Pills(options, new[] { "Leave out", "As steps" }, showMoves ? 1 : 0, i => {
                 showMoves = i == 1;
                 LeaveInstructions();
@@ -149,7 +196,7 @@ namespace Protobot.Interface {
                 Show(section);
             });
             ViewOptions(options);   // V2 (build 171): its own angle and background
-            PageStyle.Label(options, "Parts");
+            Group(options, "Parts");
             PageStyle.Pills(options, new[] { "Whole robot", chosen.Count > 0 ? "Chosen (" + chosen.Count + ")" : "Chosen parts" }, chosenOnly && chosen.Count > 0 ? 1 : 0, i => {
                 if (i == 1 && chosen.Count == 0) {
                     Interface.Say("Choose the parts in Pictures (Parts > Chosen parts), then come back", false);
@@ -159,41 +206,23 @@ namespace Protobot.Interface {
                 Repaginate();
                 Show(section);
             });
-            if (page != null) {
-                PageStyle.Label(options, "This page's parts");
-                var list = Instructions.PartsList(page, liveParts);
-                var text = list.Count == 0 ? "No new parts: parts move" : string.Join("\n", list.Take(5).Select(p => p.count + " × " + p.name)) + (list.Count > 5 ? "\n+" + (list.Count - 5) + " more" : "");   // V2 (build 171): 5 lines (the angle rows took the room)
-                var box = Ui.Image(options, "List", Online.OnlineWindow.GlassRow, 8f);
-                Ui.Column(box.rectTransform, 2f, new RectOffset(12, 12, 8, 8));
-                var words = Ui.Text(box.transform, "Text", text, 13f, Color.white);
-                words.textWrappingMode = TextWrappingModes.Normal;
-                box.gameObject.AddComponent<LayoutElement>().minHeight = 0f;
-            }
-
-            var bottom = Ui.Rect("Bottom", content);
-            Ui.Row(bottom, 10f);
-            bottom.Size(-1, 48f);
-            exportStatus = Ui.Text(bottom, "Status", "", Theme.FontSmall, PageStyle.Dim);
-            exportStatus.Size(-1, 48f, 1f);
-            var pictures = PageStyle.Soft(bottom, "Save Pictures", "Save pictures", () => StartCoroutine(Export(false)), 48f);
-            pictures.interactable = pages.Count > 0;
-            var videoButton = PageStyle.Soft(bottom, "Save Video", "Save video…", VideoDialog, 48f);
-            videoButton.interactable = pages.Count > 0;
-            var pdf = Ui.Button(bottom, "Save PDF", "Save PDF", () => StartCoroutine(Export(true)), true, 10f, Theme.FontTitle);
-            pdf.Size(180f, 48f);
-            pdf.interactable = pages.Count > 0;
+            exportStatus = Ui.Text(sideActions, "Status", "", Theme.FontSmall, PageStyle.Dim, null, TextAlignmentOptions.Center);
+            exportStatus.Size(-1, 18f);
+            Primary("Save PDF", () => StartCoroutine(Export(true)), pages.Count > 0);
+            Secondary("Pictures", () => StartCoroutine(Export(false)), pages.Count > 0);
+            Secondary("Video…", VideoDialog, pages.Count > 0);
         }
 
         private static void Stepper(RectTransform parent, string text, Action less, Action more) {
-            var row = Ui.Image(parent, text, Online.OnlineWindow.GlassRow, 8f);
+            var row = Ui.Image(parent, text, Theme.Hover, 8f);   // V2 (build 177): theme colors
             Ui.Row(row.rectTransform, 6f, new RectOffset(6, 6, 0, 0));
             row.Size(-1, 38f);
             var minus = Ui.Button(row.transform, "Less", "−", less, false, 6f, Theme.FontTitle);
-            ((Image)minus.targetGraphic).color = new Color(1f, 1f, 1f, 0.08f);
+            ((Image)minus.targetGraphic).color = Theme.PanelRaised;
             minus.Size(32f, 30f);
-            Ui.Text(row.transform, "Value", text, Theme.FontSmall, Color.white, null, TextAlignmentOptions.Center).Size(-1, 38f, 1f);
+            Ui.Text(row.transform, "Value", text, Theme.FontSmall, Theme.Text, Theme.Medium, TextAlignmentOptions.Center).Size(-1, 38f, 1f);
             var plus = Ui.Button(row.transform, "More", "+", more, false, 6f, Theme.FontTitle);
-            ((Image)plus.targetGraphic).color = new Color(1f, 1f, 1f, 0.08f);
+            ((Image)plus.targetGraphic).color = Theme.PanelRaised;
             plus.Size(32f, 30f);
         }
 

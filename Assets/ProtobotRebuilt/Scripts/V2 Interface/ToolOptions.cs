@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -23,7 +23,7 @@ namespace Protobot.Interface {
         private void Build() {
             panel = Ui.Panel(transform, "Panel", Theme.Panel, 10f).rectTransform;
             panel.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            panel.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(82f, -60f), new Vector2(0f, 44f));
+            panel.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(ToolRail.Right + 12f, -60f), new Vector2(0f, 44f));
             Ui.Row(panel, 10f, new RectOffset(14, 8, 0, 0));
             var fitter = panel.gameObject.AddComponent<ContentSizeFitter>();
             fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -68,13 +68,13 @@ namespace Protobot.Interface {
         }
 
         private void Update() {
-            panel.anchoredPosition = new Vector2(82f, -(Layout.TopBarBottom + 14f));
+            panel.anchoredPosition = new Vector2(ToolRail.Right + 12f, -(Layout.TopBarBottom + 14f));
         }
 
         // ---- widgets used by several tools ----
 
         /// <summary>Two or more options side by side, one selected (like the bit sizes).</summary>
-        public static void Segmented(RectTransform parent, string[] labels, int selected, Action<int> onSelect, float width = 0f) {
+        public static RectTransform Segmented(RectTransform parent, string[] labels, int selected, Action<int> onSelect, float width = 0f) {
             var holder = Ui.Image(parent, "Segmented", Theme.Field, 6f);
             Ui.Row(holder.rectTransform, 2f, new RectOffset(3, 3, 3, 3));
             holder.Size(-1, 32f);
@@ -90,6 +90,7 @@ namespace Protobot.Interface {
                 if (i != selected)
                     label.color = Theme.TextDim;
             }
+            return holder.rectTransform;   // V2 (build 177)
         }
 
         /// <summary>A labelled on/off switch.</summary>

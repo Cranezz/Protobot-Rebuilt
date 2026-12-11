@@ -406,7 +406,7 @@ namespace Protobot.Interface {
             var click = middle.gameObject.AddComponent<Button>();
             click.transition = Selectable.Transition.None;
             click.onClick.AddListener(() => Step(row, +1, wrap: true));
-            row.value = Ui.Text(middle, "Text", "", Theme.FontBody, Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
+            row.value = Ui.Text(middle, "Text", "", Theme.FontBody, Theme.Text, Theme.Medium, TextAlignmentOptions.Center).Fit();   // V2 (build 181): long values shrink, not "…"
             row.value.rectTransform.Fill(0, 0, 0, 10);
             var pips = Ui.Rect("Pips", middle);
             pips.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(200f, 4f));

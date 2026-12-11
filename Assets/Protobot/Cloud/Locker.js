@@ -10,6 +10,12 @@
 // Build 166: the Color case gives colors no paint can (metal flake, candy, pearl, color shift, brushed, glitter; the app's
 // Color tool paints plain colors for free); the old plain colors are RETIRED (owned ones still count, none rolled). More
 // fades and textures in the Skin case. Charms are counted too (a duplicate adds one: a robot hangs as many as you own).
+// Build 177: themes ("theme.*"), profile pictures ("avatar.*") and profile backgrounds ("banner.*"); the Theme and Profile
+// cases. NOT published yet: waiting for the owner's OK (it changes what live players' cases give).
+// Build 182: more skins, colors, charms, themes, profile pictures and backgrounds; stat trackers: a charm rolled from a
+// case is now and then (TRACKER_CHANCE) a stat tracker copy that keeps one stat, chosen at random (TRACKER_STATS); the
+// app counts it while the charm hangs on the player's robot and adds it with action "track" (capped per call and per day).
+//   action "track": params.adds = JSON { trackerId: amount }. Returns the usual answer with trackers.
 // The item ids must match Online/Cosmetics.cs (cs/_lockercheck.cs compares them).
 const axios = require("axios-1.6");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
@@ -23,16 +29,31 @@ const ITEMS = {
     "neon.cyan", "neon.red", "neon.white", "finish.stripes", "finish.ocean", "plate.classic", "plate.red", "plate.blue",
     "color.flake.red", "color.flake.blue", "color.flake.green", "color.flake.purple", "color.flake.gunmetal", "color.candy.red", "color.candy.blue",
     "color.pearl.white", "color.brushed.gold", "color.brushed.titanium", "finish.fire", "finish.mint", "finish.wood",
-    "charm.dice", "charm.gear", "charm.cone"],
+    "charm.dice", "charm.gear", "charm.cone",
+    "theme.slate", "theme.forest", "theme.crimson", "theme.sand", "avatar.gear", "avatar.wrench", "avatar.leaf", "avatar.heart", "avatar.cat", "avatar.dog", "banner.steel", "banner.dusk", "banner.stripes", "banner.field",
+    "finish.checker", "finish.dots", "finish.digicamo", "color.flake.orange", "color.candy.purple", "color.brushed.copper", "color.candy.green",
+    "charm.donut", "charm.battery", "theme.charcoal", "theme.olive", "theme.cobalt", "theme.blossom",
+    "avatar.fish", "avatar.mountain", "avatar.anchor", "banner.mint", "banner.blueprint"],
   rare: ["hat.tophat", "hat.cone", "aura.green", "aura.purple", "trail.green", "glow.purple", "glow.orange",
     "neon.green", "neon.pink", "finish.camo", "finish.carbon", "finish.sunset", "finish.tiger", "plate.carbon", "plate.neon",
     "color.chameleon.violet", "color.chameleon.teal", "color.pearl.pink", "color.glitter.black", "color.glitter.pink", "color.brushed.rose",
-    "finish.diamond", "finish.split", "charm.wheel", "charm.pin"],
+    "finish.diamond", "finish.split", "charm.wheel", "charm.pin",
+    "theme.ocean", "theme.grape", "theme.red", "theme.blue", "theme.mint", "avatar.target", "avatar.gamepad", "avatar.cpu", "avatar.bird", "avatar.music", "banner.dots", "banner.waves", "banner.hex", "banner.red", "banner.blue",
+    "finish.topo", "finish.snake", "finish.tiedye", "color.chameleon.fire", "color.glitter.blue", "color.pearl.mint",
+    "charm.cup", "charm.bulb", "theme.sunset", "theme.coffee", "theme.lime", "theme.glacier",
+    "avatar.bot", "avatar.puzzle", "banner.candy", "banner.ocean"],
   epic: ["hat.propeller", "hat.wizard", "aura.gold", "trail.gold", "glow.gold",
-    "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "finish.zebra", "plate.flames", "plate.gold", "charm.duck"],
+    "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "finish.zebra", "plate.flames", "plate.gold", "charm.duck",
+    "theme.aurora", "theme.synthwave", "theme.circuit", "avatar.rocket", "avatar.zap", "avatar.ghost", "avatar.skull", "banner.stars", "banner.sunset",
+    "finish.circuit", "finish.damascus", "charm.rocket", "theme.matrix", "theme.citylights", "theme.winter",
+    "avatar.snowflake", "avatar.swords", "banner.honey"],
   legendary: ["hat.crown", "hat.halo", "aura.rainbow", "trail.rainbow", "glow.rainbow",
-    "neon.rainbow", "finish.holo", "finish.galaxy", "plate.holo", "plate.rainbow", "charm.trophy"],
-  mythic: ["hat.gear", "aura.twin", "trail.comet", "neon.plasma", "finish.lava", "plate.galaxy", "charm.crystal"],
+    "neon.rainbow", "finish.holo", "finish.galaxy", "plate.holo", "plate.rainbow", "charm.trophy",
+    "theme.nebula", "theme.molten", "avatar.flame", "avatar.atom", "avatar.crown", "banner.aurora", "banner.lava",
+    "finish.electric", "charm.star", "theme.plasma", "theme.deepspace", "avatar.moon", "banner.galaxy"],
+  mythic: ["hat.gear", "aura.twin", "trail.comet", "neon.plasma", "finish.lava", "plate.galaxy", "charm.crystal",
+    "theme.prism", "avatar.gem", "avatar.trophy", "banner.prism",
+    "finish.aurora", "theme.gilded"],
 };
 
 // Build 146: four tiered cases that can give anything (the dearer, the rarer), then one per theme. Odds are percent by
@@ -50,6 +71,9 @@ const CASES = {
   color: { name: "Color case", price: 60, kinds: ["color"], odds: [80, 20, 0, 0, 0] },
   charm: { name: "Charm case", price: 150, kinds: ["charm"], odds: [60, 25, 10, 4, 1] },   // build 150
   plate: { name: "Name plate case", price: 150, kinds: ["plate"], odds: [60, 25, 10, 4, 1] },
+  // build 177: themes for the whole app (the rarer ones animated) and profile pictures with backgrounds
+  theme: { name: "Theme case", price: 200, kinds: ["theme"], odds: [60, 25, 10, 4, 1] },
+  profile: { name: "Profile case", price: 120, kinds: ["avatar", "banner"], odds: [60, 25, 10, 4, 1] },
   // build 157: a cheap crate so players who only build get crates too (a day's playtime Gears opens one)
   workbench: { name: "Workbench crate", price: 120, slots: [
     { kinds: ["color"], odds: [80, 20, 0, 0, 0] }, { kinds: ["color"], odds: [80, 20, 0, 0, 0] },
@@ -66,6 +90,16 @@ const CASES = {
 // build 166: retired (never rolled; players who own some keep them)
 const RETIRED = ["color.red", "color.blue", "color.green", "color.yellow", "color.orange", "color.purple", "color.white", "color.black", "color.gray", "color.pink",
   "color.teal", "color.lime", "color.navy", "color.maroon", "color.sky", "color.gold"];
+
+// build 182: stat trackers
+const TRACKER_CHANCE = 0.1;
+const TRACKER_STATS = ["points", "matches", "wins", "runs", "inches", "parts"];
+const TRACK_CALL = { points: 800, matches: 3, wins: 3, runs: 6, inches: 30000, parts: 500 };   // most one call adds
+const TRACK_DAY = { points: 10000, matches: 100, wins: 100, runs: 200, inches: 500000, parts: 6000 };   // most a day adds
+function newTracker(charm) {
+  return { id: "t" + Date.now().toString(36) + Math.floor(Math.random() * 1679616).toString(36), charm,
+    stat: TRACKER_STATS[Math.floor(Math.random() * TRACKER_STATS.length)], n: 0, at: Date.now() };
+}
 
 const SKIN_KINDS = ["finish", "color", "charm"];   // counted kinds (build 166: charms too)
 function isSkin(id) { return SKIN_KINDS.includes(id.split(".")[0]); }
@@ -120,8 +154,9 @@ module.exports = async ({ params, context, logger }) => {
   if (dev) locker.gears = Math.max(locker.gears, DEV_GEARS);
   const cases = Object.keys(CASES).map((id) => ({ id, name: CASES[id].name, price: CASES[id].price, odds: CASES[id].odds || null, slots: CASES[id].slots ? CASES[id].slots.length : 1 }));
   const action = String(params.action || "get");
-  const answer = (extra) => Object.assign({ gears: locker.gears, owned: locker.owned, counts: locker.counts }, extra);
+  const answer = (extra) => Object.assign({ gears: locker.gears, owned: locker.owned, counts: locker.counts, trackers: locker.trackers }, extra);
   if (action === "get") return answer({ cases });
+  if (action === "track") return track(data, context, locker, params, answer, logger);   // build 182
   if (action !== "open") return { error: "unknown action" };
 
   const id = String(params.box || "");
@@ -142,7 +177,13 @@ module.exports = async ({ params, context, logger }) => {
       locker.counts[r.item] = (locker.counts[r.item] || 0) + count;
       const duplicate = locker.owned.includes(r.item);
       if (!duplicate) locker.owned.push(r.item);
-      got.push({ item: r.item, rarity: r.rarity, duplicate: false, refund: 0, count, total: locker.counts[r.item] });
+      const entry = { item: r.item, rarity: r.rarity, duplicate: false, refund: 0, count, total: locker.counts[r.item] };
+      if (r.item.startsWith("charm.") && Math.random() < TRACKER_CHANCE) {   // build 182
+        const t = newTracker(r.item);
+        locker.trackers.push(t);
+        entry.tracker = { id: t.id, stat: t.stat };
+      }
+      got.push(entry);
     } else {
       const duplicate = locker.owned.includes(r.item);
       const refund = duplicate ? DUPLICATE[r.rarity] : 0;
@@ -163,11 +204,40 @@ module.exports = async ({ params, context, logger }) => {
   }
   logger.info("Case opened", { player: context.playerId, box: id, items: got.map((g) => g.item).join(",") });
   const first = got[0];
-  return answer({ item: first.item, rarity: first.rarity, duplicate: first.duplicate, refund: first.refund, count: first.count, items: got });
+  return answer({ item: first.item, rarity: first.rarity, duplicate: first.duplicate, refund: first.refund, count: first.count, tracker: first.tracker, items: got });
 };
 
+// build 182: adds counted stats to the player's trackers, within what one call and one day may add
+async function track(data, context, locker, params, answer, logger) {
+  if (locker.unread) return answer({ error: "couldn't read your Locker, try again" });
+  let adds;
+  try { adds = JSON.parse(String(params.adds || "{}")); } catch (e) { return answer({ error: "bad adds" }); }
+  const today = new Date().toISOString().slice(0, 10);
+  if (!locker.trackDay || locker.trackDay.day !== today) locker.trackDay = { day: today, sums: {} };
+  const sums = locker.trackDay.sums;
+  let changed = false;
+  for (const id of Object.keys(adds || {})) {
+    const t = locker.trackers.find((x) => x.id === id);
+    if (!t) continue;
+    let n = Math.max(0, Math.round(Number(adds[id]) || 0));
+    n = Math.min(n, TRACK_CALL[t.stat] || 0, Math.max(0, (TRACK_DAY[t.stat] || 0) - (sums[t.stat] || 0)));
+    if (n <= 0) continue;
+    t.n = (Number(t.n) || 0) + n;
+    sums[t.stat] = (sums[t.stat] || 0) + n;
+    changed = true;
+  }
+  if (!changed) return answer({});
+  try {
+    await data.setProtectedItem(context.projectId, context.playerId, locker.lock ? { key: "locker", value: locker, writeLock: locker.lock } : { key: "locker", value: locker });
+  } catch (e) {
+    logger.warning("Locker: couldn't save trackers: " + e.message);
+    return answer({ error: "couldn't save, try again" });
+  }
+  return answer({});
+}
+
 async function read(data, projectId, playerId) {
-  const blank = { gears: 0, owned: [], counts: {}, day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
+  const blank = { gears: 0, owned: [], counts: {}, trackers: [], day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
   try {
     const got = await data.getProtectedItems(projectId, playerId, ["locker"]);
     const found = got.data.results.find((r) => r.key === "locker");
@@ -175,6 +245,7 @@ async function read(data, projectId, playerId) {
     Object.defineProperty(value, "lock", { value: found ? found.writeLock : undefined, enumerable: false });   // build 156
     if (!Array.isArray(value.owned)) value.owned = [];
     if (!value.counts || typeof value.counts !== "object") value.counts = {};
+    if (!Array.isArray(value.trackers)) value.trackers = [];   // build 182
     // skins owned before build 148 count as one each
     for (const id of value.owned) if (isSkin(id) && !(value.counts[id] > 0)) value.counts[id] = 1;
     value.gears = Math.max(0, Math.round(Number(value.gears) || 0));
@@ -188,6 +259,7 @@ async function read(data, projectId, playerId) {
 module.exports.params = {
   action: { type: "STRING", required: false },
   box: { type: "STRING", required: false },
+  adds: { type: "STRING", required: false },   // build 182
 };
 
 // V2 (build 170): Gears only for accounts (a guest's are lost with its computer and made farming easy). Asked of Unity's

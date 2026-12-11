@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Protobot.Motion;
 using TMPro;
@@ -19,7 +19,7 @@ namespace Protobot.Interface {
         private float seconds;
         // Compact (the code window and the devices both docked leave a narrow view): no "Camera" label, short names.
         private bool compact;
-        private TextMeshProUGUI cameraLabel;
+        private TextMeshProUGUI cameraLabel;   // V2 (build 177): "Camera" before the switch
         private readonly List<(TextMeshProUGUI label, string full, string brief)> names = new();
 
         public static void Create(RectTransform root) {
@@ -29,43 +29,51 @@ namespace Protobot.Interface {
         private static bool Shown => Sandbox.Running && Sandbox.Instance != null && !Sandbox.Hosted && !Game.SkillsGame.Active;
 
         private void Build() {
-            bar = Ui.Panel(transform, "Bar", Theme.Panel, 10f).rectTransform;
+            bar = Ui.Panel(transform, "Bar", Theme.Panel, Theme.RadiusPanel).rectTransform;
             bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 1f);
             bar.pivot = new Vector2(0.5f, 1f);
             bar.anchoredPosition = new Vector2(0f, -(TopBar.Height + 12f));
             bar.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Ui.Row(bar, 6f, new RectOffset(7, 7, 7, 7));
+            Ui.Row(bar, 6f, new RectOffset(8, 8, 8, 8));
             var fit = bar.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            // V2 (polish): square icon buttons, the clock, one segmented camera switch.
-            var stop = IconButton("Stop", Sandbox.Stop, new Color(0.78f, 0.22f, 0.2f, 1f), (g, c) =>
-                g.Quad(new Vector2(-6f, -6f), new Vector2(6f, -6f), new Vector2(6f, 6f), new Vector2(-6f, 6f), c));
+            // V2 (build 177, the approved design: Design/mockups/Simulate.png): a red Stop with its word, icon buttons with
+            // Lucide icons, the clock over RUNNING / PAUSED, "Camera" and a segmented switch.
+            var stop = Ui.Button(bar, "Stop", null, Sandbox.Stop, false, Theme.Radius);
+            var danger = Theme.Danger;
+            stop.targetGraphic.color = new Color(danger.r, danger.g, danger.b, 0.16f);
+            var stopRow = Ui.Rect("Content", stop.transform).Fill();
+            Ui.Row(stopRow, 8f, new RectOffset(14, 16, 0, 0), TextAnchor.MiddleCenter).childForceExpandWidth = false;
+            var stopIcon = Ui.Image(stopRow, "Icon", danger);
+            stopIcon.sprite = Theme.Icon("square");
+            stopIcon.raycastTarget = false;
+            stopIcon.Size(15f, 15f);
+            var stopText = Ui.Text(stopRow, "Label", "Stop", 15f, danger, Theme.SemiBold);
+            stopText.raycastTarget = false;
+            stopText.Size(36f, 30f);
+            stop.Size(88f, 40f);
             Ui.Tip(stop, "Stop", "Esc");
             var pause = IconButton("Pause", () => {
                 if (Sandbox.Instance != null) Sandbox.Instance.SetPaused(!Sandbox.Instance.Paused);
-            }, Theme.PanelRaised, DrawPause);
-            pauseShape = pause.GetComponentInChildren<ShapeGraphic>();
+            }, "pause");
+            pauseIcon = pause.transform.Find("Icon").GetComponent<Image>();
             Ui.Tip(pause, "Pause / run");
-            step = IconButton("Step", () => Sandbox.Instance?.StepOnce(), Theme.PanelRaised, (g, c) => {
-                g.Triangle(new Vector2(-6f, -6f), new Vector2(-6f, 6f), new Vector2(3f, 0f), c);
-                g.Quad(new Vector2(4f, -6f), new Vector2(6.5f, -6f), new Vector2(6.5f, 6f), new Vector2(4f, 6f), c);
-            });
+            step = IconButton("Step", () => Sandbox.Instance?.StepOnce(), "step-forward");
             Ui.Tip(step, "Step", Tools.Keybinds.Label("StepFrame"));
-            var reset = IconButton("Reset", Sandbox.Reset, Theme.PanelRaised, (g, c) => {
-                var pts = new List<Vector2>();
-                for (var i = 0; i <= 14; i++) {
-                    var a = Mathf.Deg2Rad * (60f + i * 20f);
-                    pts.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 6.5f);
-                }
-                g.Polyline(pts, c, 2f);
-                var end = pts[^1];
-                g.Triangle(end + new Vector2(-4.5f, 1.5f), end + new Vector2(3.5f, 3.5f), end + new Vector2(0.5f, -4f), c);
-            });
+            var reset = IconButton("Reset", Sandbox.Reset, "rotate-ccw");
             Ui.Tip(reset, "Start again");
 
-            clock = Ui.Text(bar, "Clock", "0:00.0", Theme.FontBody, Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
-            clock.Size(72f, 34f);
+            var clockBox = Ui.Rect("Clock", bar);
+            Ui.Column(clockBox, -2f).childAlignment = TextAnchor.MiddleCenter;
+            clockBox.Size(78f, 40f);
+            clock = Ui.Text(clockBox, "Time", "0:00.0", 17f, Theme.Text, Theme.Bold, TextAlignmentOptions.Center);
+            clock.Size(-1, 22f);
+            runState = Ui.Text(clockBox, "State", "RUNNING", 10.5f, Theme.Success, Theme.Bold, TextAlignmentOptions.Center);
+            runState.characterSpacing = 3f;
+            runState.Size(-1, 14f);
+            cameraLabel = Ui.Text(bar, "Camera word", "Camera", 14f, Theme.TextFaint);
+            cameraLabel.Size(56f, 34f);
 
             // The camera: one segmented control.
             var group = Ui.Panel(bar, "Camera", Theme.Field, 8f);
@@ -74,7 +82,7 @@ namespace Protobot.Interface {
             var groupFit = group.gameObject.AddComponent<ContentSizeFitter>();
             groupFit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             var groupHeight = group.gameObject.AddComponent<LayoutElement>();
-            groupHeight.preferredHeight = 34f;
+            groupHeight.preferredHeight = 40f;
             groupHeight.layoutPriority = 1;
             cameraGroup = (RectTransform)group.transform;
             View(Sandbox.CameraMode.Robot, "Follow robot", "Follow");
@@ -84,39 +92,30 @@ namespace Protobot.Interface {
         }
 
         private RectTransform cameraGroup;
-        private ShapeGraphic pauseShape;
+
+        private Image pauseIcon;
+        private TextMeshProUGUI runState;
         private bool pauseDrawnPaused;
 
-        // A 34 px square button with a drawn icon (white on its color).
-        private Button IconButton(string name, Action action, Color color, Action<ShapeGraphic, Color> draw) {
-            var button = Ui.Button(bar, name, "", () => action(), false, 7f, Theme.FontSmall);
-            ((Image)button.targetGraphic).color = color;
-            button.Size(34f, 34f);
-            foreach (var t in button.GetComponentsInChildren<TextMeshProUGUI>()) t.gameObject.SetActive(false);
-            var holder = Ui.Rect("Icon", button.transform);
-            holder.anchorMin = holder.anchorMax = new Vector2(0.5f, 0.5f);
-            holder.sizeDelta = Vector2.zero;
-            var shape = ShapeGraphic.Create(holder);
-            shape.rectTransform.anchorMin = shape.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            shape.rectTransform.sizeDelta = new Vector2(20f, 20f);
-            draw(shape, Color.white);
+        // V2 (build 177): a 40 px square button with a Lucide icon, clear until hovered.
+        private Button IconButton(string name, Action action, string icon) {
+            var button = Ui.Button(bar, name, null, () => action(), false, Theme.Radius);
+            button.targetGraphic.color = new Color(Theme.Hover.r, Theme.Hover.g, Theme.Hover.b, 0f);
+            var tint = button.gameObject.AddComponent<HoverTint>();
+            tint.target = (Image)button.targetGraphic;
+            tint.hover = Theme.Hover;
+            button.Size(40f, 40f);
+            var glyph = Ui.Image(button.transform, "Icon", Theme.Text);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(19f, 19f));
             return button;
-        }
-
-        private void DrawPause(ShapeGraphic g, Color c) {
-            g.Clear();
-            if (pauseDrawnPaused)
-                g.Triangle(new Vector2(-4.5f, -7f), new Vector2(-4.5f, 7f), new Vector2(7f, 0f), c);
-            else {
-                g.Quad(new Vector2(-6f, -6.5f), new Vector2(-2f, -6.5f), new Vector2(-2f, 6.5f), new Vector2(-6f, 6.5f), c);
-                g.Quad(new Vector2(2f, -6.5f), new Vector2(6f, -6.5f), new Vector2(6f, 6.5f), new Vector2(2f, 6.5f), c);
-            }
         }
 
         private void View(Sandbox.CameraMode mode, string label, string brief) {
             var button = Ui.Button(cameraGroup, label, label, () => Sandbox.Instance?.SetCamera(mode), false, 6f, 13f);
             button.transition = Selectable.Transition.None;
-            button.Size(-1, 28f);
+            button.Size(-1, 32f);
             var text = button.GetComponentInChildren<TextMeshProUGUI>();
             views.Add((mode, (Image)button.targetGraphic, text));
             names.Add((text, label, brief));
@@ -141,6 +140,7 @@ namespace Protobot.Interface {
             if (compact == value) return;
             compact = value;
             foreach (var (label, full, brief) in names) label.text = value ? brief : full;
+            if (cameraLabel != null) cameraLabel.gameObject.SetActive(!value);
         }
 
         private void Update() {
@@ -176,14 +176,17 @@ namespace Protobot.Interface {
             if (clock.text != text) clock.text = text;
             if (pauseDrawnPaused != sandbox.Paused) {
                 pauseDrawnPaused = sandbox.Paused;
-                DrawPause(pauseShape, Color.white);
+                pauseIcon.sprite = Theme.Icon(sandbox.Paused ? "play" : "pause");
+                runState.text = sandbox.Paused ? "PAUSED" : "RUNNING";
+                runState.color = sandbox.Paused ? Theme.Warning : Theme.Success;
             }
             step.interactable = sandbox.Paused;
             foreach (var (mode, background, label) in views) {
                 var on = sandbox.View == mode || (mode == Sandbox.CameraMode.Part && sandbox.Picking);
                 if (mode == Sandbox.CameraMode.Free && sandbox.Picking) on = false;
-                background.color = on ? Theme.Accent : new Color(0f, 0f, 0f, 0f);
-                label.color = on ? Color.white : Theme.TextDim;
+                background.color = on ? Theme.Hover : new Color(0f, 0f, 0f, 0f);   // V2 (build 177): as the design
+                label.color = on ? Theme.Text : Theme.TextDim;
+                label.font = on ? Theme.SemiBold : Theme.Medium;
             }
         }
     }

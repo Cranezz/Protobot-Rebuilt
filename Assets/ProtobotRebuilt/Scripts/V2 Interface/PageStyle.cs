@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Protobot.Online;
 using TMPro;
@@ -11,12 +11,13 @@ namespace Protobot.Interface {
     // bar over the build, the blurred field picture, a title and menu down the left, a glass card on the right; and
     // pictures of the robot rendered by the main camera (turned onto it for one render and put back).
     public static class PageStyle {
-        public static readonly Color Dim = new(1f, 1f, 1f, 0.7f);
-        public static readonly Color Faint = new(1f, 1f, 1f, 0.5f);
+        // V2 (build 177): theme colors (the page follows the theme)
+        public static Color Dim => Theme.TextDim;
+        public static Color Faint => Theme.TextFaint;
         // Behind the robot's pictures (opaque, so the render's edges blend into its frame).
         public static readonly Color Stage = new(0.105f, 0.115f, 0.135f, 1f);
-        private static readonly Color Selected = new(0.157f, 0.522f, 0.957f, 0.42f);
-        private static readonly Color Unselected = new(1f, 1f, 1f, 0.06f);
+        private static Color Selected => Theme.Accent;
+        private static Color Unselected => Theme.Hover;
 
         /// <summary>A page's root under the top bar: over the tool rail and parts list, under tooltips, dialogs and menus.</summary>
         public static RectTransform Create(string name) {
@@ -45,6 +46,13 @@ namespace Protobot.Interface {
             var shade = Ui.Rect("Shade", page).Fill().gameObject.AddComponent<RawImage>();
             shade.texture = Backgrounds.Shade();
             shade.raycastTarget = false;
+            // build 177: a case theme's moving background, and a pale wash in light themes
+            ((RectTransform)ThemeFx.Background(page, 0.85f).transform).Fill();
+            var wash = Ui.Image(page, "Wash", Color.clear);
+            wash.raycastTarget = false;
+            wash.rectTransform.Fill();
+            wash.gameObject.AddComponent<ThemeKeep>();
+            wash.gameObject.AddComponent<Protobot.Online.LightWash>();
         }
 
         /// <summary>The title and subtitle down the left; the menu's buttons go in what it returns.</summary>
@@ -56,11 +64,11 @@ namespace Protobot.Interface {
             left.offsetMin = new Vector2(56f, 56f);
             left.offsetMax = new Vector2(56f + 300f, -44f);
             Ui.Column(left, 10f);
-            Ui.Text(left, "Title", title, 46f, Color.white, Theme.Medium).Size(-1, 58f);
-            Ui.Text(left, "Sub", sub, Theme.FontBody, Dim).Size(-1, 26f);
+            Ui.Text(left, "Title", title, 38f, Theme.Text, Theme.Bold).Size(-1, 50f);   // V2 (build 177): as the Multiplayer screen
+            Ui.Text(left, "Sub", sub, 16f, Theme.TextDim).Size(-1, 24f);
             Ui.Rect("Gap", left).Size(-1, 22f);
             var nav = Ui.Rect("Pages", left);
-            Ui.Column(nav, 8f);
+            Ui.Column(nav, 6f);
             return nav;
         }
 
@@ -75,15 +83,51 @@ namespace Protobot.Interface {
         }
 
         /// <summary>The Multiplayer screen's menu buttons.</summary>
-        public static void NavButton(RectTransform nav, string label, bool selected, Action click) {
-            // V2 (build 149): chunky colored rows, as the Multiplayer screen's.
-            var (color, icon) = Chunky.StyleOf(label);
-            Chunky.Nav(nav, label, selected, click, color, icon);
+        public static void NavButton(RectTransform nav, string label, bool selected, Action click) => Row(nav, label, selected, click, null);
+
+        /// <summary>V2 (build 177, the approved design): a menu row with a Lucide icon in a small square, the accent when chosen.</summary>
+        public static Button Row(RectTransform nav, string label, bool selected, Action click, string iconName) {
+            var icon = iconName ?? label switch {
+                "Play online" => "users", "Room" => "users", "Skills leaderboard" => "trophy", "Leaderboard" => "trophy", "Events" => "calendar",
+                "Profile" => "user", "Locker" => "package", "Inventory" => "package", "Shop" => "shopping-bag", "Back to menu" => "arrow-left",
+                "Leave room" => "log-out", "Multiplayer" => "users", "Driver Skills" => "zap", "Programming Skills" => "code", "Match Practice" => "flag",
+                "Replays" => "video", "Play against bots" => "bot", "Robot library" => "library", "Back to building" => "arrow-left",
+                "Pictures" => "image", "Parts list" => "list", "3D model" => "box", "Build instructions" => "book-open", "Exploded view" => "layers",
+                "Drawings" => "ruler", _ => "circle",
+            };
+            var button = Ui.Button(nav, label, null, click, selected, Theme.Radius);
+            var image = (Image)button.targetGraphic;
+            if (!selected) {
+                image.color = Theme.PanelRaised;
+                var edge = image.gameObject.AddComponent<Outline>();
+                edge.effectColor = Theme.Border;
+                edge.effectDistance = new Vector2(1f, -1f);
+            }
+            if (click == null) button.transition = Selectable.Transition.None;
+            var rect = (RectTransform)button.transform;
+            rect.Size(-1, 52f);
+            var square = Ui.Image(rect, "Icon Back", selected ? new Color(1f, 1f, 1f, 0.2f) : Theme.Hover, 8f);
+            square.raycastTarget = false;
+            if (selected) square.gameObject.AddComponent<ThemeKeep>();
+            square.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(9f, 0f), new Vector2(34f, 34f));
+            var glyph = Ui.Image(square.transform, "Icon", selected ? Theme.OnAccent : Theme.TextDim);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+            var text = Ui.Text(rect, "Label", label, 17f, selected ? Theme.OnAccent : Theme.Text, Theme.SemiBold);
+            text.raycastTarget = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            text.rectTransform.anchorMin = new Vector2(0f, 0f);
+            text.rectTransform.anchorMax = new Vector2(1f, 1f);
+            text.rectTransform.offsetMin = new Vector2(58f, 0f);
+            text.rectTransform.offsetMax = new Vector2(-10f, 0f);
+            return button;
         }
 
         /// <summary>A heading and its line at the top of the card.</summary>
         public static void Heading(RectTransform content, string title, string line) {
-            Ui.Text(content, "Heading", title, 34f, Color.white, Theme.Bold).Size(-1, 44f);
+            Ui.Text(content, "Heading", title, 34f, Theme.Text, Theme.Bold).Size(-1, 48f);
             var sub = Ui.Text(content, "Line", line, Theme.FontBody, Dim);
             sub.textWrappingMode = TextWrappingModes.Normal;
             sub.Size(-1, 26f);
@@ -95,7 +139,7 @@ namespace Protobot.Interface {
             Ui.Row(row.rectTransform, 10f, new RectOffset(14, 14, 0, 0));
             row.Size(-1, 40f);
             Ui.Text(row.transform, "Label", label, Theme.FontSmall, Faint).Size(70f, 40f);
-            Ui.Text(row.transform, "Value", value, Theme.FontBody, Color.white, Theme.Medium).Size(-1, 40f, 1f);
+            Ui.Text(row.transform, "Value", value, Theme.FontBody, Theme.Text, Theme.Medium).Size(-1, 40f, 1f);
         }
 
         /// <summary>A small label over a choice.</summary>
@@ -111,7 +155,7 @@ namespace Protobot.Interface {
                 var index = i;
                 var button = Ui.Button(row, labels[i], labels[i], () => pick(index), false, 8f, Theme.FontSmall);
                 ((Image)button.targetGraphic).color = i == chosen ? Selected : Unselected;
-                button.GetComponentInChildren<TextMeshProUGUI>().color = i == chosen ? Color.white : Dim;
+                button.GetComponentInChildren<TextMeshProUGUI>().color = i == chosen ? Theme.OnAccent : Theme.Text;
                 button.Size(-1, 36f, 1f);
             }
         }
@@ -119,7 +163,7 @@ namespace Protobot.Interface {
         /// <summary>A quiet glass button.</summary>
         public static Button Soft(Transform parent, string name, string label, Action click, float height = 44f) {
             var button = Ui.Button(parent, name, label, click, false, 10f, Theme.FontBody);
-            ((Image)button.targetGraphic).color = new Color(1f, 1f, 1f, 0.08f);
+            ((Image)button.targetGraphic).color = Theme.Hover;
             button.Size(-1, height);
             return button;
         }

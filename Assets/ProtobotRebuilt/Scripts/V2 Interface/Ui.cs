@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -79,19 +79,20 @@ namespace Protobot.Interface {
             button.transition = Selectable.Transition.ColorTint;
             button.targetGraphic = background;
             var colors = button.colors;
+            // V2 (build 176): the color shows as given (a multiplier of 1.5 drew the accent half again as bright).
             colors.normalColor = Color.white;
-            colors.highlightedColor = accent ? new Color(1.12f, 1.12f, 1.12f) : new Color(1.35f, 1.35f, 1.35f);
+            colors.highlightedColor = HoverMultiplier(accent, Theme.IsLight);
             colors.pressedColor = new Color(0.85f, 0.85f, 0.85f);
             colors.selectedColor = Color.white;
             colors.disabledColor = new Color(1f, 1f, 1f, 0.4f);
-            colors.colorMultiplier = 1.5f;
+            colors.colorMultiplier = 1f;
             colors.fadeDuration = 0.08f;
             button.colors = colors;
             var navigation = button.navigation;
             navigation.mode = Navigation.Mode.None;
             button.navigation = navigation;
             if (!string.IsNullOrEmpty(label)) {
-                var text = Text(background.transform, "Label", label, fontSize, accent ? Color.white : Theme.Text, Theme.Medium,
+                var text = Text(background.transform, "Label", label, fontSize, accent ? Theme.OnAccent : Theme.Text, accent ? Theme.SemiBold : Theme.Medium,
                     TextAlignmentOptions.Center);
                 text.rectTransform.Fill(8, 0, 8, 0);
                 text.overflowMode = TextOverflowModes.Overflow;
@@ -111,6 +112,10 @@ namespace Protobot.Interface {
             return button;
         }
 
+        /// <summary>How a button's color changes under the mouse: lighter in dark themes, a little darker in light ones.</summary>
+        public static Color HoverMultiplier(bool accent, bool light) =>
+            light ? new Color(0.94f, 0.94f, 0.94f) : accent ? new Color(1.12f, 1.12f, 1.12f) : new Color(1.3f, 1.3f, 1.3f);
+
         /// <summary>A square button with an icon.</summary>
         public static Button IconButton(Transform parent, string name, Sprite icon, Action onClick, float size = 32f,
                                         float iconSize = 18f, Color? background = null) {
@@ -126,11 +131,11 @@ namespace Protobot.Interface {
 
         public static TMP_InputField Field(Transform parent, string name, string text, Action<string> onEnd,
                                            float fontSize = Theme.FontBody, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft) {
-            var background = Image(parent, name, Theme.Field, Theme.RadiusSmall, true);
+            var background = Image(parent, name, Theme.Field, Theme.Radius, true);   // V2 (build 176): controls 8 px round
             var outline = background.gameObject.AddComponent<Outline>();
             outline.effectColor = Theme.Border;
             outline.effectDistance = new Vector2(1, -1);
-            var area = Rect("Text Area", background.transform).Fill(8, 2, 8, 2);
+            var area = Rect("Text Area", background.transform).Fill(10, 2, 10, 2);
             area.gameObject.AddComponent<RectMask2D>();
             var label = Text(area, "Text", text, fontSize, Theme.Text, Theme.Regular, align);
             label.rectTransform.Fill();
@@ -153,6 +158,21 @@ namespace Protobot.Interface {
             return field;
         }
 
+        /// <summary>V2 (build 176): makes a field a search box: a search glass at its start and a faint hint.</summary>
+        public static TMP_InputField Searchable(this TMP_InputField field, string hint) {
+            field.textViewport.offsetMin = new Vector2(34f, field.textViewport.offsetMin.y);
+            var glass = Image(field.transform, "Search Icon", Theme.TextFaint);
+            glass.sprite = Theme.Icon("search");
+            glass.raycastTarget = false;
+            glass.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(11f, 0f), new Vector2(16f, 16f));
+            if (!string.IsNullOrEmpty(hint)) {
+                var placeholder = Text(field.textViewport, "Placeholder", hint, field.pointSize, Theme.TextFaint);
+                placeholder.rectTransform.Fill();
+                field.placeholder = placeholder;
+            }
+            return field;
+        }
+
         /// <summary>A thin line used between groups.</summary>
         public static Image Divider(Transform parent, bool vertical = false) {
             var line = Image(parent, "Divider", Theme.Divider);
@@ -164,7 +184,7 @@ namespace Protobot.Interface {
 
         public static HorizontalLayoutGroup Row(RectTransform rect, float spacing = 6f, RectOffset padding = null,
                                                 TextAnchor align = TextAnchor.MiddleLeft) {
-            var layout = rect.gameObject.AddComponent<HorizontalLayoutGroup>();
+            var layout = rect.gameObject.GetOrAdd<HorizontalLayoutGroup>();   // (build 177: reused when already there)
             layout.spacing = spacing;
             layout.padding = padding ?? new RectOffset();
             layout.childAlignment = align;
@@ -174,7 +194,7 @@ namespace Protobot.Interface {
         }
 
         public static VerticalLayoutGroup Column(RectTransform rect, float spacing = 6f, RectOffset padding = null) {
-            var layout = rect.gameObject.AddComponent<VerticalLayoutGroup>();
+            var layout = rect.gameObject.GetOrAdd<VerticalLayoutGroup>();   // (build 177: reused when already there)
             layout.spacing = spacing;
             layout.padding = padding ?? new RectOffset();
             layout.childAlignment = TextAnchor.UpperLeft;
@@ -190,6 +210,15 @@ namespace Protobot.Interface {
             if (height >= 0f) layout.preferredHeight = layout.minHeight = height;
             if (flexibleWidth >= 0f) layout.flexibleWidth = flexibleWidth;
             return component;
+        }
+
+        /// <summary>V2 (build 181): a one-line text that shrinks (down to <paramref name="smallest"/> of its size) to fit
+        /// its box rather than being cut off with "…" (tiles in narrow panels, card captions).</summary>
+        public static T Fit<T>(this T text, float smallest = 0.72f) where T : TMP_Text {
+            text.enableAutoSizing = true;
+            text.fontSizeMax = text.fontSize;
+            text.fontSizeMin = Mathf.Max(8f, text.fontSize * smallest);
+            return text;
         }
 
         /// <summary>V2 (build 134): a text that changes every frame (a reading) put in a box of its own with its size,

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 namespace Protobot.Interface {
@@ -41,10 +41,10 @@ namespace Protobot.Interface {
             if (button.TryGetComponent(out Selectable selectable)) {
                 var colors = selectable.colors;
                 colors.normalColor = Color.white;
-                colors.highlightedColor = new Color(1.35f, 1.35f, 1.35f);
+                colors.highlightedColor = Ui.HoverMultiplier(false, Theme.IsLight);   // V2 (build 176)
                 colors.pressedColor = new Color(0.85f, 0.85f, 0.85f);
                 colors.selectedColor = Color.white;
-                colors.colorMultiplier = 1.5f;
+                colors.colorMultiplier = 1f;
                 selectable.colors = colors;
             }
         }

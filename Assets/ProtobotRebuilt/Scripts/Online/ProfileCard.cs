@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using Protobot.Interface;
 using TMPro;
 using UnityEngine;
@@ -22,6 +22,7 @@ namespace Protobot.Online {
         private RectTransform badges;
         private string shown;
         private TextMeshProUGUI online;
+        private AvatarView avatar;
         private RectTransform onlineRow;
 
         /// <summary>The home menu is showing (Presence counts that time as "Home menu").</summary>
@@ -34,43 +35,49 @@ namespace Protobot.Online {
             var canvas = root.gameObject.AddComponent<Canvas>();
             canvas.overrideSorting = true;
             var home = splashPanel.GetComponentInParent<Canvas>()?.rootCanvas;
-            canvas.sortingOrder = (home != null ? home.sortingOrder : 20) + 1;   // over the home menu's canvas
+            canvas.sortingOrder = (home != null ? home.sortingOrder : 20) + 2;   // over the home menu's canvas (and HomeWindow)
             root.gameObject.AddComponent<GraphicRaycaster>();
             root.anchorMin = root.anchorMax = new Vector2(0f, 0f);
             root.pivot = new Vector2(0f, 0f);
             root.anchoredPosition = new Vector2(40f, 36f);
-            root.sizeDelta = new Vector2(330f, 64f);
+            root.sizeDelta = new Vector2(410f, 66f);   // V2 (build 177): room for the name, badges and the chevron
             var profile = root.gameObject.AddComponent<ProfileCard>();
             profile.splash = splashPanel;
             profile.Build(root);
         }
 
         private void Build(RectTransform root) {
-            back = OnlineWindow.GlassPanel(root, "Card", null, 14f);
+            // V2 (build 177): the approved design: a theme panel, your picture in a ring, a chevron.
+            back = Ui.Image(root, "Card", Theme.Panel, 14f, true);
+            var edge = back.gameObject.AddComponent<Outline>();
+            edge.effectColor = Theme.Border;
+            edge.effectDistance = new Vector2(1f, -1f);
             card = back.rectTransform;
             card.Fill();
             var row = Ui.Rect("Row", card).Fill();
             Ui.Row(row, 12f, new RectOffset(12, 14, 8, 8), TextAnchor.MiddleLeft);
-            var circle = Ui.Image(row, "Picture", Theme.Accent, 0f);
-            circle.sprite = Theme.Circle;
-            circle.Size(46f, 46f, 0f);
-            initial = Ui.Text(circle.transform, "Initial", "", 22f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
-            initial.rectTransform.Fill();
+            var picture = Ui.Rect("Picture", row);
+            picture.Size(48f, 48f, 0f);
+            avatar = AvatarView.Make(picture, 48f);
+            initial = avatar.Initial;
             var column = Ui.Rect("Column", row);
             column.Size(-1, 48f, 1f);
             Ui.Column(column, 2f);
             var top = Ui.Rect("Top", column);
             top.Size(-1, 24f);
             Ui.Row(top, 6f, null, TextAnchor.MiddleLeft);
-            title = Ui.Text(top, "Name", "", Theme.FontBody + 1f, Color.white, Theme.Medium);
+            title = Ui.Text(top, "Name", "", Theme.FontBody + 1f, Theme.Text, Theme.SemiBold);
             title.overflowMode = TextOverflowModes.Ellipsis;
             title.textWrappingMode = TextWrappingModes.NoWrap;
             title.Size(-1, 24f, 0f);
             badges = Ui.Rect("Badges", top);
             badges.Size(-1, 24f, 1f);
             Ui.Row(badges, 4f, null, TextAnchor.MiddleLeft);
-            subtitle = Ui.Text(column, "Status", "", Theme.FontSmall - 1f, new Color(1f, 1f, 1f, 0.6f));
+            subtitle = Ui.Text(column, "Status", "", Theme.FontSmall - 1f, Theme.TextDim);
             subtitle.Size(-1, 18f);
+            var chevron = Ui.Image(row, "Chevron", Theme.TextFaint);
+            chevron.sprite = Theme.Icon("chevron-right");
+            chevron.Size(16f, 16f, 0f);
             Ui.Tip(back, "Profile", null, "Sign in or make an account, and see your stats and badges.");
             // V2 (build 75): how many players are online now, just above the card.
             onlineRow = Ui.Rect("Online", root);
@@ -118,7 +125,9 @@ namespace Protobot.Online {
             if (key == shown) return;
             shown = key;
             title.text = name;
-            initial.text = name.Length > 0 ? char.ToUpperInvariant(name.Trim()[0]).ToString() : "?";
+            // V2 (build 177): the name keeps its width (up to 170 px); the badges take what's left
+            if (title.TryGetComponent(out LayoutElement nameLayout)) nameLayout.minWidth = Mathf.Min(title.preferredWidth + 2f, 170f);
+            avatar.Show(Cosmetics.Equipped(Cosmetics.Kind.Avatar), name);
             var list = Badges.Parse(badgeText).ToList();
             // Earned on this computer, not claimed yet: a guest must make an account (an account gets it once online).
             var waiting = Badges.BetaEarnedHere && !list.Contains(Badges.Beta);
@@ -141,19 +150,19 @@ namespace Protobot.Online {
             var show = splash != null && splash.activeInHierarchy && !OnlineWindow.IsOpen;
             HomeShown = splash != null && splash.activeInHierarchy;
             if (card.gameObject.activeSelf != show) card.gameObject.SetActive(show);
-            if (onlineRow != null) onlineRow.gameObject.SetActive(show && Presence.Online >= 0);
+            if (onlineRow != null) onlineRow.gameObject.SetActive(show && Presence.Online >= 0 && HomeWindow.Instance == null);   // V2 (build 177): top right now
             if (show && Time.unscaledTime > next) {
                 next = Time.unscaledTime + 1f;
                 Refresh();   // (a name changed elsewhere)
             }
         }
 
-        public void OnPointerEnter(PointerEventData e) => back.color = new Color(0.16f, 0.18f, 0.22f, 0.72f);
-        public void OnPointerExit(PointerEventData e) => back.color = OnlineWindow.Glass;
+        public void OnPointerEnter(PointerEventData e) => back.color = Theme.Hover;
+        public void OnPointerExit(PointerEventData e) => back.color = Theme.Panel;
 
         public void OnPointerClick(PointerEventData e) {
             Audio.Sounds.Play(Audio.Sounds.Tick);
-            back.color = OnlineWindow.Glass;
+            back.color = Theme.Panel;
             OnlineLaunch.CloseLaunchWindow();
             OnlineWindow.OpenProfile();
         }

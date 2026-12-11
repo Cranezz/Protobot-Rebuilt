@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Protobot.Interface;
@@ -16,7 +16,12 @@ namespace Protobot.Online {
         private LockerTab lockerTab = LockerTab.Cases;
 
         /// <summary>V2 (build 158): the home menu's Shop (cases) or Inventory (the first kind of item).</summary>
-        public void SetLockerTab(bool shop) => lockerTab = shop ? LockerTab.Cases : LockerTab.Hat;
+        public void SetLockerTab(bool shop) {
+            lockerTab = shop ? LockerTab.Cases : LockerTab.Hat;
+            shopMode = shop;   // V2 (build 177): LockerScreen.cs
+        }
+        /// <summary>V2 (build 177): the Shop (cases) is showing rather than the Inventory.</summary>
+        private bool InShop => shopMode;
         private string lockerProblem;
         private bool lockerLoading, opening;
         private RawImage lockerView;
@@ -33,7 +38,7 @@ namespace Protobot.Online {
             // V2 (build 146): title and Gears on top, a pill tab bar under it; the shop takes the whole page, the item tabs
             // show the robot on its stand beside them.
             var head = Row(56f);
-            Ui.Text(head, "Heading", lockerTab == LockerTab.Cases ? "Shop" : "Locker", TitleSize, Color.white, Theme.Bold).Size(-1, 56f, 1f);
+            Ui.Text(head, "Heading", lockerTab == LockerTab.Cases ? "Shop" : "Locker", TitleSize, Theme.Text, Theme.Bold).Size(-1, 56f, 1f);
             if (lockerProblem != null) Ui.Text(head, "Problem", lockerProblem, DetailSize, new Color(1f, 0.6f, 0.56f)).Size(420f, 56f);
             GearsChip(head);
             TabBar(content);
@@ -92,7 +97,7 @@ namespace Protobot.Online {
             Ui.Text(row, "Item", item != null ? item.name : "Nothing", DetailSize - 2f, item != null ? Cosmetics.RarityColor(item.rarity) : RoomFaint, Theme.Medium).Size(-1, 38f, 1f);
             if (item == null) return;
             var off = Ui.Button(row, "Off", "×", () => { Cosmetics.Toggle(item); Rebuild(); }, false, 6f, DetailSize);
-            off.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
+            off.targetGraphic.color = Theme.Hover;
             off.Size(30f, 30f);
             Ui.Tip(off, "Take off", null, null);
         }
@@ -149,20 +154,30 @@ namespace Protobot.Online {
             var picture = Ui.Rect("Picture", tile.transform);
             picture.Size(size - 40f, size - 40f);
             var raw = picture.gameObject.AddComponent<RawImage>();
-            raw.texture = Icon(item);
             raw.raycastTarget = false;
+            if (DrawnArt(item)) {   // V2 (build 177): themes, pictures and backgrounds are drawn, not rendered
+                raw.color = Color.clear;
+                var art = Ui.Rect("Art", picture).Fill();
+                if (item.kind == Cosmetics.Kind.Theme) art.Fill(0f, (size - 40f) * 0.18f, 0f, (size - 40f) * 0.18f);
+                ItemArt(art, item);
+            }
+            else raw.texture = Icon(item);
             var locked = parent.name == "Grid" && !owned;
             if (locked) raw.color = new Color(0.25f, 0.25f, 0.28f, 1f);
-            var name = Ui.Text(tile.transform, "Name", locked ? "?  " + item.name : item.name, 16f, locked ? RoomFaint : Color.white, Theme.Medium, TextAlignmentOptions.Center);
+            var name = Ui.Text(tile.transform, "Name", locked ? "?  " + item.name : item.name, 16f, locked ? RoomFaint : Theme.Text, Theme.Medium, TextAlignmentOptions.Center);
             name.textWrappingMode = TextWrappingModes.Normal;
             name.Size(-1, 22f);
-            Ui.Text(tile.transform, "Rarity", worn ? "WEARING" : item.rarity.ToString().ToUpperInvariant() + (Cosmetics.IsSkin(item) && owned ? "  ·  ×" + Cosmetics.CountOf(item.id) : ""), 12f, worn ? Color.white : color, Theme.Bold, TextAlignmentOptions.Center).Size(-1, 16f);
+            Ui.Text(tile.transform, "Rarity", worn ? "WEARING" : item.rarity.ToString().ToUpperInvariant() + (Cosmetics.IsSkin(item) && owned ? "  ·  ×" + Cosmetics.CountOf(item.id) : ""), 12f, worn ? Theme.Text : color, Theme.Bold, TextAlignmentOptions.Center).Size(-1, 16f);
             if (click != null) {
                 var button = tile.gameObject.AddComponent<Button>();
                 button.targetGraphic = tile;
                 button.onClick.AddListener(() => click());
             }
         }
+
+        /// <summary>V2 (build 177): items drawn by ItemArt (a theme's little window, a profile picture or background).</summary>
+        private static bool DrawnArt(Cosmetics.Item item) =>
+            item.kind == Cosmetics.Kind.Theme || item.kind == Cosmetics.Kind.Avatar || item.kind == Cosmetics.Kind.Banner;
 
         /// <summary>An item's picture (rendered once: hats as models, the glows as their shapes).</summary>
         public static Texture2D Icon(Cosmetics.Item item) {
@@ -362,13 +377,13 @@ namespace Protobot.Online {
             var column = Ui.Column(card, 10f, new RectOffset(22, 22, 20, 20));
             column.childAlignment = TextAnchor.UpperCenter;
             column.childForceExpandHeight = false;
-            Ui.Text(card, "Title", "No robot open", DetailSize + 4f, Color.white, Theme.Bold, TMPro.TextAlignmentOptions.Center).Size(-1, 30f);
+            Ui.Text(card, "Title", "No robot open", DetailSize + 4f, Theme.Text, Theme.Bold, TMPro.TextAlignmentOptions.Center).Size(-1, 30f);
             var words = Ui.Text(card, "Words", "Open one of your builds to see what you wear on it.", DetailSize - 2f, RoomFaint, null, TMPro.TextAlignmentOptions.Center);
             words.textWrappingMode = TMPro.TextWrappingModes.Normal;
             words.Size(-1, 26f);
             Interface.Chunky.Make(card, "Open", "Open a robot…", () => { ChooseRobot(); robotWatchAt = 0f; }, Interface.Chunky.Blue, 18f, 48f, 11f).Size(-1, 48f);
             var sample = Ui.Button(card, "Sample", "Use the sample robot (" + SampleRobot + ")", () => { UseSample(); robotWatchAt = 0f; }, false, 8f, DetailSize - 3f);
-            sample.targetGraphic.color = new Color(1f, 1f, 1f, 0.06f);
+            sample.targetGraphic.color = Theme.Hover;
             sample.Size(-1, 32f);
         }
 

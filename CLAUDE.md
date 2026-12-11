@@ -884,7 +884,7 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
 - Voice (`Online/Voice`, Vivox 16.13): alliance channels in online matches (`OnlineMatch.Go` joins, `Cleanup` leaves),
   push to talk (keybind "VoiceTalk", T) / open mic / off (`V2.Voice.Mode`), a panel top left with a talking light and a
   local mute per player. Vivox was already provisioned for the project; tested with two copies (both on red's channel).
-- Version: v2.0 Beta 2 (build N) since build 122 (Beta 1: builds 70-121) (`BuildInfo`: Display "v2.0 Beta 1 · Build N", bundleVersion "2.0 Beta 1
+- Version: v2.0 Beta 3 (build N) since build 182 (Beta 2: builds 122-181, Beta 1: builds 70-121; `BuildInfo.Beta`, package 2.0.0-beta.3.N, notes `Release/Release v2.0 Beta 3 (build N).md`, `tidy_release.py N` defaults to beta 3) (`BuildInfo`: Display "v2.0 Beta 1 · Build N", bundleVersion "2.0 Beta 1
   build N", Velopack package "2.0.0-beta.1.N" = `Updater.ReleaseVersion`, git tag v2.0.0-beta.1.N, release notes
   `Release/Release v2.0 Beta 1 (build N).md`; 1.9.N before). Keep productName "ProtobotRebuiltV2": it names
   persistentDataPath. Company Name "Protobot" since v2.0 Beta 1 (was "Cranez"): the launcher moves
@@ -2456,6 +2456,99 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   Test `cs/_bendui.cs` (Temp/bendui.txt: rig / cam X Y Z DIST [dx dy dz] / tool / hover PART S [down] / screen X Y
   [down] / button LABEL / nth N LABEL / field LABEL VALUE / key enter|esc / keyup / undo / redo / probe PART S / shot
   NAME / state).
+
+- Build 176 (NOT released, the owner's theme request; mockups on the Design canvas
+  https://claude.ai/artifact/8j5rjJXSDvJC4i5bBEVHdf, 34 boards): themes and a new base template. `Theme` colors are
+  properties of `Theme.Current` (a `Palette`: window, panel, raised, field, hover, pressed, border, divider, accent,
+  accentHover, accentSoft, accentText, onAccent, text, textDim, textFaint, danger, success, warning, light); built-in
+  Default (the original greys/blues), Super dark, Light (`Theme.BuiltIn`); `Theme.Use(palette)` saves PlayerPrefs
+  `V2.Theme`, repaints every canvas (`ThemeSwap.Repaint`: a color that matches an old token by RGB takes the new one,
+  the nearest role by alpha wins, faint roles (< 0.5) only at their own alpha, faded copies keep their share; RawImages
+  (part pictures, the view cube) and anything under a `ThemeKeep` are left alone) and raises `Theme.Changed`. Code
+  that sets colors each frame reads the tokens itself. Settings > Appearance (`AppearancePage`: theme tiles with a mini
+  picture; case themes will list there, owned only). Fonts: Inter (OFL, `Fonts/Inter`, SDF assets by Tools > Protobot >
+  Make Theme Fonts, `Editor/ThemeAssets`), `Theme.SemiBold`. Icons: Lucide (ISC, `Resources/Icons/Lucide`, 64 px white
+  PNGs, `Theme.Icon(name)`; "bend" is our own path in its style). Grid 4 px; radii 6 chips / 8 controls (`Theme.Radius`)
+  / 12 panels / 16 windows. Tool rail: icon + name tiles (the Saw is "Cut", Paint "Color"), `ToolRail.Right` for things
+  placed beside it. Top bar 48 px, Lucide undo/redo/settings; menus 32 px rows. Buttons: `colorMultiplier` 1 (was 1.5),
+  hover lighter in dark themes and darker in light (`Ui.HoverMultiplier`). `Ui.Searchable(field, hint)`: search glass +
+  hint. Preferences' old "Light mode" is "Light 3D view" (the 3D view only). Tests `Tools/AgentTesting/theme.sh`,
+  `theme2.sh` (`cs/_theme.cs`: use ID / appearance [Section] / menu NAME / nointro / close; `cs/_shotstep.cs`).
+  Still to do: the rest of the screens to the mockups (home menu, multiplayer, polycarbonate editor, simulate, code,
+  play, notebook, dialogs), themes and profile pictures in cases (owned items only, no locked items shown).
+
+- Builds 177-178 (the night of 2026-12-10, NOT released; the owner's "do the other screens"): the screens to the
+  mockups, and themes / profile pictures / profile backgrounds as case items.
+  - Cosmetics kinds Theme (`ThemeCatalog`: 15 case palettes, some animated through `Shaders/ThemeFx.shader`, 7 modes
+    (aurora, synthwave, stars, embers, circuit, prism, pulse); `ThemeFx.Background/Edge/Custom`), Avatar (profile pictures,
+    `AvatarView`, some animated) and Banner (profile backgrounds, `BannerView`). Settings > Appearance lists the 3 built-in
+    themes and the case themes the player owns (never locked ones). Locker.js has theme.*/avatar.*/banner.* ids and the
+    cases "theme" (200) and "profile" (120): NOT published (needs the owner's OK); `cs/_lockercheck.cs` passes.
+    ThemeFx's word `line` was an HLSL reserved word (animated themes drew magenta): renamed `gridLine`.
+  - `Online/LockerScreen.cs` (OnlineScreen partial): Shop and Inventory as sidebar modes of the Multiplayer screen
+    (`ShopSection`, `InvSection`): shop hero + case cards (`CaseCard`, `Cell` = equal grid cells), the case window
+    (`CaseDetail`: odds, items rarest first, owned ticks), Inventory = owned items only (+ built-in themes) with a detail
+    panel (Use this theme / Wear / Put on a part / Hang it). The Profile page has a banner header (avatar, name, badges,
+    "Change picture and background"). The case opening draws themes/pictures/backgrounds (`LockerPage.DrawnArt` +
+    `ItemArt`), a theme gets "Use it now".
+  - `PageStyle.Row` (nav rows with a Lucide icon square, shared by Play, Notebook and the Multiplayer screen),
+    `PageStyle` colors from the theme; `Ui.Row/Column` reuse an existing layout group (GetOrAdd).
+  - Play page (`PlayPage.ModePage`): robot card with a legal chip and facts, stat tiles, how the run goes, a settings
+    card, Set up the field, recent runs. Simulate bar (`SimulateBar`: Stop, Lucide buttons, clock + state, camera
+    segments). Devices port badges use Theme.Hover. Code window header (title + subtitle, Blocks/Examples, Insert
+    devices, … More) and `CodeSurface` (the editor/output stay dark in every theme). Plastic editor chrome (title bar with
+    back arrow and "<plastic> · <thickness>", toolbar in labelled groups, full-height side panel).
+  - Game: the match HUD's score card is RED / clock + period chip / BLUE (skills: clock and score), what scores in a
+    line under it; the setup panel (caps + "Set up your start", Alliance pills, labelled Spot/Facing rows, a tinted
+    legal card, quiet More options link, Exit + Start match); menus have Lucide icons (`TopBar.MenuIcons`).
+  - The score reveal's breakdown: two columns (what scored with a dot per kind / where with bars), a winner chip in
+    online matches, the best line and the buttons in one row (`ScoreReveal.ShowBreakdown`).
+  - Not done: Notebook to its mockup (it has the shared nav), part properties / right-click menu restyle.
+  - Tests: `locker2.sh` (`cs/_locker2.cs`), `play.sh` (`cs/_play.cs`), `sim.sh`, `sheet.sh` (`cs/_sheet.cs`),
+    `code.sh` (`cs/_code.cs`), `hud.sh` and `reveal.sh` (`cs/_game.cs`: open match|skills|prog / run / finish / reveal /
+    exit / state), `themes.sh`; theme ids are "theme.<name>" (`cs/_theme.cs` "use NAME" takes either);
+    `cs/_theme.cs` "own all" pretends to own every item in memory only.
+  - Build 178: `Theme.Borrow(palette)` (using-block: reads another palette without saving or repainting); the part
+    properties card is dark in every theme (built with Default's colors in light themes, rebuilt when the theme changes:
+    `builtTheme`); `ThemeSwap` skips the transform/rotate/move gizmo canvases (`ToolCanvases`: they kept red/green/blue);
+    `Popup.OpenMenu(anchor, title, subtitle, labels, icon, onSelect)` = a right-click menu (header, Lucide icon per item,
+    "Delete…" in red, kept on screen), used by `PartMenu` (`MenuIcon` maps actions to icons). Tests `cs/_ctx.cs`
+    (Temp/ctx.txt: id prefix | close), `night10.sh`, `night11.sh` (Settings sections per theme), `opening.sh` (fake theme
+    and picture openings), `nbshots.sh SECTIONS THEMES`.
+    Notebook > Build instructions shows the page as it prints (Design/mockups/Notebook.png): ‹ Page N of M › on top, a
+    white paper (ThemeKeep) with "Step N", the picture, "Parts for this step" rows (×count) and a footer; the options
+    column no longer lists the page's parts (build 179).
+  - Build 179: the feedback toast is dark in every theme (`Interface` paints the original's FeedbackDisplay and gives it
+    ThemeKeep: the repaint made it a light card with white words); test `dlg.sh THEMES` (`cs/_dlg.cs`: save / say TEXT /
+    close).
+  - Build 180: Save a version dialog as Design/mockups/Dialogs.png (Name label, accent-outlined field, hint under it).
+  - Build 181 (no cut-off text): `Ui.Fit(smallest)` = a one-line text shrinks to fit before "…" (Devices tiles and dashboard
+    tiles, setting values in Preferences/Graphics, Shop/Inventory/case captions, Play page lines, part panel area names);
+    top-bar menus and `Popup.OpenMenu` are as wide as their longest item (up to 520); shorter words where a line didn't fit
+    (setup panel, Inspect tab, key clash = "Same key as another" with the other action in its tip). Tests:
+    `Tools/AgentTesting/cliptour.sh` opens every screen and lists cut-off text (`cs/_clips.cs`, Temp/clips.txt; single
+    glyph buttons and auto-sized texts are not counted), `showall.sh` takes a picture of every screen (Assets/Screenshots
+    all_NN_*.png).
+  - Build 182 = v2.0 Beta 3 (Locker.js v11 published 2026-12-11):
+    more case items: 10 skins (Finish.shader patterns 19-28: checker, snakeskin, topographic, circuit (animated), dots,
+    aurora (animated), tie-dye, digital camo, electric (animated), damascus), 7 special colors, 6 charms (donut, battery,
+    cup, bulb, rocket, gold star: `PartCharms.Model`), 14 themes (`ThemeCatalog`; ThemeFx.shader modes 7 code rain, 8 city
+    lights, 9 snow, 10 plasma, `_Vignette`), 8 profile pictures, 6 profile backgrounds (190 items). Stat trackers (like
+    CS2's StatTrak): a charm rolled from a case is a tracker 1 time in 10 (Locker.js `TRACKER_CHANCE`), with one random
+    stat (`Cosmetics.TrackerStats`: points, matches, wins, skills runs, inches driven, parts placed); `locker.trackers`
+    [{id, charm, stat, n}], `Cosmetics.Trackers`; hung as spot "charm.id~trackerId@x,y,z" (one copy, `PartCharms.Allowance`
+    counts plain copies as count - trackers), an orange number tag beside the charm (`PartCharms.Tag`). Counting:
+    `Online/StatTrackers` (parts on `Placement.Placed`, inches = the tracker's part `Sandbox.SimPoint` while simulating,
+    games from `SkillsGame.Finish` -> `GameFinished`), pending in PlayerPrefs `V2.Cosmetics.TrackPending`, sent every 60 s
+    to Locker.js action "track" (`adds`, capped per call `TRACK_CALL` and per day `TRACK_DAY`). Shown in the parts list's
+    Charms tab, the part panel, the Inventory's detail rows and the case opening ("STAT TRACKER" badge).
+    `V2 Interface/BuildFx`: an animated case theme also moves round the edges of the build view (Settings > Appearance
+    switch, PlayerPrefs `V2.Theme.BuildFx`; not in games, replays or hosted sims; `ThemeFx.Frame`). Notebook redone to
+    Design/mockups/Notebook.png (`NotebookPage.Studio.cs`): sections down the left, the stage in the middle (dotted, a
+    toolbar: zoom/fit or page arrows, a hint under it), settings on the right (title, line, groups with rules, the main
+    button wide at the bottom, `Primary`/`Secondary`); rebuilt on `Theme.Changed` (`ClearPanels` keeps the stand-ins).
+    Tests `cs/_b182.cs` (skins / charms IDS / tracker STAT N / add STAT N / state / clear), `lock.sh "fake charm ID
+    track:STAT"`, `nbshots.sh SECTIONS THEMES`, `cs/_shadercheck.cs`. Pictures: Design/In-app pictures (build 182).
 
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),

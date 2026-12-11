@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -126,7 +126,9 @@ namespace Protobot.Game {
             PageStyle.NavButton(nav, "Replays", section == Section.Replays, () => Show(Section.Replays));
             PageStyle.NavButton(nav, "Play against bots", section == Section.Bots, () => Show(Section.Bots));
             PageStyle.NavButton(nav, "Robot library", section == Section.Library, () => Show(Section.Library));
-            Ui.Rect("Gap", nav).Size(-1, 26f);
+            var divider = Ui.Image(nav, "Line", Theme.Divider);   // V2 (build 177)
+            divider.Size(-1, 1f);
+            Ui.Rect("Gap", nav).Size(-1, 6f);
             PageStyle.NavButton(nav, "Multiplayer", false, () => { Close(); OnlineWindow.Open(); });
             PageStyle.NavButton(nav, "Events", false, () => { Close(); OnlineWindow.OpenPage(OnlineScreen.Page.Events); });
             PageStyle.NavButton(nav, "Leaderboard", false, () => { Close(); OnlineWindow.OpenLeaderboard(); });
@@ -146,7 +148,7 @@ namespace Protobot.Game {
             var head = Ui.Rect("Head", content);
             Ui.Row(head, 12f);
             head.Size(-1, 38f);
-            Ui.Text(head, "Heading", title, 28f, Color.white, Theme.Medium).Size(-1, 38f);
+            Ui.Text(head, "Heading", title, 30f, Theme.Text, Theme.Bold).Size(-1, 42f);
             var tag = Ui.Rect("Soon", head);   // (a rounded Image reports 66 px wide: its fill goes inside a plain rect)
             tag.Size(118f, 26f);
             var fill = Ui.Image(tag, "Fill", new Color(0.98f, 0.73f, 0.23f, 0.18f), 12f);
@@ -162,7 +164,7 @@ namespace Protobot.Game {
                 Ui.Row(row.rectTransform, 12f, new RectOffset(16, 16, 0, 0));
                 row.Size(-1, 44f);
                 Ui.Image(row.transform, "Dot", Theme.Accent, 4f).rectTransform.Size(8f, 8f);
-                Ui.Text(row.transform, "Text", item, Theme.FontBody, Color.white).Size(-1, 44f, 1f);
+                Ui.Text(row.transform, "Text", item, Theme.FontBody, Theme.Text).Size(-1, 44f, 1f);
             }
         }
 
@@ -243,78 +245,290 @@ namespace Protobot.Game {
                 Section.Match => ("Match Practice", "A match on your own: 15 seconds of autonomous, then 1:45 of driving from your Alliance's side.", "0:15 + 1:45", ".Match", SkillsGame.Mode.Match),
                 _ => ("Driver Skills", Game.HighStakes ? "One minute on the skills field. You drive; your best run is kept on this computer (the leaderboard is this season's game)." : "One minute on the skills field. You drive, and your best run counts on the leaderboard.", "1:00", "", SkillsGame.Mode.Skills),
             };
-            PageStyle.Heading(content, title, line);
+            // V2 (build 177, the approved design: Design/mockups/Play.png): the title with the season switch on the right;
+            // the robot (picture, legal chip, size, stats, how the run goes) on the left; the run's settings, a big Set up
+            // the field and this mode's recent runs on the right.
+            var head = Ui.Rect("Head", content);
+            Ui.Row(head, 12f).childAlignment = TextAnchor.UpperLeft;
+            head.Size(-1, 76f);
+            var titles = Ui.Rect("Titles", head);
+            Ui.Column(titles, 2f);
+            titles.Size(-1, 76f, 1f);
+            Ui.Text(titles, "Heading", title, 34f, Theme.Text, Theme.Bold).Size(-1, 48f);
+            var sub = Ui.Text(titles, "Line", line, 16.5f, Theme.TextDim);
+            sub.textWrappingMode = TextWrappingModes.NoWrap;
+            sub.overflowMode = TextOverflowModes.Ellipsis;
+            sub.Fit(0.75f);   // V2 (build 181): shrink before "…"
+            sub.Size(-1, 24f);
+            if (games.Length > 1) {   // V2 (build 141): earlier seasons
+                var index = Array.IndexOf(games, Game);
+                var labels = games.Select(g => g.title + " " + g.season).ToArray();
+                var seg = ToolOptions.Segmented(head, labels, index, i => {
+                    PlayerPrefs.SetString(GameKey, games[i].title);
+                    nav = null;
+                    foreach (Transform child in transform) Destroy(child.gameObject);
+                    Build();
+                });
+                seg.Size(labels.Sum(l => l.Length) * 9.5f + 60f, 44f, 0f);
+            }
             if (Game.HighStakes) {   // V2 (build 141): playable, but still being finished (as the controller screen's banner)
                 var wip = Ui.Image(content, "Work in progress", new Color(0.98f, 0.73f, 0.23f, 0.92f), 8f);
                 wip.raycastTarget = false;
+                wip.gameObject.AddComponent<ThemeKeep>();
                 wip.Size(-1, 34f);
                 var wipText = Ui.Text(wip.transform, "Text", "Work in progress: High Stakes is still being finished. You can play it, but some rules and scoring may change.",
                     Theme.FontSmall, new Color(0.12f, 0.1f, 0.05f, 1f), Theme.Medium, TextAlignmentOptions.Center);
                 wipText.rectTransform.Fill(10, 0, 10, 0);
                 wipText.raycastTarget = false;
             }
+            Ui.Rect("Gap", content).Size(-1, 6f);
 
-            // The robot, and what this run is.
             var middle = Ui.Rect("Middle", content);
-            var row = Ui.Row(middle, 24f);
-            row.childForceExpandHeight = true;
-            middle.Size(-1, 380f);
+            Ui.Row(middle, 26f).childForceExpandHeight = true;
+            middle.Size(-1, 400f);
             middle.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
 
-            var frame = Ui.Image(middle, "Robot", PageStyle.Stage, 12f);
-            frame.Size(-1, -1, 1f);
+            // left: the robot
+            var left = Ui.Rect("Robot side", middle);
+            Ui.Column(left, 14f);
+            left.Size(-1, -1, 1f);
+            var frame = Ui.Image(left, "Robot", PageStyle.Stage, Theme.RadiusPanel);
+            frame.gameObject.AddComponent<ThemeKeep>();
+            frame.Size(-1, 200f);
+            frame.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            frame.gameObject.AddComponent<RectMask2D>();
             if (portrait != null) {
                 var image = Ui.Rect("Picture", frame.transform).gameObject.AddComponent<RawImage>();
                 image.texture = portrait;
                 image.raycastTarget = false;
                 var aspect = image.gameObject.AddComponent<AspectRatioFitter>();
-                aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
                 aspect.aspectRatio = (float)portrait.width / portrait.height;
             }
+            var legal = problem == null && Builds.RuleSet.Checks && Builds.Inspection.Problems == 0;
+            var chipText = problem != null ? "Can't play yet" : legal ? "Legal for V5RC" : Builds.RuleSet.Checks ? Builds.Inspection.Problems + " to fix for V5RC" : "Free build";
+            var chipColor = problem != null ? Theme.Danger : legal ? Theme.Success : Theme.Warning;
+            var chip = Ui.Image(frame.transform, "Chip", new Color(0f, 0f, 0f, 0.55f), 14f);
+            chip.gameObject.AddComponent<ThemeKeep>();
+            var chipRow = Ui.Rect("Row", chip.transform).Fill();
+            Ui.Row(chipRow, 6f, new RectOffset(10, 12, 0, 0), TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            var chipIcon = Ui.Image(chipRow, "Icon", chipColor);
+            chipIcon.sprite = Theme.Icon(problem != null ? "circle-alert" : legal ? "circle-check" : "circle-alert");
+            chipIcon.Size(15f, 15f);
+            var chipLabel = Ui.Text(chipRow, "Text", chipText, 13.5f, chipColor, Theme.SemiBold);
+            chipLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            chipLabel.Size(chipLabel.preferredWidth + 2f, 28f);
+            chip.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -14f), new Vector2(chipLabel.preferredWidth + 2f + 15f + 6f + 22f, 28f));
 
-            var facts = Ui.Rect("Facts", middle);
-            Ui.Column(facts, 6f);
-            facts.Size(380f, -1f, 0f);
-            if (games.Length > 1) {   // V2 (build 141): earlier seasons
-                PageStyle.Label(facts, "Game");
-                var index = System.Array.IndexOf(games, Game);
-                PageStyle.Pills(facts, games.Select(g => g.title + " " + g.season).ToArray(), index, i => {
-                    PlayerPrefs.SetString(GameKey, games[i].title);
-                    nav = null;
-                    foreach (Transform child in transform) Destroy(child.gameObject);
-                    Build();
-                });
-                Ui.Rect("Gap", facts).Size(-1, 6f);
-            }
-            PageStyle.Fact(facts, "Robot", robotName);
-            PageStyle.Fact(facts, "Parts", parts.ToString(CultureInfo.InvariantCulture));
-            PageStyle.Fact(facts, "Time", time);
-            var best = PlayerPrefs.GetInt($"V2.Game.Best.{Game.title}.{buildName}{suffix}", 0);
-            PageStyle.Fact(facts, "Best", best > 0 ? best + " points" : "No runs yet");
-            Ui.Rect("Gap", facts).Size(-1, 8f);
-            PageStyle.Label(facts, "Field");
-            PageStyle.Pills(facts, new[] { "Full detail", "Light" }, light ? 1 : 0, i => { light = i == 1; Show(section); });
-            var note = Ui.Text(facts, "Field Note", light ? "A fifth of the triangles, for laptops and older graphics cards." : "Every part of the field as VEX made it.", 13f, PageStyle.Faint);
-            note.textWrappingMode = TextWrappingModes.Normal;
-            note.Size(-1, 36f);
-
-            if (problem != null) {
-                var warning = Ui.Text(content, "Problem", problem, Theme.FontSmall, Theme.Warning);
-                warning.textWrappingMode = TextWrappingModes.Normal;
-                warning.Size(-1, 24f);
-            }
-
-            var bottom = Ui.Rect("Bottom", content);
-            Ui.Row(bottom, 10f);
-            bottom.Size(-1, 48f);
-            PageStyle.Soft(bottom, "Other Robot", "Open another robot…", () => {
+            var nameRow = Ui.Rect("Name", left);
+            Ui.Row(nameRow, 10f, null, TextAnchor.MiddleLeft);
+            nameRow.Size(-1, 52f);
+            var names = Ui.Rect("Names", nameRow);
+            Ui.Column(names, 0f);
+            names.Size(-1, 52f, 1f);
+            var nameText = Ui.Text(names, "Robot", robotName, 21f, Theme.Text, Theme.Bold);
+            nameText.textWrappingMode = TextWrappingModes.NoWrap;
+            nameText.overflowMode = TextOverflowModes.Ellipsis;
+            nameText.Fit(0.75f);   // V2 (build 181): shrink before "…"
+            nameText.Size(-1, 28f);
+            var factsText = Ui.Text(names, "Facts", RobotFacts(), 15f, Theme.TextDim);
+            factsText.textWrappingMode = TextWrappingModes.NoWrap;
+            factsText.overflowMode = TextOverflowModes.Ellipsis;
+            factsText.Fit(0.75f);   // V2 (build 181): shrink before "…"
+            factsText.Size(-1, 22f);
+            var change = PageStyle.Soft(nameRow, "Other Robot", "Change robot", () => {
                 Close();
                 FindAnyObjectByType<Builds.BuildsManager>()?.OpenBuild();
-            }, 48f);
-            Ui.Rect("Space", bottom).Size(-1, -1, 1f);
-            var go = Chunky.Make(bottom, "Start", "Set up the field", () => SetUp(mode), Chunky.Green, 22f, 58f);   // V2 (build 149): chunky
-            go.Size(250f, 58f);
+            }, 40f);
+            change.GetComponentInChildren<TextMeshProUGUI>().fontSize = 15f;
+            change.Size(150f, 40f);
+
+            var best = PlayerPrefs.GetInt($"V2.Game.Best.{Game.title}.{buildName}{suffix}", 0);
+            var runs = ReplayFiles().Select(f => (file: f, d: Describe(f))).ToArray();
+            var stats = Ui.Rect("Stats", left);
+            Ui.Row(stats, 12f).childForceExpandHeight = true;
+            stats.Size(-1, 78f);
+            stats.GetComponent<LayoutElement>().flexibleHeight = 0f;   // (a row that expands its children's height would take a share)
+            Stat(stats, "Best score", best > 0 ? best.ToString(CultureInfo.InvariantCulture) : "–");
+            Stat(stats, "Last run", runs.Length > 0 && runs[0].d.score != "" ? runs[0].d.score : "–");
+            Stat(stats, "Runs saved", runs.Length.ToString(CultureInfo.InvariantCulture));
+            HowItRuns(left, mode);
+
+            // right: the run's settings, Set up the field, recent runs
+            var right = Ui.Rect("Run side", middle);
+            Ui.Column(right, 14f);
+            right.Size(-1, -1, 1.15f);
+            var settings = Ui.Image(right, "Settings", Theme.PanelRaised, Theme.RadiusPanel);
+            Edge(settings);
+            Ui.Column(settings.rectTransform, 0f);
+            var settingRows = mode == SkillsGame.Mode.Match ? 2 : 2;
+            settings.Size(-1, settingRows * 68f);
+            Setting(settings.rectTransform, "Time", mode == SkillsGame.Mode.Match ? "0:15 of robot code, then 1:45 of driving" : mode == SkillsGame.Mode.Programming ? "One minute of your robot's program" : "One minute: you drive",
+                r => { var t = Ui.Text(r, "Value", time, 17f, Theme.Text, Theme.Bold, TextAlignmentOptions.MidlineRight); t.Size(120f, 40f); }, true);
+            Setting(settings.rectTransform, "Field detail", light ? "A fifth of the triangles, for laptops and older graphics cards" : "Every part of the field as VEX made it",
+                r => ToolOptions.Segmented(r, new[] { "Full", "Light" }, light ? 1 : 0, i => { light = i == 1; Show(section); }).Size(150f, 38f, 0f), false);
+            if (mode == SkillsGame.Mode.Match) {
+                var note = Ui.Text(right, "Note", "Alliance, starting spot and autonomous are chosen on the field next.", 14f, Theme.TextFaint);
+                note.Size(-1, 20f);
+            }
+            var go = Ui.Button(right, "Start", null, () => SetUp(mode), true, Theme.Radius);
+            var goRow = Ui.Rect("Row", go.transform).Fill();
+            Ui.Row(goRow, 10f, null, TextAnchor.MiddleCenter).childForceExpandWidth = false;
+            var goIcon = Ui.Image(goRow, "Icon", Theme.OnAccent);
+            goIcon.sprite = Theme.Icon("play");
+            goIcon.Size(20f, 20f);
+            var goText = Ui.Text(goRow, "Label", "Set up the field", 18f, Theme.OnAccent, Theme.Bold);
+            goText.textWrappingMode = TextWrappingModes.NoWrap;
+            goText.Size(goText.preferredWidth + 2f, 40f);
+            go.Size(-1, 56f);
             go.interactable = problem == null;
+            if (problem != null) {
+                var warning = Ui.Text(right, "Problem", problem, Theme.FontSmall, Theme.Warning);
+                warning.textWrappingMode = TextWrappingModes.Normal;
+                warning.Size(-1, 36f);
+            }
+            var recentHead = Ui.Rect("Recent head", right);
+            recentHead.Size(-1, 24f);
+            var caps = Ui.Text(recentHead, "Caps", "RECENT RUNS", 13f, Theme.TextFaint, Theme.SemiBold);
+            caps.characterSpacing = 4f;
+            caps.rectTransform.Fill();
+            var all = Ui.Button(recentHead, "All", "All replays", () => Show(Section.Replays), false, 4f, 14f);
+            all.targetGraphic.color = new Color(0f, 0f, 0f, 0f);
+            all.GetComponentInChildren<TextMeshProUGUI>().color = Theme.AccentText;
+            Destroy(all.GetComponent<HorizontalLayoutGroup>());
+            ((RectTransform)all.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(110f, 24f));
+            all.GetComponentInChildren<TextMeshProUGUI>().alignment = TextAlignmentOptions.MidlineRight;
+            all.GetComponentInChildren<TextMeshProUGUI>().rectTransform.Fill();
+            if (runs.Length == 0) {
+                var none = Ui.Text(right, "None", "No runs yet. Play one and it shows up here to watch again.", 15f, Theme.TextFaint);
+                none.Size(-1, 40f);
+            }
+            foreach (var (file, d) in runs.Take(5)) RunRow(right, file, d);
+            Ui.Rect("Space", right).gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
+        }
+
+        private string RobotFacts() {
+            var box = PageStyle.RobotBounds();
+            var size = box.HasValue ? $"{box.Value.size.x:0.0} × {box.Value.size.z:0.0} × {box.Value.size.y:0.0} in" : "";
+            var motors = FindObjectsByType<Motion.MotorDrive>(FindObjectsSortMode.None).Count(m => m.gameObject.activeInHierarchy && !m.gameObject.IsDeleted());
+            var parts2 = size + (size != "" ? " · " : "") + parts + " parts";
+            return parts2 + (motors > 0 ? " · " + motors + (motors == 1 ? " motor" : " motors") : "");
+        }
+
+        private static void Edge(Graphic g) {
+            var outline = g.gameObject.AddComponent<Outline>();
+            outline.effectColor = Theme.Border;
+            outline.effectDistance = new Vector2(1f, -1f);
+        }
+
+        private static void Stat(RectTransform parent, string label, string value) {
+            var tile = Ui.Image(parent, label, Theme.PanelRaised, Theme.RadiusPanel);
+            Edge(tile);
+            tile.Size(-1, 78f, 1f);
+            Ui.Text(tile.transform, "Label", label, 14f, Theme.TextDim).rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -12f), new Vector2(200f, 20f));
+            Ui.Text(tile.transform, "Value", value, 26f, Theme.Text, Theme.Bold).rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -34f), new Vector2(200f, 36f));
+        }
+
+        // How the run goes: a bar split into its periods.
+        private static void HowItRuns(RectTransform parent, SkillsGame.Mode mode) {
+            var box = Ui.Image(parent, "How", Theme.PanelRaised, Theme.RadiusPanel);
+            Edge(box);
+            box.Size(-1, 96f);
+            var r = box.rectTransform;
+            var caps = Ui.Text(r, "Caps", mode == SkillsGame.Mode.Match ? "HOW THE MATCH RUNS" : "HOW THE RUN GOES", 13f, Theme.TextFaint, Theme.SemiBold);
+            caps.characterSpacing = 4f;
+            caps.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -14f), new Vector2(400f, 20f));
+            var bar = Ui.Rect("Bar", r);
+            bar.anchorMin = new Vector2(0f, 1f);
+            bar.anchorMax = new Vector2(1f, 1f);
+            bar.pivot = new Vector2(0.5f, 1f);
+            bar.offsetMin = new Vector2(18f, -50f);
+            bar.offsetMax = new Vector2(-18f, -42f);
+            Ui.Row(bar, 3f).childForceExpandHeight = true;
+            void Piece(Color c, float flex) {
+                var piece = Ui.Image(bar, "Piece", c, 4f);
+                piece.gameObject.AddComponent<ThemeKeep>();
+                piece.Size(-1, 8f, flex);
+            }
+            var auto = new Color(0.66f, 0.55f, 1f);
+            if (mode == SkillsGame.Mode.Match) { Piece(auto, 15f); Piece(Theme.Accent, 105f); }
+            else Piece(mode == SkillsGame.Mode.Programming ? auto : Theme.Accent, 1f);
+            var words = Ui.Rect("Words", r);
+            words.anchorMin = new Vector2(0f, 0f);
+            words.anchorMax = new Vector2(1f, 0f);
+            words.pivot = new Vector2(0.5f, 0f);
+            words.offsetMin = new Vector2(18f, 12f);
+            words.offsetMax = new Vector2(-18f, 36f);
+            var (a, b) = mode switch {
+                SkillsGame.Mode.Match => ("<b>0:15</b> Autonomous   ·   <b>1:45</b> Driver control", "Then the score"),
+                SkillsGame.Mode.Programming => ("<b>1:00</b> of your robot's program", "Then the score"),
+                _ => ("<b>1:00</b> Driver control", "Then the score"),
+            };
+            var left = Ui.Text(words, "Left", a, 14.5f, Theme.TextDim);
+            left.richText = true;
+            left.rectTransform.Fill();
+            var right = Ui.Text(words, "Right", b, 14.5f, Theme.TextDim, null, TextAlignmentOptions.MidlineRight);
+            right.rectTransform.Fill();
+        }
+
+        // A settings row: name and a line on the left, the control on the right.
+        private static void Setting(RectTransform parent, string name, string line, Action<RectTransform> control, bool divider) {
+            var row = Ui.Rect(name, parent);
+            row.Size(-1, 68f);
+            var words = Ui.Rect("Words", row);
+            words.anchorMin = Vector2.zero;
+            words.anchorMax = Vector2.one;
+            words.offsetMin = new Vector2(18f, 0f);
+            words.offsetMax = new Vector2(-190f, 0f);
+            Ui.Column(words, 0f).childAlignment = TextAnchor.MiddleLeft;
+            Ui.Text(words, "Name", name, 16.5f, Theme.Text, Theme.SemiBold).Size(-1, 24f);
+            var l = Ui.Text(words, "Line", line, 14f, Theme.TextDim);
+            l.textWrappingMode = TextWrappingModes.NoWrap;
+            l.overflowMode = TextOverflowModes.Ellipsis;
+            l.Fit(0.75f);   // V2 (build 181): shrink before "…"
+            l.Size(-1, 20f);
+            var holder = Ui.Rect("Control", row);
+            holder.anchorMin = new Vector2(1f, 0f);
+            holder.anchorMax = new Vector2(1f, 1f);
+            holder.pivot = new Vector2(1f, 0.5f);
+            holder.sizeDelta = new Vector2(180f, 0f);
+            holder.anchoredPosition = new Vector2(-16f, 0f);
+            Ui.Row(holder, 0f, null, TextAnchor.MiddleRight).childForceExpandWidth = false;
+            control(holder);
+            if (divider) {
+                var line2 = Ui.Image(row, "Divider", Theme.Divider);
+                line2.rectTransform.anchorMin = new Vector2(0f, 0f);
+                line2.rectTransform.anchorMax = new Vector2(1f, 0f);
+                line2.rectTransform.offsetMin = new Vector2(0f, 0f);
+                line2.rectTransform.offsetMax = new Vector2(0f, 1f);
+            }
+        }
+
+        private void RunRow(RectTransform parent, FileInfo file, (string score, string robot, string when) d) {
+            var path = file.FullName;
+            var row = Ui.Image(parent, file.Name, Theme.PanelRaised, Theme.Radius);
+            row.Size(-1, 50f);
+            var score = Ui.Text(row.transform, "Score", d.score == "" ? "–" : d.score, 19f, Theme.Text, Theme.Bold);
+            score.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(60f, 30f));
+            var robot = Ui.Text(row.transform, "Robot", d.robot, 15f, Theme.Text);
+            robot.textWrappingMode = TextWrappingModes.NoWrap;
+            robot.overflowMode = TextOverflowModes.Ellipsis;
+            robot.Fit(0.75f);   // V2 (build 181): shrink before "…"
+            robot.rectTransform.anchorMin = new Vector2(0f, 0f);
+            robot.rectTransform.anchorMax = new Vector2(1f, 1f);
+            robot.rectTransform.offsetMin = new Vector2(84f, 0f);
+            robot.rectTransform.offsetMax = new Vector2(-290f, 0f);
+            var when = Ui.Text(row.transform, "When", d.when, 13.5f, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight);
+            when.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-110f, 0f), new Vector2(170f, 30f));
+            var watch = Ui.Button(row.transform, "Watch", null, () => { Close(); Replays.OpenPath(path); }, false, Theme.Radius);
+            watch.targetGraphic.color = Theme.Hover;
+            var wr = Ui.Rect("Row", watch.transform).Fill();
+            Ui.Row(wr, 6f, null, TextAnchor.MiddleCenter).childForceExpandWidth = false;
+            var wi = Ui.Image(wr, "Icon", Theme.Text);
+            wi.sprite = Theme.Icon("video");
+            wi.Size(15f, 15f);
+            Ui.Text(wr, "Label", "Watch", 14f, Theme.Text, Theme.SemiBold).Size(46f, 30f);
+            ((RectTransform)watch.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(94f, 34f));
         }
 
         // V2 (Beta 2): not "Start": Unity took a Start with a parameter for its own and logged an error at every launch.
@@ -331,19 +545,7 @@ namespace Protobot.Game {
             var files = ReplayFiles();
             if (files.Length == 0)
                 Ui.Text(content, "None", "Nothing yet. Play a run and it shows up here.", Theme.FontBody, PageStyle.Faint).Size(-1, 40f);
-            foreach (var file in files.Take(8)) {
-                var (score, robot, when) = Describe(file);
-                var path = file.FullName;
-                var row = Ui.Image(content, file.Name, OnlineWindow.GlassRow, 8f);
-                Ui.Row(row.rectTransform, 14f, new RectOffset(16, 10, 0, 0));
-                row.Size(-1, 52f);
-                Ui.Text(row.transform, "Score", score, 22f, Color.white, Theme.Medium, TextAlignmentOptions.MidlineRight).Size(56f, 52f);
-                Ui.Text(row.transform, "Robot", robot, Theme.FontBody, Color.white).Size(-1, 52f, 1f);
-                Ui.Text(row.transform, "When", when, Theme.FontSmall, PageStyle.Faint, null, TextAlignmentOptions.MidlineRight).Size(170f, 52f);
-                var watch = Ui.Button(row.transform, "Watch", "Watch", () => { Close(); Replays.OpenPath(path); }, false, 8f, Theme.FontSmall);
-                ((Image)watch.targetGraphic).color = new Color(1f, 1f, 1f, 0.1f);
-                watch.Size(-1, 34f);
-            }
+            foreach (var file in files.Take(10)) RunRow(content, file, Describe(file));   // V2 (build 177)
             Ui.Rect("Space", content).gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
             var bottom = Ui.Rect("Bottom", content);
             Ui.Row(bottom, 10f);

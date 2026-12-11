@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -254,15 +254,20 @@ namespace Protobot.Interface {
         }
 
         private static void SaveDialog() {
-            var dialog = Dialog.Open("Save a version", new Vector2(460f, 200f));
-            Ui.Column(dialog.Body, 8f);
-            var hint = Ui.Text(dialog.Body, "Hint", "A name you'll know it by later, like \"before the new lift\".", Theme.FontSmall, Theme.TextDim);
-            hint.textWrappingMode = TextWrappingModes.Normal;
-            hint.Size(-1, 22f);
+            // V2 (build 179, Design/mockups/Dialogs.png): a Name label, the field outlined in the accent, the hint under it
+            var dialog = Dialog.Open("Save a version", new Vector2(480f, 236f));
+            Ui.Column(dialog.Body, 6f);
+            Ui.Text(dialog.Body, "Label", "Name", Theme.FontSmall, Theme.Text, Theme.SemiBold).Size(-1, 20f);
             var field = Ui.Field(dialog.Body, "Name", "Version " + (Versions.All.Count + 1), null);
-            field.Size(-1, 36f);
+            field.Size(-1, 40f);
+            var edge = field.gameObject.AddComponent<Outline>();
+            edge.effectColor = Theme.Accent;
+            edge.effectDistance = new Vector2(1.5f, -1.5f);
             field.Select();
             field.ActivateInputField();
+            var hint = Ui.Text(dialog.Body, "Hint", "Go back to it any time from the History tab", Theme.FontSmall, Theme.TextFaint);
+            hint.textWrappingMode = TextWrappingModes.Normal;
+            hint.Size(-1, 20f);
             var cancel = Ui.Button(dialog.Footer, "Cancel", "Cancel", dialog.Close, false, 6f);
             cancel.Size(-1, 34f);
             var save = Ui.Button(dialog.Footer, "Save", "Save version", () => {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -41,6 +41,8 @@ namespace Protobot.Online {
         public const string KickKey = "kick";
         /// <summary>V2: a player's badges ("beta,..."), shown beside their name (Badges); the host's are on the match too.</summary>
         public const string BadgesKey = "badges", HostBadgesKey = "hostbadges";
+        /// <summary>V2 (build 177): a player's profile picture (a Cosmetics item id, "" the default).</summary>
+        public const string AvatarKey = "avatar";
 
         /// <summary>V2 (build 142, Docs/Arena plan.md Phase A): the seat a player sits in ("0"-"3": 0-1 red, 2-3 blue; a
         /// 1v1 uses 0 and 2). Its alliance (TeamKey) always follows it. Seat 0 starts in the Left Quadrant, 1 Bottom, 2
@@ -492,6 +494,7 @@ namespace Protobot.Online {
             [RobotKey] = new(RobotName()),
             [KickKey] = new(""),
             [BadgesKey] = new(Badges.Text),
+            [AvatarKey] = new(Cosmetics.Equipped(Cosmetics.Kind.Avatar)?.id ?? ""),   // V2 (build 177): profile picture
             [VoiceKey] = new(Voice.CanHear ? "1" : "0"),
             [Ranked.RankKey] = new(Ranked.Enabled ? Ranked.KeyText(Ranked.Mine) : ""),   // V2 (build 156): hidden until ranked opens
         };

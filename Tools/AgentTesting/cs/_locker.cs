@@ -34,9 +34,11 @@ if (cmd == "state") {
 if (cmd == "fake") {   // "fake CASE ITEM [dup]": plays the opening for that item without the server (for pictures)
     var w = arg.Split(' ');
     var box = System.Linq.Enumerable.First(Protobot.Online.Cosmetics.Cases, c => c.id == w[0]);
+    var track = w.Length > 2 && w[2].StartsWith("track:");   // "fake CASE CHARM track:STAT": it came as a stat tracker (build 182)
     var dup = w.Length > 2 && w[2] == "dup";
     var opened = new Protobot.Online.Cosmetics.Opened { item = Protobot.Online.Cosmetics.Find(w[1]), duplicate = dup, refund = dup ? 120 : 0, count = 3 };
-    if (w.Length > 2 && !dup) {   // "fake CRATE ID ID ID...": a crate's items
+    if (track) opened.tracker = new Protobot.Online.Cosmetics.Tracker { id = "tfake", charm = w[1], stat = w[2].Substring(6), n = 0 };
+    if (w.Length > 2 && !dup && !track) {   // "fake CRATE ID ID ID...": a crate's items
         opened.items = new System.Collections.Generic.List<Protobot.Online.Cosmetics.Opened>();
         for (var i = 1; i < w.Length; i++) opened.items.Add(new Protobot.Online.Cosmetics.Opened { item = Protobot.Online.Cosmetics.Find(w[i]), count = 4 });
     }

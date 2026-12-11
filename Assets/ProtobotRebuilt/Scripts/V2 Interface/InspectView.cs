@@ -73,7 +73,7 @@ namespace Protobot.Interface {
             var summary = Ui.Text(content, "Summary", problems == 0 ? "Nothing to fix" : problems + (problems == 1 ? " thing" : " things") + " to fix",
                 Theme.FontTitle, problems == 0 ? Pass : Fix, Theme.Medium);
             summary.Size(-1, 26f);
-            var game = Ui.Text(content, "Game", Inspection.Game + " · robot rules, as an inspector checks them", Theme.FontSmall, Theme.TextFaint);
+            var game = Ui.Text(content, "Game", Inspection.Game + " · robot rules"   /* V2 (build 181): fits on one line */, Theme.FontSmall, Theme.TextFaint);
             game.textWrappingMode = TextWrappingModes.Normal;
             game.Size(-1, 20f);
             Ui.Rect("Gap", content).Size(-1, 4f);

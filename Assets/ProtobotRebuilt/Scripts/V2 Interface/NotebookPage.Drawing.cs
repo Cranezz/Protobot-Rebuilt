@@ -309,28 +309,22 @@ namespace Protobot.Interface {
             drawingViews = RenderViews(drawing, dpi);
         }
 
-        private void DrawingPage(RectTransform content) {
-            PageStyle.Heading(content, "Drawings", "A dimensioned drawing of the robot: front, top and side views at one scale with the overall sizes, for your engineering notebook. Saved in Pictures\\Protobot.");
-            var middle = Ui.Rect("Middle", content);
-            var row = Ui.Row(middle, 24f);
-            row.childForceExpandHeight = true;
-            middle.Size(-1, 380f);
-            middle.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
-
-            var left = Ui.Rect("Left", middle);
-            left.Size(-1, -1, 1f);
+        private void DrawingPage() {
             MakeDrawing(PreviewDpi);
-            if (drawing == null) Ui.Text(left, "None", "Nothing to draw: place some parts first.", Theme.FontBody, PageStyle.Faint).Size(-1, 40f);
+            if (drawing == null) {
+                var none = Ui.Text(stageBody, "None", "Nothing to draw: place some parts first.", Theme.FontBody, PageStyle.Faint, null, TMPro.TextAlignmentOptions.Center);
+                none.rectTransform.Fill();
+            }
             else {
-                var paper = Paper(left);
-                left.gameObject.AddComponent<PaperFit>().paper = (RectTransform)paper.parent;
+                var holder = Ui.Rect("Sheet", stageBody).Fill();
+                var paper = Paper(holder);
+                holder.gameObject.AddComponent<PaperFit>().paper = (RectTransform)paper.parent;
                 DrawSheet(paper, drawing, drawingViews);
             }
+            StageHint("Third-angle views at one scale, as printed on US Letter");
 
-            var options = Ui.Rect("Options", middle);
-            Ui.Column(options, 6f);
-            options.Size(320f, -1f, 0f);
-            PageStyle.Label(options, "Parts");
+            var options = sideOptions;
+            Group(options, "Parts");
             PageStyle.Pills(options, new[] { "Whole robot", chosen.Count > 0 ? "Chosen (" + chosen.Count + ")" : "Chosen parts" }, chosenOnly && chosen.Count > 0 ? 1 : 0, i => {
                 if (i == 1 && chosen.Count == 0) {
                     Interface.Say("Choose the parts in Pictures (Parts > Chosen parts), then come back", false);
@@ -339,31 +333,23 @@ namespace Protobot.Interface {
                 chosenOnly = i == 1;
                 Show(section);
             });
-            PageStyle.Label(options, "18\" sizing box");
+            Group(options, "18\" sizing box");
             PageStyle.Pills(options, new[] { "Off", "Dashed in each view" }, DrawingBox ? 1 : 0, i => {
                 DrawingBox = i == 1;
                 Show(section);
             });
             if (drawing != null) {
-                PageStyle.Label(options, "Overall size");
+                Group(options, "Overall size");
                 var size = drawing.box.size;
                 var fits = size.x <= 18.0001f && size.y <= 18.0001f && size.z <= 18.0001f;
                 var text = Ui.Text(options, "Size", Inch.Format(Round16(size.x)) + " wide, " + Inch.Format(Round16(size.z)) + " deep, " + Inch.Format(Round16(size.y)) + " tall"
-                                                     + (fits ? "\nFits in the 18\" box" : "\nBigger than the 18\" box"), Theme.FontBody, fits ? Color.white : Theme.Warning);
+                                                     + (fits ? "\nFits in the 18\" box" : "\nBigger than the 18\" box"), Theme.FontBody, fits ? Theme.Text : Theme.Warning);
                 text.textWrappingMode = TextWrappingModes.Normal;
                 text.Size(-1, 48f);
             }
-
-            var bottom = Ui.Rect("Bottom", content);
-            Ui.Row(bottom, 10f);
-            bottom.Size(-1, 48f);
-            PageStyle.Soft(bottom, "Folder", "Show the folder", PictureSaver.OpenFolder, 48f);
-            Ui.Rect("Space", bottom).Size(-1, -1, 1f);
-            var png = PageStyle.Soft(bottom, "Save PNG", "Save picture", () => SaveDrawing(false), 48f);
-            png.interactable = drawing != null;
-            var pdf = Ui.Button(bottom, "Save PDF", "Save PDF", () => SaveDrawing(true), true, 10f, Theme.FontTitle);
-            pdf.Size(180f, 48f);
-            pdf.interactable = drawing != null;
+            Primary("Save PDF", () => SaveDrawing(true), drawing != null);
+            Secondary("Save picture", () => SaveDrawing(false), drawing != null);
+            Secondary("Show the folder", PictureSaver.OpenFolder);
         }
 
         // ------------------------------------------------------------------ saving

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Protobot.Builds;
@@ -21,7 +21,8 @@ namespace Protobot.Online {
 
         // Text sizes for these pages (V2 build 142 redesign: the owner found them small with a lot of empty space).
         private const float TitleSize = 40f, SubSize = 20f, LabelSize = 15f, NameSize = 24f, DetailSize = 17f, ButtonSize = 20f;
-        private static readonly Color RoomDim = new(1f, 1f, 1f, 0.65f), RoomFaint = new(1f, 1f, 1f, 0.45f);
+        private static Color RoomDim => Theme.TextDim;     // V2 (build 177): theme text
+        private static Color RoomFaint => Theme.TextFaint;
 
         private static TextMeshProUGUI Caps(Transform parent, string text, Color color) {
             var label = Ui.Text(parent, "Label", text, LabelSize, color, Theme.Medium);
@@ -30,64 +31,182 @@ namespace Protobot.Online {
             return label;
         }
 
+        // V2 (build 177): the approved design (Design/mockups/Multiplayer.png): a header with the players online and
+        // Refresh, three ways in as tiles (Quick match, Create room, Join with a code), then the open rooms as a table
+        // (room, mode, seats, status, version, an action) with a mode filter.
+        private static int roomFilter;   // 0 all, 1 2v2, 2 1v1
+
         private void Rooms() {
-            var head = Row(52f);
-            Ui.Text(head, "Heading", "Play online", TitleSize, Color.white, Theme.Medium).Size(-1, 52f, 1f);
+            var head = Row(46f);
+            Ui.Text(head, "Heading", "Play online", 36f, Theme.Text, Theme.Bold).Size(-1, 46f, 1f);
             var online = Presence.Online;
             var rooms = matches.Count(m => m.SameVersion);
-            var count = Ui.Text(head, "Online", (online >= 0 ? "<color=#3DDC84>●</color>  " + online + (online == 1 ? " player" : " players") + " online   ·   " : "")
-                                                + rooms + (rooms == 1 ? " room" : " rooms"), DetailSize + 1f, RoomDim, null, TextAlignmentOptions.MidlineRight);
-            count.Size(-1, 52f, 1f);
-            var refresh = Ui.Button(head, "Refresh", loading ? "Loading…" : "Refresh", Refresh, false, 10f, DetailSize);
-            refresh.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
-            refresh.Size(120f, 44f);
+            var dot = ColorUtility.ToHtmlStringRGB(Theme.Success);
+            var count = Ui.Text(head, "Online", (online >= 0 ? "<color=#" + dot + ">●</color>  " + online.ToString("N0") + (online == 1 ? " player" : " players") + " online · " : "")
+                                                + rooms + (rooms == 1 ? " room" : " rooms"), 16f, Theme.TextDim, null, TextAlignmentOptions.MidlineRight);
+            count.textWrappingMode = TextWrappingModes.NoWrap;
+            count.Size(-1, 46f, 1f);
+            var refresh = IconTextButton(head, "refresh-cw", loading ? "Loading…" : "Refresh", Refresh);
             refresh.interactable = !loading;
-            Ui.Text(content, "Sub", "V5RC Override · 2026-27 · drive your own robot against other players", SubSize, RoomDim).Size(-1, 30f);
+            var sub = Ui.Text(content, "Sub", "Drive your own robot against other players on the Override field.", 17f, Theme.TextDim);
+            sub.Size(-1, 26f);
+            Ui.Rect("Space", content).Size(-1, 12f);
 
-            // Three big ways in, side by side.
+            // Three ways in, side by side.
             var tiles = Ui.Rect("Ways in", content);
-            var tileRow = Ui.Row(tiles, 16f);
+            var tileRow = Ui.Row(tiles, 20f);
             tileRow.childForceExpandHeight = true;
-            tiles.Size(-1, 150f);
-            tiles.GetComponent<LayoutElement>().flexibleHeight = 0f;   // (the rounded tiles ask to stretch: the list below takes the space)
-            var quick = Ui.Button(tiles, "Quick match", "x", QuickMatch, true, 14f, ButtonSize);
-            quick.GetComponentInChildren<TextMeshProUGUI>().text = busy ? "<size=34><b>Finding a room…</b></size>"
-                : "<size=34><b>Quick match</b></size>\n<size=18><alpha=#D0>Join an open 2v2 room, or start one</size>";
-            quick.Size(-1, 150f, 1.3f);
+            tiles.Size(-1, 158f);
+            tiles.GetComponent<LayoutElement>().flexibleHeight = 0f;
+            var quick = WayTile(tiles, "zap", busy ? "Finding a room…" : "Quick match", "Join an open 2v2 room, or start one", true, QuickMatch);
             quick.interactable = !busy;
             Ui.Tip(quick, "Quick match", null, "Joins the open 2v2 room with the most players, or makes one that others can join.");
-            var create = Ui.Button(tiles, "Create room", "x", CreateRoomDialog, false, 14f, ButtonSize);
-            create.GetComponentInChildren<TextMeshProUGUI>().text = "<size=28><b>Create room</b></size>\n<size=18><alpha=#A0>1v1 or 2v2, private, password</size>";
-            create.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-            create.Size(-1, 150f, 1f);
+            var create = WayTile(tiles, "plus", "Create room", "1v1 or 2v2, private, with a password", false, CreateRoomDialog);
             create.interactable = !busy;
 
-            var joinBox = OnlineWindow.GlassPanel(tiles, "Join", OnlineWindow.GlassDeep, 14f).rectTransform;
-            Ui.Column(joinBox, 10f, new RectOffset(20, 20, 16, 16)).childAlignment = TextAnchor.MiddleLeft;
-            joinBox.Size(-1, 150f, 1f);
-            Caps(joinBox, "JOIN WITH CODE", RoomFaint);
-            var joinRow = Ui.Rect("Row", joinBox);
+            var joinBox = Ui.Image(tiles, "Join", Theme.PanelRaised, Theme.RadiusPanel, true);
+            Edge(joinBox);
+            var joinRect = joinBox.rectTransform;
+            var joinColumn = Ui.Column(joinRect, 10f, new RectOffset(24, 24, 22, 20));
+            joinColumn.childAlignment = TextAnchor.UpperLeft;
+            joinRect.Size(-1, 158f, 1f);
+            Caps(joinRect, "JOIN WITH A CODE", Theme.TextFaint);
+            var joinRow = Ui.Rect("Row", joinRect);
             Ui.Row(joinRow, 10f);
-            joinRow.Size(-1, 60f);
-            var field = DarkField(joinRow, "Code", code, v => code = v, 30f);
+            joinRow.Size(-1, 48f);
+            var field = Ui.Field(joinRow, "Code", code, v => code = v, 19f);
+            field.onValueChanged.AddListener(v => code = v);
             field.characterLimit = 12;
+            if (field.placeholder == null) {
+                var hint = Ui.Text(field.textViewport, "Placeholder", "Room code", 19f, Theme.TextFaint);
+                hint.rectTransform.Fill();
+                hint.characterSpacing = 6f;
+                field.placeholder = hint;
+            }
             field.onSubmit.AddListener(_ => JoinCode());
-            field.Size(-1, 60f, 1f);
-            var joinButton = Ui.Button(joinRow, "Join", "Join", JoinCode, false, 10f, ButtonSize);
-            joinButton.targetGraphic.color = new Color(1f, 1f, 1f, 0.14f);
-            joinButton.Size(100f, 60f);
-            Ui.Text(joinBox, "Hint", "The code is at the top of a friend's room", DetailSize - 1f, RoomFaint).Size(-1, 22f);
+            field.Size(-1, 48f, 1f);
+            var joinButton = Ui.Button(joinRow, "Join", "Join", JoinCode, false, Theme.Radius, 17f);
+            joinButton.targetGraphic.color = Theme.Hover;
+            joinButton.Size(78f, 48f);
+            Ui.Text(joinRect, "Hint", "The code is at the top of a friend's room", 14f, Theme.TextFaint).Size(-1, 20f);
             Ui.Tip(joinButton, "Join with a code", "Enter", "Type the code a friend sent you (it's at the top of their room).");
 
             // The open rooms, filling the rest.
-            Ui.Rect("Space", content).Size(-1, 4f);
-            Caps(content, "OPEN ROOMS", RoomFaint);
-            var list = ListIn(content);
+            Ui.Rect("Space", content).Size(-1, 18f);
+            var listHead = Row(36f);
+            Caps(listHead, "OPEN ROOMS", Theme.TextFaint).Size(-1, 36f, 1f);
+            var filter = Ui.Rect("Filter", listHead);
+            filter.Size(200f, 36f, 0f);
+            Ui.Row(filter, 0f, null, TextAnchor.MiddleRight).childForceExpandWidth = false;
+            ToolOptions.Segmented(filter, new[] { "All", "2v2", "1v1" }, roomFilter, i => { roomFilter = i; dirty = true; }, 58f);
+            var table = Ui.Image(content, "Rooms", Theme.Field, Theme.RadiusPanel, true);
+            Edge(table);
+            table.Size(-1, 200f);
+            table.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            var tableRect = table.rectTransform;
+            var header = Ui.Rect("Header", tableRect).Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 50f));
+            header.anchorMin = new Vector2(0f, 1f);
+            header.anchorMax = new Vector2(1f, 1f);
+            header.sizeDelta = new Vector2(0f, 50f);
+            Columns(header, (Ui.Text(header, "Room", "Room", 15f, Theme.TextFaint, Theme.Medium), 0),
+                (Ui.Text(header, "Mode", "Mode", 15f, Theme.TextFaint, Theme.Medium), 1),
+                (Ui.Text(header, "Seats", "Seats", 15f, Theme.TextFaint, Theme.Medium), 2),
+                (Ui.Text(header, "Status", "Status", 15f, Theme.TextFaint, Theme.Medium), 3),
+                (Ui.Text(header, "Version", "Version", 15f, Theme.TextFaint, Theme.Medium), 4));
+            var line = Ui.Image(tableRect, "Line", Theme.Divider);
+            line.rectTransform.anchorMin = new Vector2(0f, 1f);
+            line.rectTransform.anchorMax = new Vector2(1f, 1f);
+            line.rectTransform.pivot = new Vector2(0.5f, 1f);
+            line.rectTransform.anchoredPosition = new Vector2(0f, -50f);
+            line.rectTransform.sizeDelta = new Vector2(0f, 1f);
+            var body = Ui.Rect("Body", tableRect).Fill(0f, 51f, 0f, 0f);
+            var list = ListIn(body);
+            var shown = matches.Where(m => roomFilter == 0 || ShortMode(m.mode) == (roomFilter == 1 ? "2v2" : "1v1")).ToList();
             var problem = listProblem ?? (OnlineServices.Problem.Length > 0 ? OnlineServices.Problem : null);
-            if (problem != null) Empty(list, "Can't list rooms", problem, new Color(1f, 0.6f, 0.56f, 1f));
-            else if (loading && matches.Count == 0) Empty(list, "Looking for rooms…", "", RoomDim);
-            else if (matches.Count == 0) Empty(list, "No open rooms yet", "Press Quick match and a room is made for you. Other players find it the same way.", RoomDim);
-            foreach (var match in matches) RoomRow(list, match);
+            if (problem != null) Empty(list, "Can't list rooms", problem, Theme.Danger);
+            else if (loading && shown.Count == 0) Empty(list, "Looking for rooms…", "", Theme.TextDim);
+            else if (shown.Count == 0) Empty(list, "No open rooms yet", "Press Quick match and a room is made for you. Other players find it the same way.", Theme.TextDim);
+            foreach (var match in shown) RoomRow(list, match);
+            if (problem == null && shown.Count > 0) {
+                var end = Ui.Rect("End", list);
+                end.Size(-1, 110f);
+                var c = Ui.Column(end, 6f, new RectOffset(20, 20, 30, 0));
+                c.childAlignment = TextAnchor.UpperCenter;
+                Ui.Text(end, "Title", "That's every open room", 17f, Theme.TextDim, Theme.SemiBold, TextAlignmentOptions.Center).Size(-1, 26f);
+                Ui.Text(end, "Line", "Quick match puts you in the fullest one, or starts a new room others can find.", 15f, Theme.TextFaint, null, TextAlignmentOptions.Center).Size(-1, 22f);
+            }
+        }
+
+        // The table's columns: x and width as fractions of the row (room, mode, seats, status, version; the action
+        // button sits at the right end).
+        private static readonly float[] ColX = { 0f, 0.38f, 0.5f, 0.64f, 0.76f }, ColW = { 0.37f, 0.11f, 0.14f, 0.12f, 0.12f };
+
+        private static void Columns(RectTransform row, params (Component item, int column)[] items) {
+            foreach (var (item, column) in items) {
+                var rect = (RectTransform)item.transform;
+                rect.anchorMin = new Vector2(ColX[column], 0f);
+                rect.anchorMax = new Vector2(ColX[column] + ColW[column], 1f);
+                rect.pivot = new Vector2(0f, 0.5f);
+                rect.offsetMin = new Vector2(column == 0 ? 24f : 0f, 0f);
+                rect.offsetMax = Vector2.zero;
+                if (item is TMP_Text t) {
+                    t.alignment = TextAlignmentOptions.MidlineLeft;
+                    t.textWrappingMode = TextWrappingModes.NoWrap;
+                    t.overflowMode = TextOverflowModes.Ellipsis;
+                }
+            }
+        }
+
+        private static void Edge(Graphic graphic) {
+            var edge = graphic.gameObject.AddComponent<Outline>();
+            edge.effectColor = Theme.Border;
+            edge.effectDistance = new Vector2(1f, -1f);
+        }
+
+        // A button with an icon and a label (Refresh).
+        private static Button IconTextButton(Transform parent, string icon, string label, Action click, bool main = false) {
+            var button = Ui.Button(parent, label, null, click, main, Theme.Radius);
+            var row = Ui.Rect("Content", button.transform).Fill();
+            var layout = Ui.Row(row, 8f, new RectOffset(16, 18, 0, 0), TextAnchor.MiddleCenter);
+            layout.childForceExpandWidth = false;
+            var glyph = Ui.Image(row, "Icon", main ? Theme.OnAccent : Theme.Text);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.Size(17f, 17f);
+            var text = Ui.Text(row, "Label", label, 16f, main ? Theme.OnAccent : Theme.Text, Theme.SemiBold);
+            text.raycastTarget = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.Size(text.preferredWidth + 2f, 30f);
+            button.Size(text.preferredWidth + 17f + 8f + 34f + 4f, 44f, 0f);
+            return button;
+        }
+
+        // A big tile: an icon in a small square, a bold title and a line under it.
+        private static Button WayTile(Transform parent, string icon, string title, string line, bool main, Action click) {
+            var button = Ui.Button(parent, title, null, click, main, Theme.RadiusPanel);
+            if (!main) {
+                button.targetGraphic.color = Theme.PanelRaised;
+                Edge(button.targetGraphic);
+            }
+            var rect = (RectTransform)button.transform;
+            rect.Size(-1, 158f, 1f);
+            var square = Ui.Image(rect, "Icon Back", main ? new Color(1f, 1f, 1f, 0.18f) : Theme.AccentSoft, 10f);
+            square.raycastTarget = false;
+            square.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(48f, 48f));
+            if (main) square.gameObject.AddComponent<ThemeKeep>();
+            var glyph = Ui.Image(square.transform, "Icon", main ? Theme.OnAccent : Theme.AccentText);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(24f, 24f));
+            var name = Ui.Text(rect, "Title", title, 25f, main ? Theme.OnAccent : Theme.Text, Theme.Bold);
+            name.raycastTarget = false;
+            name.textWrappingMode = TextWrappingModes.NoWrap;
+            name.rectTransform.Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 50f), new Vector2(380f, 34f));
+            var sub = Ui.Text(rect, "Line", line, 16f, main ? new Color(Theme.OnAccent.r, Theme.OnAccent.g, Theme.OnAccent.b, 0.88f) : Theme.TextDim, Theme.Medium);
+            sub.raycastTarget = false;
+            sub.textWrappingMode = TextWrappingModes.NoWrap;
+            sub.rectTransform.Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 22f), new Vector2(380f, 24f));
+            return button;
         }
 
         // A message in the middle of an empty list.
@@ -97,18 +216,17 @@ namespace Protobot.Online {
             middle.Fill();
             var column = Ui.Column(middle, 8f, new RectOffset(40, 40, 0, 0));
             column.childAlignment = TextAnchor.MiddleCenter;
-            Ui.Text(middle, "Title", title, 30f, Color.white, Theme.Medium, TextAlignmentOptions.Center).Size(-1, 40f);
+            Ui.Text(middle, "Title", title, 22f, Theme.Text, Theme.SemiBold, TextAlignmentOptions.Center).Size(-1, 32f);
             if (line.Length == 0) return;
-            var text = Ui.Text(middle, "Line", line, SubSize, color, null, TextAlignmentOptions.Center);
+            var text = Ui.Text(middle, "Line", line, 16f, color, null, TextAlignmentOptions.Center);
             text.textWrappingMode = TextWrappingModes.Normal;
-            text.Size(-1, 56f);
+            text.Size(-1, 48f);
         }
 
         // A scrolling list that fills the space left in a column.
         private static RectTransform ListIn(RectTransform parent) {
-            var frame = Ui.Image(parent, "List", OnlineWindow.GlassDeep, 10f, true);
-            frame.Size(-1, 200f);
-            frame.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            var frame = Ui.Image(parent, "List", new Color(0f, 0f, 0f, 0f), 0f, true);
+            frame.rectTransform.Fill();
             var viewport = frame.rectTransform;
             viewport.gameObject.AddComponent<RectMask2D>();
             var column = Ui.Rect("Column", viewport);
@@ -116,7 +234,7 @@ namespace Protobot.Online {
             column.anchorMax = new Vector2(1f, 1f);
             column.pivot = new Vector2(0.5f, 1f);
             column.sizeDelta = Vector2.zero;
-            Ui.Column(column, 4f, new RectOffset(8, 8, 8, 8));
+            Ui.Column(column, 0f);
             column.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = viewport;
@@ -127,71 +245,110 @@ namespace Protobot.Online {
             return column;
         }
 
+        private static readonly Color[] HostColors = {
+            new(0f, 0.47f, 0.78f), new(0.55f, 0.36f, 0.96f), new(0.96f, 0.5f, 0.15f), new(0.18f, 0.7f, 0.45f), new(0.9f, 0.3f, 0.4f), new(0.1f, 0.65f, 0.75f),
+        };
+
         private void RoomRow(RectTransform parent, MatchInfo match) {
-            var row = Ui.Image(parent, "Room", OnlineWindow.GlassRow, 10f, true).rectTransform;
-            Ui.Row(row, 18f, new RectOffset(20, 16, 10, 10));
-            row.Size(-1, 88f);
+            var row = Ui.Image(parent, "Room", new Color(Theme.Hover.r, Theme.Hover.g, Theme.Hover.b, 0f), 0f, true);
+            var tint = row.gameObject.AddComponent<Interface.HoverTint>();
+            tint.target = row;
+            tint.hover = new Color(Theme.Hover.r, Theme.Hover.g, Theme.Hover.b, 0.5f);
+            var rect = row.rectTransform;
+            rect.Size(-1, 78f);
             var same = match.SameVersion;
-            Pips(row, match.seats, match.players, match.max, match.mode);
+            var hostName = NameFilter.Shown(string.IsNullOrEmpty(match.host) ? match.name : match.host, "Host");
 
-            var names = Ui.Rect("Names", row);
-            Ui.Column(names, 4f);
-            names.Size(-1, 66f, 1f);
-            var hostLine = Ui.Rect("Host", names);
-            Ui.Row(hostLine, 8f, null, TextAnchor.MiddleLeft);
-            hostLine.Size(-1, 34f);
-            var host = Ui.Text(hostLine, "Name", string.IsNullOrEmpty(match.host) ? match.name : match.host, NameSize, same ? Color.white : RoomFaint, Theme.Medium);
-            host.Size(-1, 34f, 1f);
-            Badges.Beside(host, match.hostBadges);
-            var state = Ui.Rect("State", names);
-            Ui.Row(state, 10f, null, TextAnchor.MiddleLeft);
-            state.Size(-1, 26f);
-            var pill = Ui.Image(state, "Status", match.playing ? new Color(0.98f, 0.73f, 0.23f, 0.9f) : new Color(1f, 1f, 1f, 0.14f), 5f);
-            pill.rectTransform.Size(match.playing ? 100f : 90f, 24f);
-            var pillText = Ui.Text(pill.transform, "Text", match.playing ? "IN MATCH" : "WAITING", 13f, match.playing ? new Color(0.12f, 0.1f, 0.05f) : Color.white, Theme.Medium, TextAlignmentOptions.Center);
+            // room: a colored initial, its name and who hosts it
+            var who = Ui.Rect("Who", rect);
+            var initial = Ui.Image(who, "Initial", HostColors[Mathf.Abs(hostName.GetHashCode()) % HostColors.Length]);
+            initial.sprite = Theme.Circle;
+            initial.raycastTarget = false;
+            initial.gameObject.AddComponent<ThemeKeep>();
+            initial.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(38f, 38f));
+            var letter = Ui.Text(initial.transform, "Letter", hostName.Length > 0 ? char.ToUpperInvariant(hostName.Trim()[0]).ToString() : "?", 17f, Color.white, Theme.Bold, TextAlignmentOptions.Center);
+            letter.rectTransform.Fill();
+            var title = Ui.Text(who, "Name", NameFilter.Shown(match.name, "Room"), 18f, same ? Theme.Text : Theme.TextDim, Theme.SemiBold);
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.overflowMode = TextOverflowModes.Ellipsis;
+            title.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(54f, 1f), new Vector2(420f, 26f));
+            var sub = Ui.Text(who, "Host", "Hosted by " + hostName + (match.password ? " · Password" : ""), 14.5f, Theme.TextFaint);
+            sub.textWrappingMode = TextWrappingModes.NoWrap;
+            sub.overflowMode = TextOverflowModes.Ellipsis;
+            sub.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 1f), new Vector2(match.password ? 74f : 54f, -1f), new Vector2(400f, 22f));
+            if (match.password) {
+                var lockIcon = Ui.Image(who, "Lock", Theme.TextFaint);
+                lockIcon.sprite = Theme.Icon("lock");
+                lockIcon.raycastTarget = false;
+                lockIcon.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 1f), new Vector2(54f, -3f), new Vector2(15f, 15f));
+            }
+            Badges.Beside(title, match.hostBadges);
+
+            var mode = Ui.Text(rect, "Mode", ShortMode(match.mode) + " match", 16f, Theme.Text);
+            var seats = Ui.Rect("Seats", rect);
+            Pips(seats, match.seats, match.players, match.max, match.mode);
+            var statusBox = Ui.Rect("Status", rect);
+            var waitingColor = match.playing ? Theme.Warning : Theme.Success;
+            var pill = Ui.Image(statusBox, "Pill", new Color(waitingColor.r, waitingColor.g, waitingColor.b, 0.16f), 6f);
+            pill.raycastTarget = false;
+            pill.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(match.playing ? 90f : 82f, 26f));
+            var pillText = Ui.Text(pill.transform, "Text", match.playing ? "IN MATCH" : "WAITING", 13f, waitingColor, Theme.Bold, TextAlignmentOptions.Center);
             pillText.rectTransform.Fill();
-            pillText.characterSpacing = 2f;
-            var detail = ShortMode(match.mode) + " · " + match.players + "/" + match.max + " drivers" + (match.password ? " · password" : "") + (same ? "" : " · " + (match.build > BuildInfo.Build ? "newer version" : "older version"));
-            Ui.Text(state, "Detail", detail, DetailSize, RoomDim).Size(-1, 26f, 1f);
+            pillText.characterSpacing = 3f;
+            var version = Ui.Text(rect, "Version", "Build " + match.build, 16f, same ? Theme.Text : Theme.TextFaint);
+            Columns(rect, (who, 0), (mode, 1), (seats, 2), (statusBox, 3), (version, 4));
 
+            Button action;
             if (same) {
                 var full = match.players >= match.max;
-                var join = Ui.Button(row, "Join", full ? "Full" : "Join", () => JoinListed(match), !full && !match.playing, 10f, ButtonSize);
-                if (full || match.playing) join.targetGraphic.color = new Color(1f, 1f, 1f, 0.12f);
-                join.Size(130f, 52f);
-                join.interactable = !busy && !full;
-                if (match.playing) Ui.Tip(join, "In a match", null, "They're playing now. You'll be in the room when the match ends.");
+                var watch = match.playing;
+                action = Ui.Button(rect, "Action", full ? "Full" : watch ? "Watch" : "Join", () => JoinListed(match), !full && !watch, Theme.Radius, 16f);
+                if (full || watch) action.targetGraphic.color = Theme.Hover;
+                action.interactable = !busy && !full;
+                if (watch) Ui.Tip(action, "In a match", null, "They're playing now. You'll be in the room when the match ends.");
             }
             else {
-                var other = Ui.Button(row, "Version", "Why?", () => OnlineWindow.VersionDialog(MatchSessions.VersionProblem("Build " + match.build, match.build)), false, 10f, ButtonSize);
-                other.targetGraphic.color = new Color(1f, 1f, 1f, 0.06f);
-                other.Size(130f, 52f);
+                action = Ui.Button(rect, "Version", "Why?", () => OnlineWindow.VersionDialog(MatchSessions.VersionProblem("Build " + match.build, match.build)), false, Theme.Radius, 16f);
+                action.targetGraphic.color = Theme.Hover;
             }
+            var a = (RectTransform)action.transform;
+            Destroy(action.GetComponent<HorizontalLayoutGroup>());
+            a.anchorMin = a.anchorMax = a.pivot = new Vector2(1f, 0.5f);
+            a.anchoredPosition = new Vector2(-24f, 0f);
+            a.sizeDelta = new Vector2(84f, 40f);
+            var divider = Ui.Image(rect, "Divider", Theme.Divider);
+            divider.raycastTarget = false;
+            divider.rectTransform.anchorMin = new Vector2(0f, 0f);
+            divider.rectTransform.anchorMax = new Vector2(1f, 0f);
+            divider.rectTransform.pivot = new Vector2(0.5f, 0f);
+            divider.rectTransform.sizeDelta = new Vector2(0f, 1f);
         }
 
         private static string ShortMode(string mode) => mode == MatchSessions.Modes[0] ? "2v2" : mode == MatchSessions.Modes[1] ? "1v1" : string.IsNullOrEmpty(mode) ? "Match" : mode;
 
-        // The seats as pips, red then blue: filled = someone sits there.
-        private static void Pips(Transform parent, string seats, int players, int max, string mode) {
-            var box = Ui.Rect("Seats", parent);
-            Ui.Row(box, 5f, null, TextAnchor.MiddleLeft);
+        // The seats as small squares, red then blue: filled = someone sits there, an outline = free; then "3 / 4".
+        private static void Pips(RectTransform box, string seats, int players, int max, string mode) {
             var order = MatchSessions.SeatsOf(mode);
-            if (order.Length == 0) {
-                box.Size(70f, 56f);
-                Ui.Text(box, "Count", players + "/" + max, NameSize, Color.white, Theme.Medium, TextAlignmentOptions.Center).Size(70f, 56f);
-                return;
-            }
-            box.Size(order.Length * 23f + 8f, 56f);
+            var x = 0f;
             for (var i = 0; i < order.Length; i++) {
                 var seat = order[i];
                 var taken = seats.Length == 4 ? seats[seat] == '1' : i < players;
                 var color = MatchSessions.SeatIsRed(seat) ? RedSeat : BlueSeat;
-                if (!taken) color.a = 0.22f;
                 var pip = Ui.Image(box, "Seat " + seat, color, 4f);
                 pip.raycastTarget = false;
-                pip.Size(18f, 44f);
-                if (i == order.Length / 2 - 1) Ui.Rect("Gap", box).Size(5f, 4f);
+                pip.gameObject.AddComponent<ThemeKeep>();
+                pip.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(x, 0f), new Vector2(16f, 16f));
+                if (!taken) {
+                    var hole = Ui.Image(pip.transform, "Free", Theme.Field, 3f);
+                    hole.raycastTarget = false;
+                    hole.rectTransform.Fill(2.5f, 2.5f, 2.5f, 2.5f);
+                }
+                x += 24f;
+                if (i == order.Length / 2 - 1) x += 6f;
             }
+            var count = Ui.Text(box, "Count", players + " / " + max, 15f, Theme.TextDim);
+            count.textWrappingMode = TextWrappingModes.NoWrap;
+            count.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(x + 4f, 0f), new Vector2(70f, 24f));
         }
 
         private async void QuickMatch() {
@@ -252,6 +409,7 @@ namespace Protobot.Online {
         // ------------------------------------------------------------------ the room
 
         private void Room() {
+            // V2 (build 177): the approved design (Design/mockups/Room.png).
             var session = MatchSessions.Current;
             var seats = MatchSessions.Seats;
             if (seats.Length == 0) {   // a Skills race: everyone on their own field, no seats
@@ -261,72 +419,153 @@ namespace Protobot.Online {
             var me = session.CurrentPlayer;
             var auton = MatchSessions.SessionProp(MatchSessions.AutonKey) == "1";
 
-            // Top: the room, its code (Copy) and the host's Rules.
-            var head = Row(60f);
-            Ui.Text(head, "Heading", NameFilter.Shown(session.Name, "Room"), TitleSize, Color.white, Theme.Medium).Size(-1, 60f, 1f);
-            var codeBox = OnlineWindow.GlassPanel(head, "Code", OnlineWindow.GlassDeep, 10f).rectTransform;
-            Ui.Row(codeBox, 12f, new RectOffset(18, 8, 6, 6), TextAnchor.MiddleLeft);
-            codeBox.Size(390f, 60f, 0f);
-            Ui.Text(codeBox, "Label", "CODE", LabelSize, RoomFaint, Theme.Medium).Size(50f, 48f);
-            var code = Ui.Text(codeBox, "Code", OnlineWindow.Spaced(session.Code), 30f, Color.white, Theme.Medium);
-            code.characterSpacing = 6f;
-            code.Size(-1, 48f, 1f);
-            var copy = Ui.Button(codeBox, "Copy", copiedUntil > Time.unscaledTime ? "Copied" : "Copy", () => {
+            // Top: back, the room's name and chips; the code (Copy) and the host's Rules.
+            var head = Row(64f);
+            head.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+            var back = IconButton(head, "arrow-left", "Leave room", () => {
+                _ = MatchSessions.Leave(null);
+                Show(Page.Servers);
+            });
+            back.Size(40f, 40f);
+            var titles = Ui.Rect("Titles", head);
+            Ui.Column(titles, 8f);
+            titles.Size(-1, 64f, 1f);
+            var title = Ui.Text(titles, "Heading", NameFilter.Shown(session.Name, "Room"), 32f, Theme.Text, Theme.Bold);
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.overflowMode = TextOverflowModes.Ellipsis;
+            title.Size(-1, 36f);
+            var chips = Ui.Rect("Chips", titles);
+            Ui.Row(chips, 6f, null, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            chips.Size(-1, 24f);
+            foreach (var chip in new[] { ShortMode(MatchSessions.SessionProp(MatchSessions.ModeKey)) + " match", "Override 2026-27", auton ? "Autonomous on" : "No autonomous",
+                         "Build " + BuildInfo.Build, session.IsPrivate ? "Private" : null, session.HasPassword ? "Password" : null }) {
+                if (chip == null) continue;
+                Chip(chips, chip);
+            }
+            var codeBox = Ui.Image(head, "Code", Theme.Field, Theme.Radius, true);
+            Edge(codeBox);
+            var codeRect = codeBox.rectTransform;
+            Ui.Row(codeRect, 10f, new RectOffset(14, 5, 5, 5), TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            codeRect.Size(250f, 50f, 0f);
+            var codeText = Ui.Rect("Text", codeRect);
+            Ui.Column(codeText, 0f).childAlignment = TextAnchor.MiddleLeft;
+            codeText.Size(-1, 40f, 1f);
+            var codeLabel = Ui.Text(codeText, "Label", "ROOM CODE", 11f, Theme.TextFaint, Theme.SemiBold);
+            codeLabel.characterSpacing = 4f;
+            codeLabel.Size(-1, 15f);
+            var code = Ui.Text(codeText, "Code", session.Code, 20f, Theme.Text, Theme.Bold);
+            code.characterSpacing = 8f;
+            code.Size(-1, 24f);
+            var copy = IconTextButton(codeRect, "copy", copiedUntil > Time.unscaledTime ? "Copied" : "Copy", () => {
                 GUIUtility.systemCopyBuffer = OnlineWindow.InviteText(session);
                 Audio.Sounds.Play(Audio.Sounds.Tick);
                 copiedUntil = Time.unscaledTime + 2f;
                 Rebuild();
                 Invoke(nameof(Rebuild), 2.05f);
-            }, false, 8f, DetailSize + 1f);
-            copy.targetGraphic.color = new Color(1f, 1f, 1f, 0.14f);
-            copy.Size(100f, 46f);
+            });
+            copy.targetGraphic.color = Theme.Hover;
+            ((RectTransform)copy.transform).Size(96f, 40f, 0f);
             Ui.Tip(copy, "Copy invite", null, "Copies a message with the code to paste in Discord or a chat.");
             if (session.IsHost) {
-                var rules = Ui.Button(head, "Rules", "Rules", null, false, 10f, DetailSize + 1f);
-                rules.targetGraphic.color = new Color(1f, 1f, 1f, 0.1f);
-                rules.Size(120f, 60f);
+                var rules = IconTextButton(head, "sliders-horizontal", "Rules", null);
+                ((RectTransform)rules.transform).Size(108f, 50f, 0f);
                 rules.onClick.AddListener(() => Popup.Open((RectTransform)rules.transform,
                     new[] { "Autonomous period: " + (auton ? "on" : "off"), "Private (code only): " + (session.IsPrivate ? "on" : "off") }, -1, i => {
                         if (i == 0) SetRoomProperty(MatchSessions.AutonKey, auton ? "0" : "1");
                         else SetPrivate(!session.IsPrivate);
                     }));
             }
-            Ui.Text(content, "Sub", ShortMode(MatchSessions.SessionProp(MatchSessions.ModeKey)) + " · " + session.PlayerCount + "/" + session.MaxPlayers + " drivers · "
-                                    + (auton ? "0:15 autonomous + 1:45 driver" : "1:45 driver") + (session.IsPrivate ? " · private" : "") + (session.HasPassword ? " · password" : ""),
-                SubSize, RoomDim).Size(-1, 30f);
+            Ui.Rect("Space", content).Size(-1, 18f);
 
-            // The seats: red on the left, blue on the right, filling the page's height.
+            // The seats: red on the left, blue on the right.
             var field = Ui.Rect("Seats", content);
-            var columns = Ui.Row(field, 20f);
-            columns.childForceExpandHeight = true;
-            field.Size(-1, 260f);
+            var columns = Ui.Row(field, 24f);
+            columns.childForceExpandHeight = false;
+            columns.childAlignment = TextAnchor.UpperLeft;
+            field.Size(-1, 300f);
             field.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
             foreach (var red in new[] { true, false }) {
                 var side = Ui.Rect(red ? "Red" : "Blue", field);
-                Ui.Column(side, 14f);
-                side.Size(-1, -1, 1f);
-                Caps(side, red ? "RED ALLIANCE" : "BLUE ALLIANCE", red ? RedSeat : BlueSeat);
-                foreach (var seat in seats.Where(s => MatchSessions.SeatIsRed(s) == red)) SeatCard(side, seat, session);
+                var sideLayout = Ui.Column(side, 14f);
+                sideLayout.childForceExpandHeight = false;
+                side.Size(-1, 300f, 1f);
+                var mine = seats.Where(s => MatchSessions.SeatIsRed(s) == red).ToArray();
+                var taken = mine.Count(s => MatchSessions.InSeat(s) != null);
+                var label = Ui.Rect("Label", side);
+                Ui.Row(label, 10f, null, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+                label.Size(-1, 24f);
+                var square = Ui.Image(label, "Square", red ? RedSeat : BlueSeat, 3f);
+                square.gameObject.AddComponent<ThemeKeep>();
+                square.Size(13f, 13f);
+                var name = Ui.Text(label, "Name", red ? "RED" : "BLUE", 16f, red ? RedSeat : BlueSeat, Theme.Bold);
+                name.characterSpacing = 4f;
+                name.gameObject.AddComponent<ThemeKeep>();
+                name.Size(name.preferredWidth + 4f, 24f);
+                Ui.Text(label, "Count", taken + " of " + mine.Length, 15f, Theme.TextFaint).Size(80f, 24f);
+                foreach (var seat in mine) SeatCard(side, seat, session);
             }
+
+            // Facts about the match.
+            var facts = Ui.Rect("Facts", content);
+            Ui.Row(facts, 16f).childForceExpandHeight = true;
+            facts.Size(-1, 78f);
+            facts.GetComponent<LayoutElement>().flexibleHeight = 0f;
+            Fact(facts, "timer", "Match", auton ? "0:15 + 1:45" : "1:45");
+            Fact(facts, "grid-3x3", "Field", "Full detail");
+            Fact(facts, "mic", "Voice", Voice.CanHear ? "Your alliance only" : "Off for you");
+            Fact(facts, "users", "Starts", "When all are ready");
+            Ui.Rect("Space", content).Size(-1, 6f);
 
             // Bottom: your robot, Ready, Start.
             var mySeat = MatchSessions.SeatOf(me);
             var myReady = MatchSessions.Get(me, MatchSessions.ReadyKey) == "1";
             var myRobot = MatchSessions.Get(me, MatchSessions.RobotKey);
-            var bar = OnlineWindow.GlassPanel(content, "You", OnlineWindow.GlassDeep, 14f).rectTransform;
-            Ui.Row(bar, 16f, new RectOffset(24, 16, 12, 12), TextAnchor.MiddleLeft);
-            bar.Size(-1, 100f);
+            var waiting = Waiting(session);
+            var barImage = Ui.Image(content, "You", Theme.PanelRaised, Theme.RadiusPanel, true);
+            Edge(barImage);
+            var bar = barImage.rectTransform;
+            Ui.Row(bar, 16f, new RectOffset(18, 18, 14, 14), TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            bar.Size(-1, 104f);
+            bar.GetComponent<LayoutElement>().flexibleHeight = 0f;
+            var thumbBack = Ui.Image(bar, "Picture", Theme.Field, Theme.Radius);
+            thumbBack.Size(116f, 76f);
+            if (!string.IsNullOrEmpty(myRobot)) {
+                var picture = RobotPicture(myRobot);
+                if (picture != null) {
+                    var raw = new GameObject("Robot", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage)).GetComponent<RawImage>();
+                    raw.transform.SetParent(thumbBack.transform, false);
+                    raw.texture = picture;
+                    raw.raycastTarget = false;
+                    raw.rectTransform.Fill(4f, 4f, 4f, 4f);
+                    raw.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                    raw.GetComponent<AspectRatioFitter>().aspectRatio = 1.6f;
+                }
+            }
+            else {
+                var glyph = Ui.Image(thumbBack.transform, "Icon", Theme.TextFaint);
+                glyph.sprite = Theme.Icon("bot");
+                glyph.raycastTarget = false;
+                glyph.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(32f, 32f));
+            }
             var robotLabel = Ui.Rect("Robot", bar);
-            Ui.Column(robotLabel, 2f);
-            robotLabel.Size(-1, 70f, 1f);
-            Caps(robotLabel, "YOUR ROBOT", RoomFaint);
-            Ui.Text(robotLabel, "Name", string.IsNullOrEmpty(myRobot) ? "None yet: choose one" : myRobot, 30f, string.IsNullOrEmpty(myRobot) ? Theme.Warning : Color.white, Theme.Medium).Size(-1, 42f);
-            var change = Ui.Button(bar, "Change robot", string.IsNullOrEmpty(myRobot) ? "Choose robot" : "Change robot", null, string.IsNullOrEmpty(myRobot), 12f, ButtonSize);
-            if (!string.IsNullOrEmpty(myRobot)) change.targetGraphic.color = new Color(1f, 1f, 1f, 0.12f);
-            change.Size(210f, 68f);
+            Ui.Column(robotLabel, 2f).childAlignment = TextAnchor.MiddleLeft;
+            robotLabel.Size(-1, 76f, 1f);
+            Caps(robotLabel, "YOUR ROBOT", Theme.TextFaint).Size(-1, 18f);
+            var robotName = Ui.Text(robotLabel, "Name", string.IsNullOrEmpty(myRobot) ? "None yet: choose one" : myRobot, 20f, string.IsNullOrEmpty(myRobot) ? Theme.Warning : Theme.Text, Theme.Bold);
+            robotName.textWrappingMode = TextWrappingModes.NoWrap;
+            robotName.overflowMode = TextOverflowModes.Ellipsis;
+            robotName.Size(-1, 28f);
+            var status = waiting ?? (session.IsHost ? "Everyone is ready: start the match" : "Everyone is ready: the host starts the match");
+            if (!string.IsNullOrEmpty(myRobot) && waiting != null && myReady) status = "Ready · " + waiting;
+            var statusText = Ui.Text(robotLabel, "Status", status, 14.5f, waiting == null ? Theme.Success : Theme.TextDim);
+            statusText.textWrappingMode = TextWrappingModes.NoWrap;
+            statusText.overflowMode = TextOverflowModes.Ellipsis;
+            statusText.Size(-1, 22f);
+            var change = IconTextButton(bar, "folder-open", string.IsNullOrEmpty(myRobot) ? "Choose robot" : "Change robot", null);
+            ((RectTransform)change.transform).Size(178f, 52f, 0f);
             change.onClick.AddListener(() => RobotMenu((RectTransform)change.transform));
             Ui.Tip(change, "Your robot", null, "One of your builds, or the sample " + SampleRobot + ". It needs a V5 Brain: on the field the robot is the Brain and everything connected to it.");
-            var readyButton = Chunky.Make(bar, "Ready", myReady ? "Not ready" : "Ready", () => {
+            var readyButton = IconTextButton(bar, myReady ? "check" : "circle-check", myReady ? "Ready" : "Ready up", () => {
                 if (!myReady && mySeat < 0) {
                     Interface.Interface.Say("Pick a seat first", false);
                     return;
@@ -336,20 +575,67 @@ namespace Protobot.Online {
                     return;
                 }
                 MatchSessions.Set(MatchSessions.ReadyKey, myReady ? "0" : "1");
-            }, myReady ? Chunky.Gray : Chunky.Green, 24f, 68f);   // V2 (build 149): chunky
-            readyButton.Size(200f, 68f);
-            var waiting = Waiting(session);
+            });
+            ((RectTransform)readyButton.transform).Size(136f, 52f, 0f);
+            if (myReady) {
+                var green = Theme.Success;
+                readyButton.targetGraphic.color = new Color(green.r, green.g, green.b, 0.14f);
+                var o = readyButton.targetGraphic.gameObject.AddComponent<Outline>();
+                o.effectColor = green;
+                o.effectDistance = new Vector2(1.5f, -1.5f);
+                foreach (var g in readyButton.GetComponentsInChildren<Graphic>()) if (g != readyButton.targetGraphic) g.color = green;
+                Ui.Tip(readyButton, "Ready", null, "Click to take it back.");
+            }
             if (session.IsHost) {
-                var start = Chunky.Make(bar, "Start", "Start match", () => {
+                var start = IconTextButton(bar, "play", "Start match", () => {
                     var problem = OnlineMatch.HostStart();
                     if (problem != null) Interface.Interface.Say(problem, false);
-                }, Chunky.Blue, 24f, 68f);
-                start.Size(230f, 68f);
+                }, true);
+                ((RectTransform)start.transform).Size(170f, 52f, 0f);
                 start.interactable = waiting == null;
             }
-            var note = Ui.Text(content, "Waiting", waiting ?? (session.IsHost ? "Everyone is ready: start the match." : "Everyone is ready: the host starts the match."),
-                DetailSize + 1f, waiting == null ? Theme.Success : RoomDim, null, TextAlignmentOptions.MidlineRight);
-            note.Size(-1, 28f);
+        }
+
+        // A small round-cornered label ("2v2 match").
+        private static void Chip(Transform parent, string text) {
+            var chip = Ui.Image(parent, text, Theme.Hover, 6f);
+            chip.raycastTarget = false;
+            var label = Ui.Text(chip.transform, "Text", text, 13.5f, Theme.TextDim, Theme.Medium, TextAlignmentOptions.Center);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.rectTransform.Fill();
+            chip.Size(label.preferredWidth + 20f, 24f);
+        }
+
+        // A fact tile: an icon square, a small label and a bold value.
+        private static void Fact(Transform parent, string icon, string label, string value) {
+            var tile = Ui.Image(parent, label, Theme.PanelRaised, Theme.RadiusPanel);
+            tile.raycastTarget = false;
+            Edge(tile);
+            tile.Size(-1, 78f, 1f);
+            var square = Ui.Image(tile.transform, "Icon Back", Theme.Hover, 8f);
+            square.raycastTarget = false;
+            square.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(38f, 38f));
+            var glyph = Ui.Image(square.transform, "Icon", Theme.TextDim);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+            var small = Ui.Text(tile.transform, "Label", label, 14f, Theme.TextFaint);
+            small.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(68f, 11f), new Vector2(240f, 20f));
+            var big = Ui.Text(tile.transform, "Value", value, 16.5f, Theme.Text, Theme.SemiBold);
+            big.textWrappingMode = TextWrappingModes.NoWrap;
+            big.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(68f, -10f), new Vector2(240f, 24f));
+        }
+
+        // A square button with only an icon.
+        private static Button IconButton(Transform parent, string icon, string tip, Action click) {
+            var button = Ui.Button(parent, tip, null, click, false, Theme.Radius);
+            button.targetGraphic.color = Theme.Hover;
+            var glyph = Ui.Image(button.transform, "Icon", Theme.Text);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+            Ui.Tip(button, tip, null, null);
+            return button;
         }
 
         // What the match waits for (null: everyone is seated, has a robot and is ready).
@@ -377,77 +663,109 @@ namespace Protobot.Online {
         }
 
         private void SeatCard(RectTransform parent, int seat, ISession session) {
+            // V2 (build 177): the approved design: a card with the alliance's bar on its left, the player's picture, name,
+            // badges, quadrant, robot, a READY / CHOOSING pill and a ••• menu; an empty seat is dashed with Sit here.
             var player = MatchSessions.InSeat(seat);
             var me = session.CurrentPlayer;
             var mine = player != null && player.Id == me?.Id;
             var red = MatchSessions.SeatIsRed(seat);
             var color = red ? RedSeat : BlueSeat;
-            var card = Ui.Image(parent, "Seat " + seat, mine ? new Color(1f, 1f, 1f, 0.13f) : OnlineWindow.GlassRow, 14f, true).rectTransform;
-            card.Size(-1, 130f);
-            card.GetComponent<LayoutElement>().flexibleHeight = 1f;
-            var bar = Ui.Image(card, "Bar", new Color(color.r, color.g, color.b, player != null ? 1f : 0.35f), 4f);
-            bar.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            bar.rectTransform.anchorMin = new Vector2(0f, 0f);
-            bar.rectTransform.anchorMax = new Vector2(0f, 1f);
-            bar.rectTransform.offsetMin = new Vector2(0f, 12f);
-            bar.rectTransform.offsetMax = new Vector2(7f, -12f);
-            var layout = Ui.Row(card, 16f, new RectOffset(30, 20, 16, 16), TextAnchor.MiddleLeft);
-            layout.childForceExpandHeight = false;
-
-            var info = Ui.Rect("Info", card);
-            var column = Ui.Column(info, 6f);
-            column.childAlignment = TextAnchor.MiddleLeft;
-            info.Size(-1, 100f, 1f);
-            var where = Ui.Text(info, "Where", MatchSessions.SeatName(seat).ToUpperInvariant() + " QUADRANT", LabelSize - 1f, RoomFaint, Theme.Medium);
-            where.characterSpacing = 3f;
-            where.Size(-1, 20f);
+            var card = Ui.Image(parent, "Seat " + seat, player == null ? new Color(0f, 0f, 0f, 0f) : Theme.PanelRaised, Theme.RadiusPanel, true);
+            var rect = card.rectTransform;
+            rect.Size(-1, 104f);
             if (player == null) {
-                Ui.Text(info, "Open", "Open seat", 30f, new Color(1f, 1f, 1f, 0.35f), Theme.Medium).Size(-1, 42f);
+                var dash = Ui.Image(rect, "Dashed", Theme.Border, Theme.RadiusPanel);
+                dash.sprite = Theme.DashedRounded;
+                dash.type = Image.Type.Tiled;
+                dash.pixelsPerUnitMultiplier = 1f;
+                dash.raycastTarget = false;
+                dash.rectTransform.Fill();
+            }
+            else {
+                Edge(card);
+                var bar = Ui.Image(rect, "Bar", color, 2f);
+                bar.raycastTarget = false;
+                bar.gameObject.AddComponent<ThemeKeep>();
+                bar.rectTransform.anchorMin = new Vector2(0f, 0f);
+                bar.rectTransform.anchorMax = new Vector2(0f, 1f);
+                bar.rectTransform.pivot = new Vector2(0f, 0.5f);
+                bar.rectTransform.offsetMin = new Vector2(0f, 0f);
+                bar.rectTransform.offsetMax = new Vector2(4f, 0f);
+            }
+            var pic = Ui.Rect("Picture", rect).Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(64f, 64f));
+            if (player == null) {
+                var ring = Ui.Image(pic, "Ring", Theme.Border);
+                ring.sprite = Theme.CircleOutline;
+                ring.raycastTarget = false;
+                ring.rectTransform.Fill();
+                var plus = Ui.Image(pic, "Plus", Theme.TextFaint);
+                plus.sprite = Theme.Icon("plus");
+                plus.raycastTarget = false;
+                plus.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(22f, 22f));
+                var open = Ui.Text(rect, "Open", "Open seat", 18f, Theme.TextDim, Theme.SemiBold);
+                open.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(100f, 11f), new Vector2(260f, 26f));
+                var where0 = Ui.Text(rect, "Where", MatchSessions.SeatName(seat) + " quadrant", 14.5f, Theme.TextFaint);
+                where0.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(100f, -12f), new Vector2(260f, 22f));
                 if (me != null && MatchSessions.SeatOf(me) != seat) {
-                    var sit = Ui.Button(card, "Sit here", "Sit here", () => MatchSessions.TakeSeat(seat), false, 10f, ButtonSize);
-                    sit.targetGraphic.color = new Color(color.r, color.g, color.b, 0.45f);
-                    sit.Size(150f, 56f);
+                    var sit = Ui.Button(rect, "Sit here", "Sit here", () => MatchSessions.TakeSeat(seat), false, Theme.Radius, 15f);
+                    sit.targetGraphic.color = Theme.Hover;
+                    var s = (RectTransform)sit.transform;
+                    s.anchorMin = s.anchorMax = s.pivot = new Vector2(1f, 0.5f);
+                    s.anchoredPosition = new Vector2(-18f, 0f);
+                    s.sizeDelta = new Vector2(92f, 40f);
                 }
                 return;
             }
+            var avatar = AvatarView.Make(pic, 64f);
             var who = MatchSessions.Get(player, MatchSessions.NameKey);
             if (string.IsNullOrEmpty(who)) who = "Player";
-            var nameLine = Ui.Rect("Name", info);
-            Ui.Row(nameLine, 8f, null, TextAnchor.MiddleLeft);
-            nameLine.Size(-1, 44f);
-            if (!MatchSessions.CanHear(player)) OnlineWindow.CantHearIcon(nameLine, mine ? "You can't hear voice chat" : who + " can't hear voice chat", 26f);
-            var name = Ui.Text(nameLine, "Name", who, 34f, Color.white, Theme.Medium);
-            name.Size(-1, 44f, 1f);
+            avatar.Show(Cosmetics.Find(MatchSessions.Get(player, MatchSessions.AvatarKey)), who);
+
+            var nameLine = Ui.Rect("Name", rect).Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(98f, 24f), new Vector2(300f, 28f));
+            nameLine.anchorMax = new Vector2(1f, 0.5f);
+            nameLine.offsetMax = new Vector2(-170f, nameLine.offsetMax.y);
+            Ui.Row(nameLine, 8f, null, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            if (!MatchSessions.CanHear(player)) OnlineWindow.CantHearIcon(nameLine, mine ? "You can't hear voice chat" : who + " can't hear voice chat", 20f);
+            var name = Ui.Text(nameLine, "Name", who + (mine ? " (you)" : ""), 18f, Theme.Text, Theme.Bold);
+            name.textWrappingMode = TextWrappingModes.NoWrap;
+            name.overflowMode = TextOverflowModes.Ellipsis;
+            name.Size(-1, 28f, 1f);
             Badges.Beside(name, MatchSessions.Get(player, MatchSessions.BadgesKey));
             Ranked.Beside(name, MatchSessions.Get(player, Ranked.RankKey));   // V2 (build 156): hidden until ranked opens
-            var tags = (mine ? "You" : "") + (player.Id == session.Host ? (mine ? " · host" : "Host") : "");
+            var where = Ui.Text(rect, "Where", MatchSessions.SeatName(seat) + " quadrant" + (player.Id == session.Host ? " · host" : ""), 14.5f, Theme.TextFaint);
+            where.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(98f, 0f), new Vector2(300f, 22f));
             var robot = MatchSessions.Get(player, MatchSessions.RobotKey);
-            var robotLine = (string.IsNullOrEmpty(robot) ? "<alpha=#80>No robot yet" : robot) + (tags.Length > 0 ? "<alpha=#80>   ·   " + tags : "");
-            Ui.Text(info, "Robot", robotLine, SubSize, new Color(1f, 1f, 1f, 0.8f)).Size(-1, 28f);
-
-            if (mine && !string.IsNullOrEmpty(robot)) {
-                var picture = RobotPicture(robot);
-                if (picture != null) {
-                    var raw = new GameObject("Robot picture", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage)).GetComponent<RawImage>();
-                    raw.transform.SetParent(card, false);
-                    raw.texture = picture;
-                    raw.raycastTarget = false;
-                    raw.Size(320f, 200f);
-                }
-            }
+            var robotIcon = Ui.Image(rect, "Robot icon", Theme.TextDim);
+            robotIcon.sprite = Theme.Icon("box");
+            robotIcon.raycastTarget = false;
+            robotIcon.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(98f, -24f), new Vector2(15f, 15f));
+            var robotText = Ui.Text(rect, "Robot", string.IsNullOrEmpty(robot) ? "No robot yet" : robot, 15.5f, string.IsNullOrEmpty(robot) ? Theme.TextFaint : Theme.TextDim);
+            robotText.textWrappingMode = TextWrappingModes.NoWrap;
+            robotText.overflowMode = TextOverflowModes.Ellipsis;
+            robotText.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(120f, -24f), new Vector2(280f, 22f));
+            robotText.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            robotText.rectTransform.offsetMax = new Vector2(-170f, robotText.rectTransform.offsetMax.y);
 
             var ready = MatchSessions.Get(player, MatchSessions.ReadyKey) == "1";
-            var pill = Ui.Image(card, "Ready", ready ? new Color(0.19f, 0.64f, 0.42f, 0.95f) : new Color(1f, 1f, 1f, 0.1f), 8f);
-            pill.rectTransform.Size(130f, 40f);
-            var pillText = Ui.Text(pill.transform, "Text", ready ? "READY" : "NOT READY", 15f, ready ? Color.white : new Color(1f, 1f, 1f, 0.6f), Theme.Medium, TextAlignmentOptions.Center);
+            var tint = ready ? Theme.Success : Theme.TextFaint;
+            var pill = Ui.Image(rect, "Ready", new Color(tint.r, tint.g, tint.b, ready ? 0.16f : 0.12f), 6f);
+            pill.raycastTarget = false;
+            pill.rectTransform.anchorMin = pill.rectTransform.anchorMax = pill.rectTransform.pivot = new Vector2(1f, 0.5f);
+            pill.rectTransform.anchoredPosition = new Vector2(mine ? -18f : -66f, 0f);
+            var pillText = Ui.Text(pill.transform, "Text", ready ? "READY" : string.IsNullOrEmpty(robot) ? "CHOOSING" : "NOT READY", 12.5f, ready ? Theme.Success : Theme.TextDim, Theme.Bold, TextAlignmentOptions.Center);
+            pillText.characterSpacing = 3f;
+            pillText.textWrappingMode = TextWrappingModes.NoWrap;
             pillText.rectTransform.Fill();
-            pillText.characterSpacing = 2f;
+            pill.rectTransform.sizeDelta = new Vector2(pillText.preferredWidth + 22f, 26f);
             if (mine) return;
             // Another player: Report, Vote kick and (the host) Remove, folded into one menu.
             var id = player.Id;
-            var more = Ui.Button(card, "More", "•••", null, false, 8f, ButtonSize);
-            more.targetGraphic.color = new Color(1f, 1f, 1f, 0.08f);
-            more.Size(56f, 40f);
+            var more = IconButton(rect, "ellipsis", who, null);
+            more.targetGraphic.color = new Color(0f, 0f, 0f, 0f);
+            var m = (RectTransform)more.transform;
+            m.anchorMin = m.anchorMax = m.pivot = new Vector2(1f, 0.5f);
+            m.anchoredPosition = new Vector2(-14f, 0f);
+            m.sizeDelta = new Vector2(40f, 40f);
             Ui.Tip(more, who, null, "Report, vote to kick" + (session.IsHost ? ", remove" : ""));
             more.onClick.AddListener(() => {
                 var labels = new System.Collections.Generic.List<string> { "Report " + who };

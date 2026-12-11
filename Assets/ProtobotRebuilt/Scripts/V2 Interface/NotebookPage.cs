@@ -115,6 +115,7 @@ namespace Protobot.Interface {
         }
 
         private void OnDestroy() {
+            Theme.Changed -= Rethemed;
             if (loadedTab.HasValue) SaveTab(loadedTab.Value);
             ViewHider.Set(this, false);
             Motion.Highlights.Clear(HighlightKey);
@@ -146,11 +147,27 @@ namespace Protobot.Interface {
         }
 
         private void Build() {
-            PageStyle.Backdrop(transform);
-            nav = PageStyle.Menu(transform, "Notebook", Builds.ModelExport.BuildName());
-            card = PageStyle.Card(transform);
+            BuildStudio();   // V2 (build 182): three panels (NotebookPage.Studio.cs)
+            Show(section);
+            Theme.Changed += Rethemed;   // the repaint guessed some colors wrong (chosen pills' words): built again instead
+        }
+
+        private void Rethemed() {
+            if (this == null) return;
+            ClearPanels();
+            BuildStudio();
             Show(section);
         }
+
+        // V2 (build 182): each section's title and line, over its settings
+        private static (string, string) HeadingOf(Section s) => s switch {
+            Section.Pictures => ("Pictures", "The robot or some of its parts, from any angle. Saved in Pictures\\Protobot."),
+            Section.Instructions => ("Build instructions", "Made from the order you placed parts in: a page per step, the new parts outlined."),
+            Section.Exploded => ("Exploded view", "The robot pulled apart so every part shows, screws and nuts out along their axes."),
+            Section.Drawings => ("Drawings", "Front, top and side views at one scale with the overall sizes. Saved in Pictures\\Protobot."),
+            Section.Parts => ("Parts list", "Every part with its count, weight and VEX price, and what to order."),
+            _ => ("3D model", "The robot as a 3D file: OBJ with its colors, or STL for 3D printing and CAD."),
+        };
 
         private void Show(Section next) {
             section = next;
@@ -164,75 +181,39 @@ namespace Protobot.Interface {
                 loadedTab = next;
             }
             FreeDrawing();
-            foreach (Transform child in nav) Destroy(child.gameObject);
-            foreach (Transform child in card) Destroy(child.gameObject);
             image = null;
-            PageStyle.NavButton(nav, "Pictures", section == Section.Pictures, () => Show(Section.Pictures));
-            PageStyle.NavButton(nav, "Exploded view", section == Section.Exploded, () => Show(Section.Exploded));
-            PageStyle.NavButton(nav, "Drawings", section == Section.Drawings, () => Show(Section.Drawings));
-            PageStyle.NavButton(nav, "Build instructions", section == Section.Instructions, () => Show(Section.Instructions));
-            PageStyle.NavButton(nav, "Parts list", section == Section.Parts, () => Show(Section.Parts));
-            PageStyle.NavButton(nav, "3D model", section == Section.Model, () => Show(Section.Model));
-            var content = Ui.Rect("Content", card).Fill(32, 28, 32, 28);
-            Ui.Column(content, 10f);
-            if (section == Section.Pictures) PicturesPage(content);
-            else if (section == Section.Instructions) InstructionsPage(content);
-            else if (section == Section.Exploded) ExplodedPage(content);
-            else if (section == Section.Drawings) DrawingPage(content);
-            else if (section == Section.Parts) PartsPage(content);
-            else ModelPage(content);
+            var (title, line) = HeadingOf(next);
+            ClearStudio(title, line);
+            if (section == Section.Pictures) PicturesPage();
+            else if (section == Section.Instructions) InstructionsPage();
+            else if (section == Section.Exploded) ExplodedPage();
+            else if (section == Section.Drawings) DrawingPage();
+            else if (section == Section.Parts) PartsPage();
+            else ModelPage();
         }
 
         // ------------------------------------------------------------------ pictures
 
         private Color BackgroundColor => background == 0 ? new Color(0f, 0f, 0f, 0f) : background == 1 ? Color.white : PageStyle.Stage;
 
-        private void PicturesPage(RectTransform content) {
-            PageStyle.Heading(content, "Pictures", "The robot or some of its parts, from any angle. Saved in Pictures\\Protobot.");
-            var middle = Ui.Rect("Middle", content);
-            var row = Ui.Row(middle, 24f);
-            row.childForceExpandHeight = true;
-            middle.Size(-1, 380f);
-            middle.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
-
+        private void PicturesPage() {
             // The preview: drag to turn, right/middle-drag to pan, scroll to zoom; clicks pick parts while choosing.
-            var left = Ui.Rect("Left", middle);
-            Ui.Column(left, 6f);
-            left.Size(-1, -1, 1f);
-            var frame = Ui.Image(left, "Picture", background == 1 ? Color.white : PageStyle.Stage, 12f);
-            frame.gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
-            image = Ui.Rect("Preview", frame.transform).gameObject.AddComponent<RawImage>();
-            image.color = Color.white;
-            var aspect = image.gameObject.AddComponent<AspectRatioFitter>();
-            aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            aspect.aspectRatio = Aspect;
-            image.gameObject.AddComponent<PreviewInput>().page = this;
-            box = Ui.Image(image.transform, "Box", new Color(Theme.Accent.r, Theme.Accent.g, Theme.Accent.b, 0.18f)).rectTransform;
-            box.gameObject.AddComponent<Outline>().effectColor = Theme.Accent;
-            box.anchorMin = box.anchorMax = box.pivot = Vector2.zero;
-            box.gameObject.SetActive(false);
-            redraw = Mathf.Max(redraw, 1);
-            var hint = picking
-                ? "Click parts to add or remove them · Shift+drag a box to add many"
-                : "Drag to turn · right-drag to pan · scroll to zoom";
-            Ui.Text(left, "Hint", hint, 13f, picking ? Theme.Text : PageStyle.Faint, null, TextAlignmentOptions.Center).Size(-1, 20f);
+            StagePreview(background == 1 ? Color.white : PageStyle.Stage);
+            StageHint(picking ? "Click parts to add or remove them · Shift+drag a box to add many" : "Drag to turn · right-drag to pan · scroll to zoom", picking);
+            ZoomButtons(() => view.Fit(view.Facing, Aspect));
 
-            var options = Ui.Rect("Options", middle);
-            Ui.Column(options, 6f);
-            options.Size(380f, -1f, 0f);
-            PageStyle.Label(options, "Angle");
+            var options = sideOptions;
+            Group(options, "Angle");
             PageStyle.Pills(options, Angles.Take(3).Select(a => a.name).ToArray(), angle >= 0 && angle < 3 ? angle : -1, i => SetAngle(i));
             PageStyle.Pills(options, Angles.Skip(3).Select(a => a.name).ToArray(), angle >= 3 ? angle - 3 : -1, i => SetAngle(i + 3));
-            Ui.Rect("Gap", options).Size(-1, 4f);
-            PageStyle.Label(options, "View");
+            Group(options, "View");
             PageStyle.Pills(options, new[] { "Perspective", "Flat (drawing)" }, view.orthographic ? 1 : 0, i => {
                 view.orthographic = i == 1;
                 PlayerPrefs.SetInt(TabKey(section, "Flat"), i);
                 AfterViewChange();
                 Show(section);
             });
-            Ui.Rect("Gap", options).Size(-1, 4f);
-            PageStyle.Label(options, "Parts");
+            Group(options, "Parts");
             // V2 (polish): the drivetrain in one click (choosing it part by part was the confusing bit); "Pick parts" for
             // anything else.
             PageStyle.Pills(options, new[] { "Whole robot", "Drivetrain", chosenOnly && !drivetrainChosen && chosen.Count > 0 ? "Picked (" + chosen.Count + ")" : "Pick parts" },
@@ -275,33 +256,25 @@ namespace Protobot.Interface {
                     Apply(false);
                 }, 36f).Size(-1, 36f, 1f);
             }
-            Ui.Rect("Gap", options).Size(-1, 4f);
-            PageStyle.Label(options, "Background");
+            Group(options, "Background");
             PageStyle.Pills(options, Backgrounds, background, i => {
                 background = i;
                 PlayerPrefs.SetInt(TabKey(section, "Background"), i);
                 Show(section);
             });
-            Ui.Rect("Gap", options).Size(-1, 4f);
-            PageStyle.Label(options, "Size");
+            Group(options, "Size");
             PageStyle.Pills(options, Widths.Select(w => w + " × " + w * 3 / 4).ToArray(), size, i => {
                 size = i;
                 PlayerPrefs.SetInt(Key + "Size", i);
                 Show(section);
             });
 
-            var bottom = Ui.Rect("Bottom", content);
-            Ui.Row(bottom, 10f);
-            bottom.Size(-1, 48f);
-            PageStyle.Soft(bottom, "View", "The view as you see it…", () => {
+            Primary("Save picture", Save, RobotPicture.BoundsOf(RobotPicture.Parts()) != null && !picking);
+            Secondary("The view as you see it…", () => {
                 Close();
                 Builds.PictureSaver.Open();
-            }, 48f);
-            PageStyle.Soft(bottom, "Folder", "Show the folder", Builds.PictureSaver.OpenFolder, 48f);
-            Ui.Rect("Space", bottom).Size(-1, -1, 1f);
-            var save = Ui.Button(bottom, "Save", "Save picture", Save, true, 10f, Theme.FontTitle);
-            save.Size(200f, 48f);
-            save.interactable = RobotPicture.BoundsOf(RobotPicture.Parts()) != null && !picking;
+            });
+            Secondary("Show the folder", Builds.PictureSaver.OpenFolder);
         }
 
         private void SetAngle(int i) {
@@ -321,7 +294,7 @@ namespace Protobot.Interface {
 
         /// <summary>Angle, flat/perspective and background pills for a tab (the Exploded view and the instructions).</summary>
         private void ViewOptions(RectTransform options) {
-            PageStyle.Label(options, "Angle");
+            Group(options, "Angle");
             PageStyle.Pills(options, Angles.Take(3).Select(a => a.name).ToArray(), angle >= 0 && angle < 3 ? angle : -1, i => SetAngle(i));
             PageStyle.Pills(options, Angles.Skip(3).Select(a => a.name).ToArray(), angle >= 3 ? angle - 3 : -1, i => SetAngle(i + 3));
             PageStyle.Pills(options, new[] { "Perspective", "Flat (drawing)" }, view.orthographic ? 1 : 0, i => {
@@ -330,7 +303,7 @@ namespace Protobot.Interface {
                 AfterViewChange();
                 Show(section);
             });
-            PageStyle.Label(options, "Background");
+            Group(options, "Background");
             PageStyle.Pills(options, Backgrounds, background, i => {
                 background = i;
                 PlayerPrefs.SetInt(TabKey(section, "Background"), i);
@@ -544,37 +517,42 @@ namespace Protobot.Interface {
 
         // ------------------------------------------------------------------ parts and the model
 
-        private void PartsPage(RectTransform content) {
-            PageStyle.Heading(content, "Parts list", "Every part in the robot with its count, weight and VEX price, and what to order for it.");
+        // V2 (build 182): the counts as big tiles on the stage; the window with the whole list from the button
+        private void PartsPage() {
             var parts = FindObjectsByType<SavedObject>(FindObjectsSortMode.None).Where(s => s.gameObject.activeInHierarchy && !s.gameObject.IsDeleted()).ToList();
-            var top = Ui.Rect("Top", content);
-            Ui.Row(top, 0f, null, TextAnchor.UpperLeft);
-            var facts = Ui.Rect("Facts", top);
-            Ui.Column(facts, 6f);
-            facts.Size(420f, -1f, 0f);
-            Ui.Rect("Space", top).Size(-1, -1, 1f);
-            PageStyle.Fact(facts, "Parts", parts.Count.ToString(CultureInfo.InvariantCulture));
-            PageStyle.Fact(facts, "Kinds", parts.Select(p => p.id).Distinct().Count().ToString(CultureInfo.InvariantCulture));
+            var tiles = Ui.Rect("Tiles", stageBody);
+            tiles.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(660f, 150f));
+            Ui.Row(tiles, 16f).childForceExpandWidth = true;
+            void Tile(string label, string value) {
+                var tile = PanelOf(tiles, label);
+                tile.color = Theme.PanelRaised;
+                tile.Size(-1, 150f, 1f);
+                var number = Ui.Text(tile.transform, "Value", value, 40f, Theme.Text, Theme.Bold, TextAlignmentOptions.Center).Fit(0.6f);
+                number.rectTransform.Fill(12f, 50f, 12f, 30f);
+                Ui.Text(tile.transform, "Label", label, 15f, Theme.TextDim, null, TextAlignmentOptions.Center).rectTransform.Fill(12f, 22f, 12f, 100f);
+            }
+            Tile("Parts", parts.Count.ToString(CultureInfo.InvariantCulture));
+            Tile("Kinds", parts.Select(p => p.id).Distinct().Count().ToString(CultureInfo.InvariantCulture));
             var weight = TopBar.Weight;
-            if (!string.IsNullOrEmpty(weight)) PageStyle.Fact(facts, "Weight", weight);
-            Ui.Rect("Space", content).gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
-            var bottom = Ui.Rect("Bottom", content);
-            Ui.Row(bottom, 10f);
-            bottom.Size(-1, 48f);
-            Ui.Rect("Space", bottom).Size(-1, -1, 1f);
-            var openList = Ui.Button(bottom, "Open", "Open the parts list", Builds.PartsListWindow.Open, true, 10f, Theme.FontTitle);
-            openList.Size(240f, 48f);
+            Tile("Weight", string.IsNullOrEmpty(weight) ? "-" : weight);
+            StageHint("The parts list window has every part, its price and what to order");
+            Group(sideOptions, "What's in it");
+            var about = Ui.Text(sideOptions, "About", "Each kind of part with how many, its weight and its VEX price; switch to cost, mark what your team already has, and see what to order in VEX's packs.", 13.5f, Theme.TextDim);
+            about.textWrappingMode = TextWrappingModes.Normal;
+            about.Size(-1, 96f);
+            Primary("Open the parts list", Builds.PartsListWindow.Open);
         }
 
-        private void ModelPage(RectTransform content) {
-            PageStyle.Heading(content, "3D model", "The robot as a 3D file: OBJ with its colors for rendering, or STL for 3D printing and CAD, in inches or millimeters.");
-            Ui.Rect("Space", content).gameObject.GetOrAdd<LayoutElement>().flexibleHeight = 1f;
-            var bottom = Ui.Rect("Bottom", content);
-            Ui.Row(bottom, 10f);
-            bottom.Size(-1, 48f);
-            Ui.Rect("Space", bottom).Size(-1, -1, 1f);
-            var export = Ui.Button(bottom, "Export", "Export…", Builds.ModelExport.Open, true, 10f, Theme.FontTitle);
-            export.Size(200f, 48f);
+        // V2 (build 182): the robot turning in the stage as a preview of what's exported
+        private void ModelPage() {
+            StagePreview(PageStyle.Stage);
+            StageHint("Drag to turn · right-drag to pan · scroll to zoom");
+            ZoomButtons(() => view.Fit(view.Facing, Aspect));
+            Group(sideOptions, "Formats");
+            var about = Ui.Text(sideOptions, "About", "<b>OBJ</b> keeps every part's colors, for rendering (Blender, KeyShot).\n<b>STL</b> is one solid mesh, for 3D printing and CAD.\nBoth in inches or millimeters.", 13.5f, Theme.TextDim);
+            about.textWrappingMode = TextWrappingModes.Normal;
+            about.Size(-1, 110f);
+            Primary("Export…", Builds.ModelExport.Open);
         }
     }
 }
