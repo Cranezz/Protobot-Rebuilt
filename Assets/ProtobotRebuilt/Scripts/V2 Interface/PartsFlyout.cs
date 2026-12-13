@@ -75,6 +75,7 @@ namespace Protobot.Interface {
             content.pivot = new Vector2(0.5f, 1f);
             content.sizeDelta = new Vector2(0f, node.children.Count * ItemHeight);
             var scroll = panel.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.viewport = viewport;
             scroll.content = content;
             scroll.horizontal = false;

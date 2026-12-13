@@ -1,0 +1,45 @@
+# Feature video (build 187): Move tool flush, like a SolidWorks mate: pick two faces, then keep, flip or cancel.
+waitfor ui:Other Options/Create New Button
+move 960,600 0.01
+wait 0.6
+click ui:Other Options/Create New Button 0.8
+wait 1.0
+do part PLTE-5-10 5 0.05 0 0 0 90 Plate
+do part CCHL-1x2-10 -4 5 0 25 30 15 Channel
+do camera 0 1 0 0 45 17
+wait 0.8
+click ui:Tool Rail/Panel/Move 0.7
+caption Move tool: point at a face and it lights up
+move local:CCHL,-0.185,0.126,-0.008 0.9
+wait 1.0
+caption Click it, then point at the face it goes against
+click
+wait 0.5
+move part:PLTE 0.9
+wait 1.5
+caption Click: it mates there at once, the spot you picked on the spot you clicked
+click
+wait 1.5
+caption Flip turns it round on the same face
+click ui:Mate Bar/Row/Flip 0.8
+wait 1.5
+click ui:Mate Bar/Row/Flip 0.6
+wait 1.0
+caption The tick (or Enter, or a click anywhere else) keeps it
+click ui:Mate Bar/Row/Keep 0.7
+wait 1.5
+caption Onto the floor works too; the X (or Esc) cancels
+move local:CCHL,-1.217,0.109,0.045 0.8
+wait 0.6
+click
+wait 0.4
+move world:-5,0,4 0.9
+wait 0.9
+click
+wait 1.4
+click ui:Mate Bar/Row/Cancel 0.7
+wait 1.5
+caption Holes still work as before: click a hole, then the hole it goes in
+wait 2.0
+caption
+wait 0.5

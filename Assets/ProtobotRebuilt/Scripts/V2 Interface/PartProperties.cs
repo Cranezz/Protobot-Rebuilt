@@ -397,11 +397,12 @@ namespace Protobot.Interface {
             grid.pivot = new Vector2(0.5f, 1f);
             grid.sizeDelta = new Vector2(0f, gridHeight);
             var scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.content = grid;
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 30f;
-            view.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+            view.gameObject.GetOrAdd<Image>().color = new Color(0f, 0f, 0f, 0f);   // (build 187: CatchScroll may have added it: a second threw)
             var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
             layout.cellSize = new Vector2(tile, tile);
             layout.spacing = new Vector2(6f, 6f);

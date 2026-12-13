@@ -32,6 +32,7 @@ namespace Protobot.Polycarb {
             Ui.Column(side, 6f, new RectOffset(12, 12, 10, 12));
             side.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.viewport = viewport;
             scroll.content = side;
             scroll.horizontal = false;
@@ -180,6 +181,16 @@ namespace Protobot.Polycarb {
                 case Tool.Polygon:
                     NumberField("Sides", polygonSides, v => polygonSides = Mathf.Clamp(Mathf.RoundToInt(v), 3, 40), "", false);
                     break;
+                case Tool.Circle: {   // V2 (build 184): a typed size
+                    NumberField("Radius", circleRadius, v => circleRadius = Mathf.Max(0f, v));
+                    NumberField("Diameter", circleRadius * 2f, v => circleRadius = Mathf.Max(0f, v / 2f));
+                    Wrapped(circleRadius > 0f ? "Each click puts a circle this size (it keeps it: a diameter dimension). Type 0 to draw with the mouse again." : "0: click the centre, then a point on the circle. Type a size to place circles of exactly that size.", Theme.TextFaint);
+                    if (circleRadius > 0f) {
+                        var clear = Ui.Button(side, "Draw freely", "Draw with the mouse", () => { circleRadius = 0f; BuildSide(); }, false, 5f, Theme.FontSmall);
+                        clear.Size(-1, 28f);
+                    }
+                    break;
+                }
                 case Tool.Fillet:
                     NumberField("Radius", filletRadius, v => filletRadius = Mathf.Max(0.005f, v));
                     break;

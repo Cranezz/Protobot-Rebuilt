@@ -10,10 +10,16 @@ namespace Protobot.Tools {
         public MovementManager movementManager;
         public GameObject refObj => movementManager.MovingObj;
 
+        /// <summary>V2 (build 187): true while the tool keeps the move going between presses (a rotate ring whose
+        /// angle box is still open after the mouse let go): the next press carries on instead of starting a new one.</summary>
+        protected virtual bool KeepsMove => false;
+
         public abstract void OnPointerDown();
         public void OnPointerDown(PointerEventData eventData) {
+            RotateRing.CloseOpen(this);   // V2 (build 187): another ring's open angle box is done
+            var carryOn = KeepsMove;
             OnPointerDown();
-            movementManager.StartContinuous();
+            if (!carryOn) movementManager.StartContinuous();
         }
 
         public abstract void OnDrag();
@@ -25,7 +31,7 @@ namespace Protobot.Tools {
         public abstract void OnPointerUp();
         public void OnPointerUp(PointerEventData eventData) {
             OnPointerUp();
-            movementManager.StopContinuous();
+            if (!KeepsMove) movementManager.StopContinuous();   // V2 (build 187)
         }
     }
 }

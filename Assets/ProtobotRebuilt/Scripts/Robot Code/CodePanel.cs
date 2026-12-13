@@ -296,6 +296,7 @@ namespace Protobot.RobotCode {
             outputText.richText = true;
             outputText.gameObject.AddComponent<ThemeKeep>();
             outputScroll = outBox.gameObject.AddComponent<ScrollRect>();
+            outputScroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             outputScroll.viewport = outViewport;
             outputScroll.content = outputContent;
             outputScroll.horizontal = false;
@@ -332,6 +333,7 @@ namespace Protobot.RobotCode {
             monitorText.raycastTarget = true;
             monitorText.gameObject.AddComponent<LinkClicks>().owner = this;
             var monScroll = monitorBox.gameObject.AddComponent<ScrollRect>();
+            monScroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             monScroll.viewport = monViewport;
             monScroll.content = monContent;
             monScroll.horizontal = false;
@@ -1213,6 +1215,7 @@ namespace Protobot.RobotCode {
             text.alignment = TextAlignmentOptions.TopLeft;
             text.richText = true;
             var s = scrollRect.gameObject.AddComponent<ScrollRect>();
+            s.CatchScroll();   // V2 (build 183): the wheel reaches it
             s.viewport = scrollRect;
             s.content = content;
             s.horizontal = false;

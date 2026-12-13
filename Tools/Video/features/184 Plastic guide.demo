@@ -1,0 +1,30 @@
+# Feature video (build 184): the plastic editor's guide (the book icon in its title bar).
+waitfor ui:Other Options/Create New Button
+move 960,600 0.01
+wait 0.6
+click ui:Other Options/Create New Button 0.8
+wait 1.0
+click ui:Top Bar/Bar/Left/Robot 0.8
+wait 0.5
+click text:New polycarbonate piece… 0.7
+wait 1.2
+caption The plastic editor has a guide: the book icon at the top
+move ui:Guide 1.0
+wait 0.8
+click
+wait 1.5
+move 960,560 0.6
+caption Every tool, snapping, exact sizes, relations, sketching on a part, bending and cutting
+scroll -3 1.0
+wait 1.2
+scroll -3 1.0
+wait 1.2
+scroll -3 1.0
+wait 1.2
+scroll -3 1.0
+wait 1.2
+scroll -4 1.2
+wait 1.5
+caption
+click text:Close 0.8
+wait 0.8

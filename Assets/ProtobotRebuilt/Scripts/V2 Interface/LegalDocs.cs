@@ -19,7 +19,17 @@ namespace Protobot.Interface {
 
         public static void Open(Doc doc) {
             var file = Resources.Load<TextAsset>("Legal/" + File(doc));
-            var dialog = Dialog.Open(Title(doc), new Vector2(780f, 640f));
+            Show(Title(doc), file != null ? file.text : null, Url(doc));
+        }
+
+        /// <summary>V2 (build 184): a guide from Resources/Guides (the plastic editor's Guide button).</summary>
+        public static void OpenGuide(string title, string name) {
+            var file = Resources.Load<TextAsset>("Guides/" + name);
+            Show(title, file != null ? file.text : "The guide is missing.", null);
+        }
+
+        private static void Show(string title, string markdown, string url) {
+            var dialog = Dialog.Open(title, new Vector2(780f, 640f));
             var body = dialog.Body;
             Ui.Column(body, 8f);
             var frame = Ui.Image(body, "Text", Theme.Field, 8f);
@@ -34,16 +44,17 @@ namespace Protobot.Interface {
             Ui.Column(content, 4f, new RectOffset(16, 16, 12, 16));
             content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.viewport = viewport;
             scroll.content = content;
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 30f;
-            var text = Ui.Text(content, "Text", file != null ? PatchNotes.Rich(file.text) : "Read it at " + Url(doc), Theme.FontBody, Theme.Text);
+            var text = Ui.Text(content, "Text", markdown != null ? PatchNotes.Rich(markdown) : "Read it at " + url, Theme.FontBody, Theme.Text);
             text.textWrappingMode = TextWrappingModes.Normal;
             text.richText = true;
             text.lineSpacing = 4f;
-            Ui.Button(dialog.Footer, "Online", "Open on GitHub", () => Application.OpenURL(Url(doc)), false, 6f).Size(150f, 34f);
+            if (url != null) Ui.Button(dialog.Footer, "Online", "Open on GitHub", () => Application.OpenURL(url), false, 6f).Size(150f, 34f);
             Ui.Button(dialog.Footer, "Close", "Close", dialog.Close, true, 6f).Size(110f, 34f);
         }
     }

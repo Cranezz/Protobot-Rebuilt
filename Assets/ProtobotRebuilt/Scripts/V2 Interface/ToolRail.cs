@@ -33,7 +33,7 @@ namespace Protobot.Interface {
         private static readonly (string name, string sidebar, string keyEvent, int group, string description)[] Tools = {
             ("Select", "Select Tool", "Enable Select Tool", 0, "Click parts to select them. Esc in any tool comes back here. Plastic pieces and imported parts can be edited from here."),
             ("Transform", "Transform Tool", "Enable Transform Tool", 0, "Move and turn parts with the arrows and rings. Snapping and local/global are in the options above."),
-            ("Move", "Move Tool", "Enable Move Tool", 0, "Click a hole on a part, then a hole on another part to put them together."),
+            ("Move", "Move Tool", "Enable Move Tool", 0, "Click a hole, then the hole it goes into. Or click a face, then the face it goes flat against."),
             ("Paint", "Color Tool", "Enable Color Tool", 0, "Click parts to paint them. Pick the color in the options above."),
             ("Saw", "Saw Tool", "Enable Saw Tool", 1, "Click a part to place a cut. Drag the plane or type its distance, then press Enter to cut."),
             ("Drill", "Drill Tool", "Enable Drill Tool", 1, "Click a hole to drill it out round, or the side of a standoff or HS shaft to drill a hole across it. Choose the bit size above."),

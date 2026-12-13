@@ -51,6 +51,8 @@ namespace Protobot.Online {
             var sub = Ui.Text(content, "Sub", "Drive your own robot against other players on the Override field.", 17f, Theme.TextDim);
             sub.Size(-1, 26f);
             Ui.Rect("Space", content).Size(-1, 12f);
+            LookingToPlayStrip();   // V2 (build 183): the waiting list
+            Ui.Rect("Space", content).Size(-1, 14f);
 
             // Three ways in, side by side.
             var tiles = Ui.Rect("Ways in", content);
@@ -237,6 +239,7 @@ namespace Protobot.Online {
             Ui.Column(column, 0f);
             column.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.viewport = viewport;
             scroll.content = column;
             scroll.horizontal = false;
@@ -766,14 +769,20 @@ namespace Protobot.Online {
             m.anchorMin = m.anchorMax = m.pivot = new Vector2(1f, 0.5f);
             m.anchoredPosition = new Vector2(-14f, 0f);
             m.sizeDelta = new Vector2(40f, 40f);
-            Ui.Tip(more, who, null, "Report, vote to kick" + (session.IsHost ? ", remove" : ""));
+            Ui.Tip(more, who, null, "Profile, add friend, report, vote to kick" + (session.IsHost ? ", remove" : ""));
             more.onClick.AddListener(() => {
-                var labels = new System.Collections.Generic.List<string> { "Report " + who };
+                // V2 (build 183): their profile and friends first
+                var labels = new System.Collections.Generic.List<string> { "View profile" };
+                var isFriend = Friends.List.Any(f => f.id == id);
+                if (!Accounts.IsGuest && !isFriend && !Friends.Outgoing.Any(f => f.id == id)) labels.Add("Add friend");
+                labels.Add("Report " + who);
                 if (MatchSessions.CanVoteKick(id)) labels.Add((MatchSessions.VotedFor(id) ? "Take back vote to kick" : "Vote to kick") + " (" + MatchSessions.KickVotes(id) + "/" + MatchSessions.KickVotesNeeded() + ")");
                 if (session.IsHost) labels.Add("Remove from the room");
                 Popup.Open((RectTransform)more.transform, labels.ToArray(), -1, i => {
                     var chosen = labels[i];
-                    if (chosen.StartsWith("Report")) PlayerReports.Open(id, who);
+                    if (chosen == "View profile") ShowPlayer(id);
+                    else if (chosen == "Add friend") FriendAction("request", id, null, "Friend request sent to " + who);
+                    else if (chosen.StartsWith("Report")) PlayerReports.Open(id, who);
                     else if (chosen.StartsWith("Remove")) MatchSessions.Kick(id);
                     else MatchSessions.VoteKick(id);
                 });

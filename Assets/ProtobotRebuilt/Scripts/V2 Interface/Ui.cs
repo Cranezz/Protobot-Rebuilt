@@ -36,6 +36,16 @@ namespace Protobot.Interface {
             return rect;
         }
 
+        /// <summary>V2 (build 183): a scroll area takes the mouse wheel over its empty parts too. Images made by
+        /// <see cref="Image"/> don't take the mouse by default, so a scroll area on one only scrolled over its children
+        /// that did (the patch notes, Terms and Credits didn't scroll at all: their text takes no clicks).</summary>
+        public static ScrollRect CatchScroll(this ScrollRect scroll) {
+            if (scroll == null) return scroll;
+            if (scroll.TryGetComponent(out Graphic own)) own.raycastTarget = true;
+            else scroll.gameObject.AddComponent<Image>().color = Color.clear;
+            return scroll;
+        }
+
         public static Image Image(Transform parent, string name, Color color, float radius = 0f, bool raycast = false) {
             var image = Rect(name, parent).gameObject.AddComponent<Image>();
             image.color = color;

@@ -62,15 +62,17 @@ namespace Protobot.Online {
         }
 
         /// <summary>A profile background: a diagonal gradient with the item's pattern (0 plain, 1 stripes, 2 dots,
-        /// 3 waves, 4 stars, 5 grid, 6 hex).</summary>
-        public static Sprite Banner(Cosmetics.Item item) {
-            var key = item.id;
+        /// 3 waves, 4 stars, 5 grid, 6 hex). V2 (build 183): made at the shape it's shown at (aspect = width / height),
+        /// so a wide profile header isn't a stretched 256 x 96 picture; patterns keep their size in pixels.</summary>
+        public static Sprite Banner(Cosmetics.Item item, float aspect = 256f / 96f) {
+            const int h = 96;
+            var w = Mathf.Clamp(Mathf.RoundToInt(h * Mathf.Max(aspect, 0.5f) / 32f) * 32, 64, 1024);
+            var key = item.id + "|" + w;
             if (banners.TryGetValue(key, out var s) && s != null) return s;
-            const int w = 256, h = 96;
             var texture = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             var rng = new System.Random(item.id.GetHashCode());
             var stars = new List<Vector3>();
-            if (item.pattern == 4) for (var i = 0; i < 60; i++) stars.Add(new Vector3(rng.Next(w), rng.Next(h), 0.4f + (float)rng.NextDouble() * 1.4f));
+            if (item.pattern == 4) for (var i = 0; i < 60 * w / 256; i++) stars.Add(new Vector3(rng.Next(w), rng.Next(h), 0.4f + (float)rng.NextDouble() * 1.4f));
             for (var y = 0; y < h; y++)
                 for (var x = 0; x < w; x++) {
                     var t = Mathf.Clamp01((x / (float)w) * 0.75f + (1f - y / (float)h) * 0.25f);

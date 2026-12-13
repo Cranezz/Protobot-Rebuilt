@@ -11,6 +11,8 @@ namespace Protobot.Online {
     public class BannerView : MonoBehaviour {
         private Image picture;
         private ThemeFx fx;
+        private Cosmetics.Item shown;
+        private float shownAspect;
 
         public static BannerView Make(RectTransform parent) {
             var view = parent.gameObject.AddComponent<BannerView>();
@@ -25,6 +27,7 @@ namespace Protobot.Online {
 
         public void Show(Cosmetics.Item item) {
             if (item == null) {
+                shown = null;
                 picture.sprite = null;
                 var keep = picture.GetComponent<ThemeKeep>();
                 if (keep != null) Destroy(keep);
@@ -33,7 +36,9 @@ namespace Protobot.Online {
                 return;
             }
             if (picture.GetComponent<ThemeKeep>() == null) picture.gameObject.AddComponent<ThemeKeep>();
-            picture.sprite = ProfileArt.Banner(item);
+            shown = item;
+            picture.sprite = null;
+            Fit();
             picture.color = Color.white;
             if (!item.animated) {
                 fx.SetLook(-1, Color.white, Color.white, Color.white);
@@ -43,6 +48,18 @@ namespace Protobot.Online {
             var light = Color.Lerp(item.color, Color.white, 0.5f);
             fx.SetLook(mode, item.color, Color.Lerp(item.color, item.color2, 0.4f), light, mode == 6 ? 0.55f : 0.9f, 0.8f);
         }
+
+        // V2 (build 183): the picture is made at the box's shape (it was stretched across a wide profile header).
+        private void Fit() {
+            if (shown == null || picture == null) return;
+            var size = ((RectTransform)transform).rect.size;
+            var aspect = size.y > 1f ? size.x / size.y : 256f / 96f;
+            if (picture.sprite != null && Mathf.Abs(aspect - shownAspect) < 0.05f) return;
+            shownAspect = aspect;
+            picture.sprite = ProfileArt.Banner(shown, aspect);
+        }
+
+        private void OnRectTransformDimensionsChange() => Fit();
     }
 
     internal static class RectOf {

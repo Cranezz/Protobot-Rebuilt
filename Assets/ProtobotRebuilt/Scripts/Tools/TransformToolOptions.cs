@@ -60,9 +60,9 @@ namespace Protobot.Tools {
         }
 
         private static readonly float[] MoveSteps = { 1f / 64f, 1f / 32f, 1f / 16f, 1f / 8f, 1f / 4f, 1f / 2f, 1f, 2f };
-        private static readonly float[] TurnSteps = { 1f, 5f, 7.5f, 15f, 22.5f, 30f, 45f, 90f };
+        private static readonly float[] TurnSteps = { 0.5f, 1f, 5f, 7.5f, 15f, 22.5f, 30f, 45f, 90f };
 
-        private static string Degrees(float value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "°";
+        private static string Degrees(float value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "°";
 
         private static void StepChoice(RectTransform bar, string label, float[] values, float current, System.Func<float, string> format, System.Action<float> set, string tip) {
             Protobot.Interface.ToolOptions.Note(bar, label);

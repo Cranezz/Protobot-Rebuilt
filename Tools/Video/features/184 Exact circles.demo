@@ -1,0 +1,54 @@
+# Feature video (build 184): circles of a typed size (the plastic editor's Circle tool).
+waitfor ui:Other Options/Create New Button
+move 960,600 0.01
+wait 0.6
+click ui:Other Options/Create New Button 0.8
+wait 1.0
+click ui:Top Bar/Bar/Left/Robot 0.8
+wait 0.5
+click text:New polycarbonate piece… 0.7
+wait 1.2
+move sketch:3,5 0.6
+scroll 3 0.6
+wait 0.6
+caption Circle tool: type a size in the panel on the right
+key C
+wait 0.6
+click ui:Diameter/Diameter 0.9
+type 1/2
+submit
+wait 0.8
+caption Every click puts a 1/2" circle (it keeps that size)
+move sketch:1,3 0.8
+wait 0.3
+click
+wait 0.3
+click sketch:2,3 0.5
+wait 0.3
+click sketch:3,3 0.5
+wait 0.3
+click sketch:4,3 0.5
+wait 0.3
+click sketch:1,4 0.6
+wait 0.3
+click sketch:4,4 0.6
+wait 1.0
+caption Change the size and keep clicking
+click ui:Diameter/Diameter 0.9
+type 3/16
+submit
+wait 0.5
+click sketch:1.5,5 0.8
+click sketch:2.5,5 0.5
+click sketch:3.5,5 0.5
+wait 1.0
+caption Draw with the mouse goes back to clicking the centre and the edge
+click text:Draw with the mouse 0.8
+wait 0.6
+click sketch:6,4 0.7
+move sketch:6.8,4.4 0.7
+wait 0.3
+click
+wait 1.5
+caption
+wait 0.5

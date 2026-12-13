@@ -1,0 +1,97 @@
+# The plastic (polycarbonate) editor
+The editor is a 2D sketcher, made to work like the sketch mode of CAD programs such as SolidWorks or Onshape. You draw the outline of a piece, pick the areas that make the piece, and Protobot cuts it out of the plastic you choose and puts it in your build.
+- Open it: **Robot > New polycarbonate piece…**, or the parts list's **Custom > Polycarbonate** tile.
+- Edit a piece again: right-click it in the build (or its tile in the parts list) > **Edit sketch**. Every copy of the piece changes.
+- Undo and redo: Ctrl+Z and Ctrl+Y (the arrows at the top). The editor has its own undo while it's open.
+- Move around: the mouse wheel zooms, a middle or right drag pans, F fits the whole sketch on screen.
+
+# The three steps
+- **Sketch**: draw the outline with the tools along the top.
+- **Make piece** (or Enter): the view tilts into 3D. Click the areas that make the piece. Pick the plastic and its thickness on the right, check the holes, then **Create**.
+- **Draw on it** (optional): paint on the piece before you create it (a marker, lines, fills, an eraser). The drawing stays on every copy of the piece.
+
+# Drawing tools
+- **Line (L)**: click to start, click at each corner. Click the first point to close the shape. Esc or a right-click stops. Lines drawn nearly level or upright become exactly horizontal or vertical.
+- **Centerline**: a dashed construction line. It is never cut. Use it to mirror about, pattern along or dimension to.
+- **Midpoint line**: click the middle, then one end. The other end mirrors it.
+- **Rectangles (R)**: corner (two opposite corners), center (the middle, then a corner) or 3 point (two corners of one side at any angle, then how far across).
+- **Circle (C)**: click the center, then a point on the circle (or type the diameter). To put many circles of one size, type a **Radius** or **Diameter** in the panel on the right before you click: every click then puts a circle of exactly that size, and it keeps that size (it gets a diameter dimension). Type 0 to draw with the mouse again.
+- **Perimeter circle**: click three points the circle goes through.
+- **Arcs (A)**: centerpoint arc (center, start, end, counterclockwise), tangent arc (it leaves the end of a line smoothly), 3 point arc (start, end, a point on it).
+- **Slot (S)**: one end's center, the other end's center, then how wide.
+- **Polygon**: the center, then a corner. Set the number of sides on the right.
+- **Point**: a sketch point to dimension to, or to put a hole on.
+
+# Typing a size while you draw
+Once a shape is started, just type a number. A box opens by the mouse and the shape takes that size; the mouse still says which way it goes.
+- **Lines**: the length. Press Tab to type an angle too (degrees, counterclockwise from the right: 0 is level, 90 is straight up).
+- **Rectangles**: the width, then Tab for the height. A size you leave empty follows the mouse.
+- **Circles**: the diameter. **Arcs**: the radius. **Slots**: the length, then (after the click) the width. **Polygons**: the size across the corners.
+- Enter or a click places it. Backspace fixes a typo. Esc goes back to drawing with the mouse.
+- Every size you type becomes a Smart dimension on what you drew, so it keeps that size.
+
+# Snapping
+The mouse catches things as you draw, like CAD sketchers do:
+- Ends of lines, midpoints, centers of circles and arcs, the four quarter points of a circle, crossings, and any point on a line or curve.
+- Dotted guide lines appear when the mouse is level with or straight above another point. Clicking there keeps them in line.
+- What you snap to is remembered as a **relation**. A line started on another line's end stays joined to it when you drag things later.
+- The grid only snaps when you switch it on, or while you hold Ctrl.
+
+# Changing what you drew
+- **Select (V)**: click lines, circles and points. Shift or Ctrl adds more. Drag on empty space to box-select: left to right takes what's fully inside, right to left takes what it touches. Drag points and lines to move them. Delete removes them.
+- With one line or circle selected, its sizes (length, diameter) show on the right. Type a new size there.
+- **Trim (T)**: click the bit of a curve to cut away, or drag across several. Each is cut back to where other curves cross it.
+- **Extend**: click near the end of a line to lengthen it to the next curve.
+- **Sketch fillet** and **Sketch chamfer**: click corners to round them or cut them across, by the size on the right.
+- **Offset (O)**: point at a line or curve, move the mouse to the side you want, and click. The whole connected outline is copied that far out (the distance is on the right).
+- **Mirror (M)**: select what to mirror, press **Mirror about**, then click the line to mirror about. A centerline is best. The copies stay mirrored (symmetric relations).
+- **Linear pattern** and **Circular pattern**: copies in a row or round a center. Set how many and how far on the right, then **Apply**.
+- **Move**, **Copy**, **Rotate**, **Scale**: select, then click two points (or type the amounts on the right) and **Apply**.
+- **Construction (Q)**: turns what's selected into dashed construction lines (not cut), or back.
+
+# Exact sizes: Smart dimension (D)
+Dimensions hold the sketch at the size you type, like in CAD:
+- Click a line for its length, a circle for its diameter or an arc for its radius. The dimension follows the mouse; click where it goes and type the size.
+- Click two things for the distance or angle between them: two points, a point and a line, two lines (parallel: distance; at an angle: the angle).
+- Where you put a line's dimension decides if it measures horizontal, vertical or along the line.
+- Sizes are in inches. Fractions work: type 1 1/2, 3/8 or 1.5.
+- Click a dimension to change its size. Delete removes the one you clicked last.
+
+# Relations
+Relations keep the sketch the shape you meant while you drag and change sizes. Select things, and the panel on the right lists the relations that suit them: horizontal, vertical, parallel, perpendicular, equal, coincident, tangent, concentric, midpoint, collinear, symmetric, fix. The relations a selection already has are listed under them, each with Remove. A relation that can't hold is refused.
+
+# Colors: is the sketch defined?
+- **Blue**: free to move (under defined). Dragging changes it.
+- **White**: fully defined. Dimensions and relations fix it in place.
+- **Purple**: brought in from a part (Convert entities). It doesn't move.
+- **Red ends**: open ends. A piece needs closed outlines, so join them up.
+You don't have to define everything, but a fully defined sketch won't change by accident.
+
+# Sketching on a part
+Draw a piece right where it goes on the robot:
+- Press **Sketch on a part**, then click a flat face in the build. The sketch lies on that face and the camera looks straight at it.
+- **Show only this part** hides the rest of the robot while you draw.
+- **Convert entities** brings a part's edges, holes, a whole face or a whole part into the sketch (purple). Draw over them and snap to them. Holes come in as cut lines, so a piece drawn over them gets those holes.
+- Make piece puts the finished piece on that face, in one undo step.
+- Right-click a piece already on the robot > **Edit sketch on the robot** to change it in place.
+
+# Making the piece
+- Click the areas (regions) that make the piece. They show extruded. Click again to leave one out.
+- **Plastic**: what it's cut from (clear, smoke or tinted polycarbonate, matte, ABS, acetal, Delrin...): its color, shine and weight.
+- **Thickness**: 1/32" up to 0.070" (the V5RC limit). With the rules set to Free build it goes up to 1/4".
+- **Holes**: cut-outs up to 1 1/4" across inside the piece become screw holes, in their exact shape. Click one to say it isn't a hole. **Hole on a curve** puts a hole on any circle or arc.
+- Red ends mean the outline is open: fix those first.
+
+# Bending plastic
+Pieces bend like plates. Pick the **Bend** tool (key 7), click the piece, and set the position, angle and inside radius in the panel. Before the first bend, **Line angle** turns the bend line to any angle across the piece (Across, 45°, Along, -45°, or type one). The flat shape is still what the sheet layout and cutting files use.
+
+# Rules, sheets and cutting files
+- The top bar's **Plastic** chip counts your pieces against the rules: V5RC (2025-26 and 2026-27) allows 12 pieces, each within 4" x 8" x 0.070". Older games used one 12" x 24" sheet.
+- **Robot > Plastic sheets…** lays every piece out on stock sheets.
+- **Export for cutting…** (in the sheets window, or **Robot > Export plastic for cutting…**) saves each sheet as an SVG or DXF file for a laser cutter, CNC router or vinyl cutter, in inches or millimeters.
+
+# Tips
+- Start from Convert entities when you can: holes line up with the metal by themselves.
+- Use a centerline and Mirror for symmetric pieces: change one side and the other follows.
+- Dimension the important sizes first (hole spacing, overall size), then the rest.
+- Every tool has a key: Settings > Keyboard shortcuts > Sketch editor tools.

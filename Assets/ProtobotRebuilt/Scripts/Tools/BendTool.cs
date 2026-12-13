@@ -497,7 +497,8 @@ namespace Protobot.Tools {
         private void Pick() {
             var camera = Overlay.ViewCamera;
             if (camera == null || MouseInput.overUI || !MouseInput.withinScreen) return;
-            if (!Physics.Raycast(camera.ScreenPointToRay(MouseInput.Position), out var hit, Mathf.Infinity, LayerMask.GetMask("Default"))) {
+            // V2 (build 185): a part's holes count as the part (the mouse over a plate's hole picked nothing)
+            if (!Physics.Raycast(camera.ScreenPointToRay(MouseInput.Position), out var hit, Mathf.Infinity, LayerMask.GetMask("Default", "HoleCollisions"))) {
                 if (MouseInput.LeftButton.wasPressedThisFrame) Interface.Interface.Say("Click an HS shaft, a standoff, a plate, a plastic piece or a rubber link", false);
                 return;
             }
@@ -540,7 +541,7 @@ namespace Protobot.Tools {
         private void DrawBendLine(IList<PartBend.Bend> bends, float s, Color color, float width) {
             var (local, turn) = PartBend.CenterAt(part, s, bends);
             var at = PartBend.ToWorld(part, local);
-            var (alongLocal, _, aboutLocal) = PartBend.Directions(Axis, toward);
+            var (alongLocal, _, aboutLocal) = PartBend.DirectionsOn(part, toward);
             var along = part.transform.rotation * (turn * alongLocal);
             var about = part.transform.rotation * (turn * aboutLocal);
             if (Plate) {
@@ -582,7 +583,7 @@ namespace Protobot.Tools {
             var before = Others();
             var (local, turn) = PartBend.CenterAt(part, startS, bends);
             var pivot = PartBend.ToWorld(part, local);
-            var (alongLocal, towardLocal, aboutLocal) = PartBend.Directions(Axis, toward);
+            var (alongLocal, towardLocal, aboutLocal) = PartBend.DirectionsOn(part, toward);
             var along = part.transform.rotation * (turn * alongLocal);
             var towardWorld = part.transform.rotation * (turn * towardLocal);
             var about = part.transform.rotation * (turn * aboutLocal);
@@ -660,7 +661,7 @@ namespace Protobot.Tools {
                 else if (MouseInput.LeftButton.wasPressedThisFrame && !MouseInput.overUI && MouseInput.withinScreen && field == null) {
                     // A click on one of this part's other bends edits it; another bendable part: start there when
                     // nothing has been changed yet.
-                    if (Physics.Raycast(camera.ScreenPointToRay(MouseInput.Position), out var hit, Mathf.Infinity, LayerMask.GetMask("Default"))) {
+                    if (Physics.Raycast(camera.ScreenPointToRay(MouseInput.Position), out var hit, Mathf.Infinity, LayerMask.GetMask("Default", "HoleCollisions"))) {
                         var target = FeaturePicker.PartOf(hit.collider.gameObject);
                         var untouched = Mathf.Abs(angle) < 0.01f && editing < 0;
                         if (target == part && !Link) {
@@ -812,7 +813,7 @@ namespace Protobot.Tools {
             if (h == Handle.Position) {
                 // Along the part at the bend line.
                 var (_, turn) = PartBend.CenterAt(part, center, Shown());
-                var alongLocal = PartBend.Directions(Axis, toward).along;
+                var alongLocal = PartBend.DirectionsOn(part, toward).along;
                 dragAxis = (part.transform.rotation * (turn * alongLocal)).normalized;
             }
             else lastMouseAngle = MouseAngle(Overlay.ViewCamera, at, dragAxis);
@@ -859,6 +860,18 @@ namespace Protobot.Tools {
         private void CloseField() {
             if (field != null) Destroy(field.gameObject);
             field = null;
+        }
+
+        // V2 (build 183): a plate's bend line turned to any angle (before its first bend): the edit starts again on it.
+        private void SetLine(float degrees) {
+            if (part == null || !PartBend.SetLineAngle(part, degrees)) return;
+            var keepAngle = angle;
+            PartBend.Restore(plan);
+            plan = null;
+            Begin(part, null);
+            angle = keepAngle;
+            Preview();
+            Changed();
         }
 
         private void SetAngleTyped(string text) {
@@ -974,31 +987,21 @@ namespace Protobot.Tools {
                 });
                 _ = row;
                 if (Plate && PartBend.SavedBends(part).Count == 0) {
-                    var turnRow = Ui.Rect("Line way", panel);
-                    Ui.Row(turnRow, 6f);
-                    turnRow.Size(-1, 32f);
-                    Ui.Text(turnRow, "Label", "Runs", Theme.FontSmall, Theme.TextDim).Size(86f, 32f);
-                    var holder = Ui.Rect("Seg", turnRow);
-                    holder.Size(-1, 32f, 1f);
-                    Ui.Row(holder, 0f);
-                    var across = true;
-                    {
-                        var straight = Straight;
-                        var size = straight.bounds.size;
-                        var longest = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
-                        across = Axis == longest;
+                    // V2 (build 183, the user: plastic only bent two ways): the line at any angle across the face:
+                    // 0° across, 90° lengthwise (typed, 15° with the wheel, or the presets).
+                    var line = PartBend.LineAngle(part);
+                    FieldRow("Line angle", Degrees(line), t => {
+                        if (TryDegrees(t, out var d)) SetLine(d);
+                    }, d => SetLine(line + d * 15f), "Which way the bend line runs across the piece: 0° across its length, 90° lengthwise, anything between (15° with the wheel).");
+                    var linePresets = Ui.Rect("Line presets", panel);
+                    Ui.Row(linePresets, 4f);
+                    linePresets.Size(-1, 28f);
+                    Ui.Rect("Pad", linePresets).Size(86f, 28f);
+                    foreach (var (label, value) in new[] { ("Across", 0f), ("45°", 45f), ("Along", 90f), ("-45°", -45f) }) {
+                        var v = value;
+                        var on = Mathf.Abs(Mathf.DeltaAngle(line, v)) < 0.01f || (v == 90f && Mathf.Abs(Mathf.DeltaAngle(line, -90f)) < 0.01f);
+                        Ui.Button(linePresets, label, label, () => SetLine(v), on, 5f, Theme.FontSmall).Size(-1, 26f, 1f);
                     }
-                    ToolOptions.Segmented(holder, new[] { "Across", "Lengthwise" }, across ? 0 : 1, i => {
-                        if ((i == 0) == across) return;
-                        if (PartBend.TurnBendLine(part)) {
-                            var keepAngle = angle;
-                            PartBend.Restore(plan);
-                            plan = null;
-                            Begin(part, null);
-                            angle = keepAngle;
-                            Preview();
-                        }
-                    });
                 }
             }
 

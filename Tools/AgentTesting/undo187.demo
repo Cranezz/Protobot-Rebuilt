@@ -1,0 +1,61 @@
+# Test (not a video): each typed turn and each mate is one undo step.
+waitfor ui:Other Options/Create New Button
+click ui:Other Options/Create New Button 0.3
+wait 1.0
+do part PLTE-5-10 5 0.05 0 0 0 90 Plate
+do part CCHL-1x2-10 0 1 0 0 0 0 Channel
+do camera 0 1 0 35 32 9
+wait 0.5
+click ui:Tool Rail/Panel/Transform 0.3
+click part:CCHL 0.3
+wait 0.5
+probe
+click ring:Y 0.4
+wait 0.3
+type 30
+wait 0.3
+probe
+key Enter
+wait 0.5
+probe
+move ring:X 0.4
+down left
+move here +30,20 0.4
+up left
+wait 0.3
+type 10
+key Enter
+wait 0.5
+probe
+key Ctrl+Z
+wait 0.8
+probe
+key Ctrl+Z
+wait 0.8
+probe
+do newbuild
+wait 1.0
+do part PLTE-5-10 5 0.05 0 0 0 90 Plate
+do part CCHL-1x2-10 -4 5 0 25 30 15 Channel
+do camera 0 1 0 0 45 17
+wait 0.5
+click ui:Tool Rail/Panel/Move 0.3
+probe
+move local:CCHL,-0.185,0.126,-0.008 0.4
+wait 0.4
+click
+wait 0.3
+move part:PLTE 0.4
+wait 0.4
+click
+wait 0.6
+probe
+click ui:Mate Bar/Row/Flip 0.3
+wait 0.5
+probe
+key Enter
+wait 0.6
+probe
+key Ctrl+Z
+wait 0.8
+probe

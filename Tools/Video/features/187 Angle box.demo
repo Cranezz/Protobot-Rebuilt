@@ -1,0 +1,59 @@
+# Feature video (build 187): click a rotate ring: an angle box opens; let go and it stays until Enter or a click away.
+waitfor ui:Other Options/Create New Button
+move 960,600 0.01
+wait 0.6
+click ui:Other Options/Create New Button 0.8
+wait 1.0
+do part CCHL-1x2-10 0 1 0 0 0 0 Channel
+do camera 0 1 0 35 32 9
+wait 0.8
+click ui:Tool Rail/Panel/Transform 0.7
+wait 0.3
+click part:CCHL 0.8
+wait 0.8
+caption Press a rotate ring: an angle box opens by the mouse
+move ring:Y 0.8
+wait 0.3
+down left
+wait 0.6
+move here +70,30 0.9
+wait 0.5
+caption Let go: the turning stops, the box stays open
+up left
+wait 1.2
+caption Type the angle: it turns from where it started (the glow is where it was)
+type 37.5
+wait 1.5
+caption Enter keeps it
+key Enter
+wait 1.5
+caption Just click a ring, type, Enter (a minus turns the other way)
+click ring:X 0.8
+wait 0.6
+type -15
+wait 1.2
+key Enter
+wait 1.5
+caption Esc clears what's typed, then puts it back
+click ring:Y 0.8
+wait 0.4
+type 90
+wait 0.8
+key Esc
+wait 0.6
+key Esc
+wait 1.2
+caption Or drag, let go, and click anywhere else to keep it
+move ring:Z 0.8
+down left
+wait 0.2
+move here +-40,40 0.7
+wait 0.3
+up left
+wait 0.8
+move 1500,850 0.7
+wait 0.3
+click
+wait 1.2
+caption
+wait 0.5

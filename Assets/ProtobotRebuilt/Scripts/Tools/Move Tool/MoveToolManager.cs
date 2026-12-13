@@ -27,6 +27,7 @@ namespace Protobot {
             GrabClickedThread();
         }
 
+
         // V2: clicking a pneumatic cylinder's thread picks the cylinder up by it: over a hole or a nut, the thread goes
         // into it as a screw would.
         private Motion.RodThread pendingThread;

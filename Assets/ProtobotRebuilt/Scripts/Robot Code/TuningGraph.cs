@@ -167,6 +167,7 @@ namespace Protobot.RobotCode {
             Ui.Column(legend, 2f);
             legend.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scroll = legendBox.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.viewport = legendBox;
             scroll.content = legend;
             scroll.horizontal = false;

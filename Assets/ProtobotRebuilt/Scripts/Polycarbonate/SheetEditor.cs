@@ -120,6 +120,7 @@ namespace Protobot.Polycarb {
         }
 
         private void OnDestroy() {
+            StopWatchingTyping();   // V2 (build 185)
             // Leaving Play mode tears everything down: nothing to put back then.
             if (!quitting) RestoreScene();
             if (Instance == this) Instance = null;
@@ -164,6 +165,9 @@ namespace Protobot.Polycarb {
             Ui.Tip(undoButton, "Undo", "Ctrl+Z");
             redoButton = HeaderIcon(top, "Redo", "redo-2", Redo);
             Ui.Tip(redoButton, "Redo", "Ctrl+Y");
+            // V2 (build 184, a player's ask): the whole editor explained
+            var guide = HeaderIcon(top, "Guide", "book-open", () => LegalDocs.OpenGuide("Plastic editor guide", "Plastic"));
+            Ui.Tip(guide, "Guide", null, "How the plastic editor works: every tool, exact sizes, relations, sketching on a part, making and cutting pieces.");
             Ui.Rect("Gap", top).Size(6f, 10f);
             BuildPlaceButton(top);
             var cancel = Ui.Button(top, "Cancel", "Cancel", () => {
@@ -689,7 +693,11 @@ namespace Protobot.Polycarb {
             undoButton.interactable = undo.Count > 0;
             redoButton.interactable = redo.Count > 0;
 
-            if (!Typing && keyboard != null && !Popup.IsOpen && Dialog.OpenCount == 0) Keys(keyboard);
+            // V2 (build 185): a number typed while drawing sizes the shape (SheetEditor.Typed); the editor's keys wait.
+            if (!Typing && keyboard != null && !Popup.IsOpen && Dialog.OpenCount == 0) {
+                if (!TypedKeys(keyboard)) Keys(keyboard);
+            }
+            else typedChars.Clear();
             if (this == null || canvasRect == null || pickingFace) return;
 
             var inside = MouseInCanvas(out var canvasMouse);
@@ -723,10 +731,13 @@ namespace Protobot.Polycarb {
             // V2: the grid snaps only when switched on or while Ctrl is held (points always catch).
             var ctrlHeld = keyboard != null && (keyboard.ctrlKey.isPressed || keyboard.leftCommandKey.isPressed);
             var snap = SnapAt(ToSketch(canvasMouse), (gridSnap || ctrlHeld) && !inPlace || ctrlHeld);
+            var mouseSnap = snap;
+            if (TypedOpen) snap = TypedSnap(snap);   // V2 (build 185): the typed sizes
             // V2: not while a window or menu is open over the drawing (choosing a plastic picked or dropped the area
             // under the swatch clicked).
             if (inside && !panning && !Popup.IsOpen && Dialog.OpenCount == 0) {
-                if (stage == Stage.Sketch) HandleMouse(mouse, snap, canvasMouse);
+                if (stage == Stage.Sketch && TypedOpen && (typedCommit || mouse.leftButton.wasPressedThisFrame)) CommitTyped(mouse, mouseSnap, canvasMouse);
+                else if (stage == Stage.Sketch) HandleMouse(mouse, snap, canvasMouse);
                 else if (stage == Stage.Draw) HandlePaintMouse(mouse, canvasMouse);
                 else HandlePieceMouse(mouse, canvasMouse);
             }
@@ -735,7 +746,7 @@ namespace Protobot.Polycarb {
             var where = inside && stage == Stage.Sketch ? "X " + Inch.Format(snap.p.x) + "   Y " + Inch.Format(snap.p.y) + "      " : "";
             status.text = stage == Stage.Draw ? "Wheel: zoom · Right-drag: pan · Ctrl+Z / Ctrl+Y: undo / redo · Esc: done drawing" : where + (inPlace
                 ? "Scene buttons: turn and pan · Wheel: zoom · Normal to: face the sketch · Ctrl: grid · Ctrl+Z / Ctrl+Y: undo / redo"
-                : "Wheel: zoom · Right-drag: pan · F: fit · Ctrl: snap to the grid · Ctrl+Z / Ctrl+Y: undo / redo · Ctrl+C / Ctrl+V: copy / paste");
+                : (Drawing ? "Type a number: exact size · " : "") + "Wheel: zoom · Right-drag: pan · F: fit · Ctrl: snap to the grid · Ctrl+Z / Ctrl+Y: undo / redo · Ctrl+C / Ctrl+V: copy / paste");
         }
 
         // The wheel over the side panel scrolls it.
@@ -1312,6 +1323,7 @@ namespace Protobot.Polycarb {
             layout.padding = new RectOffset(4, 4, 4, 4);
             grid.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scrollRect = scroll.gameObject.AddComponent<ScrollRect>();
+            scrollRect.CatchScroll();   // V2 (build 183): the wheel reaches it
             scrollRect.viewport = scroll;
             scrollRect.content = grid;
             scrollRect.horizontal = false;

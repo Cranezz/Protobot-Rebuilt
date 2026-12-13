@@ -743,6 +743,7 @@ namespace Protobot.Online {
             area.anchorMin = area.anchorMax = area.pivot = new Vector2(0f, 1f);
             area.sizeDelta = new Vector2(width + 16f, height + 16f);
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.viewport = viewport;
             scroll.content = area;
             scroll.horizontal = true;

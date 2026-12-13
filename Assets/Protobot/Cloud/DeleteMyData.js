@@ -50,6 +50,21 @@ module.exports = async ({ context, logger }) => {
     }
     for (const key of mine) await data.deletePrivateCustomItem(key, projectId, "matches");
   });
+  // V2 (build 183): friends (Friends.js): their record, their place on the waiting list and their username in the
+  // index. Their friends' lists drop them by themselves (a player with no record isn't shown).
+  await attempt("friends", async () => {
+    let userKey = "";
+    try {
+      const got = await data.getPrivateCustomItems(projectId, "friends", [playerId]);
+      const found = (got.data.results || []).find((r) => r.key === playerId);
+      userKey = found && found.value && typeof found.value.userKey === "string" ? found.value.userKey : "";
+    } catch (e) { /* none */ }
+    for (const [id, key] of [["friends", playerId], ["waiting", playerId], ["usernames", userKey]]) {
+      if (!key) continue;
+      try { await data.deletePrivateCustomItem(key, projectId, id); }
+      catch (e) { if (!(e.response && e.response.status === 404)) throw e; }
+    }
+  });
   await attempt("public", () => data.deletePublicItems(projectId, playerId));
   await attempt("default", () => data.deleteItems(projectId, playerId));
   await attempt("files", async () => {

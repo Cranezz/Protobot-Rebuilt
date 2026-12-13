@@ -43,6 +43,7 @@ namespace Protobot.Interface {
             Ui.Column(content, 14f, new RectOffset(16, 16, 14, 16));
             content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.viewport = viewport;
             scroll.content = content;
             scroll.horizontal = false;

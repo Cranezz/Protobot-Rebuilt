@@ -6,6 +6,17 @@ namespace Protobot.Motion {
         private static System.Func<bool> before;
         private static int open;
 
+        /// <summary>V2 (build 186): a tool with its own clicks is open.</summary>
+        public static bool Blocked => open > 0;
+
+        // V2 (build 186): the count starts at nothing each run (the editor keeps statics between Play sessions: a count
+        // left over from one blocked the Move tool's face picking in the next).
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset() {
+            open = 0;
+            before = null;
+        }
+
         public static void Push() {
             if (open++ == 0) before = SelectionSystem.SelectionManager.Blocked;
             SelectionSystem.SelectionManager.Blocked = () => true;

@@ -27,6 +27,8 @@ namespace Protobot.InputEvents {
                     return true;
                 if (Motion.MotionUi.Capturing)  // V2: setting a motor's key
                     return true;
+                if (Interface.TypeIn.Active)  // V2 (build 186): typing an angle into a rotate ring's drag
+                    return true;
                 var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
                 if (selected == null)
                     return false;

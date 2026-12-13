@@ -124,6 +124,7 @@ namespace Protobot.RobotCode {
             Ui.Column(list, 2f);
             list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var sr = scroll.gameObject.AddComponent<ScrollRect>();
+            sr.CatchScroll();   // V2 (build 183): the wheel reaches it
             sr.viewport = viewport;
             sr.content = list;
             sr.horizontal = false;

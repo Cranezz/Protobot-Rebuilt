@@ -20,7 +20,7 @@ namespace Protobot.Polycarb {
             (Tool.Rectangle, "Corner rectangle", "R", "Rectangle", "Click one corner, then the opposite one."),
             (Tool.CenterRectangle, "Center rectangle", null, "CenterRectangle", "Click the centre, then a corner (it gets construction diagonals and a centre point)."),
             (Tool.ThreePointRectangle, "3 point rectangle", null, "ThreePointRectangle", "Click two corners for one side (at any angle), then how far across."),
-            (Tool.Circle, "Circle", "C", "Circle", "Click the centre (a point or a hole's centre works), then a point on the circle."),
+            (Tool.Circle, "Circle", "C", "Circle", "Click the centre (a point or a hole's centre works), then a point on the circle. Or type a radius in the panel and every click puts a circle that size."),
             (Tool.PerimeterCircle, "Perimeter circle", null, "PerimeterCircle", "Click three points the circle goes through."),
             (Tool.Arc, "Centerpoint arc", "A", "Arc", "Click the centre, the start, then the end (it goes counter-clockwise)."),
             (Tool.TangentArc, "Tangent arc", null, "TangentArc", "Click the end of a line or arc, then where the arc ends: it leaves smoothly (tangent)."),
@@ -385,6 +385,7 @@ namespace Protobot.Polycarb {
         // Options (the PropertyManager's fields).
         private int polygonSides = 6;
         private float filletRadius = 0.25f, chamferDistance = 0.125f, offsetDistance = 0.125f;
+        private float circleRadius;   // V2 (build 184): 0 = drawn with the mouse; else every click puts a circle this size
         private bool offsetChain = true;
         private int pattern1 = 3, pattern2 = 1, circularCount = 6;
         private float spacing1 = 1f, spacing2 = 1f, patternAngle, circularAngle = 360f, rotateAngle = 90f, scaleFactor = 2f, moveX = 1f, moveY;
@@ -393,7 +394,18 @@ namespace Protobot.Polycarb {
         private bool opCenterSet;
         private SketchEntity mirrorAxis;
 
+        /// <summary>V2 (build 184): a circle of the typed radius centred on the snap, held by a diameter dimension.</summary>
+        private SketchEntity PlaceSizedCircle(SnapInfo snap) {
+            Remember();
+            var sized = sketch.Add(EntityKind.Circle, PointFor(snap), radius: circleRadius);
+            sketch.dimensions.Add(new SketchDimension { id = sketch.nextId++, kind = DimensionKind.Diameter, entity = sized.id, value = circleRadius * 2f });
+            SolveQuietly();
+            Changed();
+            return sized;
+        }
+
         private void CancelDrawing() {
+            ClearTyped();   // V2 (build 185)
             clicks.Clear();
             clickSnaps.Clear();
             chainStart = chainLast = -1;
@@ -410,7 +422,7 @@ namespace Protobot.Polycarb {
         private bool Drawing => clicks.Count > 0 || chainLast >= 0 || dimensionPicks.Count > 0 || opBase.HasValue || filletFirstLine != null;
 
         private void HandleMouse(Mouse mouse, SnapInfo snap, Vector2 canvasMouse) {
-            var pressed = mouse.leftButton.wasPressedThisFrame;
+            var pressed = mouse.leftButton.wasPressedThisFrame || typedClick;   // V2 (build 185): typedClick = the typed box placing it
             var p = snap.p;
             if (mouse.rightButton.wasPressedThisFrame && Drawing) {
                 CancelDrawing();
@@ -519,6 +531,10 @@ namespace Protobot.Polycarb {
                 }
                 case Tool.Circle: {
                     if (!pressed) break;
+                    if (clicks.Count == 0 && circleRadius > 0f) {   // V2 (build 184): the typed size
+                        PlaceSizedCircle(snap);
+                        break;
+                    }
                     if (clicks.Count == 0) {
                         clicks.Add(p);
                         clickSnaps.Add(snap);

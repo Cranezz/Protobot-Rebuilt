@@ -67,6 +67,33 @@ namespace Protobot.Online {
             if (screen != null) screen.Close();
         }
 
+        /// <summary>V2 (build 183): the Friends page (a "wants to play" card).</summary>
+        public static void OpenFriends() {
+            if (screen == null) screen = OnlineScreen.Create();
+            screen.Show(OnlineScreen.Page.Friends);
+            AgeCheck.Ensure(() => { if (screen != null) screen.Refresh(true); }, () => { if (screen != null) screen.BackToMenu(); });
+        }
+
+        /// <summary>V2 (build 183): someone's profile.</summary>
+        public static void OpenPlayer(string id) {
+            if (screen == null) screen = OnlineScreen.Create();
+            screen.ShowPlayer(id);
+        }
+
+        /// <summary>V2 (build 183): joins a friend's room by its code (an invite card, Join on the friends list).</summary>
+        public static void JoinRoom(string code) {
+            if (screen == null) screen = OnlineScreen.Create();
+            OnlineLaunch.CloseLaunchWindow();
+            screen.JoinInvite(code);
+        }
+
+        /// <summary>V2 (build 183): Quick match from a "looking to play" card.</summary>
+        public static void QuickMatchNow() {
+            if (screen == null) screen = OnlineScreen.Create();
+            OnlineLaunch.CloseLaunchWindow();
+            screen.QuickMatchFromCard();
+        }
+
         // ------------------------------------------------------------------ glass
 
         // V2 (build 177): the screen's surfaces are the theme's (they were fixed see-through blacks and whites).
@@ -152,7 +179,7 @@ namespace Protobot.Online {
 
     /// <summary>The screen itself (see OnlineWindow).</summary>
     public partial class OnlineScreen : MonoBehaviour {   // V2 (build 88): partial, the events pages are in EventPages.cs
-        public enum Page { Servers, Leaderboard, Host, Lobby, Account, Events, EventHost, Event, Locker }   // V2 (Phase C): Locker
+        public enum Page { Servers, Leaderboard, Host, Lobby, Account, Events, EventHost, Event, Locker, Friends, Player }   // V2 (build 183): Friends, Player (a profile)   // V2 (Phase C): Locker
 
         private Page page;
         private RectTransform root, nav, card, content;
@@ -329,6 +356,7 @@ namespace Protobot.Online {
         private void OnDestroy() {
             StopPreview();   // V2 (Phase C)
             Online.Events.Changed -= EventsChanged;   // V2 (build 88)
+            Friends.Changed -= FriendsChanged;   // V2 (build 183)
             if (EventsRunner.Watching == shownEvent) EventsRunner.Watching = null;
             Accounts.Changed -= ShowName;
             Badges.Changed -= MarkDirty;
@@ -373,7 +401,8 @@ namespace Protobot.Online {
             LiveUpdate();   // V2 (build 88)
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && Dialog.OpenCount == 0 && !Popup.IsOpen && !InputEvents.TextInput.IsTyping && !revealing) {   // (build 146: not while a case opens)
                 if (page == Page.EventHost || page == Page.Event) Show(Page.Events);   // V2 (build 88)
-                else if (page == Page.Host || page == Page.Leaderboard || page == Page.Account || page == Page.Events || page == Page.Locker) Show(Page.Servers);
+                else if (page == Page.Player) Show(profileBack);   // V2 (build 183)
+                else if (page == Page.Host || page == Page.Leaderboard || page == Page.Account || page == Page.Events || page == Page.Locker || page == Page.Friends) Show(Page.Servers);
                 else if (page == Page.Servers) BackToMenu();
             }
         }
@@ -488,6 +517,11 @@ namespace Protobot.Online {
             }
             SetMenuTitle("Multiplayer", "V5RC Override · 2026-27");
             CloseCaseWindow();
+            if (page == Page.Player && MatchSessions.Current != null && profileBack == Page.Lobby) {   // V2 (build 183): a profile opened from the room
+                NavButton("Room", false, () => Show(Page.Lobby));
+                PlayerPage();
+                return;
+            }
             if (page == Page.Lobby) {
                 NavButton("Room", true, null);   // V2 (build 142): the room page (OnlineRooms.cs)
                 NavButton("Leave room", false, () => {
@@ -498,6 +532,12 @@ namespace Protobot.Online {
                 return;
             }
             NavButton("Play online", page == Page.Servers, () => Show(Page.Servers));   // V2 (build 142): was Server list
+            // V2 (build 183): friends, with the number of requests waiting
+            var asks = Friends.Incoming.Count;
+            NavButton(asks > 0 ? "Friends · " + asks : "Friends", page == Page.Friends || (page == Page.Player && profileBack == Page.Friends), () => {
+                Friends.RefreshSoon();
+                Show(Page.Friends);
+            }, "users");
             NavButton("Skills leaderboard", page == Page.Leaderboard, () => {
                 board = null;
                 Show(Page.Leaderboard);
@@ -517,7 +557,9 @@ namespace Protobot.Online {
             var gap = Ui.Rect("Gap", nav);
             gap.Size(-1, 26f);
             NavButton("Back to menu", false, BackToMenu);
-            if (page == Page.Servers) Rooms();   // V2 (build 142): was Servers()
+            if (page == Page.Friends) FriendsPage();   // V2 (build 183)
+            else if (page == Page.Player) PlayerPage();
+            else if (page == Page.Servers) Rooms();   // V2 (build 142): was Servers()
             else if (page == Page.Leaderboard) Leaderboard();
             else if (page == Page.Account) Account();
             else if (page == Page.Events) EventsPage();      // V2 (build 88)
@@ -579,6 +621,7 @@ namespace Protobot.Online {
             Ui.Column(column, 4f, new RectOffset(8, 8, 8, 8));
             column.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             scroll.viewport = viewport;
             scroll.content = column;
             scroll.horizontal = false;
@@ -601,6 +644,24 @@ namespace Protobot.Online {
             listProblem = error;
             refreshAt = Time.unscaledTime + 15f;
             dirty = true;
+        }
+
+        /// <summary>V2 (build 183): an invite's room (leaves the room this player is in first).</summary>
+        public async void JoinInvite(string code) {
+            if (MatchSessions.Current != null) {
+                if (MatchSessions.Current.Code == code) { Show(Page.Lobby); return; }
+                if (OnlineMatch.Current != null) { Interface.Interface.Say("Finish this match first", false); return; }
+                await MatchSessions.Leave(null);
+            }
+            if (this == null) return;
+            Show(Page.Servers);
+            JoinWith(MatchSessions.CleanCode(code), false, false);
+        }
+
+        public void QuickMatchFromCard() {
+            if (MatchSessions.Current != null) { Show(Page.Lobby); return; }
+            Show(Page.Servers);
+            QuickMatch();
         }
 
         private void JoinCode() {
@@ -707,7 +768,15 @@ namespace Protobot.Online {
                 Ui.Row(inner, 12f, new RectOffset(14, 14, 0, 0));
                 inner.Size(-1, 40f);
                 Ui.Text(inner, "Rank", "#" + e.rank, Theme.FontBody, Theme.TextDim, Theme.Medium).Size(54f, 38f);
-                Ui.Text(inner, "Name", e.name, Theme.FontBody, Theme.Text).Size(-1, 38f, 1f);
+                // V2 (build 183): the name opens their profile
+                var who = e.playerId;
+                var nameButton = Ui.Button(inner, "Name", null, () => ShowPlayer(who), false, 4f);
+                nameButton.targetGraphic.color = new Color(0f, 0f, 0f, 0f);
+                nameButton.Size(-1, 38f, 1f);
+                var nameText = Ui.Text(nameButton.transform, "Text", e.name, Theme.FontBody, Theme.Text);
+                nameText.rectTransform.Fill();
+                nameText.overflowMode = TextOverflowModes.Ellipsis;
+                Ui.Tip(nameButton, e.name, null, "Open their profile");
                 Ui.Text(inner, "Score", e.score + " pts", Theme.FontBody, Theme.Text, Theme.Medium, TextAlignmentOptions.MidlineRight).Size(90f, 38f);
                 Ui.Text(inner, "When", e.when == default ? "" : e.when.ToLocalTime().ToString("MMM d"), Theme.FontSmall, Theme.TextFaint, null, TextAlignmentOptions.MidlineRight).Size(70f, 38f);
                 // V2: watch the run, report it (someone else's).
@@ -928,6 +997,13 @@ namespace Protobot.Online {
             appeal.targetGraphic.color = Theme.Hover;
             appeal.Size(260f, 34f);
             Ui.Tip(appeal, "Appeal", null, "If a run of yours was taken off the leaderboard or you were warned, and you think it was a mistake.");
+
+            // V2 (build 183): what others see on your profile
+            var shownRow = Row(36f);
+            ToolOptions.Switch(shownRow, "Show my match stats on my profile", !Friends.HideStats, v => Friends.HideStats = !v);
+            var preview = Ui.Button(shownRow, "Preview", "See my profile as others do", () => ShowPlayer(OnlineServices.PlayerId), false, 8f, Theme.FontSmall);
+            preview.targetGraphic.color = Theme.Hover;
+            preview.Size(240f, 32f);
 
             // V2 (build 107): the Discord server's stats boards (accounts' match stats and ratings).
             if (!guest) {

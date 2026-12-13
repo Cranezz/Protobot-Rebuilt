@@ -76,6 +76,26 @@ namespace Protobot.Tools {
             TransformGizmo.MarkDirty();
         }
 
+        /// <summary>V2 (build 184): turns what the Transform tool holds by an exact angle about one of the gizmo's axes
+        /// (0 x, 1 y, 2 z: its frame, the part's own with Local on), round the gizmo's point. A refusal, or null.</summary>
+        public static string TurnBy(int axisIndex, float degrees) {
+            if (ToolRail.Current != "Transform") return "Use the Transform tool";
+            if (Motion.Sandbox.Running || Game.SkillsGame.Active) return "Stop the simulation first";
+            var part = SelectTool.SelectedPart;
+            var manager = FindObjectsByType<MovementManager>(FindObjectsSortMode.None).FirstOrDefault(m => m.MovingObj != null && (m.MovingObj == part || part == null));
+            var obj = manager != null ? manager.MovingObj : null;
+            if (obj == null || obj.IsDeleted()) return "Select a part to turn it";
+            if (Mathf.Abs(degrees) < 0.0001f) return "Type an angle first";
+            var axis = TransformGizmo.Frame * (axisIndex == 0 ? Vector3.right : axisIndex == 1 ? Vector3.up : Vector3.forward);
+            var t = obj.transform;
+            var q = Quaternion.AngleAxis(degrees, axis);
+            var center = TransformGizmo.PositionFor(obj);
+            manager.NextKind = Motion.Linkage.MoveKind.Rotate;
+            manager.DisplaceTo(new Displacement(center + q * (t.position - center), q * t.rotation), 0f);
+            TransformGizmo.MarkDirty();
+            return null;
+        }
+
         private static bool Pressed(string id) => Keybinds.Pressed(id);
 
         // The gizmo's axis (its frame: the part's own with Local on) that points most like this way.

@@ -1,0 +1,92 @@
+# Feature video (build 185): typing a size while drawing in the plastic editor.
+waitfor ui:Other Options/Create New Button
+move 960,600 0.01
+wait 0.8
+click ui:Other Options/Create New Button 0.8
+wait 1.2
+click ui:Top Bar/Bar/Left/Robot 0.8
+wait 0.6
+click text:New polycarbonate piece… 0.7
+wait 1.5
+move sketch:9,3 0.6
+scroll 2 0.5
+wait 0.6
+
+caption Start a shape, then just type a number: it becomes that size
+key L
+wait 0.5
+click sketch:1,1 0.8
+wait 0.3
+move sketch:3.2,1.05 0.7
+wait 0.5
+type 4
+wait 0.8
+key Enter
+wait 0.8
+caption Tab goes to the next size: here the angle (90° is straight up)
+move sketch:5.5,2.2 0.6
+wait 0.3
+type 2 1/2
+wait 0.4
+key Tab
+wait 0.3
+type 90
+wait 0.8
+key Enter
+wait 0.6
+move sketch:3,3.6 0.6
+type 4
+wait 0.4
+key Tab
+type 180
+wait 0.7
+key Enter
+wait 0.5
+click sketch:1,1 0.8
+wait 1.0
+
+caption Rectangles: the width, Tab, the height
+key R
+wait 0.4
+click sketch:6,1 0.8
+move sketch:7.7,2 0.6
+wait 0.3
+type 3
+wait 0.4
+key Tab
+type 1 1/2
+wait 0.8
+key Enter
+wait 1.0
+
+caption Circles: the diameter
+key C
+wait 0.4
+click sketch:3,2.25 0.8
+move sketch:3.6,2.3 0.5
+wait 0.3
+type 3/4
+wait 0.8
+key Enter
+wait 1.0
+
+caption Slots: the length, then the width
+key S
+wait 0.4
+click sketch:6.5,4.2 0.8
+move sketch:8.6,4.2 0.6
+type 2
+wait 0.6
+key Enter
+wait 0.4
+move sketch:8.5,4.6 0.5
+type 1/2
+wait 0.7
+key Enter
+wait 1.0
+key Esc
+move sketch:9.5,6 0.8
+caption Every size you type is a Smart dimension, so the shape keeps it
+wait 3.5
+caption
+wait 0.5

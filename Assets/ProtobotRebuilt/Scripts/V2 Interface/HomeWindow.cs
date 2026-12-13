@@ -274,6 +274,7 @@ namespace Protobot.Interface {
             text.alignment = TextAlignmentOptions.Top;
             if (list != null) text.styleSheet = list.styleSheet;
             var sr = scroll.gameObject.AddComponent<ScrollRect>();
+            sr.CatchScroll();   // V2 (build 183): the wheel reaches it
             sr.content = text.rectTransform;
             sr.horizontal = false;
             sr.scrollSensitivity = 30f;

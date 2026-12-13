@@ -80,6 +80,7 @@ namespace Protobot.RobotCode.Blocks {
             paletteContent.pivot = new Vector2(0.5f, 1f);
             paletteContent.sizeDelta = new Vector2(0f, 100f);
             paletteScroll = pal.gameObject.AddComponent<ScrollRect>();
+            paletteScroll.CatchScroll();   // V2 (build 183): the wheel reaches it
             paletteScroll.viewport = palViewport;
             paletteScroll.content = paletteContent;
             paletteScroll.horizontal = false;

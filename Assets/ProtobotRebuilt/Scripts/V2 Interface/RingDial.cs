@@ -13,9 +13,12 @@ namespace Protobot.Interface {
         /// <param name="start">Where the drag began (screen pixels): 0° and the dial's size.</param>
         /// <param name="angle">The turn so far in degrees about the axis.</param>
         /// <param name="step">Degrees per tick (the snap step).</param>
-        public static void Draw(Vector3 center, Vector3 axis, Vector2 start, Vector2 mouse, float angle, float step) {
+        /// <param name="label">V2 (build 186): what's written by the mouse instead of the angle (null: the angle).</param>
+        /// <param name="boxed">V2 (build 187): the label is an input box (a dark field with an accent border, set beside
+        /// the mouse point given); it's returned so a click on it can be told apart.</param>
+        public static Overlay.Label Draw(Vector3 center, Vector3 axis, Vector2 start, Vector2 mouse, float angle, float step, string label = null, bool boxed = false) {
             var camera = Overlay.ViewCamera;
-            if (camera == null || axis.sqrMagnitude < 1e-8f) return;
+            if (camera == null || axis.sqrMagnitude < 1e-8f) return null;
             Overlay.Begin();
             lastFrame = Time.frameCount;
             axis.Normalize();
@@ -88,7 +91,27 @@ namespace Protobot.Interface {
             var text = (shown > 0f ? "+" : "") + shown.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "°";
             var m = Layout.FromScreen(mouse);
             var dir = (m - middle).sqrMagnitude > 1f ? (m - middle).normalized : Vector2.right;
-            Overlay.Text(m + dir * 34f, text, Theme.Accent, null, true);
+            if (!boxed) return Overlay.Text(m + dir * 34f, label ?? text, Theme.Accent, null, true);
+            // V2 (build 187): a box: an accent label behind a dark one, 2 px larger each way; beside the point, not on it.
+            var border = Overlay.Text(m, "", Theme.Accent, null, true);
+            var box = Overlay.Text(m, label ?? text, Color.white, () => { }, false);
+            if (border == null || box == null) return box;
+            var size = ((RectTransform)box.transform).sizeDelta;
+            var at = m + dir * (30f + Mathf.Abs(dir.x) * size.x / 2f + Mathf.Abs(dir.y) * size.y / 2f);
+            ((RectTransform)box.transform).anchoredPosition = at;
+            var frame = (RectTransform)border.transform;
+            frame.anchoredPosition = at;
+            frame.sizeDelta = size + new Vector2(4f, 4f);
+            return box;
+        }
+
+        /// <summary>V2 (build 187): whether a screen point is on a label (a click on the box isn't a click away).</summary>
+        public static bool IsOn(Overlay.Label label, Vector2 screen) {
+            if (label == null || !label.gameObject.activeInHierarchy) return false;
+            var rect = (RectTransform)label.transform;
+            var p = Layout.FromScreen(screen);
+            var half = rect.sizeDelta / 2f + new Vector2(4f, 4f);
+            return Mathf.Abs(p.x - rect.anchoredPosition.x) <= half.x && Mathf.Abs(p.y - rect.anchoredPosition.y) <= half.y;
         }
 
         /// <summary>Clears the dial once the drag is over.</summary>

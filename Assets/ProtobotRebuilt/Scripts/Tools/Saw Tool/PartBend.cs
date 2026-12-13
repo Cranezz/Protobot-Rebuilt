@@ -76,6 +76,66 @@ namespace Protobot.Tools {
             return false;
         }
 
+        /// <summary>V2 (build 183, the user: plastic only bent two ways): a plate's bend line can run at any angle in its
+        /// face: "bline:deg;" turns the bend frame about the plate's thin side (0 = across its length, 90 = lengthwise).
+        /// The bend math runs in that turned frame (<see cref="Frame"/>, <see cref="CenterAt"/>, the mesh) and every
+        /// result comes back into the part's own space.</summary>
+        public const string LinePrefix = "bline:";
+
+        public static float LineAngle(GameObject part) {
+            if (part == null || !IsPlate(part) || !part.TryGetComponent(out SavedObject saved) || string.IsNullOrEmpty(saved.state)) return 0f;
+            foreach (var entry in saved.state.Split(';'))
+                if (entry.StartsWith(LinePrefix) && float.TryParse(entry.Substring(LinePrefix.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return d;
+            return 0f;
+        }
+
+        /// <summary>The bend frame's turn in the part's space (with its scale): identity unless a plate's line is turned.</summary>
+        public static Quaternion LineTurn(GameObject part) {
+            var degrees = LineAngle(part);
+            if (Mathf.Abs(degrees) < 1e-4f) return Quaternion.identity;
+            var size = Vector3.Scale(Straight(part).bounds.size, Abs(part.transform.localScale));
+            var thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
+            var about = Vector3.zero;
+            about[thin] = 1f;
+            return Quaternion.AngleAxis(degrees, about);
+        }
+
+        /// <summary>V2 (build 183): sets a plate's bend line angle (only before it has bends): 0 across, 90 lengthwise.</summary>
+        public static bool SetLineAngle(GameObject part, float degrees) {
+            if (!IsPlate(part) || SavedBends(part).Count > 0) return false;
+            degrees = Mathf.Repeat(degrees + 90f, 180f) - 90f;   // a line at 100° is the one at -80°
+            var saved = part.GetComponent<SavedObject>();
+            var kept = (saved.state ?? "").Split(';').Where(e => e.Length > 0 && !e.StartsWith(AxisPrefix) && !e.StartsWith(LinePrefix));
+            saved.state = string.Join("", kept.Select(e => e + ";"))
+                          + (Mathf.Abs(degrees) < 1e-3f ? "" : LinePrefix + degrees.ToString("0.##", CultureInfo.InvariantCulture) + ";");
+            return true;
+        }
+
+        /// <summary>The bend's directions in the part's own space (with its scale), the line's turn included.</summary>
+        public static (Vector3 along, Vector3 toward, Vector3 about) DirectionsOn(GameObject part, float towardDegrees) {
+            var t = LineTurn(part);
+            var (a, w, b) = Directions(Frame(part, Straight(part)).axis, towardDegrees);
+            return (t * a, t * w, t * b);
+        }
+
+        // The straight mesh's bounds in the turned frame (inches), per mesh, scale and turn.
+        private static readonly Dictionary<(int, Vector3, Quaternion), Bounds> frameBounds = new();
+
+        private static Bounds FrameBounds(Mesh mesh, Vector3 scale, Quaternion turn) {
+            if (turn == Quaternion.identity) {
+                var b = mesh.bounds;
+                return new Bounds(Vector3.Scale(b.center, scale), Vector3.Scale(b.size, Abs(scale)));
+            }
+            var key = (mesh.GetInstanceID(), scale, turn);
+            if (frameBounds.TryGetValue(key, out var known)) return known;
+            var inverse = Quaternion.Inverse(turn);
+            var vertices = mesh.vertices;
+            var result = new Bounds(inverse * Vector3.Scale(vertices.Length > 0 ? vertices[0] : Vector3.zero, scale), Vector3.zero);
+            foreach (var v in vertices) result.Encapsulate(inverse * Vector3.Scale(v, scale));
+            if (frameBounds.Count > 64) frameBounds.Clear();
+            return frameBounds[key] = result;
+        }
+
         /// <summary>V2: turns a plate's bend line a quarter turn (only before it has bends).</summary>
         public static bool TurnBendLine(GameObject part) {
             if (!IsPlate(part) || SavedBends(part).Count > 0) return false;
@@ -93,7 +153,7 @@ namespace Protobot.Tools {
         /// <summary>V2: a plate's way to bend: its "toward" (degrees round its length) that points along its thin side.</summary>
         public static float PlateToward(GameObject part) {
             var (axis, _, _, _) = Frame(part, Straight(part));
-            var size = Vector3.Scale(Straight(part).bounds.size, Abs(part.transform.localScale));
+            var size = FrameBounds(Straight(part), part.transform.localScale, LineTurn(part)).size;
             return size[(axis + 1) % 3] <= size[(axis + 2) % 3] ? 0f : 90f;
         }
 
@@ -108,8 +168,10 @@ namespace Protobot.Tools {
                 var thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
                 if (chosen != thin) axis = chosen;
             }
-            var middle = Vector3.Scale(b.center, s);
-            return (axis, middle[axis] - size[axis] / 2f, size[axis], middle);
+            // V2 (build 183): a plate's line at an angle: low, length and middle in the turned frame.
+            var framed = FrameBounds(straight, s, LineTurn(part));
+            var middle = framed.center;
+            return (axis, middle[axis] - framed.size[axis] / 2f, framed.size[axis], middle);
         }
 
         private static Vector3 Abs(Vector3 v) => new(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
@@ -117,14 +179,14 @@ namespace Protobot.Tools {
         /// <summary>The part's thickness across its length (for the default radius): a plate's is its thin side.</summary>
         public static float Thickness(GameObject part, Mesh straight) {
             var (axis, _, _, _) = Frame(part, straight);
-            var size = Vector3.Scale(straight.bounds.size, Abs(part.transform.localScale));
+            var size = FrameBounds(straight, part.transform.localScale, LineTurn(part)).size;
             return IsPlate(part) ? Mathf.Min(size[(axis + 1) % 3], size[(axis + 2) % 3]) : Mathf.Max(size[(axis + 1) % 3], size[(axis + 2) % 3]);
         }
 
         /// <summary>V2: how wide the part is across its length (its widest side: the rings round a plate span it).</summary>
         public static float Width(GameObject part, Mesh straight) {
             var (axis, _, _, _) = Frame(part, straight);
-            var size = Vector3.Scale(straight.bounds.size, Abs(part.transform.localScale));
+            var size = FrameBounds(straight, part.transform.localScale, LineTurn(part)).size;
             return Mathf.Max(size[(axis + 1) % 3], size[(axis + 2) % 3]);
         }
 
@@ -161,6 +223,46 @@ namespace Protobot.Tools {
                 for (var k = 0; k <= n; k++) cuts.Add(low + bend.start + arc * k / n);
             }
             return cuts;
+        }
+
+        // V2 (build 183): a plate's line at an angle: the straight mesh in the turned frame (inches), kept per mesh/scale/turn.
+        private static Mesh framedFor, framedMesh;
+        private static (Vector3, Quaternion) framedKey;
+
+        public static Mesh Bent(Mesh straight, Vector3 scale, IList<Bend> bends, int fixedCount, bool tangents, int alongAxis, Quaternion turn) {
+            if (turn == Quaternion.identity) return Bent(straight, scale, bends, fixedCount, tangents, alongAxis);
+            var inverse = Quaternion.Inverse(turn);
+            if (framedFor != straight || framedKey != (scale, turn) || framedMesh == null) {
+                if (framedMesh != null) Object.Destroy(framedMesh);
+                var v = straight.vertices;
+                var n = straight.normals;
+                for (var i = 0; i < v.Length; i++) {
+                    v[i] = inverse * Vector3.Scale(v[i], scale);
+                    if (i < n.Length) n[i] = inverse * Div(n[i], scale).normalized;
+                }
+                framedMesh = new Mesh { indexFormat = straight.indexFormat, name = straight.name };
+                framedMesh.SetVertices(v);
+                if (n.Length == v.Length) framedMesh.SetNormals(n);
+                if (straight.uv.Length == v.Length) framedMesh.SetUVs(0, straight.uv);
+                framedMesh.subMeshCount = straight.subMeshCount;
+                for (var m = 0; m < straight.subMeshCount; m++) framedMesh.SetTriangles(straight.GetTriangles(m), m);
+                framedMesh.RecalculateBounds();
+                framedFor = straight;
+                framedKey = (scale, turn);
+            }
+            var mesh = Bent(framedMesh, Vector3.one, bends, fixedCount, false, alongAxis);
+            var vertices = mesh.vertices;
+            var normals = mesh.normals;
+            for (var i = 0; i < vertices.Length; i++) {
+                vertices[i] = Div(turn * vertices[i], scale);
+                if (i < normals.Length) normals[i] = Vector3.Scale(turn * normals[i], scale).normalized;
+            }
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.RecalculateBounds();
+            if (tangents) mesh.RecalculateTangents();
+            mesh.name = straight.name + " (bent)";
+            return mesh;
         }
 
         public static Mesh Bent(Mesh straight, Vector3 scale, IList<Bend> bends, int fixedCount, bool tangents, int alongAxis = -1) {
@@ -370,7 +472,7 @@ namespace Protobot.Tools {
             var straight = straightMeshes[part];
             var old = filter.sharedMesh;
             var clicks = part.TryGetComponent(out MeshCollider hitCollider) ? hitCollider.sharedMesh : null;
-            var mesh = bends.Count == 0 ? straight : Bent(straight, part.transform.localScale, bends, preview ? bends.Count - 1 : 0, !preview, Frame(part, straight).axis);
+            var mesh = bends.Count == 0 ? straight : Bent(straight, part.transform.localScale, bends, preview ? bends.Count - 1 : 0, !preview, Frame(part, straight).axis, LineTurn(part));
             filter.sharedMesh = mesh;
             if (!preview && part.TryGetComponent(out MeshCollider collider)) {
                 collider.sharedMesh = null;
@@ -472,7 +574,7 @@ namespace Protobot.Tools {
             var (axis, low, _, middle) = Frame(part, Straight(part));
             var p = middle;
             p[axis] = low + s;
-            return Carry(p, axis, low, middle, bends);
+            return Carry(p, axis, low, middle, bends, LineTurn(part));
         }
 
         /// <summary>The part's length way in its own space (with its scale), straight.</summary>
@@ -480,7 +582,7 @@ namespace Protobot.Tools {
             var (axis, _, _, _) = Frame(part, Straight(part));
             var v = Vector3.zero;
             v[axis] = 1f;
-            return v;
+            return LineTurn(part) * v;
         }
 
         public static Vector3 ToWorld(GameObject part, Vector3 local) => part.transform.position + part.transform.rotation * local;
@@ -588,8 +690,9 @@ namespace Protobot.Tools {
             var (axis, low, length, middle) = Frame(part, Straight(part));
             var highEnd = middle;
             highEnd[axis] = low + length;
-            var (p0, q0) = Carry(highEnd, axis, low, middle, before);
-            var (p1, q1) = Carry(highEnd, axis, low, middle, after);
+            var line = LineTurn(part);
+            var (p0, q0) = Carry(highEnd, axis, low, middle, before, line);
+            var (p1, q1) = Carry(highEnd, axis, low, middle, after, line);
             var turn = q1 * Quaternion.Inverse(q0);
             var rotation = plan.rotation;
             var origin = plan.origin;
@@ -622,8 +725,11 @@ namespace Protobot.Tools {
             lowEnd[axis] = low;
             var alongLocal = Vector3.zero;
             alongLocal[axis] = 1f;
-            var (p0, q0) = Carry(highEnd, axis, low, middle, before);
-            var (p1, q1) = Carry(highEnd, axis, low, middle, after);
+            var line = LineTurn(part);
+            lowEnd = line * lowEnd;
+            alongLocal = line * alongLocal;
+            var (p0, q0) = Carry(highEnd, axis, low, middle, before, line);
+            var (p1, q1) = Carry(highEnd, axis, low, middle, after, line);
             var rotation = plan.rotation;
             var origin = plan.origin;
             if (!plan.partMoves)
@@ -699,6 +805,12 @@ namespace Protobot.Tools {
         }
 
         // Where a point of the straight part (inches, part space) goes, and how it's turned, after the bends.
+        // V2 (build 183): `point` is in the bend frame (a plate's turned line); the result is in the part's own space.
+        private static (Vector3, Quaternion) Carry(Vector3 point, int axis, float low, Vector3 middle, IList<Bend> bends, Quaternion line) {
+            var (p, q) = Carry(point, axis, low, middle, bends);
+            return line == Quaternion.identity ? (p, q) : (line * p, line * q * Quaternion.Inverse(line));
+        }
+
         private static (Vector3, Quaternion) Carry(Vector3 point, int axis, float low, Vector3 middle, IList<Bend> bends) {
             var p = point;
             var turnAll = Quaternion.identity;
@@ -733,8 +845,9 @@ namespace Protobot.Tools {
         private static void PlaceDrilled(GameObject part, IList<Bend> bends) {
             var (axis, low, _, middle) = Frame(part, Straight(part));
             var scale = part.transform.localScale;
+            var line = LineTurn(part);
             foreach (var hole in part.GetComponentsInChildren<DrilledHole>(true)) {
-                var (p, q) = Carry(Vector3.Scale(hole.straightPosition, scale), axis, low, middle, bends);
+                var (p, q) = Carry(Quaternion.Inverse(line) * Vector3.Scale(hole.straightPosition, scale), axis, low, middle, bends, line);
                 hole.transform.localPosition = Div(p, scale);
                 hole.transform.localRotation = q * hole.straightRotation;
                 if (hole.TryGetComponent(out HoleCollider collider)) collider.Refresh();
@@ -747,9 +860,10 @@ namespace Protobot.Tools {
         private static void PlacePlateHoles(GameObject part, Mesh straight, List<HoleCollider> holes, IList<Bend> bends) {
             var (axis, low, _, middle) = Frame(part, straight);
             var scale = part.transform.localScale;
+            var line = LineTurn(part);
             foreach (var hole in holes) {
                 if (!straightHoles.TryGetValue(hole, out var pose)) straightHoles[hole] = pose = (hole.transform.localPosition, hole.transform.localRotation);
-                var (p, q) = Carry(Vector3.Scale(pose.position, scale), axis, low, middle, bends);
+                var (p, q) = Carry(Quaternion.Inverse(line) * Vector3.Scale(pose.position, scale), axis, low, middle, bends, line);
                 hole.transform.localPosition = Div(p, scale);
                 hole.transform.localRotation = q * pose.rotation;
                 hole.Refresh();

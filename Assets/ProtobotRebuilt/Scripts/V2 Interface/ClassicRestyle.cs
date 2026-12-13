@@ -8,7 +8,10 @@ namespace Protobot.Interface {
     // (its blue header, greys) is swapped for Theme's, the header loses its big logo, and buttons and toggles get
     // the same hover and pressed shades as the rest of the interface.
     public static class ClassicRestyle {
-        private static readonly Dictionary<string, Color> Palette = new() {
+        // V2 (build 183, the user: with some themes the save / don't save window's words and icons were hard to see):
+        // these windows keep the original's white text and icons, so they stay in the Default (dark) theme's colors in
+        // every theme (ThemeKeep: the theme repaint made their panels light under white words).
+        private static Dictionary<string, Color> Palette => new() {
             { "383838", Theme.Panel },          // window frame
             { "0077C8", Theme.PanelRaised },    // header bar
             { "242424", Theme.Field },          // tab column
@@ -27,6 +30,11 @@ namespace Protobot.Interface {
 
         public static void Apply(GameObject root) {
             if (root == null) return;
+            root.GetOrAdd<ThemeKeep>();
+            using (Theme.Borrow(Theme.Default)) Restyle(root);
+        }
+
+        private static void Restyle(GameObject root) {
             foreach (var image in root.GetComponentsInChildren<Image>(true)) {
                 var hex = ColorUtility.ToHtmlStringRGB(image.color);
                 if (image.sprite != null && image.sprite.name.StartsWith("Logo Icon")) {
@@ -37,6 +45,7 @@ namespace Protobot.Interface {
                     color.a = image.color.a;
                     // A selected tab keeps the accent.
                     if (hex == "0077C8" && image.name.StartsWith("ToggleOn")) color = Theme.Accent;
+                    else if (hex == "0077C8") color = Theme.Panel;   // V2 (build 183): the header is part of the card (it showed the 3D view through it)
                     image.color = color;
                 }
             }
@@ -66,6 +75,8 @@ namespace Protobot.Interface {
                 if (text.font != null && text.font.name == "Roboto-Black") text.color = Theme.TextDim;  // section titles
                 else if (text.color == Color.white) text.color = Theme.Text;
             }
+            foreach (var text in root.GetComponentsInChildren<TMPro.TMP_Text>(true))
+                if (text.color == Color.white) text.color = Theme.Text;
         }
     }
 }

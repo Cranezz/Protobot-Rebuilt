@@ -1,0 +1,34 @@
+# Feature video (build 183): plate and plastic bend lines at any angle (the Bend tool's Line angle).
+waitfor ui:Other Options/Create New Button
+move 960,600 0.01
+wait 0.6
+click ui:Other Options/Create New Button 0.8
+wait 1.0
+do part PLTE-5-15 0 1 0 0 0 0 Plate
+do camera 0 1 0 25 42 13
+wait 0.8
+caption Bend tool: click a plate (or a plastic piece)
+click ui:Tool Rail/Panel/Bend 0.8
+wait 0.4
+move part:PLTE 0.8
+wait 0.6
+click
+wait 1.0
+caption The bend line can run at any angle across it
+click ui:Line presets/45° 0.9
+wait 1.2
+click ui:Line presets/Along 0.6
+wait 1.2
+click ui:Line angle Field 0.7
+type 30
+submit
+wait 1.2
+click ui:Presets/90° 0.8
+wait 1.5
+caption OK makes the bend
+click text:OK 0.8
+wait 1.5
+do camera 0 2 0 60 30 15
+wait 1.5
+caption
+wait 0.5

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -30,12 +30,13 @@ namespace Protobot.Builds {
     ///                               wait until the current line's audio (durations.txt beside the script) has ended
     ///   caption TEXT / caption      a caption at the bottom (none: hide it)
     ///   do NAME ARGS                set-up actions: newbuild, camera FX FY FZ YAW PITCH DIST, home, hidetarget,
-    ///                               showtarget, align TAG
+    ///                               showtarget, align TAG, part ID X Y Z [RX RY RZ] [NAME]
     ///   reveal TAGS [secs]          a time-lapse: the hidden target build's parts with these tags appear one by one
     ///   frame [secs] [fill] [dx,dy] [all]   the camera on every part (all: the whole target build, hidden or not)
     /// TARGET: "x,y" (screen), "ui:Name/Child" (an active interface object whose path ends so: its middle),
     /// "text:Label" (an active text exactly so: its button's middle), "world:x,y,z" (a point in the 3D view),
-    /// "part:ID" (the middle of the first part whose id starts so), optionally "+dx,dy" after it.
+    /// "part:ID" (the middle of the first part whose id starts so), "sketch:x,y" (a point of the plastic editor's
+    /// sketch, in inches), optionally "+dx,dy" after it.
     /// </summary>
     public class DemoPlayer : MonoBehaviour {
         public static DemoPlayer Current { get; private set; }
@@ -504,6 +505,21 @@ namespace Protobot.Builds {
                     ?? throw new Exception("no text \"" + label + "\" on screen");
                 var button = text.GetComponentInParent<Selectable>();
                 return Middle(button != null ? (RectTransform)button.transform : text.rectTransform);
+            }
+            if (target.StartsWith("sketch:")) {   // V2 (build 185): a point of the plastic editor's sketch, in inches
+                var p = target.Substring(7).Split(',');
+                return Polycarb.SheetEditor.SketchToScreen(new Vector2(F(p[0]), F(p[1])));
+            }
+            if (target.StartsWith("local:")) {   // V2 (build 186): local:ID,x,y,z = a point in that part's own space (it follows the part)
+                var p = target.Substring(6).Split(',');
+                return Camera.main.WorldToScreenPoint(PartById(p[0]).transform.TransformPoint(new Vector3(F(p[1]), F(p[2]), F(p[3]))));
+            }
+            if (target.StartsWith("ring:")) {   // V2 (build 186): ring:X|Y|Z = a point on that rotate ring's rim (its rect's top edge)
+                var ring = FindObjectsByType<Tools.RotateRing>(FindObjectsSortMode.None)
+                    .FirstOrDefault(r => r.isActiveAndEnabled && r.name.StartsWith(target.Substring(5) + " ")) ?? throw new Exception("no " + target);
+                var corners = new Vector3[4];
+                ((RectTransform)ring.transform).GetWorldCorners(corners);
+                return Camera.main.WorldToScreenPoint((corners[1] + corners[2]) / 2f);
             }
             if (target.StartsWith("world:")) {
                 var p = target.Substring(6).Split(',');
@@ -1008,6 +1024,13 @@ namespace Protobot.Builds {
                     break;
                 }
                 case "loadtarget": LoadTarget(what.Substring(what.IndexOf(' ') + 1).Trim()); break;
+                case "part": {   // V2 (build 185): part ID X Y Z [RX RY RZ] [NAME]: a part made there (feature videos)
+                    var made = PartsManager.GeneratePart(p[1], new Vector3(F(p[2]), F(p[3]), F(p[4])),
+                        p.Length > 7 ? Quaternion.Euler(F(p[5]), F(p[6]), F(p[7])) : Quaternion.identity);
+                    if (made != null && p.Length > 8) made.name = p[8];
+                    Physics.SyncTransforms();
+                    break;
+                }
                 case "camera": {
                     var cam = PivotCamera.Main;
                     if (cam != null) cam.SetTransform(new Vector3(F(p[1]), F(p[2]), F(p[3])), new Vector3(F(p[5]), F(p[4]), 0f), -Mathf.Abs(F(p[6])));

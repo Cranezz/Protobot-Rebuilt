@@ -56,7 +56,10 @@ namespace Protobot {
 
             OnFinishMoving += () => {
                 StateSystem.AddEmptyState();
-                ObjectElement.AddObjectElements(GetMovingConnectedObjs());
+                // V2 (build 187): the parts the move started with (a rotate ring's angle box can stay open while
+                // another part is clicked: the selection, and so GetMovingConnectedObjs, has moved on by then)
+                var parts = movingObjs != null ? movingObjs.FindAll(o => o != null) : GetMovingConnectedObjs();
+                ObjectElement.AddObjectElements(parts);
             };
 
             movementPivot = Pivot.Create("Movement Pivot");
@@ -85,6 +88,18 @@ namespace Protobot {
             movementPivot.transform.rotation = MovingObj.transform.rotation;
             
             movementPivot.AddObjects(objs);
+        }
+
+        /// <summary>V2 (build 187): ends a continuous move now (an open angle box closing), as one undo step.</summary>
+        public void FinishNow() {
+            displaceContinous = false;
+            refused = false;
+            if (movementPivot == null || movementPivot.IsEmpty) return;
+            movementTween?.Kill(true);
+            if (plan != null) plan.Follow();
+            movementPivot.SetEmpty();
+            if (MovingObj != null || movingObjs != null) OnFinishMoving?.Invoke();
+            plan = null;
         }
 
         public void StopContinuous() {

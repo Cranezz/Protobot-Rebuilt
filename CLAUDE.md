@@ -2550,6 +2550,100 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     Tests `cs/_b182.cs` (skins / charms IDS / tracker STAT N / add STAT N / state / clear), `lock.sh "fake charm ID
     track:STAT"`, `nbshots.sh SECTIONS THEMES`, `cs/_shadercheck.cs`. Pictures: Design/In-app pictures (build 182).
 
+- Build 183 (the user's list after Beta 3, released with build 187):
+  - Scrolling: `Ui.Image` takes no clicks by default, so a ScrollRect on one only scrolled over children that did (the patch
+    notes, Terms, Privacy and Credits didn't scroll at all). `ScrollRect.CatchScroll()` (Ui) makes the scroll area's own
+    graphic take the mouse (or adds a clear Image); added after every `AddComponent<ScrollRect>()` (34). Test `cs/_b183.cs`
+    (doc notes|terms|privacy|credits / scroll N: sends a wheel event where the mouse would be, says what took it).
+  - Profile backgrounds are made at the shape they're shown at (`ProfileArt.Banner(item, aspect)`, `BannerView.Fit` on
+    resize): a 256 x 96 picture was stretched across the wide profile header. Test `cs/_bannertest.cs` (wear ID / restore:
+    keeps the player's real loadout in Temp/loadout_keep.txt).
+  - The original's pop-ups (`ClassicRestyle`: the unsaved-changes question) stay in the Default theme's colors in every
+    theme (`ThemeKeep`, `Theme.Borrow(Default)`): in light themes their white words and icons sat on light panels.
+  - Plate and plastic bend lines at any angle (`PartBend` "bline:deg;" = `LineAngle`/`SetLineAngle`/`LineTurn`: the bend
+    frame turned about the thin side; `Frame`/`Thickness`/`Width`/`PlateToward` use the turned bounds (`FrameBounds`),
+    `Bent(..., turn)` bends a turned copy of the mesh and turns it back, `Carry(..., line)` takes frame points and gives
+    part-space results, `DirectionsOn(part, toward)` for the tool). Bend panel: Line angle field + Across/45°/Along/-45°
+    (before a plate's first bend; replaces Across/Lengthwise). Tests `cs/_linebend.cs` (make / bend LINE AT DEG N / cam /
+    info), `cs/_bendline.cs` (the panel).
+  - Friends (`Assets/Protobot/Cloud/Friends.js`, published v1; `Online/Friends.cs`, `Online/OnlineFriends.cs`): private
+    custom data "friends" (a record per player: name, picture, background, account, friends, incoming, outgoing, blocked,
+    inbox of invites / "wants to play", room code), "waiting" (the waiting list, 120 s after the last refresh),
+    "usernames" (u_<lowercase username> -> id, 13+ accounts only). Actions me / request (to or user) / accept / decline /
+    cancel / remove / block / unblock / invite (to, code, roomname) / play (tells friends online, once in 5 min) / profile
+    (to: name, picture, background, badges, protected stats unless hidden, relation). The player's details go as one JSON
+    parameter `me` (Cloud Code takes at most 10). Friends need an account; the waiting list and profiles don't. The app
+    asks every 20 s while the Multiplayer screen is open / in a room / waiting, else 60 s; invites and "wants to play" are
+    Notices cards (Join = `OnlineWindow.JoinRoom(code)`), a new player on the waiting list gives a card to players waiting,
+    with "Tell me" on (`Friends.TellMe`) or their friends (90 s apart). Screens: Multiplayer > Friends (add by username,
+    requests, friends with status / Join / Invite / •••, sent, blocked), `Page.Player` (a profile: banner, picture, badges,
+    status, Add friend / Accept / Invite / Join / Remove / Block, 10 stat tiles; from a room seat's •••, the friends list,
+    leaderboard names, Profile > See my profile as others do), the Play online page's "Looking to play" strip (join/leave
+    the list, Tell my friends, Tell me). Profile switch "Show my match stats on my profile" (`Friends.HideStats`).
+    DeleteMyData.js (v5) deletes the friends record, waiting entry and username. PRIVACY.md "Friends and profiles".
+    Tests: offline `node Tools/AgentTesting/friends/friends_offline_test.js <full path to Friends.js>` (a fake Cloud Save: 24 checks), live with throwaway
+    accounts made and deleted by REST (`python -I Tools/AgentTesting/friends/friends_live_test.py`: player-auth sign-up, cloud-code scripts/Friends, DeleteMyData, DELETE /v1/users/id),
+    `cs/_friends.cs` (open / page NAME / me / card invite|play / state / close). Not tried with two real copies yet.
+
+- Build 184 (asks from the Discord #general chat, released with build 187; tbuz's spacer size, swing onto a hole and drilling C-channels
+  were already in Beta 3, builds 173):
+  - Typed rotation (Transform tool options: Rotate [angle] X / Y / Z, PlayerPrefs `V2.Transform.TurnBy`): `ArrowNudge.TurnBy(
+    axis, degrees)` turns what the tool holds about the gizmo's axis (its frame) round its point, one undo step; Shift+click
+    turns the other way (`ShiftFlip`). Turn snap presets start at 0.5°.
+  - Plastic editor Circle tool: Radius / Diameter in the panel (`circleRadius`, 0 = drawn with the mouse); each click puts a
+    circle that size with a Diameter dimension holding it (`PlaceSizedCircle`), previewed at the mouse.
+  - `Tools/FlushTool` (right-click a part > Put flush against…): click a face of the part, then a face of another part or the
+    floor (y = 0 plane); the part's group (or Shift+click picks) turns the least to face it and slides square to it (Shift:
+    point on point too), one undo step; grounded parts refuse. `FlushTool.Plan(a, na, b, nb, exact)`.
+  - Plastic editor guide: title bar's book icon -> `LegalDocs.OpenGuide(title, name)` = `Resources/Guides/Plastic.txt`
+    (PatchNotes.Rich markdown: "# " headings, "- " bullets, **bold**). Keep it in step with the editor's tools.
+  - Screw-joint wheels (a player: "don't work"): the 6-motor drive's wheels on screw axles are in their motors' systems with
+    and without "joint:1" on the axle screws (`cs/_screwjoint.cs` check / joint / unjoint); their file is needed.
+  - Tests `cs/_b184.cs` (rig / select A|B / turn AXIS DEG / flush / floor / undo / circle R / state), `cs/_guide.cs`
+    (open / close), `cs/_b183.cs` "scroll N" (N notches down).
+
+- Build 185 (the user's ask, released with build 187): typing a size while drawing in the plastic editor
+  (`Polycarbonate/SheetEditor.Typed.cs`, as Fusion/Onshape): with a shape started, a typed digit opens a box by the mouse
+  (characters from every keyboard's onTextInput, so a demo's virtual keyboard works); lines Length + Tab Angle (degrees
+  from +x; 0/90/180 add horizontal/vertical), rectangles Width/Height, 3-point rectangle and slot length then width,
+  circle diameter, arc radius, polygon across corners; an empty field follows the mouse; Enter or a click places it
+  (`TypedSnap` = the point the click goes to, `CommitTyped`; lines are made directly), Backspace, Esc back to the mouse;
+  each typed size becomes a dimension on the matching new entity (`AddTypedDimensions`). The editor's own keys wait
+  while the box is open. `SheetEditor.SketchToScreen`, `TypedState()`; DemoPlayer targets `sketch:x,y` and `do part ID
+  X Y Z [RX RY RZ] [NAME]`. Feature videos: `Tools/Video/features/*.demo`, `Tools/AgentTesting/features.sh [compile]
+  [NAMES]` -> C:/Dev/ProtobotRebuiltV2/Video/features. Test `cs/_sk185.cs` (open / where X,Y / state / close).
+
+- Build 186 (the user's asks after seeing the build 184 videos, released with build 187): the typed angle is on screen, not in the
+  Transform options (the Rotate row is gone): while a rotate ring is held, Tab starts typing (`V2 Interface/TypeIn`: no
+  text box, characters from every keyboard's onTextInput, shortcuts wait while `TypeIn.Active`), the part turns as it's
+  typed (the way the mouse is turning; a minus the other way), Enter keeps the angle (`RotateRing.locked`) until the mouse
+  lets go, Esc goes back to the mouse; the dial's label says so (`RingDial.Draw(..., label)`). Put flush moved into the
+  Move tool (the right-click entry is gone): the flat face under the mouse is highlighted (`V2 Interface/FacePatch`: the
+  triangles joined to the hit one in its plane, vertices welded, outline + see-through fill, cached per mesh), a click on
+  it starts `FlushTool.Begin(part, point, normal, patch)` (the click uses the face found the frame before: the click's own
+  frame selects the part first), the next face (or the floor) is where it goes; holes still grab the part
+  (`Tools/MoveFaces`, its own object: MoveToolManager sits on the Move handles, switched off while nothing is selected).
+  `ToolBlock.Blocked`, and its count resets each run (the editor keeps statics between Play sessions: a leftover count
+  blocked things in the next). DemoPlayer targets `ring:X|Y|Z`, `local:ID,x,y,z`; `cs/_b186probe.cs` (PRE= for
+  demo_run.sh) makes a demo's `probe` line report what the face picking sees. Videos `Tools/Video/features/186 *.demo`.
+
+- Build 187 (the user's review of 186, released 2026-12-13 as v2.0.0-beta.3.187 with builds 183-186, Windows + Mac): pressing a rotate ring opens an angle box by the mouse at once (no
+  Tab; `RingDial.Draw(..., boxed)` = a dark label inside an accent one, `RingDial.IsOn`); letting go stops the turning but
+  the box stays (`RotateRing` `editing`/`held`, static `Open`; `ClickDragTool.KeepsMove` keeps the MovementManager's
+  continuous move going between presses, so it's one undo step; `MovementManager.FinishNow` ends it, and OnFinishMoving
+  records the parts the move started with); a number typed turns the part that far from where it was (sign as the dial
+  shows it), pressing the ring again carries on from the angle it's at; Enter or a click anywhere else (not the box, a
+  ring press closes another ring's box: `RotateRing.CloseOpen`) keeps it; Esc clears the typing, then puts it back;
+  deselecting/switching tools keeps it (OnDisable). While it's open the parts' start pose is drawn as a faint contour
+  (`V2 Interface/Ghost`: Capture meshes + matrices, drawn with the Neon overlay shader). Flush in the Move tool is a
+  SolidWorks-style mate (`FlushTool`): no arrows, rings, lines or words (MoveFaces' hint gone): the first face blue, the
+  face under the mouse green with a ghost of where the part would go; the second click mates it at once and a bar by the
+  mouse ("Mate Bar": Keep ✓ = Enter or a click elsewhere, Flip = faces aligned instead of facing, Cancel ✗ = Esc); onto
+  a part the clicked spot lands on the clicked spot (Shift: only square to it), onto the floor it only drops (Shift: point
+  on point). Fixed: the part panel's skin palette threw "Can't add 'Image' to Grid View" since build 183's CatchScroll
+  (`PartProperties` uses GetOrAdd). Videos `Tools/Video/features/187 *.demo`; test `Tools/AgentTesting/undo187.demo`
+  (PRE=cs/_b187probe.cs: each probe appends every part's pose to Temp/probe187.txt).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

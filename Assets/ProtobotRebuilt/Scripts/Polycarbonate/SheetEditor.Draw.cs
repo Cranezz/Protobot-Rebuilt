@@ -115,6 +115,7 @@ namespace Protobot.Polycarb {
             }
 
             if (inside) DrawToolPreview(snap);
+            if (inside) DrawTyped(canvasMouse);   // V2 (build 185)
             HideUnusedLabels();
         }
 
@@ -204,6 +205,11 @@ namespace Protobot.Polycarb {
                     var box = new[] { clicks[0], clicks[1], clicks[1] + n * h, clicks[0] + n * h }.Select(q => ToCanvas(q)).ToList();
                     shapes.Polyline(box, preview, 1.8f, true);
                     Label((box[1] + box[2]) / 2f + new Vector2(30f, 0f), Inch.Format(Mathf.Abs(h)), Theme.Dimension, true);
+                    break;
+                }
+                case Tool.Circle when clicks.Count == 0 && circleRadius > 0f: {   // V2 (build 184): a typed size follows the mouse
+                    shapes.Polyline(CircleOnCanvas(p, circleRadius), preview, 1.8f, true);
+                    Label(ToCanvas(p + Vector2.up * circleRadius) + new Vector2(0f, 14f), "Ø " + Inch.Format(circleRadius * 2f), Theme.Dimension, true);
                     break;
                 }
                 case Tool.Circle when clicks.Count == 1: {
