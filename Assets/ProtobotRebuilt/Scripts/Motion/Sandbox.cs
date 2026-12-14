@@ -2141,6 +2141,7 @@ namespace Protobot.Motion {
         // (fastened to what it turns in) isn't in one.
         private void MakeTrains(List<Rotor> rotors) {
             var done = new HashSet<Rotor>();
+            ChainTies.Clear();   // V2 (build 188)
             FindCases(rotors);   // V2 (build 128)
             var slips = new List<(Gear, Gear, float)>();
             var differentials = new List<Differential>();
@@ -2150,9 +2151,15 @@ namespace Protobot.Motion {
                 foreach (var rotor in system.rotors) done.Add(rotor);
                 slips.AddRange(system.slips);   // V2 (build 128): tied by Couple
                 differentials.AddRange(system.differentials);
+                var chainRiders = new List<(Rigidbody rb, Rigidbody frame, Vector3 alongLocal, float k, Rigidbody rotorRb)>();
                 foreach (var (chain, rotor, inchesPerRadian) in system.chains)
-                    if (bodyOf.TryGetValue(rotor.shaft, out var rotorBody))
+                    if (bodyOf.TryGetValue(rotor.shaft, out var rotorBody)) {
                         MakeChain(chain, rotorBody.rb, HingedTo(rotorBody.rb), rotor.axis, system.jammed ? 0f : inchesPerRadian);
+                        // V2 (build 188, issue #27): what's zip-tied to the chain rides it
+                        foreach (var (rb, frame, alongLocal, ipr) in TieToChain(chain, rotor.start))
+                            if (system.ratio.TryGetValue(rotor, out var tieRatio) && !system.jammed)
+                                chainRiders.Add((rb, frame, alongLocal, tieRatio * ipr, rotorBody.rb));
+                    }
                 // V2 (build 127): a lone shaft with a ratchet on it (a winch, a hang) is a train too: the ratchet holds it
                 if (system.jammed || (system.rotors.Count < 2 && first.motors.Count == 0 && system.blocked == 0)) continue;
                 var train = new Train();
@@ -2199,6 +2206,12 @@ namespace Protobot.Motion {
                     if (slider.cam == null && seen.Contains(rotorBody.rb))
                         train.sliders.Add((sliderBody.rb, frame, frame.transform.InverseTransformDirection(slider.axis), system.ratio[slider.rotor] * slider.inchesPerRadian));
                 }
+                // V2 (build 188): a train stepped here (not through its hinges) carries what's tied to its chains as it
+                // carries racks: their mass is in its turn and they're moved with it (the chain joint alone passed the
+                // motor only the light shaft's share of its push: the stage never moved)
+                if (!train.byJoint)
+                    foreach (var (rb, frame, alongLocal, k, rotorRb) in chainRiders)
+                        if (seen.Contains(rotorRb) && train.sliders.All(x => x.rb != rb)) train.sliders.Add((rb, frame, alongLocal, k));
                 if (train.rotors.Count > 0) trains.Add(train);
             }
             MakeCouplings(slips, differentials);   // V2 (build 128)
@@ -2572,6 +2585,7 @@ namespace Protobot.Motion {
             Couple();   // V2 (build 128): slip gears in mesh, differentials
             groundTwist.Clear();   // V2 (build 96): used by the trains (a wheel in no train keeps nothing)
             RunChains(Time.fixedDeltaTime);
+            MoveChainTies();   // V2 (build 188)
             MoveFlaps();   // V2 (build 115)
             RunClaws(Time.fixedDeltaTime);   // V2 (V5 Claw)
             foreach (var slide in slides) slide.rod.WakeUp();

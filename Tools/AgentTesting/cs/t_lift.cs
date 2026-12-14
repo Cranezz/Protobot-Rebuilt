@@ -32,6 +32,12 @@ if (cmd.StartsWith("givespool ")) { typeof(Protobot.Motion.Sandbox).GetField("Gi
 if (cmd.StartsWith("maxgive ")) { typeof(Protobot.Motion.Sandbox).GetField("MaxGive", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, float.Parse(cmd.Substring(8), inv)); return "max give " + cmd.Substring(8); }
 if (cmd.StartsWith("skipat ")) { typeof(Protobot.Motion.Sandbox).GetField("SkipAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, float.Parse(cmd.Substring(7), inv)); return "skip at " + cmd.Substring(7); }
 if (cmd == "debug") return Protobot.Motion.Sandbox.StringDebug();
+if (cmd == "notrucks") {   // (build 188) the slide trucks taken out: the stages held by nothing but their ropes
+  var gone = 0;
+  foreach (var t in UnityEngine.Object.FindObjectsByType<Protobot.Motion.SlideTruck>(FindObjectsSortMode.None)) { t.gameObject.SetActive(false); gone++; }
+  return "trucks off " + gone;
+}
+if (cmd == "interlocks") return string.Join("\n", Protobot.Motion.Sandbox.Interlocks.Select(i => (i.a != null ? i.a.name + "@" + i.a.transform.position.ToString("F1") : "-") + " on " + (i.b != null ? i.b.name + "@" + i.b.transform.position.ToString("F1") : "-") + " down " + i.down.ToString("F2") + " up " + i.up.ToString("F2")));
 if (cmd == "sim") { Protobot.Motion.Sandbox.Begin(); return "sim " + Protobot.Motion.Sandbox.Running; }
 if (cmd == "stop") { Protobot.Motion.Sandbox.Stop(); return "stopped"; }
 if (cmd.StartsWith("drive")) {

@@ -802,6 +802,8 @@ namespace Protobot.Motion {
                 var c = p.Center;
                 var axis = p.Axis;
                 if (p.part != null && p.part.TryGetComponent(out PneumaticTube tube) && tube.Line.Count > 1) (c, axis) = OnCable(tube, c, axis);
+                // V2 (build 188, issue #27): on a chain: its link, where the chain has run it to
+                else if (running && p.part != null && p.part.GetComponent<ChainLoop>() != null && Sandbox.ChainPoint(p.part, c, out var onChain)) c = onChain;
                 else if (running && p.part != null) {
                     c = Sandbox.SimPoint(p.part, c);
                     if (axis != Vector3.zero) axis = Sandbox.SimDirection(p.part, axis);

@@ -42,7 +42,8 @@ namespace Protobot.Game {
             var p = FromLeft(q, c);
             x = p.x;
             y = p.y;
-            SnapToLine();
+            if (Pinnacle) SnapInside();   // V2 (build 188): Pinnacle uses this row too
+            else SnapToLine();
             Apply();
         }
 

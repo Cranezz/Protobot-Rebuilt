@@ -18,4 +18,4 @@ MonoBehaviour:
   field: {fileID: 2468026615559794832, guid: 6542524243193c34782cd0cdfb274181, type: 3}
   fieldLight: {fileID: 7733606441747602119, guid: 6d490faf0362d1b49891d37caeb66966, type: 3}
   skillsSeconds: 60
-  order: 1
+  order: 2

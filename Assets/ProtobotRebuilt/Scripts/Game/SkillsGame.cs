@@ -318,6 +318,11 @@ namespace Protobot.Game {
                 FitPreload();   // V2 (build 142)
                 return;
             }
+            if (Pinnacle) {   // V2 (build 188): touching a Loader
+                PinnacleDefaultStart();
+                FitPreload();
+                return;
+            }
             // Worked out in the Left Quadrant, then turned round the field's middle into the one used.
             var q = StartQuadrant;
             // Beside the Toggle in the middle of the wall (SG1 must not touch it; the manual's Figure SG-1 shows each robot
@@ -524,6 +529,7 @@ namespace Protobot.Game {
         /// <summary>The legal-start rules (SG1, RSC2.1) and whether each holds.</summary>
         public List<(string rule, bool ok)> Checks() {
             if (HighStakes) return HighStakesChecks();   // V2 (build 141)
+            if (Pinnacle) return PinnacleChecks();   // V2 (build 188)
             var list = new List<(string, bool)>();
             const float Slack = 0.02f;
             list.Add(($"Fits in 18\" × 18\" × 18\" ({Number(depth)} × {Number(width)} × {Number(height)})", depth <= 18f + Slack && width <= 18f + Slack && height <= 18f + Slack));
@@ -811,7 +817,9 @@ namespace Protobot.Game {
             if (tool != null) tool.gameObject.SetActive(false);
             if (preloadGhost != null) preloadGhost.gameObject.SetActive(false);
             matchLoads.Clear();
+            pinnacleLeftLoader = false;   // V2 (build 188)
             if (HighStakes) { }   // V2 (build 141): no Match Loads
+            else if (Pinnacle) PinnacleMatchLoads();   // V2 (build 188): the driver box's
             else if (SkillsRun) {
                 matchLoads["Red-Neutral"] = 3;   // RSC4: 3 red/yellow and 4 blue/yellow Pins, 7 Cups
                 matchLoads["Blue-Neutral"] = 4;
@@ -1181,7 +1189,7 @@ namespace Protobot.Game {
                     return;
                 }
                 if (!SkillsRun || online || !Legal) return;
-                if (HighStakes) return;   // V2 (build 141): the leaderboards are this season's (Override)
+                if (HighStakes || Pinnacle) return;   // V2 (build 141, 188): the leaderboards are this season's VEX game (Override)
                 // V2: only once the player has answered the online age question and agreed to the terms (Multiplayer).
                 if (!Online.AgeCheck.Ready) return;
                 if (mode == Mode.Programming && !ranCode) return;   // no program: nothing to post
@@ -1198,6 +1206,7 @@ namespace Protobot.Game {
 
         public SkillsScore Evaluate() {
             if (HighStakes) return EvaluateHighStakes();   // V2 (build 141)
+            if (Pinnacle) return EvaluatePinnacle();   // V2 (build 188)
             if (online && onlineMidfield != null) {   // V2: a match: each Alliance's score
                 var (red, blue) = onlineMidfield();
                 return OverrideScoring.Evaluate(field, pins.Where(p => p != null).ToList(), cups.Where(c => c != null).ToList(),
@@ -1273,7 +1282,7 @@ namespace Protobot.Game {
             // The robot only slides along its wall: the arrow that points most along it moves it.
             var along = Vector2.Dot(move, WallTangent);
             if (Mathf.Abs(along) > 0.3f) SlideBy(Mathf.Sign(along) * step);
-            if (HighStakes) {   // V2 (build 141): it needn't touch the wall: the other arrows move it to or from it
+            if (HighStakes || Pinnacle) {   // V2 (build 141, 188): it needn't touch the wall: the other arrows move it to or from it
                 var across = Vector2.Dot(move, FromLeft(StartQuadrant, Vector2.right));
                 if (Mathf.Abs(across) > 0.3f) SetFromWall(FromWall + Mathf.Sign(across) * step);
             }
@@ -1294,8 +1303,9 @@ namespace Protobot.Game {
             var tip = field.ToWorld(c + f * (depth / 2f + 4f), height + 1f);
             Overlay.Line(tail, tip, Theme.Dimension, 3f);
             if (Overlay.ToScreen(tip, out var t2) && Overlay.ToScreen(tail, out var t1)) Overlay.Arrowhead(t2, t1, Theme.Dimension, 16f, 12f);
-            if (HighStakes) {   // V2 (build 141): its Starting Line
-                DrawHighStakesSetup();
+            if (HighStakes || Pinnacle) {   // V2 (build 141): its Starting Line; (build 188) its Loaders
+                if (Pinnacle) DrawPinnacleSetup();
+                else DrawHighStakesSetup();
                 setupTools?.Update();
                 return;
             }

@@ -11,12 +11,14 @@ public static class GameDefinitionBuilder {
         if (!AssetDatabase.IsValidFolder(Folder))
             AssetDatabase.CreateFolder("Assets/ProtobotRebuilt/Resources", "Games");
         Make("Override", "2026-27", "Override", 0);
+        // V2 (build 188): RECF's Pinnacle, on Override's field models (GameField.Pinnacle lays them out its way)
+        Make("Pinnacle", "2026-27", "Override", 1, "RECF", "Override");
         // V2 (build 141, issue #11): an earlier season, from VEX's official field CAD
-        Make("High Stakes", "2024-25", "High Stakes", 1);
+        Make("High Stakes", "2024-25", "High Stakes", 2);
         AssetDatabase.SaveAssets();
     }
 
-    private static void Make(string title, string season, string folder, int order) {
+    private static void Make(string title, string season, string folder, int order, string program = "V5RC", string model = null) {
         var path = $"{Folder}/{title} {season}.asset";
         var definition = AssetDatabase.LoadAssetAtPath<GameDefinition>(path);
         if (definition == null) {
@@ -25,10 +27,11 @@ public static class GameDefinitionBuilder {
         }
         definition.title = title;
         definition.season = season;
-        definition.program = "V5RC";
+        definition.program = program;
         definition.order = order;
-        definition.field = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Protobot/Field/{folder}/{title} Field.prefab");
-        definition.fieldLight = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Protobot/Field/{folder}/{title} Field (light).prefab");
+        model ??= title;
+        definition.field = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Protobot/Field/{folder}/{model} Field.prefab");
+        definition.fieldLight = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Protobot/Field/{folder}/{model} Field (light).prefab");
         definition.skillsSeconds = 60f;
         EditorUtility.SetDirty(definition);
         Debug.Log($"[Game] {definition.Name}: field {(definition.field != null)}, light {(definition.fieldLight != null)} -> {path}");

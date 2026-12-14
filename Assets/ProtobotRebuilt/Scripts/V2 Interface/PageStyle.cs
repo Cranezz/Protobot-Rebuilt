@@ -90,7 +90,7 @@ namespace Protobot.Interface {
             var icon = iconName ?? label switch {
                 "Play online" => "users", "Room" => "users", "Skills leaderboard" => "trophy", "Leaderboard" => "trophy", "Events" => "calendar",
                 "Profile" => "user", "Locker" => "package", "Inventory" => "package", "Shop" => "shopping-bag", "Back to menu" => "arrow-left",
-                "Leave room" => "log-out", "Multiplayer" => "users", "Driver Skills" => "zap", "Programming Skills" => "code", "Match Practice" => "flag",
+                "Leave room" => "log-out", "Multiplayer" => "users", "Driver Skills" or "Solo Driving" => "zap", "Programming Skills" or "Solo Coding" => "code", "Match Practice" => "flag",
                 "Replays" => "video", "Play against bots" => "bot", "Robot library" => "library", "Back to building" => "arrow-left",
                 "Pictures" => "image", "Parts list" => "list", "3D model" => "box", "Build instructions" => "book-open", "Exploded view" => "layers",
                 "Drawings" => "ruler", _ => "circle",

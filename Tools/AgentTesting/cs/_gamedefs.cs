@@ -1,0 +1,1 @@
+UnityEditor.EditorApplication.ExecuteMenuItem("Tools/Protobot/Build Game Definitions"); return string.Join(", ", Protobot.Game.GameDefinition.All().Select(g => g.Name + " #" + g.order + " " + (g.field != null) + "/" + (g.fieldLight != null)));

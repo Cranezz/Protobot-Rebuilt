@@ -134,6 +134,10 @@ namespace Protobot.Game {
                 SnapToLine();
                 return;
             }
+            if (Pinnacle) {   // V2 (build 188): only inside the field (it touches a Loader, not the wall)
+                SnapInside();
+                return;
+            }
             var q = StartQuadrant;
             var c = ToLeft(q, new Vector2(x, y));
             var offsets = Offsets(HeadingOf(ToLeft(q, Dir(heading))), depth, width);
@@ -244,6 +248,7 @@ namespace Protobot.Game {
         /// along the wall, else the nearest legal place; false when there's none at this angle (left where it was).</summary>
         public bool KeepLegal() {
             if (Legal) return true;
+            if (Pinnacle) return PinnacleKeepLegal();   // V2 (build 188): against a Loader
             var from = Slide;
             foreach (var (slide, _) in Spots().OrderBy(sp => Mathf.Abs(sp.slide - from))) {
                 SetSlide(slide);

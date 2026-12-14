@@ -2644,6 +2644,42 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   (`PartProperties` uses GetOrAdd). Videos `Tools/Video/features/187 *.demo`; test `Tools/AgentTesting/undo187.demo`
   (PRE=cs/_b187probe.cs: each probe appends every part's pose to Temp/probe187.txt).
 
+- Build 188 (a Discord player's asks + GitHub #27, released 2026-12-13 without a ping):
+  - Chain ties (#27, `Motion/Sandbox.ChainTies.cs`): a zip tie whose post is on a chain (`ZipTie.PostsNow` uses
+    `Sandbox.ChainPoint` while running) ties its part to the chain: `TieToChain` gives the tied body a "line" joint to the
+    chain's frame (free along the straight run nearest the tie, `ChainTiePlay` 0.1" across) and one coupling per tied
+    body on the chain's rotor (GearLink style: locked along the run, re-anchored each step on the pitch line, slip fed
+    back, `RunPerRadian` = the chain's travel per shaft radian at its sprocket); the tied body ignores the chain's
+    sprockets; non-byJoint trains carry it as a slider. `MoveChainTies` sets the chain's drawn phase from the tie.
+    `ChainTiesText()` for tests. The reporter's chain lift: 13.5" up and down with the chain, holds.
+    Tests `cs/_b27e.cs` (start/power/stop), `_b27f.cs` (stage dy, ties drawn), `_b27g.cs`, `_trains2.cs`.
+  - Strung cascades (`Sandbox.Interlocks.cs`): two parallel C-channels on different bodies that sit side by side
+    (one cuts into the other's section, the other within `StrungGap` 0.6") get a slide joint when a string runs straight
+    between them (consecutive `StringLine` posts on the two bodies) and nothing else joins them (`Joined`); interlocked
+    pairs as before. `StrungOnly` (tests) ignores the interlock rule. THE robot (cascade rigged) 1:2:3 the same both ways;
+    rig `cs/_strungrig.cs` (three channels 0.1" apart, screws as posts: build/strings/sim/push/read/stop).
+  - RECF Pinnacle (2026-27, `GameDefinition.Pinnacle`, asset `Resources/Games/Pinnacle 2026-27.asset`, program "RECF",
+    Override's prefabs; `GameDefinitionBuilder.Make(..., program, model)`; order 1, High Stakes 2; `Current` skips it):
+    `GameField.Pinnacle.cs` `ArrangePinnacle` (before Read): Override's Goals moved (red (-23.5,-47.1) -> (-47.1,23.5),
+    blue (23.5,47.1) -> (47.1,-23.5), neutral (∓23.5,±47.1) -> (0,±47.1)) in display and collision, neutral (-47.1,23.5)/
+    (47.1,-23.5) removed; pieces copied from the model's (`HalvesOf` = each half's mesh middle from the piece's: a Cup
+    half's transform points away from its mesh): Cups clear half up at (0,±23.5), (±47.1,0), three at (±68.63, ±35.3 ±3.15)
+    with a red/blue Pin nested (6.59) in the middle one (red wall blue up), lying pairs at (±47.1, ±46.8 ±3.35) colored
+    ends out (red/yellow outer on the red side), diagonal colored pin (±25.8) + yellow/yellow (±21.2), center Y/Y kept;
+    Override tape hidden, white 2" strips on x = ±23.55 and y = ±23.55. `ReadLoaderBoxes` (830 assemblies' boxes) +
+    `LoaderZones` (hidden triggers 1/2" bigger: a robot's parts sit ~0.3" inside its box, the drawn Loader 0.6" past its
+    colliders). `SkillsGame.Pinnacle.cs`: start touching an own Loader, not inside one, inside the field, clear of pieces
+    (`PinnacleChecks`), `PinnacleDefaultStart` (back against the Loader nearer the far wall), `SnapInside`,
+    `PinnacleKeepLegal` (slides along at the Loader's front), `OtherLoader`; Match Loads 20 Cups, 10 own/yellow, 2
+    other/yellow, 7 yellow/yellow; `RobotTouchesLoader` (ComputePenetration vs the zones) sets `pinnacleLeftLoader` while
+    running and parks at the end. `PinnacleScoring` (uses `OverrideScoring.Stacks`, now shared): solo own/neutral color 5,
+    yellow by the zone's Roller (= its Quadrant's Toggle), Cups 1, center 10 any half, nothing until the robot left its
+    Loader; match own 5 / neutral 7 / center 10, Cups and yellow to the Roller's color (center: more own halves), parked 21.
+    UI: Play page names Solo Driving / Solo Coding, a blue "New" banner, setup note, "Other Loader", Loader outlines;
+    runs not posted. Tests `cs/_pn.cs` (open/run/end/read/sim/putpin/putcup/touch/left/other/face/slide/pieces/exit),
+    `_pnshot.cs` (offscreen picture: "FX FY H PITCH YAW DIST NAME [W H]"), `_pnbf.cs` (View > Field), `_pnclear.cs`
+    (clears test best scores). Test runs save replays into the user's Replays folder: move them out after.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

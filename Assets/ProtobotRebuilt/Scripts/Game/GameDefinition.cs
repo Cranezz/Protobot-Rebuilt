@@ -23,10 +23,14 @@ namespace Protobot.Game {
         /// <summary>V2 (build 141, issue #11): High Stakes (2024-25): its own pieces, start rules and scoring.</summary>
         public bool HighStakes => title == "High Stakes";
 
+        /// <summary>V2 (build 188): RECF's Pinnacle (2026-27): Override's field elements laid out its way, its own start
+        /// rules and scoring (GameField.Pinnacle, SkillsGame.Pinnacle).</summary>
+        public bool Pinnacle => title == "Pinnacle";
+
         /// <summary>The games, current season first.</summary>
         public static GameDefinition[] All() => Resources.LoadAll<GameDefinition>("Games").OrderBy(g => g.order).ThenBy(g => g.title).ToArray();
 
-        /// <summary>V2 (build 141): the current season (online matches, the leaderboard and events play it).</summary>
-        public static GameDefinition Current => All().FirstOrDefault(g => !g.HighStakes);
+        /// <summary>V2 (build 141): the current season's VEX game (online matches, the leaderboard and events play it).</summary>
+        public static GameDefinition Current => All().FirstOrDefault(g => !g.HighStakes && !g.Pinnacle);
     }
 }

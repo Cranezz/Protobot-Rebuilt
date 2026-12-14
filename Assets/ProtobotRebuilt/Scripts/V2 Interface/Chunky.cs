@@ -74,8 +74,8 @@ namespace Protobot.Interface {
                 case "Profile": return (Purple, Person());
                 case "Locker": return (Orange, Chest());
                 case "Back to menu": case "Leave room": return (Gray, Back());
-                case "Driver Skills": return (Blue, LaunchRestyle.PlaySprite());
-                case "Programming Skills": return (Teal, Robot());
+                case "Driver Skills": case "Solo Driving": return (Blue, LaunchRestyle.PlaySprite());
+                case "Programming Skills": case "Solo Coding": return (Teal, Robot());
                 case "Match Practice": return (Red, LaunchRestyle.PlaySprite());
                 case "Replays": return (Purple, LaunchRestyle.ReplaySprite());
                 case "Play against bots": return (Orange, Robot());

@@ -120,8 +120,9 @@ namespace Protobot.Game {
             foreach (Transform child in nav) Destroy(child.gameObject);
             foreach (Transform child in card) Destroy(child.gameObject);
 
-            PageStyle.NavButton(nav, "Driver Skills", section == Section.Skills, () => Show(Section.Skills));
-            PageStyle.NavButton(nav, "Programming Skills", section == Section.Programming, () => Show(Section.Programming));
+            // V2 (build 188): Pinnacle's own names (RECF's Solo Driving / Solo Coding)
+            PageStyle.NavButton(nav, Game.Pinnacle ? "Solo Driving" : "Driver Skills", section == Section.Skills, () => Show(Section.Skills));
+            PageStyle.NavButton(nav, Game.Pinnacle ? "Solo Coding" : "Programming Skills", section == Section.Programming, () => Show(Section.Programming));
             PageStyle.NavButton(nav, "Match Practice", section == Section.Match, () => Show(Section.Match));
             PageStyle.NavButton(nav, "Replays", section == Section.Replays, () => Show(Section.Replays));
             PageStyle.NavButton(nav, "Play against bots", section == Section.Bots, () => Show(Section.Bots));
@@ -241,9 +242,9 @@ namespace Protobot.Game {
 
         private void ModePage(RectTransform content) {
             var (title, line, time, suffix, mode) = section switch {
-                Section.Programming => ("Programming Skills", "One minute and nobody at the controls: the robot's program does the driving.", "1:00", ".Programming", SkillsGame.Mode.Programming),
-                Section.Match => ("Match Practice", "A match on your own: 15 seconds of autonomous, then 1:45 of driving from your Alliance's side.", "0:15 + 1:45", ".Match", SkillsGame.Mode.Match),
-                _ => ("Driver Skills", Game.HighStakes ? "One minute on the skills field. You drive; your best run is kept on this computer (the leaderboard is this season's game)." : "One minute on the skills field. You drive, and your best run counts on the leaderboard.", "1:00", "", SkillsGame.Mode.Skills),
+                Section.Programming => (Game.Pinnacle ? "Solo Coding" : "Programming Skills", "One minute and nobody at the controls: the robot's program does the driving.", "1:00", ".Programming", SkillsGame.Mode.Programming),
+                Section.Match => ("Match Practice", Game.Pinnacle ? "A match on your own: 15 seconds of autonomous, then 1:45 of driving from your Alliance's Loader." : "A match on your own: 15 seconds of autonomous, then 1:45 of driving from your Alliance's side.", "0:15 + 1:45", ".Match", SkillsGame.Mode.Match),
+                _ => (Game.Pinnacle ? "Solo Driving" : "Driver Skills", Game.Pinnacle ? "One minute from the red Loader. You drive; your best run is kept on this computer." : Game.HighStakes ? "One minute on the skills field. You drive; your best run is kept on this computer (the leaderboard is this season's game)." : "One minute on the skills field. You drive, and your best run counts on the leaderboard.", "1:00", "", SkillsGame.Mode.Skills),
             };
             // V2 (build 177, the approved design: Design/mockups/Play.png): the title with the season switch on the right;
             // the robot (picture, legal chip, size, stats, how the run goes) on the left; the run's settings, a big Set up
@@ -270,6 +271,16 @@ namespace Protobot.Game {
                     Build();
                 });
                 seg.Size(labels.Sum(l => l.Length) * 9.5f + 60f, 44f, 0f);
+            }
+            if (Game.Pinnacle) {   // V2 (build 188): new, from RECF's manual
+                var note = Ui.Image(content, "New game", new Color(0.36f, 0.62f, 0.98f, 0.92f), 8f);
+                note.raycastTarget = false;
+                note.gameObject.AddComponent<ThemeKeep>();
+                note.Size(-1, 34f);
+                var noteText = Ui.Text(note.transform, "Text", "New: RECF's Pinnacle (2026-27) on VEX's Override field elements. Its field, start and scoring follow RECF's game manual.",
+                    Theme.FontSmall, new Color(0.04f, 0.08f, 0.16f, 1f), Theme.Medium, TextAlignmentOptions.Center);
+                noteText.rectTransform.Fill(10, 0, 10, 0);
+                noteText.raycastTarget = false;
             }
             if (Game.HighStakes) {   // V2 (build 141): playable, but still being finished (as the controller screen's banner)
                 var wip = Ui.Image(content, "Work in progress", new Color(0.98f, 0.73f, 0.23f, 0.92f), 8f);

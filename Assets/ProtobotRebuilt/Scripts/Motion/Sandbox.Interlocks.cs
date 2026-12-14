@@ -17,6 +17,12 @@ namespace Protobot.Motion {
         public static readonly List<(GameObject a, GameObject b, float down, float up)> Interlocks = new();
 
         private const float MaxKeptOverlap = 1.5f;
+        private const float StrungGap = 0.6f;
+        internal static bool StrungOnly;   // (tests) interlocked Cs count only when strung too: the strung lifts' way   // (build 188) how far apart strung stages' channels may be (bearings, retainers between)
+
+        // (build 188) two bodies a joint already joins (a hinge, a slide): not a lift's stages
+        private static bool Joined(SimBody a, SimBody b) =>
+            a.rb != null && b.rb != null && (a.rb.GetComponents<Joint>().Any(j => j.connectedBody == b.rb) || b.rb.GetComponents<Joint>().Any(j => j.connectedBody == a.rb));
 
         private class Channel {
             public GameObject part;
@@ -43,6 +49,20 @@ namespace Protobot.Motion {
                     if (c != null) channels.Add(c);
                 }
             }
+            // V2 (build 188): bodies a rope runs between (one post on each, one after the other along the string): a
+            // cascade's stages. Teams also build them without interlocking the Cs (side by side, on bearings or
+            // retainers between them, each stage a hard stop for the next); the ropes say it's a lift.
+            var strung = new HashSet<(SimBody, SimBody)>();
+            foreach (var line in StringLine.All) {
+                if (line == null || !line.gameObject.activeInHierarchy) continue;
+                for (var i = 0; i + 1 < line.nodes.Count; i++) {
+                    var pa = line.nodes[i].post?.part;
+                    var pb = line.nodes[i + 1].post?.part;
+                    if (pa == null || pb == null || !bodyOf.TryGetValue(pa, out var ba) || !bodyOf.TryGetValue(pb, out var bb) || ba == bb) continue;
+                    strung.Add((ba, bb));
+                    strung.Add((bb, ba));
+                }
+            }
             // pairs of channels on different bodies, interlocked: q's extent along p's long axis
             var pairs = new List<(Channel p, Channel q, float qu0, float qu1, float along)>();
             for (var i = 0; i < channels.Count; i++)
@@ -62,7 +82,12 @@ namespace Protobot.Motion {
                     var acrossV = Mathf.Min(p.v1, qv1) - Mathf.Max(p.v0, qv0);
                     var acrossW = Mathf.Min(p.w1, qw1) - Mathf.Max(p.w0, qw0);
                     var along = Mathf.Min(p.u1, qu1) - Mathf.Max(p.u0, qu0);
-                    if (acrossV < 0.02f || acrossW < 0.02f || along < 0.3f) continue;
+                    if (along < 0.3f) continue;
+                    var cut = acrossV >= 0.02f && acrossW >= 0.02f && !StrungOnly;
+                    // (strung: side by side, overlapping one way across and at most StrungGap apart the other)
+                    var beside = Mathf.Max(acrossV, acrossW) >= 0.02f && Mathf.Min(acrossV, acrossW) >= -StrungGap && strung.Contains((p.body, q.body))
+                        && !Joined(p.body, q.body);
+                    if (!cut && !beside) continue;
                     pairs.Add((p, q, qu0, qu1, along));
                 }
             // V2 (build 110): the stages in order: hops from the robot's main body through the interlocks (the base 0,

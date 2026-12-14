@@ -27,7 +27,7 @@ namespace Protobot.Game {
         private const float Upright = 0.8f;      // cos 37°: a stack's pieces stand up
         private const float Reach = 1.35f;       // how far off a stack's axis a piece may sit (the holes are ~2.35" across)
 
-        private class Stacked {
+        internal class Stacked {
             public GameField.Goal goal;
             public bool lowerHidden;
             public bool upperHidden;
@@ -43,51 +43,7 @@ namespace Protobot.Game {
         public static SkillsScore Evaluate(GameField field, IList<Pin> pins, IList<Cup> cups, IList<Toggle> toggles, bool robotInMidfield,
                                            bool match, int redInMidfield, int blueInMidfield, bool mineRed) {
             var score = new SkillsScore { robotInMidfield = robotInMidfield && !match, match = match };
-            var placedPins = new Dictionary<Pin, Stacked>();
-            var placedCups = new Dictionary<Cup, (GameField.Goal goal, bool opaqueDown)>();
-
-            // Pins nested in a Goal.
-            foreach (var pin in pins) {
-                if (!Ends(pin, out var low, out var high)) continue;
-                var tip = pin.End(low);
-                var p = field.ToField(tip);
-                var h = field.HeightOf(tip);
-                foreach (var goal in field.goals) {
-                    if ((p - goal.position).magnitude > Reach) continue;
-                    if (h < goal.top - 0.15f && h > goal.top - 4.5f) {
-                        placedPins[pin] = new Stacked { goal = goal, lowerHidden = true };
-                        break;
-                    }
-                }
-            }
-            // Stacks: Cups on Placed Pins, Pins in Placed Cups, until nothing changes.
-            for (var changed = true; changed;) {
-                changed = false;
-                foreach (var cup in cups) {
-                    if (placedCups.ContainsKey(cup) || !CupEnds(cup, out var bottom, out var top, out var opaqueDown)) continue;
-                    foreach (var (pin, stack) in placedPins) {
-                        if (!Ends(pin, out _, out var high)) continue;
-                        var tip = pin.End(high);
-                        if (!Inside(field, tip, bottom, cup.transform.position, 0.1f, 0.6f)) continue;
-                        placedCups[cup] = (stack.goal, opaqueDown);
-                        if (opaqueDown) stack.upperHidden = true;
-                        changed = true;
-                        break;
-                    }
-                }
-                foreach (var pin in pins) {
-                    if (placedPins.ContainsKey(pin) || !Ends(pin, out var low, out _)) continue;
-                    var tip = pin.End(low);
-                    foreach (var (cup, info) in placedCups) {
-                        if (!CupEnds(cup, out _, out var top, out var opaqueDown)) continue;
-                        if (!Inside(field, tip, top, cup.transform.position, 0.1f, 0.6f)) continue;
-                        // In the Cup's upper half: hidden if that half is the opaque one.
-                        placedPins[pin] = new Stacked { goal = info.goal, lowerHidden = !opaqueDown };
-                        changed = true;
-                        break;
-                    }
-                }
-            }
+            var (placedPins, placedCups) = Stacks(field, pins, cups);
             score.placedPins = placedPins.Count;
             score.placedCups = placedCups.Count;
 
@@ -159,8 +115,59 @@ namespace Protobot.Game {
             return score;
         }
 
+        /// <summary>V2 (build 188): the Placed Pins (their Goal, which halves are hidden) and Cups (their Goal, whether the
+        /// opaque half is down) of the stacks on the Goals (shared with Pinnacle's scoring).</summary>
+        internal static (Dictionary<Pin, Stacked> pins, Dictionary<Cup, (GameField.Goal goal, bool opaqueDown)> cups) Stacks(GameField field, IList<Pin> pins, IList<Cup> cups) {
+            var placedPins = new Dictionary<Pin, Stacked>();
+            var placedCups = new Dictionary<Cup, (GameField.Goal goal, bool opaqueDown)>();
+
+            // Pins nested in a Goal.
+            foreach (var pin in pins) {
+                if (!Ends(pin, out var low, out var high)) continue;
+                var tip = pin.End(low);
+                var p = field.ToField(tip);
+                var h = field.HeightOf(tip);
+                foreach (var goal in field.goals) {
+                    if ((p - goal.position).magnitude > Reach) continue;
+                    if (h < goal.top - 0.15f && h > goal.top - 4.5f) {
+                        placedPins[pin] = new Stacked { goal = goal, lowerHidden = true };
+                        break;
+                    }
+                }
+            }
+            // Stacks: Cups on Placed Pins, Pins in Placed Cups, until nothing changes.
+            for (var changed = true; changed;) {
+                changed = false;
+                foreach (var cup in cups) {
+                    if (placedCups.ContainsKey(cup) || !CupEnds(cup, out var bottom, out var top, out var opaqueDown)) continue;
+                    foreach (var (pin, stack) in placedPins) {
+                        if (!Ends(pin, out _, out var high)) continue;
+                        var tip = pin.End(high);
+                        if (!Inside(field, tip, bottom, cup.transform.position, 0.1f, 0.6f)) continue;
+                        placedCups[cup] = (stack.goal, opaqueDown);
+                        if (opaqueDown) stack.upperHidden = true;
+                        changed = true;
+                        break;
+                    }
+                }
+                foreach (var pin in pins) {
+                    if (placedPins.ContainsKey(pin) || !Ends(pin, out var low, out _)) continue;
+                    var tip = pin.End(low);
+                    foreach (var (cup, info) in placedCups) {
+                        if (!CupEnds(cup, out _, out var top, out var opaqueDown)) continue;
+                        if (!Inside(field, tip, top, cup.transform.position, 0.1f, 0.6f)) continue;
+                        // In the Cup's upper half: hidden if that half is the opaque one.
+                        placedPins[pin] = new Stacked { goal = info.goal, lowerHidden = !opaqueDown };
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            return (placedPins, placedCups);
+        }
+
         // A pin's lower and upper half, if it stands up.
-        private static bool Ends(Pin pin, out int low, out int high) {
+        internal static bool Ends(Pin pin, out int low, out int high) {
             low = high = 0;
             if (pin == null || pin.halves.Count < 2) return false;
             var axis = pin.transform.TransformDirection(pin.halves[0].direction);

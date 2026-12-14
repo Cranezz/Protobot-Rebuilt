@@ -88,10 +88,12 @@ namespace Protobot.Game {
                 field.LayOutHighStakes(skills);
                 return field;
             }
+            if (definition.Pinnacle) field.ArrangePinnacle();   // V2 (build 188): RECF's Pinnacle on Override's field elements
             field.Read();
             field.DressLoaders();   // V2 (build 88): clear tubes with red/blue collars
             field.MakeColliders();
-            if (skills) field.HideForSkills();
+            if (definition.Pinnacle) field.ReadLoaderBoxes();
+            if (skills && !definition.Pinnacle) field.HideForSkills();   // (Pinnacle's solo runs start as its matches do)
             else field.HideOffField();   // V2: a match starts with its Goals set up as the model shows
             return field;
         }
@@ -104,7 +106,7 @@ namespace Protobot.Game {
         }
 
         // Bounds of an inactive object's meshes (renderer bounds are empty while it's inactive).
-        private static Bounds MeshBounds(Transform t) {
+        public static Bounds MeshBounds(Transform t) {
             var first = true;
             var b = new Bounds();
             foreach (var f in t.GetComponentsInChildren<MeshFilter>(true)) {
@@ -409,7 +411,8 @@ namespace Protobot.Game {
         }
 
         /// <summary>A Match Load pin of these colors (from the stock outside the field), for its meshes.</summary>
-        public GameObject StockPin(string colors) => stock.FirstOrDefault(s => s.name.StartsWith("276-9250-80x_" + colors));
+        public GameObject StockPin(string colors) => stock.FirstOrDefault(s => s.name.StartsWith("276-9250-80x_" + colors))
+            ?? (Pinnacle ? display.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith("276-9250-80x_" + colors))?.gameObject : null);   // V2 (build 188): any of that kind
         public GameObject StockCup() => stock.FirstOrDefault(s => s.name.StartsWith("276-9250-81x"));
 
         // ------------------------------------------------------------------ pieces for a run

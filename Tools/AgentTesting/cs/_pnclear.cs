@@ -1,0 +1,1 @@
+foreach (var k in new[] { "", ".Match", ".Programming" }) PlayerPrefs.DeleteKey("V2.Game.Best.Pinnacle.Untitled" + k); PlayerPrefs.SetString("V2.Play.Game", "Override"); PlayerPrefs.Save(); Protobot.Game.PlayPage.Close(); return "cleared";

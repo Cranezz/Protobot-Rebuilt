@@ -297,7 +297,13 @@ namespace Protobot.Game {
                     }
                 }
                 var highStakes = game.field != null && game.field.HighStakes;   // V2 (build 141): High Stakes starts on its Starting Line
-                if (!highStakes) {
+                var pinnacle = game.field != null && game.field.Pinnacle;   // V2 (build 188): Pinnacle at a Loader
+                if (pinnacle) {
+                    var loaderNote = Ui.Text(column, "Loader note", "Your robot must touch one of your Alliance's Loaders (outlined). Drag it, or use the rows below.", Theme.FontSmall - 1f, Theme.TextFaint);
+                    loaderNote.textWrappingMode = TextWrappingModes.Normal;
+                    loaderNote.Size(-1, 50f);
+                }
+                else if (!highStakes) {
                 StartMap.Make(column, game, 326f);
                 var mapHint = Ui.Text(column, "Map hint", game.mode == SkillsGame.Mode.Match && !game.online
                         ? "Click your Quadrant, then along its wall"
@@ -329,12 +335,20 @@ namespace Protobot.Game {
                 posField.Size(-1, 30f, 1f);
                 var more2 = Ui.Button(posRow, "More", "+", () => { game.PushUndo(); game.SlideBy(0.125f); Audio.Sounds.Play(Audio.Sounds.Tick); }, false, 6f, Theme.FontBody);
                 more2.Size(34f, 30f);
+                if (pinnacle) {   // V2 (build 188): the Alliance's other Loader instead of the wall's middle
+                    var other = Ui.Button(posRow, "Other Loader", "Other Loader", () => { game.PushUndo(); game.OtherLoader(); Audio.Sounds.Play(Audio.Sounds.Tick); }, false, 6f, Theme.FontSmall);
+                    other.Size(104f, 30f);
+                    var spotText = Ui.Text(column, "Gaps", "From the middle of your wall", Theme.FontSmall - 1f, Theme.TextFaint);
+                    spotText.Size(-1, 18f);
+                }
+                else {
                 var centerButton = Ui.Button(posRow, "Center", "Center", () => { game.PushUndo(); game.SetSlide(0f); Audio.Sounds.Play(Audio.Sounds.Tick); }, false, 6f, Theme.FontSmall);
                 centerButton.Size(70f, 30f);
                 var (nearGap, farGap) = game.CornerGaps();
                 var gapText = Ui.Text(column, "Gaps", "From the middle  ·  corners " + Inch.Format(Mathf.Round(nearGap * 8f) / 8f) + " / " + Inch.Format(Mathf.Round(farGap * 8f) / 8f), Theme.FontSmall - 1f, Theme.TextFaint);
                 gapText.Size(-1, 18f);
-                if (highStakes) NumberRow(column, "From the wall", () => game.FromWall, v => { game.PushUndo(); game.SetFromWall(v); }, "\"");   // V2 (build 141)
+                }
+                if (highStakes || pinnacle) NumberRow(column, "From the wall", () => game.FromWall, v => { game.PushUndo(); game.SetFromWall(v); }, "\"");   // V2 (build 141, 188)
 
                 var faceRow = Labeled(column, "Facing", 34f);
                 foreach (var (label, turn) in new[] { ("Straight", 0f), ("45° left", -45f), ("45° right", 45f), ("Backwards", 180f) }) {
@@ -542,7 +556,7 @@ namespace Protobot.Game {
                     }
 
                     // The checklist.
-                    Dialog.Heading(column, highStakes ? "Legal start (SG1, SG2, SG5)" : game.SkillsRun ? "Legal start (SG1, RSC2)" : "Legal start (SG1, SG5)");
+                    Dialog.Heading(column, game.field != null && game.field.Pinnacle ? "Legal start (Pinnacle)" : highStakes ? "Legal start (SG1, SG2, SG5)" : game.SkillsRun ? "Legal start (SG1, RSC2)" : "Legal start (SG1, SG5)");
                     foreach (var (rule, ok) in game.Checks()) {
                         var check = Row(column, "Check", 22f);
                         var dot = Ui.Image(check, "Dot", ok ? Theme.Success : Theme.Danger);
@@ -922,6 +936,8 @@ namespace Protobot.Game {
                 if (scoreText != null) scoreText.text = s.total.ToString();
                 details.text = s.details.Count > 0 ? string.Join("\n", s.details) : (game.state == SkillsGame.State.Countdown ? "Get ready…" : game.field != null && game.field.HighStakes
                     ? "Score Rings on stakes (Top Ring 3), put Mobile Goals in corners, climb the Ladder"   // V2 (build 141)
+                    : game.field != null && game.field.Pinnacle
+                    ? "Stack pins on goals: your color 5 (neutral goals 7), yellow where the zone's Roller shows your color, the center goal 10"   // V2 (build 188)
                     : "Stack pins on goals: red halves in red Quadrants, blue in blue, yellow where your Toggle is set");
                 if (detailsBox != null) detailsBox.sizeDelta = new Vector2(560f, Mathf.Clamp(details.GetPreferredValues(details.text, 532f, 0f).y + 14f, 36f, 140f));
                 foreach (var (kind, text) in loadLabels) {
