@@ -79,7 +79,8 @@ namespace Protobot {
 
         public List<GameObject> GetMovingConnectedObjs() {
             // V2 (build 168): several parts picked with Shift+click: just those move
-            return Tools.MultiSelect.Picked(MovingObj) ?? MovingObj.GetConnectedObjects(true) ?? new List<GameObject>(); // V2: none once the part is gone
+            // V2 (build 189): with the shafts that turn in the group and what is on them (GetMovingGroup)
+            return Tools.MultiSelect.Picked(MovingObj) ?? MovingObj.GetMovingGroup(true) ?? new List<GameObject>(); // V2: none once the part is gone
         }
 
         public void FormPivot(List<GameObject> objs) {

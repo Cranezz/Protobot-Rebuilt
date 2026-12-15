@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using Protobot.Motion;
 using TMPro;
@@ -531,7 +531,7 @@ namespace Protobot.Interface {
                 none.Size(-1, 40f);
                 return;
             }
-            var list = options.Where(o => !o.label.Contains("cartridge (")).ToList();
+            var list = options.Where(o => !o.label.Contains("cartridge (") && !o.label.EndsWith("when stopped")).ToList();
             var motor = shownPart != null ? shownPart.GetComponent<MotorDrive>() : null;
             if (motor != null && motor.HasCartridge) {
                 var rpm = motor.Rpm;
@@ -539,6 +539,13 @@ namespace Protobot.Interface {
                 var name = MotorDrive.CartridgeName(rpm);
                 var m = motor;
                 list.Insert(Mathf.Min(1, list.Count), (char.ToUpperInvariant(name[0]) + name.Substring(1) + " · " + rpm + " rpm cartridge", () => m.SetCartridge(next)));
+            }
+            // V2 (build 189): the stopping mode the same way, one button that steps Brake > Hold > Coast
+            if (motor != null) {
+                var part = motor.gameObject;
+                var now = Controls.Stopping(part);
+                var nextMode = now == "Brake" ? "Hold" : now == "Hold" ? "Coast" : "Brake";
+                list.Insert(Mathf.Min(2, list.Count), ("When stopped: " + now, () => Controls.SetStopping(part, nextMode)));
             }
             var primary = new List<(string label, System.Action action)>();
             var more = new List<(string label, System.Action action)>();
@@ -573,7 +580,10 @@ namespace Protobot.Interface {
                 var tileRect = (RectTransform)face.Find("Tile");
                 tileRect.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(34f, 34f));
                 if (tileRect.Find("Icon") is RectTransform glyph) glyph.Fill(7f, 7f, 7f, 7f);
-                Ui.Tip(b, label.EndsWith("rpm cartridge") ? "Cartridge" : label, null, label.EndsWith("rpm cartridge") ? "Click for the next one: red 100 rpm > green 200 rpm > blue 600 rpm" : null);
+                var stopTip = label.StartsWith("When stopped: ");
+                Ui.Tip(b, label.EndsWith("rpm cartridge") ? "Cartridge" : stopTip ? "When stopped" : label, null,
+                    label.EndsWith("rpm cartridge") ? "Click for the next one: red 100 rpm > green 200 rpm > blue 600 rpm"
+                    : stopTip ? "What the motor does when it isn't driven. Click for the next one: Brake (stops), Hold (keeps its position: arms and lifts stay up), Coast (spins down freely)" : null);
                 if (face.Find("Shine") is Transform shine) Destroy(shine.gameObject);
             }
             if (more.Count == 0) return;
@@ -957,6 +967,7 @@ namespace Protobot.Interface {
                 if (l.StartsWith("run forward") || l.StartsWith("extend") || l.StartsWith("open")) return (Chunky.Green, Play());
                 if (l.StartsWith("run in reverse") || l.StartsWith("retract") || l.StartsWith("close")) return (Chunky.Orange, Reverse());
                 if (l == "stop") return (Chunky.Red, Stop());
+                if (l.StartsWith("when stopped")) return (Chunky.Teal, Stop());   // V2 (build 189)
                 if (l.StartsWith("device info")) return (Chunky.Blue, Info());
                 if (l.StartsWith("mechanism")) return (Chunky.Gold, Lift());
                 if (l.StartsWith("ground")) return (Chunky.Red, Ground());

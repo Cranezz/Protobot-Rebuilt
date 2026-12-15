@@ -46,7 +46,7 @@ namespace Protobot.Tools {
             var pin = Motion.Linkage.GroundPin(obj);
             if (pin.HasValue)
                 return Vector3.Scale(obj.transform.InverseTransformPoint(pin.Value), obj.transform.lossyScale);
-            List<GameObject> group = MultiSelect.Picked(obj) ?? obj.GetConnectedObjects(true);   // V2 (build 168): the parts picked
+            List<GameObject> group = MultiSelect.Picked(obj) ?? obj.GetMovingGroup(true);   // V2 (build 168): the parts picked; (build 189) with shafts
             if (group == null || group.Count == 0)
                 group = new List<GameObject> { obj };
 

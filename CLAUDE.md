@@ -2680,6 +2680,35 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     `_pnshot.cs` (offscreen picture: "FX FY H PITCH YAW DIST NAME [W H]"), `_pnbf.cs` (View > Field), `_pnclear.cs`
     (clears test best scores). Test runs save replays into the user's Replays folder: move them out after.
 
+- Build 189 (bug reports, GitHub #29-#31): `ConnectedObjExtensions.GetMovingGroup`/`WithShafts`: the group plus every
+  shaft that turns in it (seeded only by parts that aren't locked on the shaft, `GearTrain.Current()` rotors' parts, and
+  aren't wheels/gears/spacers/collars/bearings: `PartStandards.RoleOf`) with what's on it and their groups; used by
+  MovementManager, TransformGizmo, FlushTool, PartClipboard, SavedGroups and the selection outline (a drivetrain dragged
+  left its collar-less shafts, wheels and gears behind). The game's alignment tool: `HitsTool` tests the robot's footprint
+  against `toolCells` (1/16" cells its triangles cover from above, `MakeToolFootprint`) after the box test, and its
+  field-layer colliders are its exact meshes (one convex hull per part made a goal aligner's notch an invisible wall).
+  `Sandbox`, `SkillsGame` and `ReplayViewer` block selection with `ToolBlock.Push/Pop` (they saved and put back
+  `SelectionManager.Blocked`: String tool open -> Simulate -> Stop put the String tool's block back for good).
+  Motors' stopping mode in the right-click menu (`PartMenu.StopModes`) and a "When stopped" step button in the part
+  panel. A player's chain + rope railless cascade (#29: two chain loops zip-tied to stage 1, three ropes, three
+  interlocks) shook apart in Simulate (bodies 80-550 in/s, the robot thrown across the floor, ropes "breaking"). Three
+  causes: a loose standoff (no screw) in stage 2's hole line went with stage 1, the bigger body it touched
+  (`LooseRide` now prefers a part whose hole it sits in: `SitsIn`, `LooseHoleOff`), so a rope tied stage 1 to itself;
+  the chain tie's coupling was a locked joint of unlimited force (now an xDrive capped at `ChainTieMargin` 1.5x what the
+  train's motors push the chain at stall: `CapChainTie`, worked out on the first step, `ChainTieCaps()`,
+  `ChainTieCapOff`); and stop walls can't hold a rope whose span lies level (the rope's length barely changes for the
+  first inch of travel, then fast). `Sandbox.Cascades.cs`: a three-post rope on three interlocked stages in rank order
+  with a span more than 60° from the slides as built (`CascadeAll` for every one) is a velocity constraint on the
+  stages' points instead of stop walls (exact length and gradient each step, only pulls, springy as `RopeStiffness`
+  with `RopeDamping`; `PostBody` takes a post on an idler's axle as the body the idler turns on; `CascadeRopesText()`,
+  `CascadeRopesOff`, `CascadeRigid`); upright ropes keep the build 111 walls (coupled, THE robot's winch deadlocked every
+  other run). Result: the player's lift rises 13.5 / 26.5 / 38.8" (1:2:3), ropes within 0.08", robot drift 0.6", comes
+  back down; THE robot 8/8 at +3.95"; Cascade Lift string/chain samples unchanged. Tried and dropped: rope points on an
+  idler's axle pulling the idler's frame in the string walls, spinning chain idlers with the chain (both broke the
+  samples). Tests `cs/_movegroup.cs`, `_aligner.cs`, `_blockflow.cs`, `_gamblift.cs` (sim / drive P / read / stop),
+  `_robotpos.cs` (stage heights, fastest body), `_b189flags.cs` (Temp/b189flags.txt "C L T" 0/1 = the three Off
+  flags), `_casrope.cs`, `Tools/AgentTesting/lift29.sh` (the player's file from Temp/openfile.txt: up/down/held).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

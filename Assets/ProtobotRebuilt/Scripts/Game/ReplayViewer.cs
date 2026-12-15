@@ -45,7 +45,7 @@ namespace Protobot.Game {
         private Vector3 lastFollow;
         private readonly List<Renderer> hiddenBuild = new();
         private readonly List<Renderer> hiddenGrid = new();
-        private Func<bool> savedBlocked;
+        private bool blockedSelection;   // V2 (build 189): holds a ToolBlock while open
         private Vector3 savedFocus, savedAngles;
         private float savedDistance;
 
@@ -112,8 +112,9 @@ namespace Protobot.Game {
                         r.enabled = false;
                         hiddenGrid.Add(r);
                     }
-                savedBlocked = SelectionSystem.SelectionManager.Blocked;
-                SelectionSystem.SelectionManager.Blocked = () => true;
+                // V2 (build 189): counted with the tools' blocks
+                if (!blockedSelection) Motion.ToolBlock.Push();
+                blockedSelection = true;
             }
             Sandbox.SetBuildInterface(false);
             field.HidePieces();
@@ -413,7 +414,8 @@ namespace Protobot.Game {
             if (ownField) {
                 if (field != null) Destroy(field.gameObject);
                 foreach (var r in hiddenGrid) if (r != null) r.enabled = true;
-                SelectionSystem.SelectionManager.Blocked = savedBlocked;
+                if (blockedSelection) Motion.ToolBlock.Pop();
+                blockedSelection = false;
                 Sandbox.SetBuildInterface(true);
                 if (PivotCamera.Main != null) PivotCamera.Main.SetTransform(savedFocus, savedAngles, savedDistance);
             }

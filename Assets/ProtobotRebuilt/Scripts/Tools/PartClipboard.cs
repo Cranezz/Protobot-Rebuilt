@@ -132,7 +132,7 @@ namespace Protobot.Tools {
                 Interface.Interface.Say("Chains, bands, tubing and cables are made with their own tools: they can't be copied", false);
                 return;
             }
-            var group = (part.GetConnectedObjects(true, true) ?? new List<GameObject> { part })
+            var group = (part.GetMovingGroup(true, true) ?? new List<GameObject> { part })   // V2 (build 189): with shafts
                 .Where(o => o != null && o != part && o.activeInHierarchy && !o.IsDeleted() && o.TryGetComponent(out SavedObject s) && !Skipped(s.id))
                 .Distinct().ToList();
             // V2 (build 168): several parts picked with Shift+click: just those are copied

@@ -147,6 +147,7 @@ namespace Protobot.Motion {
                 joints[key] = j;
             }
             CascadeStops(joints, rank);
+            MakeCascadeRopes(joints, rank);   // V2 (build 189): Sandbox.Cascades.cs
             foreach (var kv in joints) {
                 var (a, b) = kv.Key;
                 var (u, at, min, max, pa, pb) = kv.Value;

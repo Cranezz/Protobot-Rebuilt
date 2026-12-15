@@ -1,0 +1,1 @@
+return "time " + Time.time.ToString("0.00") + " frame " + Time.frameCount + " paused " + UnityEditor.EditorApplication.isPaused + " runInBg " + Application.runInBackground + " sim " + Protobot.Motion.Sandbox.Running;

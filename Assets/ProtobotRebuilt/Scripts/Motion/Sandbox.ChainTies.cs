@@ -29,6 +29,7 @@ namespace Protobot.Motion {
             public float turned;           // radians the shaft has turned in its frame since the start
             public float s, z;             // where on the loop (inches along it, at the build's phase) and off the chain's plane
             public float ipr;              // inches the chain runs (the way its phase grows) per radian the shaft turns about its axis
+            public float cap = -1f;        // V2 (build 189): the most the chain pushes it (N in sim units; 0 = locked, -1 = not worked out yet)
         }
 
         private readonly List<ChainTie> chainTies = new();
@@ -37,6 +38,36 @@ namespace Protobot.Motion {
         public static readonly List<(GameObject chain, GameObject part, float k)> ChainTies = new();
 
         private const float ChainTiePlay = 0.1f;
+        internal static bool ChainTieCapOff;   // tests (build 189): the coupling locked with no cap, as before
+        internal static float ChainTieMargin = 1.5f;   // the cap: this many times what the motors push the chain at stall
+
+        // V2 (build 189): a chain tie pushes its stage no harder than the motors turning its chain can: locked, a stage
+        // held by a tight rope or a hard stop had the stage, the rope's springy wall and the light sprocket shaft in a
+        // stiff loop of unlimited force, which shook a player's chain + rope cascade apart (bodies at 80-300 in/s, the
+        // robot walking over the floor, its ropes "breaking"). As a drive capped at that force it stalls like a motor.
+        private void CapChainTie(ChainTie tie) {
+            tie.cap = 0f;
+            if (ChainTieCapOff || tie.coupling == null || tie.ipr <= 1e-5f) return;
+            foreach (var train in trains) {
+                var at = train.rotors.FindIndex(r => r.rb == tie.rotor);
+                if (at < 0) continue;
+                var most = 0f;
+                foreach (var (motor, k) in train.motors) if (motor != null) most += Mathf.Abs(k) * motor.StallTorque * NewtonMeter;
+                var kr = Mathf.Abs(train.rotors[at].k);
+                if (most <= 0f || kr <= 1e-6f) return;
+                tie.cap = ChainTieMargin * most / kr / tie.ipr;
+                var light = Mathf.Min(tie.rotor.mass, tie.body.mass);
+                var spring = tie.cap / 0.02f;   // (the whole push at 0.02" behind)
+                tie.coupling.xMotion = ConfigurableJointMotion.Free;
+                tie.coupling.xDrive = new JointDrive { positionSpring = spring, positionDamper = 2f * Mathf.Sqrt(spring * light), maximumForce = tie.cap };
+                tie.coupling.targetPosition = Vector3.zero;
+                return;
+            }
+        }
+
+        /// <summary>V2 (build 189): each chain tie's push cap in lbf (0: locked; tests).</summary>
+        public static string ChainTieCaps() =>
+            instance == null ? "" : string.Join(", ", instance.chainTies.Select(t => (t.cap / (4.448f * Newton)).ToString("F1")));
 
         /// <summary>(tests) each chain tie now: its body, how far it has moved along the chain, the shaft's turn as chain,
         /// the joints' forces.</summary>

@@ -22,7 +22,7 @@ namespace Protobot.SelectionSystem {
 
         public void SetDisplay(GameObject obj) {
             if (obj == null) return;
-            var connectedObjs = obj.GetConnectedObjects(false);
+            var connectedObjs = obj.GetMovingGroup(false);   // V2 (build 189): the shafts that move with it too
 
             for (int i = 0; i < connectedObjs.Count; i++) {
                 GameObject connectedObj = connectedObjs[i];

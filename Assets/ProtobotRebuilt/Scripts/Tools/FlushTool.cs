@@ -46,7 +46,7 @@ namespace Protobot.Tools {
             Instance.part = part;
             // the Shift+click picks when this part is one of them (Picked is null otherwise), else what it's fastened to
             Instance.moving = MultiSelect.Picked(part)
-                ?? part.GetConnectedObjects(true, true).Where(o => o != null && o.GetComponent<SavedObject>() != null).Distinct().ToList();
+                ?? part.GetMovingGroup(true, true).Where(o => o != null && o.GetComponent<SavedObject>() != null).Distinct().ToList();   // V2 (build 189): with shafts
             if (!Instance.moving.Contains(part)) Instance.moving.Add(part);
             Motion.ToolBlock.Push();
             Instance.blocked = true;

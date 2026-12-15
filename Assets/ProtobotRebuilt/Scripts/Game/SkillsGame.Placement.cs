@@ -92,7 +92,72 @@ namespace Protobot.Game {
         }
 
         /// <summary>Whether the robot's footprint goes into the alignment tool's (touching is fine).</summary>
-        public bool HitsTool() => tool != null && toolSize != Vector2.zero && Overlap(Corners(), ToolCorners()) > 0.01f;
+        public bool HitsTool() {
+            if (tool == null || toolSize == Vector2.zero) return false;
+            var robot = Corners();
+            if (Overlap(robot, ToolCorners()) <= 0.01f) return false;
+            if (toolCells == null || toolCells.Count == 0) return true;
+            // V2 (build 189): the tool's real shape seen from above, not its box (a goal or Loader aligner has a notch
+            // the robot goes into: its box was an invisible wall).
+            var f = Dir(toolHeading);
+            var r = new Vector2(f.y, -f.x);
+            var origin = new Vector2(toolX, toolY);
+            var mid = (robot[0] + robot[1] + robot[2] + robot[3]) / 4f;
+            var inward = new Vector2[4];
+            var offset = new float[4];
+            for (var i = 0; i < 4; i++) {
+                var a = robot[i];
+                var b = robot[(i + 1) % 4];
+                var n = new Vector2(-(b - a).y, (b - a).x).normalized;
+                if (Vector2.Dot(mid - a, n) < 0f) n = -n;
+                inward[i] = n;
+                offset[i] = Vector2.Dot(a, n);
+            }
+            // A cell counts when its middle is inside the footprint by more than half a cell (it's drawn there).
+            const float Deep = ToolCell * 0.5f + 0.01f;
+            foreach (var c in toolCells) {
+                var p = origin + r * c.x + f * c.y;
+                var inside = true;
+                for (var i = 0; i < 4 && inside; i++) inside = Vector2.Dot(p, inward[i]) - offset[i] > Deep;
+                if (inside) return true;
+            }
+            return false;
+        }
+
+        // V2 (build 189): the alignment tool's footprint: the middles of the 1/16" cells its triangles cover, seen from
+        // above, in its own frame (x = its right, y = its front: the frame ToolCorners uses).
+        private const float ToolCell = 1f / 16f;
+        private List<Vector2> toolCells;
+
+        private void MakeToolFootprint() {
+            toolCells = null;
+            if (tool == null) return;
+            var filled = new HashSet<long>();
+            foreach (var filter in tool.GetComponentsInChildren<MeshFilter>()) {
+                var mesh = filter.sharedMesh;
+                if (mesh == null || !mesh.isReadable) continue;
+                var vertices = mesh.vertices;
+                var triangles = mesh.triangles;
+                var flat = new Vector2[vertices.Length];
+                for (var i = 0; i < vertices.Length; i++) {
+                    var p = tool.InverseTransformPoint(filter.transform.TransformPoint(vertices[i]));
+                    flat[i] = new Vector2(p.x, p.z) / ToolCell;
+                }
+                for (var t = 0; t + 2 < triangles.Length; t += 3) {
+                    Vector2 a = flat[triangles[t]], b = flat[triangles[t + 1]], c = flat[triangles[t + 2]];
+                    // Samples closer than half a cell over the triangle: every cell it covers gets one.
+                    var n = Mathf.Max(1, Mathf.CeilToInt(Mathf.Max((b - a).magnitude, (c - b).magnitude, (a - c).magnitude) * 2f));
+                    if (n > 1500) continue;   // (a face over ~45" across: not an alignment tool)
+                    for (var i = 0; i <= n; i++)
+                        for (var j = 0; i + j <= n; j++) {
+                            var p = a + (b - a) * ((float)i / n) + (c - a) * ((float)j / n);
+                            filled.Add(((long)Mathf.FloorToInt(p.x) << 32) ^ (uint)Mathf.FloorToInt(p.y));
+                        }
+                }
+            }
+            toolCells = new List<Vector2>(filled.Count);
+            foreach (var key in filled) toolCells.Add(new Vector2((int)(key >> 32) + 0.5f, (int)(uint)key + 0.5f) * ToolCell);
+        }
 
         // How deep two convex footprints go into each other (separating axes); 0 or less when apart or touching.
         private static float Overlap(Vector2[] a, Vector2[] b) {

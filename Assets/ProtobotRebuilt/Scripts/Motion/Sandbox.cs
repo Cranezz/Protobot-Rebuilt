@@ -536,7 +536,7 @@ namespace Protobot.Motion {
         private float savedMaxAngular, savedBounce, savedMaxDelta;
         private readonly List<Collider> pausedTriggers = new();
         private bool[] savedLayers;
-        private System.Func<bool> savedBlocked;
+        private bool blockedSelection;   // V2 (build 189): holds a ToolBlock while running
 
         // ------------------------------------------------------------------ starting and stopping
 
@@ -662,7 +662,8 @@ namespace Protobot.Motion {
                 Physics.defaultMaxAngularSpeed = savedMaxAngular;
                 Physics.bounceThreshold = savedBounce;
                 Physics.simulationMode = SimulationMode.FixedUpdate;
-                SelectionSystem.SelectionManager.Blocked = savedBlocked;
+                if (blockedSelection) ToolBlock.Pop();
+                blockedSelection = false;
                 Time.maximumDeltaTime = savedMaxDelta;
                 foreach (var trigger in pausedTriggers)
                     if (trigger != null) trigger.enabled = true;
@@ -703,8 +704,10 @@ namespace Protobot.Motion {
             for (var i = 0; i < SimLayers.Length; i++)
                 for (var other = 0; other < 32; other++)
                     savedLayers[i * 32 + other] = Physics.GetIgnoreLayerCollision(SimLayers[i], other);
-            savedBlocked = SelectionSystem.SelectionManager.Blocked;
-            SelectionSystem.SelectionManager.Blocked = () => true;
+            // V2 (build 189): counted with the tools' blocks (saving and putting back the rule left selection off for good
+            // when a tool that had blocked it closed meanwhile: String tool open, Simulate, Stop)
+            if (!blockedSelection) ToolBlock.Push();
+            blockedSelection = true;
 
             Physics.gravity = new Vector3(0f, -Gravity, 0f);
             Time.fixedDeltaTime = 1f / 240f;
@@ -970,6 +973,7 @@ namespace Protobot.Motion {
                 // dozen of its mesh points
                 GameObject best = null;
                 var bestSize = 0;
+                var bestSeated = false;
                 foreach (var part in group)
                     foreach (var filter in part.GetComponentsInChildren<MeshFilter>()) {
                         var mesh = filter.sharedMesh;
@@ -985,7 +989,12 @@ namespace Protobot.Motion {
                                 var oid = other.GetComponent<SavedObject>().id;
                                 if (oid == null || Game.SkillsGame.IsGameElement(oid)) continue;
                                 sizes.TryGetValue(Find(other), out var size);
-                                if (size > bestSize) { best = other; bestSize = size; }
+                                // V2 (build 189): a part whose hole it sits in comes first (a loose standoff in one stage's hole
+                                // line, touching the stage beside it too, went with the bigger one: the rope tied to it then
+                                // tied that stage to itself and held a player's cascade down)
+                                var seated = !LooseHoleOff && SitsIn(group, other);
+                                if (seated && !bestSeated) { best = other; bestSize = size; bestSeated = true; }
+                                else if (seated == bestSeated && size > bestSize) { best = other; bestSize = size; }
                             }
                         }
                     }
@@ -994,6 +1003,26 @@ namespace Protobot.Motion {
                 sizes[Find(best)] = bestSize + group.Count;
                 LooseParts.AddRange(group);
             }
+        }
+
+        internal static bool LooseHoleOff;   // tests (build 189): loose parts go with the biggest body they touch, as before
+
+        // V2 (build 189): a loose part's own hole line runs through a hole of the other part (a standoff or screw resting in it).
+        private static bool SitsIn(List<GameObject> group, GameObject other) {
+            var theirs = other.GetComponentsInChildren<HoleCollider>();
+            if (theirs.Length == 0) return false;
+            foreach (var part in group)
+                foreach (var mine in part.GetComponentsInChildren<HoleCollider>()) {
+                    var axis = mine.transform.forward;
+                    var at = mine.transform.position;
+                    var reach = part.GetComponentInChildren<Renderer>() is Renderer r ? r.bounds.extents.magnitude + 0.3f : 2f;
+                    foreach (var hole in theirs) {
+                        if (Vector3.Cross(axis, hole.transform.forward).magnitude > 0.1f) continue;
+                        var d = hole.transform.position - at;
+                        if (Vector3.ProjectOnPlane(d, axis).magnitude < 0.06f && Mathf.Abs(Vector3.Dot(d, axis)) < reach) return true;
+                    }
+                }
+            return false;
         }
 
         // Parts that turn or slide (wheels, gears, sprockets, shafts, motors, cylinders, hinges...): never stuck on.
@@ -2583,8 +2612,10 @@ namespace Protobot.Motion {
             foreach (var train in trains)
                 if (!train.rotors.Any(r => r.rb != null && r.rb.isKinematic)) Turn(train);   // V2: (another computer drives that robot)
             Couple();   // V2 (build 128): slip gears in mesh, differentials
+            CoupleCascades();   // V2 (build 189): cascade ropes
             groundTwist.Clear();   // V2 (build 96): used by the trains (a wheel in no train keeps nothing)
             RunChains(Time.fixedDeltaTime);
+            foreach (var tie in chainTies) if (tie.cap < 0f) CapChainTie(tie);   // V2 (build 189): once the trains are made
             MoveChainTies();   // V2 (build 188)
             MoveFlaps();   // V2 (build 115)
             RunClaws(Time.fixedDeltaTime);   // V2 (V5 Claw)

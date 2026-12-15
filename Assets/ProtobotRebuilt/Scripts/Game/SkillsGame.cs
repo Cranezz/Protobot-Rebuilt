@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -77,7 +77,7 @@ namespace Protobot.Game {
         private List<Toggle> toggles = new();
         private Transform preloadGhost;
         private float endingSince, nextScore;
-        private Func<bool> savedBlocked;
+        private bool blockedSelection;   // V2 (build 189): holds a ToolBlock while open
         private Vector3 savedFocus, savedAngles;
         private float savedDistance;
 
@@ -156,8 +156,10 @@ namespace Protobot.Game {
                 return;
             }
             game.PauseHoleTriggers();   // V2 (performance)
-            game.savedBlocked = SelectionSystem.SelectionManager.Blocked;
-            SelectionSystem.SelectionManager.Blocked = () => true;
+            // V2 (build 189): counted with the tools' blocks (saving and putting back the rule left selection off for good
+            // when a tool that had blocked it closed meanwhile: String tool open, Simulate, Stop)
+            if (!game.blockedSelection) Motion.ToolBlock.Push();
+            game.blockedSelection = true;
             Sandbox.SetBuildInterface(false);
             if (PivotCamera.Main != null) {
                 game.savedFocus = PivotCamera.Main.transform.position;
@@ -185,7 +187,8 @@ namespace Protobot.Game {
             if (field != null) Destroy(field.gameObject);
             if (tool != null) Destroy(tool.gameObject);
             ShowGrid();
-            SelectionSystem.SelectionManager.Blocked = savedBlocked;
+            if (blockedSelection) Motion.ToolBlock.Pop();
+            blockedSelection = false;
             Sandbox.SetBuildInterface(true);
             GameUi.CloseAll();
             if (PivotCamera.Main != null) PivotCamera.Main.SetTransform(savedFocus, savedAngles, savedDistance);
@@ -723,9 +726,9 @@ namespace Protobot.Game {
                         copy.AddComponent<PickablePart>();
                         var shape = new GameObject("Collider") { layer = Sandbox.FieldLayer };
                         shape.transform.SetParent(copy.transform, false);
-                        var mc = shape.AddComponent<MeshCollider>();
-                        mc.sharedMesh = ElementShapes.Hull(mesh);
-                        mc.convex = true;
+                        // V2 (build 189): its exact shape (a convex hull filled a goal aligner's notch: an invisible
+                        // wall to Back up and Line up). The tool is never simulated, so a concave collider is fine.
+                        shape.AddComponent<MeshCollider>().sharedMesh = mesh;
                     }
                     made++;
                 }
@@ -745,6 +748,7 @@ namespace Protobot.Game {
             toolName = name;
             // V2: beside the robot against its wall, turned the same way (behind it would be outside the field).
             toolSize = new Vector2(bounds.size.x, bounds.size.z);
+            MakeToolFootprint();
             setupTools.toolSelected = true;
             ToolBesideRobot();
             Interface.Interface.Say($"Alignment tool \"{toolName}\" is beside your robot: drag it where you want it, then Line up the robot against it. It's taken away when the run starts", true);

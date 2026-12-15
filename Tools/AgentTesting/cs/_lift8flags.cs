@@ -1,0 +1,1 @@
+var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static; typeof(Protobot.Motion.Sandbox).GetField("SpoolAheadOff", BF).SetValue(null, false); typeof(Protobot.Motion.Sandbox).GetField("RopeSoftOff", BF).SetValue(null, false); return "spool ahead off false, rigid false";

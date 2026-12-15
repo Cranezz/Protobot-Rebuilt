@@ -129,6 +129,7 @@ namespace Protobot.Motion {
                 // V2 (build 88): an open chain round a sprocket a motor turns can't slide round it: its teeth carry it.
                 // It's two runs, each wound on that sprocket at one end (as a winch drum, with plenty on it), so turning
                 // the sprocket pays one out as fast as it takes the other in.
+                if (coupledLines.Contains(line)) continue;   // V2 (build 189): a cascade rope held as a coupling (Sandbox.Cascades.cs)
                 var grip = line.kind.IsChain ? DrivenSprocket(line) : -1;
                 if (grip < 0) {
                     MakeString(line, line.nodes, Mathf.Max(line.length, path.tight), path.wound, false);

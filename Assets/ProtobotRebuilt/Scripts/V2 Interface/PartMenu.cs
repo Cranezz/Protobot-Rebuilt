@@ -1,4 +1,4 @@
-﻿using Protobot.Custom;
+using Protobot.Custom;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -61,6 +61,11 @@ namespace Protobot.Interface {
             Popup.OpenMenu(anchor, PartLabels.Short(saved.gameObject), "Right-click on a part", options.ConvertAll(o => o.label).ToArray(), MenuIcon, i => options[i].action());
         }
 
+        /// <summary>V2 (build 189): a motor's stopping modes and their menu words ("when stopped").</summary>
+        public static readonly (string mode, string label)[] StopModes = {
+            ("Brake", "Brake when stopped"), ("Hold", "Hold its position when stopped"), ("Coast", "Coast when stopped"),
+        };
+
         /// <summary>V2 (build 177): the Lucide icon for an action, by its words.</summary>
         private static string MenuIcon(string label) {
             var l = label.ToLowerInvariant();
@@ -68,6 +73,7 @@ namespace Protobot.Interface {
             if (l.StartsWith("run in reverse") || l.StartsWith("retract") || l.StartsWith("close")) return "rewind";
             if (l == "stop") return "square";
             if (l.Contains("cartridge")) return "circle";
+            if (l.EndsWith("when stopped")) return "pause";   // V2 (build 189)
             if (l.StartsWith("device info")) return "info";
             if (l.StartsWith("mechanism")) return "gauge";
             if (l.StartsWith("ground") || l.StartsWith("unground")) return "anchor";
@@ -143,6 +149,14 @@ namespace Protobot.Interface {
                 if (motor.HasCartridge)
                     foreach (var rpm in Motion.MotorDrive.Cartridges)
                         if (rpm != motor.Rpm) options.Add((Motion.MotorDrive.CartridgeName(rpm) + " cartridge (" + rpm + " rpm)", () => motor.SetCartridge(rpm)));
+                // V2 (build 189, a player's ask): what it does when it isn't driven, here as well as on its Devices card
+                // (works while simulating too)
+                var stopping = Motion.Controls.Stopping(motor.gameObject);
+                foreach (var mode in StopModes)
+                    if (mode.mode != stopping) {
+                        var m = mode.mode;
+                        options.Add((mode.label, () => Motion.Controls.SetStopping(motor.gameObject, m)));
+                    }
             }
             // V2: a sensor or solenoid: its Brain screen (readings, port).
             else if (Devices.V5Brain.KindOf(saved.gameObject) is Devices.DeviceKind kind && kind != Devices.DeviceKind.Motor)

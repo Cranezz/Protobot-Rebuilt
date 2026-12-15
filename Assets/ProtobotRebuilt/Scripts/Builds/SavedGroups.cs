@@ -29,7 +29,7 @@ namespace Protobot.Builds {
 
         public static void SaveDialog(GameObject part) {
             if (part == null) return;
-            var parts = (part.GetConnectedObjects(true, true) ?? new List<GameObject> { part })
+            var parts = (part.GetMovingGroup(true, true) ?? new List<GameObject> { part })   // V2 (build 189): with shafts
                 .Where(o => o != null && o.GetComponent<SavedObject>() != null && !o.IsDeleted()).Distinct().ToList();
             if (!parts.Contains(part)) parts.Insert(0, part);
             var dialog = Dialog.Open("Save group", new Vector2(460f, 210f));
