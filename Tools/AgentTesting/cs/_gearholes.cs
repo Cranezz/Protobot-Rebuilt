@@ -1,11 +1,18 @@
+// (Play) For the first gear whose id contains Temp/gearholes.txt: its hole colliders (local pos, size, type, which screw is in it) and the screws near it.
+var key = System.IO.File.ReadAllText("Temp/gearholes.txt").Trim();
 var sb = new System.Text.StringBuilder();
-foreach (var id in new[] { "GEAR-Normal-36T", "GEAR-Normal-60T", "GEAR-Normal-84T", "GEAR-High Strength-36T", "GEAR-High Strength-60T", "GEAR-Normal-12T" }) {
-  var g = Protobot.PartsManager.GeneratePart(id, new Vector3(100, 0, 0), Quaternion.identity);
-  if (g == null) { sb.AppendLine(id + " none"); continue; }
-  var b = g.GetComponent<Renderer>().bounds;
-  sb.Append(id + " size " + b.size.ToString("F2") + " holes:");
-  foreach (var h in g.GetComponentsInChildren<Protobot.HoleCollider>(true)) { var p = h.transform.position - b.center; sb.Append(" (" + p.x.ToString("F2") + "," + p.y.ToString("F2") + "," + p.z.ToString("F2") + " f" + h.transform.forward.ToString("F1") + ")"); }
-  sb.AppendLine();
-  UnityEngine.Object.Destroy(g);
+GameObject g = null;
+foreach (var s in UnityEngine.Object.FindObjectsByType<Protobot.SavedObject>(FindObjectsSortMode.None)) if (s.gameObject.activeInHierarchy && s.id.Contains(key)) { g = s.gameObject; break; }
+if (g == null) return "none";
+sb.AppendLine(g.GetComponent<Protobot.SavedObject>().id + " at " + g.transform.position.ToString("F2"));
+foreach (var h in g.GetComponentsInChildren<Protobot.HoleCollider>(true)) {
+  var lp = g.transform.InverseTransformPoint(h.transform.position);
+  sb.AppendLine(" hole " + lp.ToString("F3") + " r " + (lp.x*lp.x+lp.y*lp.y+lp.z*lp.z > 0 ? Mathf.Sqrt(lp.x*lp.x+lp.z*lp.z).ToString("F3") : "0") + " scale " + h.transform.lossyScale.ToString("F3") + " det " + (h.holeData != null ? h.holeData.ToString() : "") );
+}
+foreach (var s in UnityEngine.Object.FindObjectsByType<Protobot.Screw>(FindObjectsSortMode.None)) {
+  if ((s.transform.position - g.transform.position).magnitude > 2f) continue;
+  var lp = g.transform.InverseTransformPoint(s.transform.position);
+  var hd = s.GetComponentInChildren<Protobot.HoleDetector>();
+  sb.AppendLine(" screw " + s.GetComponent<Protobot.SavedObject>().id + " local " + lp.ToString("F3") + " holes " + (hd != null ? hd.holes.Count.ToString() : "?") + (hd != null ? " [" + string.Join(",", hd.holes.Select(x => x == null ? "null" : x.transform.parent.name)) + "]" : ""));
 }
 return sb.ToString();

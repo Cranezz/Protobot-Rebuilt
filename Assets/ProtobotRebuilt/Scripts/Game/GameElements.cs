@@ -64,7 +64,8 @@ namespace Protobot.Game {
         /// <summary>V2: down in its brackets (SC: a Toggle counts only when fully seated).</summary>
         public bool Seated => body == null || Lifted < 0.1f;
 
-        public bool TouchedByRobot => touching.Count > 0;
+        // V2 (build 190): a collider destroyed or switched off while touching sends no exit (a removed robot left it "touched").
+        public bool TouchedByRobot { get { touching.RemoveWhere(c => c == null || !c.enabled || !c.gameObject.activeInHierarchy); return touching.Count > 0; } }
 
         private void Start() => startAngle = Angle();
 
@@ -133,7 +134,9 @@ namespace Protobot.Game {
             }
         }
 
-        private void OnCollisionEnter(Collision c) { if (c.collider.gameObject.layer == Sandbox.Layer) touching.Add(c.collider); }
+        // V2 (build 190): intake flaps and band rollers (their own layer) are the robot too: a flap conveyor holding a
+        // Toggle kept it "untouched", so it scored while held.
+        private void OnCollisionEnter(Collision c) { var l = c.collider.gameObject.layer; if (l == Sandbox.Layer || l == Sandbox.FlapLayer) touching.Add(c.collider); }
         private void OnCollisionExit(Collision c) => touching.Remove(c.collider);
     }
 

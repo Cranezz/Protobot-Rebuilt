@@ -2709,6 +2709,16 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   `_robotpos.cs` (stage heights, fastest body), `_b189flags.cs` (Temp/b189flags.txt "C L T" 0/1 = the three Off
   flags), `_casrope.cs`, `Tools/AgentTesting/lift29.sh` (the player's file from Temp/openfile.txt: up/down/held).
 
+- Build 190 (#32, a flap conveyor for the Toggles): `Toggle.touching` also takes `FlapLayer` colliders (flaps and band
+  rollers held a Toggle "untouched", so it scored while held) and `TouchedByRobot` drops destroyed/switched-off colliders
+  (no exit is sent). A roller of 8 flaps (3", 200 rpm, tips 1" into the bar's corner circle, turning upward into it) rolls
+  a Toggle over to red; 1/2" reach or turning downward only knocks it ~10-17°. Test `cs/_flaptoggle.cs` (game running:
+  make RPM DEPTH [N] / read / clear), with `t_openfile.cs` (demo robot), `_game.cs` open skills, `t_tflip.cs` start.
+  Also from #general (no fix, no file): a low-strength 60T (`GEAR-Normal-60T`) has bolt holes only at +-0.5" (VEX-CAD's
+  model too): wheels bolted at 1" (the HS pattern) go through solid plastic and spin free (`cs/_gearholes.cs`,
+  `_gearopen.cs` (open grid by rays), `_boltin.cs`, `_wheelspin.cs`; bolted through its holes the 6-motor drive's
+  screw-joint wheels drive).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so
