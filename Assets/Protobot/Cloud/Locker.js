@@ -16,6 +16,8 @@
 // case is now and then (TRACKER_CHANCE) a stat tracker copy that keeps one stat, chosen at random (TRACKER_STATS); the
 // app counts it while the charm hangs on the player's robot and adds it with action "track" (capped per call and per day).
 //   action "track": params.adds = JSON { trackerId: amount }. Returns the usual answer with trackers.
+// Build 191: more of every kind (12 skins, 4 colors, 5 hats, auras, trails, underglows, neon, 5 plates, 4 charms, 6 themes,
+// 7 profile pictures, 5 backgrounds).
 // The item ids must match Online/Cosmetics.cs (cs/_lockercheck.cs compares them).
 const axios = require("axios-1.6");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
@@ -33,7 +35,9 @@ const ITEMS = {
     "theme.slate", "theme.forest", "theme.crimson", "theme.sand", "avatar.gear", "avatar.wrench", "avatar.leaf", "avatar.heart", "avatar.cat", "avatar.dog", "banner.steel", "banner.dusk", "banner.stripes", "banner.field",
     "finish.checker", "finish.dots", "finish.digicamo", "color.flake.orange", "color.candy.purple", "color.brushed.copper", "color.candy.green",
     "charm.donut", "charm.battery", "theme.charcoal", "theme.olive", "theme.cobalt", "theme.blossom",
-    "avatar.fish", "avatar.mountain", "avatar.anchor", "banner.mint", "banner.blueprint"],
+    "avatar.fish", "avatar.mountain", "avatar.anchor", "banner.mint", "banner.blueprint",
+    // build 191
+    "hat.chef", "hat.santa", "aura.cyan", "trail.purple", "glow.red", "glow.green", "neon.blue", "finish.plaid", "finish.lowpoly", "finish.chevron", "finish.pinkcamo", "color.flake.gold", "color.candy.orange", "plate.junkyard", "charm.mushroom", "charm.wrench", "theme.midnight", "theme.peach", "avatar.star", "avatar.sun", "avatar.bug", "banner.forest", "banner.peach"],
   rare: ["hat.tophat", "hat.cone", "aura.green", "aura.purple", "trail.green", "glow.purple", "glow.orange",
     "neon.green", "neon.pink", "finish.camo", "finish.carbon", "finish.sunset", "finish.tiger", "plate.carbon", "plate.neon",
     "color.chameleon.violet", "color.chameleon.teal", "color.pearl.pink", "color.glitter.black", "color.glitter.pink", "color.brushed.rose",
@@ -41,19 +45,27 @@ const ITEMS = {
     "theme.ocean", "theme.grape", "theme.red", "theme.blue", "theme.mint", "avatar.target", "avatar.gamepad", "avatar.cpu", "avatar.bird", "avatar.music", "banner.dots", "banner.waves", "banner.hex", "banner.red", "banner.blue",
     "finish.topo", "finish.snake", "finish.tiedye", "color.chameleon.fire", "color.glitter.blue", "color.pearl.mint",
     "charm.cup", "charm.bulb", "theme.sunset", "theme.coffee", "theme.lime", "theme.glacier",
-    "avatar.bot", "avatar.puzzle", "banner.candy", "banner.ocean"],
+    "avatar.bot", "avatar.puzzle", "banner.candy", "banner.ocean",
+    // build 191
+    "hat.cowboy", "aura.pink", "aura.orange", "trail.pink", "trail.cyan", "glow.blue", "neon.orange", "neon.purple", "finish.rust", "finish.leopard", "finish.scales", "finish.redcarbon", "color.chameleon.ocean", "color.glitter.gold", "plate.plaid", "charm.ghost", "theme.rose", "theme.lagoon", "avatar.shield", "avatar.hammer", "banner.circuit"],
   epic: ["hat.propeller", "hat.wizard", "aura.gold", "trail.gold", "glow.gold",
     "neon.gold", "neon.pulse", "finish.hex", "finish.marble", "finish.zebra", "plate.flames", "plate.gold", "charm.duck",
     "theme.aurora", "theme.synthwave", "theme.circuit", "avatar.rocket", "avatar.zap", "avatar.ghost", "avatar.skull", "banner.stars", "banner.sunset",
     "finish.circuit", "finish.damascus", "charm.rocket", "theme.matrix", "theme.citylights", "theme.winter",
-    "avatar.snowflake", "avatar.swords", "banner.honey"],
+    "avatar.snowflake", "avatar.swords", "banner.honey",
+    // build 191
+    "hat.viking", "aura.ice", "trail.fire", "glow.pink", "neon.heartbeat", "finish.ripple", "finish.ice", "plate.ice", "charm.planet", "theme.cyberpunk", "avatar.magnet", "banner.ember"],
   legendary: ["hat.crown", "hat.halo", "aura.rainbow", "trail.rainbow", "glow.rainbow",
     "neon.rainbow", "finish.holo", "finish.galaxy", "plate.holo", "plate.rainbow", "charm.trophy",
     "theme.nebula", "theme.molten", "avatar.flame", "avatar.atom", "avatar.crown", "banner.aurora", "banner.lava",
-    "finish.electric", "charm.star", "theme.plasma", "theme.deepspace", "avatar.moon", "banner.galaxy"],
+    "finish.electric", "charm.star", "theme.plasma", "theme.deepspace", "avatar.moon", "banner.galaxy",
+    // build 191
+    "hat.ufo", "finish.neongrid", "plate.grid", "theme.borealis", "avatar.infinity", "banner.nebula"],
   mythic: ["hat.gear", "aura.twin", "trail.comet", "neon.plasma", "finish.lava", "plate.galaxy", "charm.crystal",
     "theme.prism", "avatar.gem", "avatar.trophy", "banner.prism",
-    "finish.aurora", "theme.gilded"],
+    "finish.aurora", "theme.gilded",
+    // build 191
+    "finish.inferno", "plate.inferno"],
 };
 
 // Build 146: four tiered cases that can give anything (the dearer, the rarer), then one per theme. Odds are percent by

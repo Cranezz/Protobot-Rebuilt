@@ -102,6 +102,13 @@ namespace Protobot.Interface {
             Dark("theme.deepspace", "Deep space", "#05060C", "#5CC8FF", 2, "#1E3A8A", "#0E7490", "#FFFFFF", 0.8f, 1.2f),
             // mythic
             Dark("theme.gilded", "Gilded", "#14100A", "#FFC83D", 8, "#FFC83D", "#FF9F1C", "#FFF1B8", 0.8f, 1.2f),
+            // build 191
+            Dark("theme.midnight", "Midnight", "#10121A", "#7AA2F7"),
+            LightFrom("theme.peach", "Peach", "#F7EDE6", "#C8552F", "#2A1A12"),
+            Dark("theme.rose", "Rose", "#1E1418", "#FF6F91"),
+            Dark("theme.lagoon", "Lagoon", "#0B1A1A", "#2BC4B4", 5, "#2BC4B4", "#0E6F8A", "#7CF0D8", 0.6f, 0.55f),
+            Dark("theme.cyberpunk", "Cyberpunk", "#0E0B14", "#FCE94F", 1, "#FCE94F", "#00E5FF", "#FF2E88", 1f, 1f),
+            Dark("theme.borealis", "Borealis", "#07121A", "#5CFFB8", 0, "#5CFFB8", "#3D8BFF", "#E05CFF", 1f, 1.1f),
         };
 
         public static Theme.Palette Find(string id) => All.FirstOrDefault(p => p.id == id);

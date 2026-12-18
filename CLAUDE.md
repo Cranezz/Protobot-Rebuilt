@@ -2719,6 +2719,15 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   `_gearopen.cs` (open grid by rays), `_boltin.cs`, `_wheelspin.cs`; bolted through its holes the 6-motor drive's
   screw-joint wheels drive).
 
+- Build 191 (the owner: "more skins for everything"): 64 case items (Locker.js v12 published 2026-12-18; 254 items):
+  12 skins (Finish.shader patterns 29-38: plaid, leopard, fish scales, low poly, ripples (moving), rusted paint, flames
+  (moving), neon grid (moving), cracked ice, chevrons; plus pink camo, red carbon on old patterns), 4 colors, 5 hats
+  (`MakeHat`: chef, santa, cowboy, viking, flying saucer (spins); its `Part` takes a turn now), 4 each of auras, trails,
+  underglows and neon (Heartbeat = pulse), 5 name plates (new patterns), 4 charms (`PartCharms.Model`: mushroom, wrench,
+  ghost, ringed planet), 6 themes (`ThemeCatalog`), 7 profile pictures, 5 backgrounds. Fixed: the Mythic Crystal charm's
+  case label was missing (it drew nothing). Pictures: `cs/_newitems.cs` (Play; Temp/newitems.txt hats|charms|skins|plates|
+  clear -> Temp/newitems_<what>.png), ids checked by `cs/_lockercheck.cs`.
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

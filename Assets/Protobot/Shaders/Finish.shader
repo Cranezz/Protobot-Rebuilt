@@ -316,6 +316,120 @@ Shader "Protobot/Finish"
                     albedo = lerp(b, a, smoothstep(0.2, 0.7, layer));
                     shine = 0.75;
                 }
+                // build 191: more skins
+                else if (pattern == 29) {
+                    // plaid: wide and thin bands crossing, darker where they cross
+                    float2 g = frac(uv * 0.5);
+                    float bx = step(abs(g.x - 0.3), 0.14) + step(abs(g.x - 0.75), 0.03) * 0.6;
+                    float by = step(abs(g.y - 0.3), 0.14) + step(abs(g.y - 0.75), 0.03) * 0.6;
+                    float twill = step(0.5, frac((uv.x + uv.y) * 8.0)) * 0.08;
+                    albedo = lerp(a, b, saturate(bx * 0.55 + by * 0.55)) * (1.0 - twill);
+                    shine = 0.15;
+                }
+                else if (pattern == 30) {
+                    // leopard: broken rings round lighter middles
+                    float2 g = uv * 1.3;
+                    float2 cell = floor(g);
+                    float best = 9.0; float2 seed = 0;
+                    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                        float2 c = cell + float2(x, y);
+                        float2 o = float2(Hash(c), Hash(c + 7.3)) * 0.7 + 0.15;
+                        float d = length(g - c - o);
+                        if (d < best) { best = d; seed = c; }
+                    }
+                    float wob = Fbm(g * 3.0) * 0.12;
+                    float ring = smoothstep(0.2, 0.25, best + wob) * smoothstep(0.42, 0.36, best + wob);
+                    float gap = step(0.25, frac(atan2(g.y - seed.y, g.x - seed.x) / 6.28318 * 3.0 + Hash(seed)));
+                    float inner = smoothstep(0.25, 0.15, best + wob);
+                    albedo = lerp(a, a * 0.75, inner);
+                    albedo = lerp(albedo, b, ring * gap);
+                    shine = 0.2;
+                }
+                else if (pattern == 31) {
+                    // fish scales: overlapping round scales in rows, a shine on each
+                    float2 g = uv * float2(2.5, 3.2);
+                    float row = floor(g.y);
+                    g.x += fmod(row, 2.0) * 0.5;
+                    float2 f = frac(g);
+                    float d = length(f - float2(0.5, 0.0));
+                    float edge = smoothstep(0.48, 0.55, d);
+                    float hgt = saturate(1.0 - d / 0.55);
+                    albedo = lerp(lerp(b, a, hgt), b * 0.6, edge);
+                    glow = a * pow(hgt, 6.0) * 0.25;
+                    shine = 0.7;
+                }
+                else if (pattern == 32) {
+                    // low poly: flat triangles, each a shade between the two colors
+                    float2 g = uv * 0.9;
+                    float2 c = floor(g);
+                    float2 f = frac(g);
+                    float upper = step(f.x, f.y);
+                    float h = Hash(c + upper * 13.7);
+                    albedo = lerp(a, b, h) * (0.85 + 0.3 * Hash(c * 1.7 + upper));
+                    shine = 0.3;
+                }
+                else if (pattern == 33) {
+                    // ripples: rings spreading over still water
+                    float sum = 0;
+                    for (int k = 0; k < 3; k++) {
+                        float2 cen = float2(Hash(float2(k, 1.0)), Hash(float2(k, 2.0))) * 12.0;
+                        float d = length(frac((uv - cen) / 12.0 + 0.5) * 12.0 - 6.0);
+                        sum += sin(d * 5.0 - _Time.y * 2.5 - k * 2.0) * exp(-d * 0.25);
+                    }
+                    albedo = lerp(a, b, saturate(0.5 + sum * 0.35));
+                    glow = b * saturate(sum) * 0.15;
+                    shine = 0.85;
+                }
+                else if (pattern == 34) {
+                    // rusted paint: paint worn through to rust in patches, with pitting
+                    float m = Fbm(uv * 0.35) + Fbm(uv * 2.0) * 0.25;
+                    float worn = smoothstep(0.5, 0.56, m);
+                    half3 rust = lerp(b, b * 0.55, Fbm(uv * 6.0));
+                    albedo = lerp(a * (0.9 + 0.1 * Noise(uv * 9.0)), rust, worn);
+                    albedo *= 1.0 - step(0.985, Hash(floor(uv * 20.0))) * 0.4;
+                    shine = lerp(0.35, 0.05, worn);
+                }
+                else if (pattern == 35) {
+                    // flames: fire rising over a dark part
+                    float2 p = float2(uv.x * 0.6, uv.y * 0.35 - _Time.y * 0.6);
+                    float f = Fbm(p + Fbm(p * 1.5) * 0.8);
+                    float heat = smoothstep(0.32, 0.72, f);
+                    half3 fire = lerp(b, half3(1.0, 0.92, 0.5), smoothstep(0.75, 0.95, f));
+                    albedo = lerp(a, fire * 0.6, heat);
+                    glow = fire * heat * 1.1;
+                    shine = 0.4;
+                }
+                else if (pattern == 36) {
+                    // neon grid: glowing lines on black, a pulse running along them
+                    float2 g = frac(uv * 0.5);
+                    float l = max(smoothstep(0.04, 0.0, abs(g.x - 0.5)), smoothstep(0.04, 0.0, abs(g.y - 0.5)));
+                    float pulse = smoothstep(0.9, 1.0, frac((uv.x + uv.y) * 0.05 - _Time.y * 0.35));
+                    albedo = lerp(a, b * 0.6, l);
+                    glow = b * l * (0.7 + pulse * 1.5);
+                    shine = 0.6;
+                }
+                else if (pattern == 37) {
+                    // cracked ice: pale cells with glowing cracks between them
+                    float2 g = uv * 0.8;
+                    float2 cell = floor(g);
+                    float d1 = 9.0, d2 = 9.0;
+                    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                        float2 c = cell + float2(x, y);
+                        float2 o = float2(Hash(c), Hash(c + 3.7));
+                        float d = length(g - c - o);
+                        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                    }
+                    float crack = smoothstep(0.06, 0.0, d2 - d1);
+                    albedo = lerp(a * (0.85 + 0.2 * Fbm(uv)), b, crack);
+                    glow = b * crack * 0.9;
+                    shine = 0.9;
+                }
+                else if (pattern == 38) {
+                    // chevrons: zigzag stripes
+                    float z = uv.y * 0.8 + abs(frac(uv.x * 0.4) - 0.5) * 1.6;
+                    albedo = frac(z) < 0.5 ? a : b;
+                    shine = 0.35;
+                }
                 Light light = GetMainLight();
                 float diffuse = saturate(dot(n, light.direction));
                 float3 hv = normalize(light.direction + v);

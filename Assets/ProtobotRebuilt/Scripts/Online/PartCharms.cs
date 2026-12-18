@@ -552,10 +552,43 @@ namespace Protobot.Online {
                     Part(Cosmetics.Cached("charmflame", () => Cosmetics.Lathe(new[] { (0.08f, 0f), (0f, -0.22f) }, 12)), Cosmetics.Lit(new Color(1f, 0.55f, 0.1f), 0f, 0.3f, 2f), new Vector3(0f, -0.9f, 0f));
                     break;
                 }
+                // V2 (build 191): more charms
+                case "charm.mushroom": {
+                    Part(Cosmetics.Cached("charmstem", () => Cosmetics.Lathe(new[] { (0.1f, 0f), (0.12f, 0.3f), (0f, 0.3f) }, 20)), Cosmetics.Lit(new Color(0.95f, 0.92f, 0.85f), 0f, 0.3f), new Vector3(0f, -0.85f, 0f));
+                    Part(Cosmetics.Cached("charmcap", () => Cosmetics.Lathe(new[] { (0.06f, 0f), (0.34f, 0.04f), (0.3f, 0.2f), (0.15f, 0.32f), (0f, 0.34f) }, 24)), Cosmetics.Lit(c, 0f, 0.5f), new Vector3(0f, -0.58f, 0f));
+                    var spot = Cosmetics.Cached("charmspot", () => Cosmetics.Sphere(0.045f));
+                    var white = Cosmetics.Lit(Color.white, 0f, 0.4f);
+                    for (var k = 0; k < 5; k++) {
+                        var a = k * Mathf.PI * 2f / 5f;
+                        Part(spot, white, new Vector3(Mathf.Cos(a) * 0.22f, -0.42f, Mathf.Sin(a) * 0.22f));
+                    }
+                    Part(spot, white, new Vector3(0f, -0.25f, 0f));
+                    break;
+                }
+                case "charm.wrench": {
+                    var steel = Cosmetics.Lit(c, 0.3f, 0.7f);
+                    Part(Cosmetics.Cached("charmwrenchbar", () => Box(0.08f, 0.01f, 0.6f)), steel, new Vector3(0f, -0.55f, 0f), null, new Vector3(1f, 1f, 0.5f));
+                    Part(Cosmetics.Cached("charmwrenchhead", () => Cosmetics.Torus(0.1f, 0.04f, 20, 8)), steel, new Vector3(0f, -0.95f, 0f), side);
+                    Part(Cosmetics.Cached("charmwrenchring", () => Cosmetics.Torus(0.08f, 0.035f, 20, 8)), steel, new Vector3(0f, -0.2f, 0f), side);
+                    break;
+                }
+                case "charm.ghost": {
+                    Part(Cosmetics.Cached("charmghost", () => Cosmetics.Lathe(new[] { (0.26f, 0f), (0.28f, 0.1f), (0.27f, 0.4f), (0.2f, 0.58f), (0f, 0.64f) }, 24)), Cosmetics.Lit(c, 0f, 0.5f, 0.35f), new Vector3(0f, -0.9f, 0f));
+                    var eye = Cosmetics.Cached("charmeye", () => Cosmetics.Sphere(0.05f));
+                    var black = Cosmetics.Lit(new Color(0.05f, 0.05f, 0.06f));
+                    Part(eye, black, new Vector3(0.09f, -0.5f, 0.24f));
+                    Part(eye, black, new Vector3(-0.09f, -0.5f, 0.24f));
+                    break;
+                }
+                case "charm.planet":
+                    Part(Cosmetics.Cached("charmplanet", () => Cosmetics.Sphere(0.25f)), Cosmetics.Lit(c, 0f, 0.4f), new Vector3(0f, -0.5f, 0f));
+                    Part(Cosmetics.Cached("charmplanetring", () => Cosmetics.Torus(0.4f, 0.03f, 40, 6)), Cosmetics.Lit(new Color(0.9f, 0.85f, 0.7f), 0.2f, 0.6f), new Vector3(0f, -0.5f, 0f), Quaternion.Euler(25f, 0f, 15f), new Vector3(1f, 0.3f, 1f));
+                    break;
                 case "charm.star":
                     Part(Cosmetics.Cached("charmstar", () => Star(0.36f, 0.16f, 0.1f)), Cosmetics.Lit(c, 0.3f, 0.75f, 0.5f), new Vector3(0f, -0.42f, 0f));
                     break;
-
+                // V2 (build 191): the case label was lost (the Mythic crystal drew nothing)
+                case "charm.crystal":
                     Part(Cosmetics.Cached("charmgem", () => Cosmetics.Lathe(new[] { (0f, 0f), (0.24f, 0.32f), (0.24f, 0.42f), (0f, 0.78f) }, 6)), Cosmetics.Lit(c, 0.2f, 0.85f, 1.6f), new Vector3(0f, -0.85f, 0f));
                     break;
             }

@@ -131,6 +131,12 @@ namespace Protobot.Online {
             I("hat.crown", "Crown", Kind.Hat, Rarity.Legendary, Gold),
             I("hat.halo", "Halo", Kind.Hat, Rarity.Legendary, new Color(1f, 0.95f, 0.6f)),
             I("hat.gear", "Golden gear", Kind.Hat, Rarity.Mythic, Gold),
+            // build 191: more hats
+            I("hat.chef", "Chef hat", Kind.Hat, Rarity.Common, new Color(0.95f, 0.95f, 0.93f)),
+            I("hat.santa", "Santa hat", Kind.Hat, Rarity.Common, new Color(0.8f, 0.08f, 0.1f)),
+            I("hat.cowboy", "Cowboy hat", Kind.Hat, Rarity.Rare, new Color(0.55f, 0.36f, 0.2f)),
+            I("hat.viking", "Viking helmet", Kind.Hat, Rarity.Epic, new Color(0.55f, 0.57f, 0.6f)),
+            I("hat.ufo", "Flying saucer", Kind.Hat, Rarity.Legendary, new Color(0.7f, 0.74f, 0.8f)),
 
             I("aura.white", "White aura", Kind.Aura, Rarity.Common, Color.white),
             I("aura.red", "Red aura", Kind.Aura, Rarity.Common, Red),
@@ -140,6 +146,11 @@ namespace Protobot.Online {
             I("aura.gold", "Gold aura", Kind.Aura, Rarity.Epic, Gold),
             I("aura.rainbow", "Rainbow aura", Kind.Aura, Rarity.Legendary, Color.white, true),
             I("aura.twin", "Twin rings", Kind.Aura, Rarity.Mythic, Color.white, true),
+            // build 191
+            I("aura.cyan", "Cyan aura", Kind.Aura, Rarity.Common, Cyan),
+            I("aura.pink", "Pink aura", Kind.Aura, Rarity.Rare, new Color(1f, 0.35f, 0.75f)),
+            I("aura.orange", "Orange aura", Kind.Aura, Rarity.Rare, Orange),
+            I("aura.ice", "Ice aura", Kind.Aura, Rarity.Epic, new Color(0.7f, 0.92f, 1f)),
 
             I("trail.white", "White trail", Kind.Trail, Rarity.Common, Color.white),
             I("trail.red", "Red trail", Kind.Trail, Rarity.Common, Red),
@@ -148,12 +159,22 @@ namespace Protobot.Online {
             I("trail.gold", "Gold trail", Kind.Trail, Rarity.Epic, Gold),
             I("trail.rainbow", "Rainbow trail", Kind.Trail, Rarity.Legendary, Color.white, true),
             I("trail.comet", "Comet trail", Kind.Trail, Rarity.Mythic, Color.white, true),
+            // build 191
+            I("trail.purple", "Purple trail", Kind.Trail, Rarity.Common, Purple),
+            I("trail.pink", "Pink trail", Kind.Trail, Rarity.Rare, new Color(1f, 0.35f, 0.75f)),
+            I("trail.cyan", "Cyan trail", Kind.Trail, Rarity.Rare, Cyan),
+            I("trail.fire", "Fire trail", Kind.Trail, Rarity.Epic, Orange),
 
             I("glow.cyan", "Cyan underglow", Kind.Glow, Rarity.Common, Cyan),
             I("glow.purple", "Purple underglow", Kind.Glow, Rarity.Rare, Purple),
             I("glow.orange", "Orange underglow", Kind.Glow, Rarity.Rare, Orange),
             I("glow.gold", "Gold underglow", Kind.Glow, Rarity.Epic, Gold),
             I("glow.rainbow", "Rainbow underglow", Kind.Glow, Rarity.Legendary, Color.white, true),
+            // build 191
+            I("glow.red", "Red underglow", Kind.Glow, Rarity.Common, Red),
+            I("glow.green", "Green underglow", Kind.Glow, Rarity.Common, Green),
+            I("glow.blue", "Blue underglow", Kind.Glow, Rarity.Rare, Blue),
+            I("glow.pink", "Pink underglow", Kind.Glow, Rarity.Epic, new Color(1f, 0.3f, 0.75f)),
 
             // V2 (build 146): neon edges round every part of the robot
             I("neon.cyan", "Cyan neon", Kind.Neon, Rarity.Common, Cyan),
@@ -165,6 +186,11 @@ namespace Protobot.Online {
             new Item { id = "neon.pulse", name = "Pulse neon", kind = Kind.Neon, rarity = Rarity.Epic, color = Purple, pulse = true },
             I("neon.rainbow", "Rainbow neon", Kind.Neon, Rarity.Legendary, Color.white, true),
             new Item { id = "neon.plasma", name = "Plasma", kind = Kind.Neon, rarity = Rarity.Mythic, color = Color.white, flow = true },
+            // build 191
+            I("neon.blue", "Blue neon", Kind.Neon, Rarity.Common, Blue),
+            I("neon.orange", "Orange neon", Kind.Neon, Rarity.Rare, Orange),
+            I("neon.purple", "Purple neon", Kind.Neon, Rarity.Rare, Purple),
+            new Item { id = "neon.heartbeat", name = "Heartbeat neon", kind = Kind.Neon, rarity = Rarity.Epic, color = Red, pulse = true },
 
             // plastic finishes (on polycarbonate pieces; the plates when a robot has none)
             F("finish.stripes", "Racing stripes", Rarity.Common, 1, new Color(0.85f, 0.12f, 0.12f), new Color(0.9f, 0.9f, 0.9f), 1.2f),
@@ -196,6 +222,19 @@ namespace Protobot.Online {
             F("finish.damascus", "Damascus steel", Rarity.Epic, 28, new Color(0.62f, 0.64f, 0.68f), new Color(0.2f, 0.21f, 0.24f)),
             F("finish.electric", "Electric", Rarity.Legendary, 27, new Color(0.04f, 0.05f, 0.12f), new Color(0.45f, 0.75f, 1f)),
             F("finish.aurora", "Aurora", Rarity.Mythic, 24, new Color(0.03f, 0.06f, 0.1f), new Color(0.25f, 1f, 0.7f)),
+            // build 191: more skins (Finish.shader patterns 29-38)
+            F("finish.plaid", "Plaid", Rarity.Common, 29, new Color(0.6f, 0.07f, 0.09f), new Color(0.06f, 0.12f, 0.08f)),
+            F("finish.lowpoly", "Low poly", Rarity.Common, 32, new Color(0.1f, 0.3f, 0.7f), new Color(0.3f, 0.75f, 0.95f)),
+            F("finish.chevron", "Chevrons", Rarity.Common, 38, new Color(0.95f, 0.75f, 0.1f), new Color(0.06f, 0.06f, 0.07f)),
+            F("finish.pinkcamo", "Pink camo", Rarity.Common, 4, new Color(0.95f, 0.5f, 0.7f), new Color(0.55f, 0.12f, 0.35f)),
+            F("finish.rust", "Rusted paint", Rarity.Rare, 34, new Color(0.15f, 0.4f, 0.55f), new Color(0.55f, 0.24f, 0.08f)),
+            F("finish.leopard", "Leopard", Rarity.Rare, 30, new Color(0.85f, 0.62f, 0.3f), new Color(0.08f, 0.06f, 0.04f)),
+            F("finish.scales", "Dragon scales", Rarity.Rare, 31, new Color(0.25f, 0.75f, 0.45f), new Color(0.03f, 0.18f, 0.12f)),
+            F("finish.redcarbon", "Red carbon", Rarity.Rare, 3, new Color(0.12f, 0.02f, 0.03f), new Color(0.6f, 0.06f, 0.08f), 0.6f),
+            F("finish.ripple", "Ripples", Rarity.Epic, 33, new Color(0.04f, 0.2f, 0.35f), new Color(0.45f, 0.85f, 1f)),
+            F("finish.ice", "Cracked ice", Rarity.Epic, 37, new Color(0.75f, 0.88f, 0.95f), new Color(0.3f, 0.75f, 1f)),
+            F("finish.neongrid", "Neon grid", Rarity.Legendary, 36, new Color(0.02f, 0.02f, 0.05f), new Color(1f, 0.25f, 0.85f)),
+            F("finish.inferno", "Inferno", Rarity.Mythic, 35, new Color(0.05f, 0.02f, 0.02f), new Color(1f, 0.35f, 0.05f)),
 
             // build 166: the Color case's colors: ones no paint can give (the Color tool anodizes plain colors for free)
             C("color.flake.red", "Red metal flake", Rarity.Common, 11, new Color(0.62f, 0.05f, 0.07f), new Color(1f, 0.75f, 0.7f)),
@@ -222,6 +261,11 @@ namespace Protobot.Online {
             C("color.chameleon.fire", "Chameleon fire", Rarity.Rare, 12, new Color(0.85f, 0.15f, 0.08f), new Color(1f, 0.85f, 0.1f)),
             C("color.glitter.blue", "Blue glitter", Rarity.Rare, 15, new Color(0.08f, 0.2f, 0.7f), Color.white),
             C("color.pearl.mint", "Mint pearl", Rarity.Rare, 12, new Color(0.6f, 0.92f, 0.8f), new Color(0.9f, 0.75f, 1f)),
+            // build 191
+            C("color.flake.gold", "Gold metal flake", Rarity.Common, 11, new Color(0.7f, 0.5f, 0.08f), new Color(1f, 0.92f, 0.6f)),
+            C("color.candy.orange", "Candy orange", Rarity.Common, 14, new Color(0.95f, 0.35f, 0.03f), new Color(1f, 0.7f, 0.35f)),
+            C("color.chameleon.ocean", "Chameleon ocean", Rarity.Rare, 12, new Color(0.05f, 0.25f, 0.7f), new Color(0.2f, 0.9f, 0.6f)),
+            C("color.glitter.gold", "Gold glitter", Rarity.Rare, 15, new Color(0.6f, 0.42f, 0.06f), Color.white),
 
             // build 148: plain color skins (retired in build 166)
             R("color.red", "Red", Rarity.Common, new Color(0.78f, 0.08f, 0.1f)),
@@ -252,6 +296,12 @@ namespace Protobot.Online {
             P("plate.holo", "Holo plate", Rarity.Legendary, 6, new Color(0.8f, 0.82f, 0.9f), Color.white, new Color(0.1f, 0.1f, 0.2f), Color.white, true),
             P("plate.rainbow", "Rainbow plate", Rarity.Legendary, 0, new Color(0.05f, 0.05f, 0.08f), Color.black, Color.white, Color.white, true, true),
             P("plate.galaxy", "Galaxy plate", Rarity.Mythic, 7, new Color(0.03f, 0.02f, 0.1f), new Color(0.55f, 0.2f, 0.9f), Color.white, new Color(0.75f, 0.5f, 1f), true, true),
+            // build 191
+            P("plate.junkyard", "Junkyard plate", Rarity.Common, 34, new Color(0.35f, 0.4f, 0.3f), new Color(0.5f, 0.22f, 0.08f), Color.white, new Color(0.45f, 0.42f, 0.38f)),
+            P("plate.plaid", "Plaid plate", Rarity.Rare, 29, new Color(0.6f, 0.07f, 0.09f), new Color(0.06f, 0.12f, 0.08f), Color.white, new Color(0.95f, 0.85f, 0.6f)),
+            P("plate.ice", "Ice plate", Rarity.Epic, 37, new Color(0.75f, 0.88f, 0.95f), new Color(0.3f, 0.75f, 1f), new Color(0.05f, 0.15f, 0.3f), Color.white, true),
+            P("plate.grid", "Neon grid plate", Rarity.Legendary, 36, new Color(0.02f, 0.02f, 0.05f), new Color(1f, 0.25f, 0.85f), Color.white, new Color(1f, 0.4f, 0.9f), true),
+            P("plate.inferno", "Inferno plate", Rarity.Mythic, 35, new Color(0.05f, 0.02f, 0.02f), new Color(1f, 0.35f, 0.05f), new Color(1f, 0.9f, 0.6f), new Color(1f, 0.5f, 0.1f), true),
             // build 150: charms, hung on the robot (PartCharms)
             I("charm.dice", "Dice", Kind.Charm, Rarity.Common, new Color(0.92f, 0.92f, 0.9f)),
             I("charm.gear", "Gold gear", Kind.Charm, Rarity.Common, new Color(1f, 0.78f, 0.15f)),
@@ -268,6 +318,11 @@ namespace Protobot.Online {
             I("charm.bulb", "Light bulb", Kind.Charm, Rarity.Rare, new Color(1f, 0.9f, 0.45f)),
             I("charm.rocket", "Rocket", Kind.Charm, Rarity.Epic, new Color(0.92f, 0.92f, 0.95f)),
             I("charm.star", "Gold star", Kind.Charm, Rarity.Legendary, new Color(1f, 0.78f, 0.2f)),
+            // build 191
+            I("charm.mushroom", "Mushroom", Kind.Charm, Rarity.Common, new Color(0.85f, 0.12f, 0.12f)),
+            I("charm.wrench", "Wrench", Kind.Charm, Rarity.Common, new Color(0.7f, 0.72f, 0.76f)),
+            I("charm.ghost", "Ghost", Kind.Charm, Rarity.Rare, new Color(0.95f, 0.95f, 1f)),
+            I("charm.planet", "Ringed planet", Kind.Charm, Rarity.Epic, new Color(0.95f, 0.6f, 0.3f)),
 
             // build 177: themes for the whole app (Interface/ThemeCatalog has their palettes; the rarer ones are animated)
             T("theme.slate", "Slate", Rarity.Common), T("theme.forest", "Forest", Rarity.Common), T("theme.crimson", "Crimson", Rarity.Common),
@@ -285,6 +340,10 @@ namespace Protobot.Online {
             T("theme.matrix", "Code rain", Rarity.Epic), T("theme.citylights", "City lights", Rarity.Epic), T("theme.winter", "Winter", Rarity.Epic),
             T("theme.plasma", "Plasma", Rarity.Legendary), T("theme.deepspace", "Deep space", Rarity.Legendary),
             T("theme.gilded", "Gilded", Rarity.Mythic),
+            // build 191
+            T("theme.midnight", "Midnight", Rarity.Common), T("theme.peach", "Peach", Rarity.Common),
+            T("theme.rose", "Rose", Rarity.Rare), T("theme.lagoon", "Lagoon", Rarity.Rare),
+            T("theme.cyberpunk", "Cyberpunk", Rarity.Epic), T("theme.borealis", "Borealis", Rarity.Legendary),
 
             // build 177: profile pictures (a ring, a disc and a glyph: ProfileArt.Avatar; the rarer ones animate)
             A("avatar.gear", "Gear", Rarity.Common, "cog", "#8A94A6", "#2A303A", "#151A21", "#D6DCE6"),
@@ -316,6 +375,14 @@ namespace Protobot.Online {
             A("avatar.snowflake", "Snowflake", Rarity.Epic, "snowflake", "#9FD8FF", "#122638", "#08131D", "#FFFFFF", true),
             A("avatar.swords", "Swords", Rarity.Epic, "swords", "#E5484D", "#3A1214", "#1C090A", "#FFC9CB", true),
             A("avatar.moon", "Night owl", Rarity.Legendary, "moon-star", "#B9A4FF", "#1E1640", "#0C0920", "#F1EBFF", true),
+            // build 191
+            A("avatar.star", "Star", Rarity.Common, "star", "#FFC83D", "#3A2C0A", "#1C1505", "#FFE9A3"),
+            A("avatar.sun", "Sun", Rarity.Common, "sun", "#FF9F1C", "#3D2306", "#1E1103", "#FFD9A3"),
+            A("avatar.bug", "Bug", Rarity.Common, "bug", "#5CC86E", "#16301B", "#0B180E", "#C8F5D0"),
+            A("avatar.shield", "Shield", Rarity.Rare, "shield", "#5B8DEF", "#16223D", "#0B1220", "#D6E2FF"),
+            A("avatar.hammer", "Hammer", Rarity.Rare, "hammer", "#C9A47A", "#33281C", "#1A140E", "#F3E3CF"),
+            A("avatar.magnet", "Magnet", Rarity.Epic, "magnet", "#E5484D", "#3A1214", "#1C090A", "#FFFFFF", true),
+            A("avatar.infinity", "Infinity", Rarity.Legendary, "infinity", "#36E0E0", "#0F3238", "#06181C", "#C8FFFF", true, true),
 
             // build 177: profile backgrounds (the Profile page's header and the home menu's picture: ProfileArt.Banner)
             B("banner.steel", "Brushed steel", Rarity.Common, 0, "#3B4250", "#1A1E25"),
@@ -339,6 +406,12 @@ namespace Protobot.Online {
             B("banner.ocean", "Deep sea", Rarity.Rare, 3, "#0E8FA8", "#061A24"),
             B("banner.honey", "Honeycomb", Rarity.Epic, 6, "#F5B83D", "#2E2008", true),
             B("banner.galaxy", "Galaxy", Rarity.Legendary, 4, "#B57BFF", "#0A0718", true),
+            // build 191
+            B("banner.forest", "Forest", Rarity.Common, 0, "#1F5A3A", "#0B1F14"),
+            B("banner.peach", "Peach stripes", Rarity.Common, 1, "#FF9F7A", "#3D1A10"),
+            B("banner.circuit", "Circuit grid", Rarity.Rare, 5, "#2EE66B", "#06110B"),
+            B("banner.ember", "Embers", Rarity.Epic, 2, "#FF5A1F", "#1F0802", true),
+            B("banner.nebula", "Nebula", Rarity.Legendary, 4, "#FF4FA3", "#0C0A19", true),
         };
 
         // ------------------------------------------------------------------ stat trackers (build 182)
@@ -658,10 +731,11 @@ namespace Protobot.Online {
         /// what moves ("Spin": propeller blades and the gear turn).</summary>
         public static GameObject MakeHat(Item item) {
             var root = new GameObject("Hat " + item.id);
-            void Part(Mesh mesh, Material mat, Vector3 at, string name = "Part") {
+            void Part(Mesh mesh, Material mat, Vector3 at, string name = "Part", Quaternion? turn = null) {
                 var go = new GameObject(name);
                 go.transform.SetParent(root.transform, false);
                 go.transform.localPosition = at;
+                go.transform.localRotation = turn ?? Quaternion.identity;
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             }
@@ -704,6 +778,37 @@ namespace Protobot.Online {
                     break;
                 case "hat.gear":
                     Part(Cached("gear", () => GearMesh(2.2f, 1.75f, 12, 0.6f, 0.6f)), Lit(c, 1f, 0.8f), new Vector3(0f, 2.6f, 0f), "Spin");
+                    break;
+                // V2 (build 191)
+                case "hat.chef":
+                    Part(Cached("chefband", () => Lathe(new[] { (1.7f, 0f), (1.75f, 1.2f), (0f, 1.2f) }, 32)), Lit(c, 0f, 0.15f), Vector3.zero);
+                    Part(Cached("chefpuff", () => Lathe(new[] { (0f, 0f), (1.9f, 0.2f), (2.4f, 0.9f), (2.3f, 1.6f), (1.6f, 2.1f), (0f, 2.25f) }, 32)), Lit(c, 0f, 0.15f), new Vector3(0f, 1.1f, 0f));
+                    break;
+                case "hat.santa": {
+                    var lean = Quaternion.Euler(0f, 0f, -12f);
+                    Part(Cached("santacone", () => Lathe(new[] { (1.6f, 0f), (1.05f, 2.2f), (0f, 4f) }, 32)), Lit(c, 0f, 0.15f), Vector3.zero, "Part", lean);
+                    Part(Cached("santacuff", () => Torus(1.6f, 0.35f)), Lit(Color.white, 0f, 0.05f), new Vector3(0f, 0.2f, 0f));
+                    Part(Cached("pompom", () => Sphere(0.45f)), Lit(Color.white, 0f, 0.05f), lean * new Vector3(0f, 4.05f, 0f));
+                    break;
+                }
+                case "hat.cowboy":
+                    Part(Cached("cowboybrim", () => Lathe(new[] { (3.2f, 0.45f), (2.6f, 0.05f), (1.5f, 0f), (1.5f, 0.12f), (2.6f, 0.17f), (3.2f, 0.6f) }, 40)), Lit(c, 0f, 0.2f), Vector3.zero);
+                    Part(Cached("cowboycrown", () => Lathe(new[] { (1.55f, 0f), (1.6f, 2.2f), (1.1f, 2.6f), (0f, 2.3f) }, 40)), Lit(c, 0f, 0.2f), Vector3.zero);
+                    Part(Cached("cowboyband", () => Lathe(new[] { (1.58f, 0.15f), (1.6f, 0.55f) }, 40)), Lit(new Color(0.15f, 0.08f, 0.04f)), Vector3.zero);
+                    break;
+                case "hat.viking": {
+                    Part(Cached("dome", () => Lathe(Dome(2f, 2f), 32)), Lit(c, 0.3f, 0.6f), Vector3.zero);
+                    Part(Cached("vikingrim", () => Torus(2f, 0.18f)), Lit(new Color(0.75f, 0.55f, 0.2f), 0.3f, 0.6f), new Vector3(0f, 0.15f, 0f));
+                    var horn = Cached("vikinghorn", () => Lathe(new[] { (0.42f, 0f), (0.3f, 1f), (0.15f, 1.8f), (0f, 2.3f) }, 20));
+                    var ivory = Lit(new Color(0.95f, 0.9f, 0.78f), 0f, 0.4f);
+                    Part(horn, ivory, new Vector3(1.5f, 1.1f, 0f), "Part", Quaternion.Euler(0f, 0f, -40f));
+                    Part(horn, ivory, new Vector3(-1.5f, 1.1f, 0f), "Part", Quaternion.Euler(0f, 0f, 40f));
+                    break;
+                }
+                case "hat.ufo":
+                    Part(Cached("ufosaucer", () => Lathe(new[] { (0f, 0f), (1.6f, 0.1f), (3f, 0.55f), (1.8f, 0.95f), (0f, 1f) }, 48)), Lit(c, 0.35f, 0.8f), new Vector3(0f, 0.6f, 0f), "Spin");
+                    Part(Cached("ufodome", () => Lathe(Dome(1.2f, 1.1f), 32)), Lit(new Color(0.2f, 0.8f, 0.45f), 0f, 0.9f, 0.45f), new Vector3(0f, 1.55f, 0f));
+                    Part(Cached("uforing", () => Torus(2.4f, 0.08f)), Lit(new Color(0.4f, 1f, 0.7f), 0f, 0.5f, 2f), new Vector3(0f, 0.85f, 0f));
                     break;
                 default:
                     Part(Cached("cone", () => Lathe(new[] { (1.6f, 0f), (0f, 4.2f) }, 32)), Lit(c), Vector3.zero);
