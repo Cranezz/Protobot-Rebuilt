@@ -53,7 +53,7 @@ namespace Protobot {
             metalInserts = InstantiateInserts(metalInsertPrefab, "Metal Inserts");
             brassInserts = BronzeAdapter();
             if (plasticInsertPrefab != null) {
-                plasticInserts = InstantiateInserts(plasticInsertPrefab, "Plastic Inserts");
+                plasticInserts = InstantiateInserts(plasticInsertPrefab, "Plastic Inserts", true);
                 plasticRound = PlasticRound();
             }
 
@@ -193,7 +193,7 @@ namespace Protobot {
             return inserts;
         }
 
-        private GameObject InstantiateInserts(GameObject insertPrefab, string insertName) {
+        private GameObject InstantiateInserts(GameObject insertPrefab, string insertName, bool rimOnFace = false) {
             GameObject inserts = new GameObject(insertName);
             inserts.transform.SetParent(transform);
             inserts.transform.localPosition = Vector3.zero;
@@ -203,6 +203,9 @@ namespace Protobot {
             // V2: flush with the hole's faces: the insert's outer end on the face, the rest inside the hole.
             var filter = insertPrefab.GetComponentInChildren<MeshFilter>(true);
             var outer = filter != null && filter.sharedMesh != null ? filter.sharedMesh.bounds.min.z * filter.transform.lossyScale.z : -0.1f;
+            // V2 (build 193, a player's report): the plastic insert's rim (its outer 0.05") sits on the hub's face, as VEX's
+            // does and the original placed it; flush, the rim was buried in the wheel.
+            if (rimOnFace) outer += 0.05f;
 
             var posInsert = Instantiate(insertPrefab, inserts.transform);
             posInsert.SetActive(true);

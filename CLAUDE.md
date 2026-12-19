@@ -2737,6 +2737,9 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   "Insert: <kind>" opens a `Popup` of the four; the right-click menu lists the other three. Test
   `Tools/AgentTesting/ins192.sh [compile] [load SAMPLE] "list" "set ID@WITH@SPACES N" "cam ID N DIST" undo redo`
   (`cs/_ins192.cs`), `cs/_insbtn.cs` (press the panel's Insert button / "pick N"), `cs/_setbuild.cs` (Temp/setbuild.txt).
+- Build 193 (a player's report): the plastic insert's rim (its outer 0.05": the prefab's mesh is a 0.39" disc 0.05" thick
+  then the square body) sits on the hub's face (`InstantiateInserts(..., rimOnFace)`, as the original placed it); placed
+  flush like the metal insert it was buried in the wheel. The metal insert (same mesh) stays flush (V2's choice).
 
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
