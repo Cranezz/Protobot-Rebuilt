@@ -172,9 +172,16 @@ namespace Protobot.Interface {
                 options.Add(Motion.Linkage.IsJoint(part) ? ("Fasten tight (not a joint)", () => Motion.Linkage.SetJoint(part, false))
                                                          : ("Make it a joint (parts turn on it)", () => Motion.Linkage.SetJoint(part, true)));
             // V2 (build 168): a wheel, gear or sprocket's insert: square turns with the shaft, round spins on it (an idler)
-            if (Motion.Inserts.Takes(part))
-                options.Add(Motion.Inserts.IsRound(part) ? ("Square insert (turns with the shaft)", () => Motion.Inserts.SetRound(part, false))
-                                                         : ("Round insert (spins on the shaft)", () => Motion.Inserts.SetRound(part, true)));
+            // V2 (build 192): plastic or metal, square or round (the part panel shows these as one Insert dropdown)
+            if (Motion.Inserts.Takes(part)) {
+                var now = Motion.Inserts.KindOf(part);
+                for (var k = 0; k < Motion.Inserts.Names.Length; k++) {
+                    var kind = (Motion.Inserts.Kind)k;
+                    if (kind == now) continue;
+                    var round = kind == Motion.Inserts.Kind.PlasticRound || kind == Motion.Inserts.Kind.MetalRound;
+                    options.Add((Motion.Inserts.Names[k] + " insert" + (round ? " (spins on the shaft)" : " (turns with the shaft)"), () => Motion.Inserts.Set(part, kind)));
+                }
+            }
             options.Add(Motion.Linkage.IsGrounded(part) ? ("Unground", () => Motion.Linkage.SetGrounded(part, false))
                                                         : ("Ground (fix in place)", () => Motion.Linkage.SetGrounded(part, true)));
             // V2 (build 163): a placed C-channel, angle or rail made longer or shorter

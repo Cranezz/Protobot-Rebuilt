@@ -531,7 +531,8 @@ namespace Protobot.Interface {
                 none.Size(-1, 40f);
                 return;
             }
-            var list = options.Where(o => !o.label.Contains("cartridge (") && !o.label.EndsWith("when stopped")).ToList();
+            var list = options.Where(o => !o.label.Contains("cartridge (") && !o.label.EndsWith("when stopped")
+                                          && !(o.label.Contains(" insert (") && Motion.Inserts.Names.Any(n => o.label.StartsWith(n)))).ToList();
             var motor = shownPart != null ? shownPart.GetComponent<MotorDrive>() : null;
             if (motor != null && motor.HasCartridge) {
                 var rpm = motor.Rpm;
@@ -547,11 +548,21 @@ namespace Protobot.Interface {
                 var nextMode = now == "Brake" ? "Hold" : now == "Hold" ? "Coast" : "Brake";
                 list.Insert(Mathf.Min(2, list.Count), ("When stopped: " + now, () => Controls.SetStopping(part, nextMode)));
             }
+            // V2 (build 192): the insert (plastic/metal, square/round) as one dropdown button
+            RectTransform insertButton = null;
+            if (shownPart != null && Motion.Inserts.Takes(shownPart)) {
+                var part = shownPart;
+                var kind = Motion.Inserts.KindOf(part);
+                list.Insert(Mathf.Min(1, list.Count), ("Insert: " + Motion.Inserts.Names[(int)kind], () => {
+                    if (insertButton == null) return;
+                    Popup.Open(insertButton, Motion.Inserts.Names, (int)kind, i => { Motion.Inserts.Set(part, (Motion.Inserts.Kind)i); shownVersion = -1; });
+                }));
+            }
             var primary = new List<(string label, System.Action action)>();
             var more = new List<(string label, System.Action action)>();
             foreach (var o in list) {
                 var l = o.label.ToLowerInvariant();
-                var low = list.Count > 4 && Secondary.Any(w => l.StartsWith(w));
+                var low = list.Count > 4 && Secondary.Any(w => l.StartsWith(w)) && !l.StartsWith("insert: ");
                 if (low || primary.Count >= 4) more.Add(o);
                 else primary.Add(o);
             }
@@ -569,7 +580,9 @@ namespace Protobot.Interface {
             foreach (var (label, action) in primary) {
                 var act = action;
                 var (accent, icon) = Icons.For(label);
-                var b = Chunky.Nav(grid, Shorten(label), false, () => { act(); shownVersion = -1; }, accent, icon, h);
+                var isInsert = label.StartsWith("Insert: ");
+                var b = Chunky.Nav(grid, Shorten(label), false, () => { act(); if (!isInsert) shownVersion = -1; }, accent, icon, h);
+                if (isInsert) insertButton = (RectTransform)b.transform;
                 var face = (RectTransform)b.transform.Find("Face");
                 var text = face.Find("Label").GetComponent<TextMeshProUGUI>();
                 text.fontSize = 14f;
@@ -581,9 +594,10 @@ namespace Protobot.Interface {
                 tileRect.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(34f, 34f));
                 if (tileRect.Find("Icon") is RectTransform glyph) glyph.Fill(7f, 7f, 7f, 7f);
                 var stopTip = label.StartsWith("When stopped: ");
-                Ui.Tip(b, label.EndsWith("rpm cartridge") ? "Cartridge" : stopTip ? "When stopped" : label, null,
+                Ui.Tip(b, label.EndsWith("rpm cartridge") ? "Cartridge" : stopTip ? "When stopped" : isInsert ? "Insert" : label, null,
                     label.EndsWith("rpm cartridge") ? "Click for the next one: red 100 rpm > green 200 rpm > blue 600 rpm"
-                    : stopTip ? "What the motor does when it isn't driven. Click for the next one: Brake (stops), Hold (keeps its position: arms and lifts stay up), Coast (spins down freely)" : null);
+                    : stopTip ? "What the motor does when it isn't driven. Click for the next one: Brake (stops), Hold (keeps its position: arms and lifts stay up), Coast (spins down freely)"
+                    : isInsert ? "What's in its middle hole. Square turns with the shaft; round spins freely on it (an idler). Plastic or metal is only how it looks." : null);
                 if (face.Find("Shine") is Transform shine) Destroy(shine.gameObject);
             }
             if (more.Count == 0) return;

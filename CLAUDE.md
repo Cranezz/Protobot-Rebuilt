@@ -2728,6 +2728,16 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   case label was missing (it drew nothing). Pictures: `cs/_newitems.cs` (Play; Temp/newitems.txt hats|charms|skins|plates|
   clear -> Temp/newitems_<what>.png), ids checked by `cs/_lockercheck.cs`.
 
+- Build 192 (the owner's ask): the plastic inserts are back (`HoleInsert`: the original's "Plastic Insert" prefab, its own
+  HoleCollider child stripped from the copies; a procedural plastic round one, `PlasticRound`, bore 0.182"). Four kinds
+  (`Motion/Inserts.Kind`: PlasticSquare / PlasticRound / MetalSquare (silver) / MetalRound (bronze adapter)): token
+  "insert:round" as before plus "insertmat:metal|plastic" (only when it differs from the part's own: plastic unless the
+  part's name/id says steel/aluminum/metal); shown with the hole empty, a normal shaft or a screw (a screw shows the round
+  one), hidden on any other shaft; `Show` re-runs when `Dynamics.Version` changes (undo/redo). Part panel Actions:
+  "Insert: <kind>" opens a `Popup` of the four; the right-click menu lists the other three. Test
+  `Tools/AgentTesting/ins192.sh [compile] [load SAMPLE] "list" "set ID@WITH@SPACES N" "cam ID N DIST" undo redo`
+  (`cs/_ins192.cs`), `cs/_insbtn.cs` (press the panel's Insert button / "pick N"), `cs/_setbuild.cs` (Temp/setbuild.txt).
+
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),
   `Frames(n)` (steps Play mode when the Unity window isn't on screen; the screen size differs while stepping, so

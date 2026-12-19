@@ -8,43 +8,54 @@ namespace Protobot {
     // nothing on a high strength shaft. They sit flush in the hole (they used to stand 0.05" out of each face, and
     // placing on a shaft left that gap); the plastic inserts are gone. VEX-CAD wheels, gears and sprockets get one
     // too (Dynamics.Attach adds it to their middle hole), with the original's metal insert.
+    // V2 (build 192, the owner's ask): the plastic inserts are back. Four kinds (Motion.Inserts): plastic square (the
+    // original's plastic insert, what VEX's plastic gears and wheels come with: shown by default, empty hole or not),
+    // plastic round, metal square (the silver insert) and metal round (the bronze adapter). Nothing shows while a high
+    // strength shaft goes through (no insert fits round one); a screw through it shows the round one of its material.
     [RequireComponent(typeof(HoleCollider))]
     public class HoleInsert : MonoBehaviour {
         private HoleCollider holeCol;
 
         [SerializeField] private GameObject metalInsertPrefab;
-        [SerializeField] private GameObject plasticInsertPrefab;   // V2: not used
+        [SerializeField] private GameObject plasticInsertPrefab;
 
         private GameObject metalInserts;
         private GameObject brassInserts;
+        private GameObject plasticInserts;
+        private GameObject plasticRound;
 
         private static Material brass;
 
-        private static GameObject defaultMetal;
+        private static GameObject defaultMetal, defaultPlastic;
 
-        // The original's metal insert, from a part type that has one (for inserts added to VEX-CAD parts).
-        private static GameObject DefaultMetal() {
-            if (defaultMetal != null || PartsManager.partTypes == null) return defaultMetal;
+        // The original's inserts, from a part type that has them (for inserts added to VEX-CAD parts).
+        private static void FindDefaults() {
+            if ((defaultMetal != null && defaultPlastic != null) || PartsManager.partTypes == null) return;
             foreach (var type in PartsManager.partTypes) {
                 if (type == null) continue;
                 var insert = type.GetComponentInChildren<HoleInsert>(true);
-                if (insert != null && insert.metalInsertPrefab != null) {
-                    defaultMetal = insert.metalInsertPrefab;
-                    break;
-                }
+                if (insert == null) continue;
+                if (defaultMetal == null && insert.metalInsertPrefab != null) defaultMetal = insert.metalInsertPrefab;
+                if (defaultPlastic == null && insert.plasticInsertPrefab != null) defaultPlastic = insert.plasticInsertPrefab;
+                if (defaultMetal != null && defaultPlastic != null) break;
             }
-            return defaultMetal;
         }
 
         private void Start() {
             holeCol = GetComponent<HoleCollider>();
-            if (metalInsertPrefab == null) metalInsertPrefab = DefaultMetal();
+            if (metalInsertPrefab == null || plasticInsertPrefab == null) FindDefaults();
+            if (metalInsertPrefab == null) metalInsertPrefab = defaultMetal;
+            if (plasticInsertPrefab == null) plasticInsertPrefab = defaultPlastic;
             if (metalInsertPrefab == null) {
                 enabled = false;
                 return;
             }
             metalInserts = InstantiateInserts(metalInsertPrefab, "Metal Inserts");
             brassInserts = BronzeAdapter();
+            if (plasticInsertPrefab != null) {
+                plasticInserts = InstantiateInserts(plasticInsertPrefab, "Plastic Inserts");
+                plasticRound = PlasticRound();
+            }
 
             holeCol.OnSetDetector += Show;
             // A screw or shaft can be through it already (it went on before this started).
@@ -55,13 +66,23 @@ namespace Protobot {
             if (detector == null && holeCol.detectors != null && holeCol.detectors.Count > 0) detector = holeCol.detectors[0];
             var through = detector != null ? detector.transform.parent : null;
             var gone = Gone;
-            // V2 (build 168): a round insert (Motion.Inserts) on a shaft: the round-bore insert, the part spins on it.
-            var round = holeCol.holeData != null && Motion.Inserts.IsRound(holeCol.holeData.part);
+            var part = holeCol.holeData != null ? holeCol.holeData.part : null;
+            var round = Motion.Inserts.IsRound(part);
+            var metal = Motion.Inserts.IsMetal(part) || plasticInserts == null;
+            var screw = through != null && through.GetComponent<Screw>() != null;
             var normalShaft = through != null && through.name.Contains("Normal Shaft");
-            metalInserts.SetActive(!gone && normalShaft && !round);
-            if (brassInserts != null) brassInserts.SetActive(!gone && through != null && (through.GetComponent<Screw>() != null || (round && normalShaft)));
+            // A high strength shaft (or anything else that fills the hole) leaves no room for an insert.
+            var show = !gone && (through == null || screw || normalShaft);
+            if (screw) round = true;   // a screw is an axle: it turns in the round one
+            metalInserts.SetActive(show && metal && !round);
+            if (brassInserts != null) brassInserts.SetActive(show && metal && round);
+            if (plasticInserts != null) plasticInserts.SetActive(show && !metal && !round);
+            if (plasticRound != null) plasticRound.SetActive(show && !metal && round);
             shownGone = gone;
+            shownVersion = Motion.Dynamics.Version;
         }
+
+        private long shownVersion = -1;
 
         /// <summary>V2 (build 168): shows the insert again (its kind changed).</summary>
         public void Refresh() { if (metalInserts != null) Show(null); }
@@ -75,7 +96,7 @@ namespace Protobot {
 
         private void LateUpdate() {
             if (metalInserts == null) return;
-            if (Gone != shownGone) Show(null);
+            if (Gone != shownGone || Motion.Dynamics.Version != shownVersion) Show(null);   // undo/redo of the kind too
             var part = holeCol.holeData != null ? holeCol.holeData.part : null;
             if (part == null || part.layer == shownLayer) return;
             shownLayer = part.layer;
@@ -89,12 +110,12 @@ namespace Protobot {
         private const float AdapterSide = 0.245f, AdapterBore = 0.165f, AdapterLength = 0.5f;
         private static readonly Dictionary<int, Mesh> adapters = new();
 
-        private static Mesh Adapter(float length) {
-            var key = Mathf.RoundToInt(length * 1000f);
+        private static Mesh Adapter(float length, float bore = AdapterBore) {
+            var key = Mathf.RoundToInt(length * 1000f) * 1000 + Mathf.RoundToInt(bore * 1000f);
             if (adapters.TryGetValue(key, out var mesh) && mesh != null) return mesh;
             const int Sides = 32;
             var half = AdapterSide / 2f;
-            var radius = AdapterBore / 2f;
+            var radius = bore / 2f;
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) {
@@ -154,6 +175,24 @@ namespace Protobot {
             return inserts;
         }
 
+        // V2 (build 192): the plastic round insert: white plastic, 1/4" square outside, a round bore a 1/8" square shaft
+        // turns in (0.18": its corners are 0.177" apart), as long as the hole is deep (at most 1/2").
+        private const float PlasticBore = 0.182f;
+        private GameObject PlasticRound() {
+            var inserts = new GameObject("Plastic Round Inserts");
+            inserts.transform.SetParent(transform, false);
+            var piece = new GameObject("Plastic Round Insert");
+            piece.transform.SetParent(inserts.transform, false);
+            var scale = transform.lossyScale;
+            piece.transform.localScale = new Vector3(1f / Mathf.Max(scale.x, 1e-4f), 1f / Mathf.Max(scale.y, 1e-4f), 1f / Mathf.Max(scale.z, 1e-4f));
+            var length = Mathf.Min(AdapterLength, holeCol.holeData.depth > 0f ? holeCol.holeData.depth : AdapterLength) - 0.01f;
+            piece.AddComponent<MeshFilter>().sharedMesh = Adapter(length, PlasticBore);
+            var plastic = plasticInsertPrefab.GetComponentInChildren<MeshRenderer>(true);
+            piece.AddComponent<MeshRenderer>().sharedMaterial = plastic != null ? plastic.sharedMaterial : null;
+            inserts.SetActive(false);
+            return inserts;
+        }
+
         private GameObject InstantiateInserts(GameObject insertPrefab, string insertName) {
             GameObject inserts = new GameObject(insertName);
             inserts.transform.SetParent(transform);
@@ -176,6 +215,10 @@ namespace Protobot {
             pos = -holeDir * (holeDepth + outer);
             negInsert.transform.localPosition = pos;
             negInsert.transform.forward = holeDir;
+
+            // V2: the plastic insert's prefab carries a hole collider of its own: copies are only drawn.
+            foreach (var hole in inserts.GetComponentsInChildren<HoleCollider>(true)) DestroyImmediate(hole.gameObject);
+            foreach (var col in inserts.GetComponentsInChildren<Collider>(true)) DestroyImmediate(col);
 
             inserts.SetActive(false);
 
