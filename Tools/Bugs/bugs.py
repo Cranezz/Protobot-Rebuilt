@@ -1,4 +1,5 @@
-"""Protobot's bug inbox: bug reports (the app's Report a bug -> #app-bug-reports, and posts in the #bugs and #help forums)
+"""Protobot's bug inbox: bug reports (the app's Report a bug -> #app-bug-reports, posts in the #bugs and #help forums, and
+players' messages in #general)
 and feature requests (the #ideas forum) become GitHub issues with a priority, and fixed issues are closed with the build
 that fixed them.
 
@@ -13,6 +14,10 @@ which version), never the player's name, id, own words or files.
   python -I Tools/Bugs/bugs.py same FOLDER ISSUE --body-file FILE
                                               a report of a known issue: adds a comment to it and links it
   (issue/same answer the thread once (never twice in one thread); --quiet files it without answering at all)
+  python -I Tools/Bugs/bugs.py answer FOLDER --body-file FILE [--reply MESSAGE_ID]
+                                              answers a question as Proto Bot (a #help post's thread; a #general message
+                                              with --reply). #general folders: issue/same/answer need --reply (the id of
+                                              the player's message the answer replies to), else they don't post.
   python -I Tools/Bugs/bugs.py skip FOLDER --why "..."      not a bug (spam, a question): marked done, no issue
   python -I Tools/Bugs/bugs.py list           open bugs and ideas, most urgent first (P0 oldest first)
   python -I Tools/Bugs/bugs.py fixed ISSUE --build N [--note "..."]
@@ -172,6 +177,35 @@ def fetch():
         if len(page) < 100:
             break
     st["app_after"] = after
+    # #general (the owner's ask, 2026-12-19: players report bugs and ask for help in the chat too): the new messages since
+    # the last fetch, from players (not the bot, not the server's owner), as one folder with the chat just before them for
+    # context. Triage answers each message that reports a bug or asks for help as a reply to it (--reply MESSAGE_ID).
+    general = s["channels"].get("general")
+    if general:
+        owner = D.call("GET", f"/guilds/{s['guild']}").get("owner_id")
+        gafter = st.get("general_after")
+        if gafter is None:   # the first fetch only starts here: old chat isn't answered
+            last = D.call("GET", f"/channels/{general}/messages?limit=1")
+            st["general_after"] = last[0]["id"] if last else "0"
+        else:
+            msgs = sorted(D.call("GET", f"/channels/{general}/messages?limit=100&after={gafter}"), key=lambda x: int(x["id"]))
+            players = [m for m in msgs if m["author"].get("id") not in (me, owner) and not m["author"].get("bot")]
+            if players:
+                before = sorted(D.call("GET", f"/channels/{general}/messages?limit=15&before={msgs[0]['id']}"), key=lambda x: int(x["id"]))
+                def line(m, mark=""):
+                    who = "OWNER" if m["author"].get("id") == owner else "Proto Bot" if m["author"].get("id") == me else m["author"].get("username", "?")
+                    ref = (m.get("message_reference") or {}).get("message_id")
+                    files = " ".join("[file: " + a["filename"] + "]" for a in m.get("attachments", []))
+                    return f"{mark}[{m['timestamp'][:16]}] id {m['id']}{' (reply to ' + ref + ')' if ref else ''} {who}: {m.get('content') or ''} {files}".rstrip()
+                text = ("Channel: #general (chat). Lines marked > are new; the rest is the chat just before, for context.\n\n"
+                        + "\n".join(line(m) for m in before) + "\n" + "\n".join(line(m, "> ") for m in msgs))
+                folder = save_report("general", msgs[-1]["id"], msgs[-1]["timestamp"], text,
+                                     [a for m in players for a in m.get("attachments", [])],
+                                     {"channel": general, "messages": [m["id"] for m in players], "forum": "general"})
+                st["reports"]["general " + msgs[-1]["id"]] = folder
+                new.append(folder)
+            if msgs:
+                st["general_after"] = msgs[-1]["id"]
     # The forums: #bugs, #help and #ideas (feature requests). A post is a report; later messages in it are added to it.
     active = D.call("GET", f"/guilds/{s['guild']}/threads/active")["threads"]
     threads = []
@@ -217,16 +251,20 @@ def fetch():
 # ------------------------------------------------------------------ issues
 
 def meta_of(folder):
-    return json.load(open(os.path.join(folder, "meta.json"), encoding="utf-8"))
+    m = json.load(open(os.path.join(folder, "meta.json"), encoding="utf-8"))
+    m["_folder"] = folder
+    return m
 
 
 def set_meta(folder, **changes):
     m = meta_of(folder)
+    m.pop("_folder", None)
     m.update(changes)
     json.dump(m, open(os.path.join(folder, "meta.json"), "w", encoding="utf-8"), indent=1)
 
 
 QUIET = False   # --quiet: file it without answering the thread (set by main)
+REPLY = None    # --reply MESSAGE_ID: a #general folder's answer goes as a reply to that message (set by main)
 
 
 HOLDING = "passed on to the developer"   # watch.py's holding reply (a post nobody had answered after 2 hours): not an answer
@@ -249,7 +287,22 @@ def tell_thread(meta, text, final=False):
     if QUIET and not final and meta.get("forum") != "ideas":
         print("(quiet: no answer in the thread)")
         return
-    if meta.get("source") == "discord" and meta.get("thread"):
+    if meta.get("source") == "general":
+        if not REPLY or REPLY not in meta.get("messages", []):
+            print("(#general: no --reply MESSAGE_ID of a new player message: no answer)")
+            return
+        answered = meta.get("answered", [])
+        if REPLY in answered and not final:
+            print("(already answered that message)")
+            return
+        try:
+            D.call("POST", f"/channels/{meta['channel']}/messages", {"content": text, "allowed_mentions": {"parse": [], "replied_user": True},
+                                                                     "message_reference": {"message_id": REPLY, "fail_if_not_exists": False}})
+            meta["answered"] = answered + [REPLY]
+            set_meta(meta["_folder"], answered=meta["answered"])
+        except Exception as e:
+            print("couldn't reply in #general:", str(e)[:150])
+    elif meta.get("source") == "discord" and meta.get("thread"):
         if not final and bot_already_answered(meta["thread"]):
             print("(already answered in that thread: no second answer)")
             return
@@ -283,7 +336,7 @@ def issue(folder, priority, title, body_file, idea):
     st = load_state()
     link(st, made["number"], folder)
     save_state(st)
-    set_meta(folder, status="issue", issue=made["number"], priority=priority)
+    set_meta(folder, status="issue", issue=made["number"], priority=priority, **({"issue_reply": REPLY} if REPLY else {}))
     if idea:
         tell_thread(meta, f"Thanks for the idea! It's been added to the list of features to add: {made['html_url']}. "
                           "You'll hear here when it's in Protobot.")
@@ -301,7 +354,7 @@ def same(folder, number, body_file):
     link(st, number, folder)
     save_state(st)
     found = gh("GET", f"/repos/{REPO}/issues/{number}")
-    set_meta(folder, status="issue", issue=int(number))
+    set_meta(folder, status="issue", issue=int(number), **({"issue_reply": REPLY} if REPLY else {}))
     if found.get("state") == "closed":
         tell_thread(meta, f"Thanks! This was {found['html_url']}, already fixed: update Protobot (Help > Check for updates) and try again.")
     elif any(l["name"] == "idea" for l in found.get("labels", [])):
@@ -310,6 +363,20 @@ def same(folder, number, body_file):
     else:
         tell_thread(meta, f"Thanks! This is already tracked as {found['html_url']}. You'll hear here when it's fixed.")
     print("linked to issue", number)
+
+
+def answer(folder, body_file):
+    """Answers a question (a #help post, or a #general message with --reply): the text in body_file, as Proto Bot."""
+    meta = meta_of(folder)
+    text = open(body_file, encoding="utf-8").read().strip()
+    if not text:
+        sys.exit("empty answer")
+    global QUIET
+    QUIET = False
+    tell_thread(meta, text[:1900])
+    if meta.get("source") != "general":
+        set_meta(folder, status="answered")
+    print("answered", folder)
 
 
 def skip(folder, why):
@@ -353,7 +420,9 @@ def fixed(number, build, note):
         if os.path.isdir(folder):
             meta = meta_of(folder)
             set_meta(folder, status="fixed", fixed_in=build)
-            if meta.get("source") == "discord":
+            global REPLY
+            REPLY = meta.get("issue_reply")
+            if meta.get("source") in ("discord", "general"):
                 tell_thread(meta, f"Added in build {build}! Protobot updates itself (Help > Check for updates). Thanks for the idea."
                             if idea else f"Fixed in build {build}! Protobot updates itself (Help > Check for updates). Thanks for reporting it.",
                             final=True)
@@ -368,6 +437,8 @@ def main():
     cmd = a[0]
     global QUIET
     QUIET = "--quiet" in a
+    global REPLY
+    REPLY = opt("--reply")
     if cmd == "fetch":
         fetch()
     elif cmd == "labels":
@@ -376,6 +447,8 @@ def main():
         issue(a[1], opt("--priority"), opt("--title"), opt("--body-file"), "--idea" in a)
     elif cmd == "same":
         same(a[1], a[2], opt("--body-file"))
+    elif cmd == "answer":
+        answer(a[1], opt("--body-file"))
     elif cmd == "skip":
         skip(a[1], opt("--why", ""))
     elif cmd == "list":

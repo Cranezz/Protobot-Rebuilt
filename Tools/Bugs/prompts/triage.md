@@ -5,13 +5,24 @@ YOUR TASK (triage, step 1 of 3): file the new reports and plan the fixes. Don't 
 2. For each NEW folder, read message.txt and the unpacked report (report.md, session.log: the steps before the bug, and
    errors with their stacks; bugs.log, player.log), then as Tools/Bugs/README.md says: `bugs.py same` (a bug already
    filed: check `bugs.py list` and the issues, closed ones too), `bugs.py issue ... --priority Pn` (a new bug or idea;
-   write the body to a temp file first), or `bugs.py skip` (spam, a question, a test). UPDATED folders: comment on the
+   write the body to a temp file first), or `bugs.py skip` (spam, a test; questions are answered, below). UPDATED folders: comment on the
    linked issue if it adds something.
    Discord posts say which forum they came from (meta.json "forum", the first line of message.txt):
    - "bugs": a bug report (or an idea posted there: file it as one).
    - "help": a question. When the question shows a bug (something in the app doesn't work as it should), file the bug as
-     usual. A how-to question with nothing broken: `bugs.py skip FOLDER --why "question: left for the owner"` (the owner
-     answers those). A feature request asked there: file it as an idea.
+     usual. A how-to question with nothing broken: ANSWER it (the owner's rule since 2026-12-19: players must not go
+     unhelped): `bugs.py answer FOLDER --body-file F`. Work out the answer from CLAUDE.md, Docs/ and the code (search
+     for the tool or feature named), then write a short, friendly, exact answer: where to click (menu paths, keys), in
+     plain words, no internals. If the question is unclear, ask the one question that would make it clear (which part,
+     what they expected, a picture or the build file through Help > Report a bug). Never promise a feature or a date.
+     A feature request asked there: file it as an idea.
+   - "general": the #general chat (the first line says so). Lines starting with ">" are new; the rest is context. Look at
+     each new player message: one that reports something broken in Protobot -> file it (`issue`/`same`) with
+     `--reply MESSAGE_ID` (its id from the line); one that asks how to do something in Protobot -> `bugs.py answer FOLDER
+     --reply MESSAGE_ID --body-file F` as for "help"; a feature request -> an idea with `--reply`. Leave alone (no reply):
+     chatter, jokes, thanks, anything not about Protobot, a question the OWNER (marked OWNER) or another player has
+     already answered or is answering in the lines after it, and messages to someone else. One folder can need several
+     replies (one command each) or none: then `bugs.py skip FOLDER --why "chat"`. Without --reply nothing is posted.
    - "ideas": a feature request. File it as an idea: `bugs.py issue FOLDER --priority P3 --idea --title "..." --body-file F`
      (the body: what's wanted and what it's for, in your own words), or `bugs.py same FOLDER N` when that idea is already
      filed. The script answers the thread that it's been added to the list of features to add. Ideas are never fixed by

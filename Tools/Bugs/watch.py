@@ -100,6 +100,15 @@ def pending():
                 found.append(f"forum post {t['id']} ({t.get('name', '')[:40]})")
                 if seen is None:
                     pending.unfiled.append((t["id"], kinds[t["parent_id"]]))
+    # #general: a player's message since the last fetch (not the bot's or the server owner's)
+    general, gafter = s["channels"].get("general"), st.get("general_after")
+    if general:
+        if gafter is not None:   # (bugs.py fetch sets where it starts)
+            owner = D.call("GET", f"/guilds/{s['guild']}").get("owner_id")
+            msgs = D.call("GET", f"/channels/{general}/messages?limit=100&after={gafter}")
+            players = [m for m in msgs if m["author"].get("id") not in (me, owner) and not m["author"].get("bot")]
+            if players:
+                found.append(f"#general: {len(players)} new message{'s' if len(players) != 1 else ''}")
     return found
 
 
@@ -182,7 +191,7 @@ SCHEMAS = {
     "release": {"type": "object", "properties": {"released": {"type": "boolean"}, "build": {"type": "integer"},
                                                  "note": {"type": "string"}}, "required": ["released"]},
 }
-TRIAGE = ("haiku", "medium")    # reading and filing reports: the cheapest model
+TRIAGE = ("sonnet", "medium")   # reading, filing and answering (it answers players' questions now: haiku was too weak)    # reading and filing reports: the cheapest model
 RELEASE = ("sonnet", "low")     # building and publishing: steps written down
 ESCALATE = ("opus", "high")     # a fix a cheaper model couldn't do gets one more try
 NL = chr(10)

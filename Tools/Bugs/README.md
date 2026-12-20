@@ -2,7 +2,9 @@
 
 Bug reports reach Discord two ways: the app's **Report a bug** (Cloud Code `SendReport.js` posts the report zip to the
 staff channel #app-bug-reports) and posts in the public **#bugs** forum. The watcher also reads the **#help** forum (a
-question that shows a bug is filed as one; plain how-to questions are left for the owner) and the **#ideas** forum
+question that shows a bug is filed as one; how-to questions are answered by Proto Bot (`bugs.py answer`), since
+2026-12-19), players' messages in **#general** (a bug, a how-to question or an idea gets a reply to that message:
+`--reply MESSAGE_ID`; chat, and anything the owner already answered, is left alone) and the **#ideas** forum
 (feature requests: filed as "idea" issues, P3, and the thread is told it's been added to the list of features to add;
 the watcher never builds them). It answers a thread only when the post asks for something (a bug, help with something
 broken, a feature), once per thread; chatter, thanks and questions already answered are filed quietly (`--quiet`) or
