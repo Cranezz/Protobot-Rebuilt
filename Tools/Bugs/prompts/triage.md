@@ -14,7 +14,9 @@ YOUR TASK (triage, step 1 of 3): file the new reports and plan the fixes. Don't 
      unhelped): `bugs.py answer FOLDER --body-file F`. Work out the answer from CLAUDE.md, Docs/ and the code (search
      for the tool or feature named), then write a short, friendly, exact answer: where to click (menu paths, keys), in
      plain words, no internals. If the question is unclear, ask the one question that would make it clear (which part,
-     what they expected, a picture or the build file through Help > Report a bug). Never promise a feature or a date.
+     what they expected, a picture or the build file through Help > Report a bug). Never promise a feature or a date. NEVER `skip` a #help post
+     nobody has really answered (an "okay" from the owner is not an answer): a vague one, or one with only a video or
+     pictures, gets an answer that asks for the build file (a vague post with a video was skipped once and went unhelped).
      A feature request asked there: file it as an idea.
    - "general": the #general chat (the first line says so). Lines starting with ">" are new; the rest is context. Look at
      each new player message: one that reports something broken in Protobot -> file it (`issue`/`same`) with

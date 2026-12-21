@@ -587,6 +587,12 @@ namespace Protobot.Motion {
                                     + (motors > 0 ? ", " + motors + (motors == 1 ? " motor" : " motors") : "")
                                     + (instance.slides.Count > 0 ? ", " + instance.slides.Count + (instance.slides.Count == 1 ? " cylinder" : " cylinders") : "")
                                     + ": drive with W/A/S/D and the arrows, Esc or Stop to build again", true);
+            // V2 (build 195, issue #35): gears or motors nothing holds come first: they fall off as soon as it starts
+            var unheld = HeldCheck.Problems();
+            if (unheld.Count > 0) {
+                Interface.Interface.Say(unheld[0].text + (unheld.Count > 1 ? " (" + (unheld.Count - 1) + " more in Robot > Mechanism check)" : ""), false);
+                return;
+            }
             // V2 (build 135): a team's drive had all four motors set to Right, so steering drove it backward
             var sides = MotorDrive.Live().Select(m => Controls.Side(m.gameObject)).Where(s => s == "L" || s == "R").ToList();
             if (sides.Count >= 2 && sides.Distinct().Count() == 1)
@@ -620,6 +626,7 @@ namespace Protobot.Motion {
             }
             FlexGrip.Clear();
             RoundWheels.Clear();   // V2 (build 110)
+            SlickParts.Clear();   // V2 (build 195)
             AirSupply.End();   // V2
             DriveEnabled = true;
             Game.BuildField.AfterSimulate();
@@ -848,6 +855,7 @@ namespace Protobot.Motion {
             }
             LooseRide(parts, rotors, hinges);   // V2 (build 110)
             TieRide();   // V2 (build 114)
+            PinRide(nodes, rotors, hinges, cylinders);   // V2 (build 195)
 
             // Bodies.
             var byRoot = new Dictionary<GameObject, SimBody>();
@@ -939,6 +947,32 @@ namespace Protobot.Motion {
             MakeStrings();   // V2 (build 88)
             AirSupply.Begin(parts);   // V2: the robot's tanks (before the slides take their first pressure)
             MakeSlides(cylinders);
+            // V2 (build 195): its own jointed bars slide past each other (SlickParts); something loose resting on it (a
+            // Brain or battery nothing holds) keeps its friction, or it would slide off.
+            var linked = new HashSet<Rigidbody> { main != null ? main.rb : null };
+            foreach (var joint in root.GetComponentsInChildren<Joint>()) {
+                linked.Add(joint.GetComponent<Rigidbody>());
+                linked.Add(joint.connectedBody);
+            }
+            // An arm coming down moves half an inch a step at its end, through a wall 1/16" thick: its contacts look ahead
+            // along its path. (Not wheels and rollers, which turn in place, nor a slide's stages: looking ahead, they
+            // snagged on the members they slide along and a chain lift stayed up.)
+            if (!SweepOff) {
+                var sliding = new HashSet<Rigidbody>();
+                foreach (var joint in root.GetComponentsInChildren<ConfigurableJoint>())
+                    if (joint.xMotion == ConfigurableJointMotion.Limited || joint.yMotion == ConfigurableJointMotion.Limited || joint.zMotion == ConfigurableJointMotion.Limited) {
+                        sliding.Add(joint.GetComponent<Rigidbody>());
+                        sliding.Add(joint.connectedBody);
+                    }
+                foreach (var body in bodies)
+                    if (body != main && body.rb != null && linked.Contains(body.rb) && !sliding.Contains(body.rb)
+                        && body.nodes.Any(n => SweptId(WirePorts.Id(n))) && !body.nodes.Any(n => KindOf(n) != WheelKind.None))
+                        body.rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            }
+            foreach (var body in bodies)
+                if (!SlickOff && body.rb != null && linked.Contains(body.rb))
+                    foreach (var c in body.rb.GetComponentsInChildren<Collider>())
+                        if (c.gameObject.layer == Layer && c.sharedMaterial == Material(0.35f) && !elementColliders.Contains(c)) SlickParts.Register(c, RobotOf?.Invoke(body.nodes[0]) ?? 0);
         }
 
         // V2 (build 110): a part nothing holds (no screw, shaft or joint reaches it) that sits in or against another part
@@ -1023,6 +1057,40 @@ namespace Protobot.Motion {
                     }
                 }
             return false;
+        }
+
+        internal static bool SweepOff, SlickOff;     // tests (build 195)
+        private static bool SweptId(string id) => id != null && (id.StartsWith("CCHL") || id.StartsWith("ANGL") || id.StartsWith("UCHL") || id.StartsWith("CHNL") || id.StartsWith("RAIL") || id.StartsWith("PLTE"));
+
+        internal static bool PinRideOff;   // tests (build 195): every pivot screw a body of its own, as before
+
+        // V2 (build 195, issue #35): a pivot (a joint screw with its nut, spacers or standoff) rides on the heaviest part it
+        // goes through, and the others turn on that part. How the screw turns in its own holes changes nothing, but as a
+        // body of its own it was 5 g between two bars: a double reverse four-bar is some thirty of them in a row, and the
+        // solver let the joints come 0.3" apart until the lift tore itself to pieces.
+        private void PinRide(List<GameObject> nodes, List<Rotor> rotors, List<(GameObject a, GameObject b, Vector3 point, Vector3 axis, MotorDrive motor)> hinges, List<PneumaticCylinder> cylinders) {
+            if (PinRideOff) return;
+            var turning = new HashSet<GameObject>(rotors.Where(r => parent.ContainsKey(r.shaft)).Select(r => Find(r.shaft)));
+            var groups = nodes.GroupBy(Find).ToDictionary(g => g.Key, g => g.ToList());
+            var masses = groups.ToDictionary(g => g.Key, g => g.Value.Sum(n => NodeMass(n, cylinders)));
+            foreach (var pair in groups.OrderBy(g => masses[g.Key]).ToList()) {
+                var pin = pair.Value;
+                if (pin.Count > 14 || turning.Contains(pair.Key) || !pin.Any(p => p.GetComponent<Screw>() != null && Linkage.IsJoint(p))
+                    || !pin.All(p => Interface.AssemblyOrder.IsFastener(p) || WirePorts.Id(p).StartsWith("SNDF"))) continue;
+                var root = Find(pair.Key);
+                var on = hinges.Where(h => parent.ContainsKey(h.a) && parent.ContainsKey(h.b) && (Find(h.a) == root) != (Find(h.b) == root)).ToList();
+                if (on.Count == 0 || on.Any(h => h.motor != null)) continue;
+                var axis = on[0].axis.normalized;
+                if (!on.All(h => Mathf.Abs(Vector3.Dot(h.axis.normalized, axis)) > 0.995f && Vector3.ProjectOnPlane(h.point - on[0].point, axis).magnitude < 0.06f)) continue;
+                // the heaviest part on it that isn't a gear or wheel turning there
+                GameObject best = null;
+                foreach (var other in on.Select(h => Find(h.a) == root ? Find(h.b) : Find(h.a)).Distinct())
+                    if (!turning.Contains(other) && (best == null || masses[other] > masses[best])) best = other;
+                if (best == null) continue;
+                var mass = masses[best] + masses[root];
+                Union(root, best);
+                masses[Find(best)] = mass;
+            }
         }
 
         // Parts that turn or slide (wheels, gears, sprockets, shafts, motors, cylinders, hinges...): never stuck on.
@@ -1159,9 +1227,15 @@ namespace Protobot.Motion {
                     s[u] = w * cell;
                     s[v] = h * cell;
                     boxes.Add(new Bounds(center, s));
-                    if (boxes.Count > 8) return null;
+                    if (boxes.Count > 200) return null;
                 }
-            return boxes.Count >= 2 ? boxes : null;
+            // V2 (build 195, issue #35): the web and flanges, without the slivers their rounded corners are cut into. More
+            // than 8 pieces used to mean no boxes at all, and a C-channel's two corners always made more: every one was a
+            // solid block, and a lift's arm folding into its tower's open side jammed on it.
+            float Area(Bounds x) => x.size[u] * x.size[v];
+            var total = boxes.Sum(Area);
+            var walls = boxes.Where(x => Area(x) > 0.04f * total).OrderByDescending(Area).ToList();
+            return walls.Count is >= 2 and <= 8 && walls.Sum(Area) > 0.8f * total ? walls : null;
         }
 
         // V2 (build 163): field parts in the build as fixed colliders on the field layer (their own meshes where they can
@@ -1421,6 +1495,8 @@ namespace Protobot.Motion {
             foreach (var v in hull.vertices) most = Mathf.Max(most, Vector3.ProjectOnPlane(v - center, axis.normalized).sqrMagnitude);
             return Mathf.Sqrt(most) * scale;
         }
+
+        internal static bool IsDriveWheel(GameObject part) => KindOf(part) is not WheelKind.None;   // V2 (build 195): HeldCheck
 
         private static WheelKind KindOf(GameObject part) {
             if (!part.TryGetComponent(out SavedObject saved) || string.IsNullOrEmpty(saved.id)) return WheelKind.None;

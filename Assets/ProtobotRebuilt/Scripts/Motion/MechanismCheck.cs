@@ -257,6 +257,13 @@ namespace Protobot.Motion {
                 result.topSpeed = outRpm;
                 result.summary = "Nothing heavy to lift here (an intake, a roller or a flat turntable): it spins at " + F(outRpm, 0) + " rpm.";
             }
+            // V2 (build 195): an axle or motor nothing holds, unlike cartridges... (HeldCheck)
+            var problems = HeldCheck.Problems().Where(p => p.motors.Any(motors.Contains)).ToList();
+            foreach (var problem in problems) result.lines.Add(new Line("Problem", problem.text, "Found in how it's built or set up: it works like this in the simulation too."));
+            if (problems.Count > 0) {
+                result.verdict = Verdict.Fails;
+                result.summary = problems[0].text + "." + (result.kind == Kind.Free ? "" : " " + result.summary);
+            }
             return result;
         }
 

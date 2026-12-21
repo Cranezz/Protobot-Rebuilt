@@ -16,6 +16,7 @@ namespace Protobot.Builds {
             public float depth;      // inches, the deepest point found
             public Vector3 where;    // a point in the overlap (world)
             public int points;       // how many sample points were inside
+            public int copies;       // V2 (build 195): this many of the same part in one place (Doubles)
         }
 
         public const float Tolerance = 0.03f;   // touching faces and modelling slop aren't overlaps
@@ -96,6 +97,29 @@ namespace Protobot.Builds {
                 Object.DestroyImmediate(holder);
             }
             return hits.OrderByDescending(h => h.depth).ToList();
+        }
+
+        /// <summary>V2 (build 195): parts placed more than once in the same place (pasted twice): nothing shows it, but they
+        /// weigh double and count double. One hit for each place, screws and nuts included.</summary>
+        public static List<Hit> Doubles() {
+            var hits = new List<Hit>();
+            var kinds = Object.FindObjectsByType<SavedObject>(FindObjectsSortMode.None)
+                .Where(s => s.gameObject.activeInHierarchy && !s.gameObject.IsDeleted() && !string.IsNullOrEmpty(s.id) && s.GetComponent<MeshFilter>() != null
+                            && s.GetComponent<ChainLoop>() == null && s.GetComponent<ElasticBand>() == null && s.GetComponent<PneumaticTube>() == null
+                            && s.GetComponent<StringLine>() == null && s.GetComponent<ZipTie>() == null && s.GetComponent<BandRoller>() == null)
+                .GroupBy(s => s.id);
+            foreach (var kind in kinds) {
+                var left = kind.Select(s => s.gameObject).ToList();
+                while (left.Count > 1) {
+                    var first = left[0].transform;
+                    var round = left[0].GetComponent<Screw>() != null || kind.Key.StartsWith("NUT") || kind.Key.StartsWith("FSTN");
+                    var same = left.Where(o => (o.transform.position - first.position).magnitude < 0.06f
+                                               && (round ? Vector3.Angle(o.transform.forward, first.forward) : Quaternion.Angle(o.transform.rotation, first.rotation)) < 1f).ToList();
+                    left.RemoveAll(o => o == left[0] || same.Contains(o));
+                    if (same.Count > 1) hits.Add(new Hit { a = same[0], b = same[1], copies = same.Count, where = first.position });
+                }
+            }
+            return hits.OrderByDescending(h => h.copies).ToList();
         }
 
         private static readonly Vector3[] Ways = {

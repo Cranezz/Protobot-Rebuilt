@@ -25,7 +25,12 @@ namespace Protobot {
         public bool twoSided = false;
         private int MaxDetectorLimit => twoSided ? 2 : 1;
         
-        public bool IsOccupied => detectors.Count == MaxDetectorLimit;
+        public bool IsOccupied => detectors.Count >= MaxDetectorLimit;   // V2: >= (doubled screws share a hole)
+
+        /// <summary>V2 (build 195, issue #35): room for this one: a free hole, or one held by a screw placed in the very
+        /// same place (pasted twice). The two took the holes from each other, one the motor's and the other the channel's,
+        /// so a motor that looked bolted on was held by neither.</summary>
+        public bool HasRoomFor(HoleDetector detector) => !IsOccupied || detectors.Any(d => d != null && d != detector && d.DoubleOf(detector));
         public bool IsEmpty => detectors.Count == 0;
 
         private void Awake() {
@@ -99,7 +104,7 @@ namespace Protobot {
         }
         
         public void AddDetector(HoleDetector newDetector) {
-            if (IsOccupiedBy(newDetector) || IsOccupied) return;
+            if (IsOccupiedBy(newDetector) || !HasRoomFor(newDetector)) return;
             
             detectors.Add(newDetector);
             Track();  // V2

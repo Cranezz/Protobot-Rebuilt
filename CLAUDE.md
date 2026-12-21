@@ -3198,3 +3198,26 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
   swept out from 40% of the rim, the smallest giving the most pieces; the hub a 48-sided cylinder to it, each spoke a
   120-direction hull; cached per mesh; FlexGrip on each): VEX's 3" flex wheel = hub + 12 spokes from 1.8" across
   (`SpokesOff`, `SpokeInfo()`; tests `cs/_spokesim.cs` cut|info, `_spokedbg.cs`, `flaprun.sh`).
+
+- Build 194 (released 2026-12-21 as v2.0.0-beta.3.194, bug fix #33): a slack string's steep run hangs below its lower end instead of bowing out sideways.
+
+- Build 195 (#35, a player's double reverse four-bar "explodes" in Simulate; released 2026-12-21 as v2.0.0-beta.3.195):
+  - `Sandbox.PinRide`: a pivot (joint screw + nut/spacers/standoff, `AssemblyOrder.IsFastener` or SNDF, all its hinges on
+    one line) rides on the heaviest part it goes through that isn't a rotor; it was a 5 g body between two bars and ~30 in a
+    row came 0.3" apart (now < 0.02"). `PinRideOff` for tests.
+  - `MakeProfileBoxes`: more than 8 rectangles meant no boxes, and a C-channel's rounded corners always made more: every
+    C-channel was one solid hull. Now slivers under 4% of the section are dropped (C-channel = web + 2 flanges, angle = 2).
+    UCHL-2x2 pieces shorter than 2.5x their width stay hulls. Test `cs/_profiles.cs`.
+  - `Motion/SlickParts`: no friction between one robot's own jointed structure shapes (0.35 material; contact modification);
+    loose parts (no joint) keep theirs. `SweepOff`: swinging arms (CCHL/ANGL/... on hinges only, no wheels) are
+    ContinuousSpeculative (a 125 in/s arm went through its stop); never bodies on limited slides (a chain lift stayed up).
+  - `HoleCollider.HasRoomFor` / `HoleDetector.DoubleOf`: two screws in the same place share their holes (one took the
+    motor's, the other the channel's: neither held the motor).
+  - `Motion/HeldCheck` (Simulate's message, before DriveCheck's; mechanism check cards): a motor held only by its shaft,
+    gears whose axle nothing holds (`Linkage.Analyze` pins on the gear's line), unlike cartridges on one lift, drive motors
+    with no side sharing a key. `Interference.Doubles`: the same part 2+ times in one place. `ClickDragTool` ignores presses
+    when its part is gone. `AssemblyOrder.IsFastenerId` knows FSTN.
+  - Tests: `Tools/AgentTesting/lift35.sh` (open / sim / cs/_b35pin.cs = holds the gears' axle as the missing bearing would /
+    "lift P" / "steps N" / stop), `samples195.sh` (every sample: checks + standing still), `reg195.sh 29 33 casc`,
+    `drive195.sh`, `field195.sh`, `cs/_heldcheck.cs`, `_b195flags.cs` (old ways: "P S K B"), `_b35touch.cs` (what touches).
+    lift_cycle.sh saves its rig over the open file (autosave): open a fresh copy after it.

@@ -1,3 +1,4 @@
+using System.Linq;
 using Protobot.Builds;
 using Protobot.Motion;
 using TMPro;
@@ -13,7 +14,10 @@ namespace Protobot.Interface {
 
         public static void Open() {
             if (dialog != null) dialog.Close();
-            var hits = Interference.Check();
+            // V2 (build 195): the same part twice in one place comes first (and isn't listed again as an overlap)
+            var doubles = Interference.Doubles();
+            var twice = doubles.SelectMany(d => new[] { (d.a, d.b), (d.b, d.a) }).ToHashSet();
+            var hits = doubles.Concat(Interference.Check().Where(h => !twice.Contains((h.a, h.b)))).ToList();
             dialog = Dialog.Open("Check for collisions", new Vector2(620f, 560f));
             dialog.OnClose = () => {
                 Highlights.Clear(HighlightKey);
@@ -23,7 +27,7 @@ namespace Protobot.Interface {
             Ui.Column(body, 8f);
             var intro = Ui.Text(body, "Intro", hits.Count == 0
                     ? "No parts are placed through each other. (Screws in holes, shafts in what they turn in, gears in mesh and parts that only touch don't count.)"
-                    : hits.Count + (hits.Count == 1 ? " pair of parts overlaps" : " pairs of parts overlap") + ": a real robot can't be built that way. Click one to see it.",
+                    : hits.Count + (hits.Count == 1 ? " pair of parts overlaps" : " pairs of parts overlap") + " or sit in the same place: a real robot can't be built that way. Click one to see it.",
                 Theme.FontSmall, Theme.TextDim);
             intro.textWrappingMode = TextWrappingModes.Normal;
             intro.Size(-1, 40f);
@@ -49,7 +53,8 @@ namespace Protobot.Interface {
             foreach (var hit in hits) {
                 if (++shown > 100) break;
                 var h = hit;
-                var label = PartLabels.Short(h.a) + " and " + PartLabels.Short(h.b) + ": " + Dynamics.Inches(h.depth) + " into each other";
+                var label = h.copies > 1 ? PartLabels.Short(h.a) + ": " + h.copies + " of them in the same place"
+                    : PartLabels.Short(h.a) + " and " + PartLabels.Short(h.b) + ": " + Dynamics.Inches(h.depth) + " into each other";
                 var row = Ui.Button(content, "Hit", label, () => Show(h), false, 6f, Theme.FontSmall);
                 row.Size(-1, 30f);
             }

@@ -119,9 +119,17 @@ namespace Protobot {
                    && Mathf.Abs(Vector3.Dot(d, hole.forward)) < inside * Mathf.Abs(s.z);
         }
 
+        /// <summary>V2 (build 195): both are screws on one line, pointing the same way, their heads in the same place.</summary>
+        public bool DoubleOf(HoleDetector other) {
+            Transform a = transform.parent, b = other != null ? other.transform.parent : null;
+            if (a == null || b == null || a == b || !a.TryGetComponent(out Screw _) || !b.TryGetComponent(out Screw _)) return false;
+            var d = b.position - a.position;
+            return Vector3.Dot(a.forward, b.forward) > 0.999f && Mathf.Abs(Vector3.Dot(d, a.forward)) < 0.1f && Vector3.ProjectOnPlane(d, a.forward).magnitude < 0.03f;
+        }
+
         private void OnTriggerStay(Collider other) {
             if (other.TryGetComponent(out HoleCollider hole))
-                if (!hole.IsOccupied && !IsHoleIntersecting(hole) && Along(hole))
+                if (!holes.Contains(hole) && hole.HasRoomFor(this) && !IsHoleIntersecting(hole) && Along(hole))   // V2: HasRoomFor
                     AddHole(hole);
         }
 

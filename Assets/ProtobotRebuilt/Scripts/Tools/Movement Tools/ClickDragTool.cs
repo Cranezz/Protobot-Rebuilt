@@ -16,6 +16,7 @@ namespace Protobot.Tools {
 
         public abstract void OnPointerDown();
         public void OnPointerDown(PointerEventData eventData) {
+            if (movementManager == null || refObj == null) return;   // V2 (build 195): its part was just deleted or undone
             RotateRing.CloseOpen(this);   // V2 (build 187): another ring's open angle box is done
             var carryOn = KeepsMove;
             OnPointerDown();
@@ -23,10 +24,14 @@ namespace Protobot.Tools {
         }
 
         public abstract void OnDrag();
-        public void OnDrag(PointerEventData eventData) => OnDrag();
+        public void OnDrag(PointerEventData eventData) {
+            if (movementManager != null && refObj != null) OnDrag();   // V2 (build 195)
+        }
 
         public abstract void OnEndDrag();
-        public void OnEndDrag(PointerEventData eventData) => OnEndDrag();
+        public void OnEndDrag(PointerEventData eventData) {
+            if (movementManager != null && refObj != null) OnEndDrag();   // V2 (build 195)
+        }
 
         public abstract void OnPointerUp();
         public void OnPointerUp(PointerEventData eventData) {

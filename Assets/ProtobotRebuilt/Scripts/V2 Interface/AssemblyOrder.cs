@@ -78,7 +78,7 @@ namespace Protobot.Interface {
 
         public static bool IsFastenerId(string id) =>
             id != null && (id.StartsWith("SCRW") || id.StartsWith("NUT") || id.StartsWith("SPCR") || id.StartsWith("PSPC")
-                           || id.StartsWith("VXSPACERS") || id.StartsWith("RSSP") || id.StartsWith("WSHR"));
+                           || id.StartsWith("VXSPACERS") || id.StartsWith("FSTN") || id.StartsWith("RSSP") || id.StartsWith("WSHR"));
 
         // 0 structure, 1 bearings, 2 motors, 3 shafts, 4 gears/sprockets/wheels/collars, 5 electronics.
         private static int Rank(GameObject part) {

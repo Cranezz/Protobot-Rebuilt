@@ -12,6 +12,7 @@ namespace Protobot.Motion {
         public class Problem {
             public string text;                         // one sentence: what's wrong and how to fix it
             public readonly List<MotorDrive> motors = new();
+            public readonly List<GameObject> parts = new();   // V2 (build 195): the parts it's about (HeldCheck)
         }
 
         public static List<Problem> Problems() {
