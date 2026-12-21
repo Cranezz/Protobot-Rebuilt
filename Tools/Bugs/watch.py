@@ -18,7 +18,8 @@ up to RELEASE_TRIES times.
 Limits so it can't run away: at most MAX_FIX_RUNS_PER_DAY runs a day fix bugs, and after a failed run it waits 30
 minutes. Filing and answering (the cheap triage) has its own allowance, TRIAGE_PER_DAY, so a busy day never leaves a
 post unanswered; past the fix limit, or while the project has uncommitted changes (the owner's work, which a fix run
-would commit and release with its fix), a run only files and answers, and the fixes wait.
+would commit and release with its fix), a run only files and answers; the fixes it had to hold back are kept in
+deferred_fixes.json and run as soon as they can.
 Nobody waits in silence: a new post that still has no answer after ACK_AFTER (Claude Code signed out, limits, a failed
 run) gets a short holding reply from Proto Bot (bugs.py's real answer, the issue link, still follows it).
 
@@ -46,6 +47,7 @@ RUNS = os.path.join(ROOT, "runs")
 WATCH_LOG = os.path.join(ROOT, "watch.log")
 LOCK = os.path.join(ROOT, "watch.lock")
 PENDING = os.path.join(ROOT, "pending_release.json")   # fixes committed but not released yet
+DEFERRED = os.path.join(ROOT, "deferred_fixes.json")   # bugs filed while fixing had to wait: fixed once it can
 RELEASE_TRIES = 3
 CLAUDE = os.path.expanduser("~/.local/bin/claude.exe")
 POLL = 60            # seconds between checks
@@ -241,7 +243,8 @@ def owner_working():
                              text=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0).stdout
     except Exception:
         return True
-    ignore = ("Fonts/", "Fonts & Materials/", "Resources/Version/build.txt")   # (TMP font assets change by themselves)
+    # Files Unity rewrites by itself (TMP font atlases, the field materials it re-saves on import): not the owner's work.
+    ignore = ("Fonts/", "Fonts & Materials/", "Resources/Version/build.txt", "Field/Materials/")
     return any(line.strip() and not any(i in line for i in ignore) for line in out.splitlines())
 
 
@@ -257,34 +260,73 @@ def fix_run(reason, fixing=True):
             return False
         for line in plan.get("filed", []):
             log("filed: " + line)
-        fixes = []
         if fixing and plan.get("plan") and owner_working():
             fixing = False
-            log("the project has uncommitted changes (the owner's work): filed and answered only; fixes wait until it's committed")
+            log("the project has uncommitted changes (the owner's work): filed and answered only; the fixes run once it's committed")
         elif not fixing and plan.get("plan"):
-            log(f"{MAX_FIX_RUNS_PER_DAY} fix runs today already: filed and answered only; the fixes wait for the next run")
-        for item in (plan.get("plan", [])[:5] if fixing else []):
-            n, title = item["issue"], item.get("title", "")
-            model, effort = item.get("model", "sonnet"), item.get("effort", "medium")
-            log(f"fixing #{n} with {model} ({effort}): {item.get('why', '')}")
-            result = claude("fix #%d" % n, prompt("fix", issue=n, title=title), model, effort, out)
-            if (result is None or not result.get("fixed")) and (model, effort) != ESCALATE and model != "opus":
-                log(f"#{n} not fixed by {model}: trying {ESCALATE[0]} ({ESCALATE[1]})")
-                result = claude("fix #%d" % n, prompt("fix", issue=n, title=title), *ESCALATE, out)
-            if result and result.get("fixed"):
-                fixes.append((n, result.get("summary") or title))
-                log(f"#{n} fixed")
-            else:
-                log(f"#{n} left open: " + ((result or {}).get("note") or "no answer")[:200])
-        if fixes:
-            old = pending_release()
-            fixes = old.get("fixes", []) + [[n, s] for n, s in fixes if n not in [f[0] for f in old.get("fixes", [])]]
-            json.dump({"fixes": fixes, "tries": 0}, open(PENDING, "w", encoding="utf-8"))
-            release(out)
+            log(f"{MAX_FIX_RUNS_PER_DAY} fix runs today already: filed and answered only; the fixes run tomorrow")
+        if fixing:
+            fix_items(plan.get("plan", [])[:5], out)
+        elif plan.get("plan"):
+            defer(plan["plan"])
         if plan.get("note"):
             log("note: " + plan["note"][:300])
     log("run finished")
     return True
+
+
+def deferred():
+    try:
+        return json.load(open(DEFERRED, encoding="utf-8")) if os.path.exists(DEFERRED) else []
+    except Exception:
+        return []
+
+
+def defer(items):
+    """Bugs filed while fixing had to wait (the owner's changes, the day's fix limit): kept so they're fixed later."""
+    have = deferred()
+    known = [d["issue"] for d in have]
+    json.dump(have + [i for i in items if i.get("issue") not in known], open(DEFERRED, "w", encoding="utf-8"), indent=1)
+
+
+def retry_deferred():
+    """Fixes that had to wait run as soon as they can (nothing uncommitted, fix runs left today)."""
+    items = deferred()
+    if not items or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or owner_working() or not signed_in():
+        return None
+    os.makedirs(RUNS, exist_ok=True)
+    name = datetime.datetime.now().strftime("%Y-%m-%d %H%M%S") + ".log"
+    log("fixing what waited (" + ", ".join("#%s" % i["issue"] for i in items) + f") -> runs/{name}")
+    with open(os.path.join(RUNS, name), "w", encoding="utf-8") as out:
+        out.write("# Bug run, fixes that waited" + NL + "## fix" + NL)   # "fix" marks it as a fixing run for runs_today
+        os.remove(DEFERRED)
+        fix_items(items[:5], out)
+        if items[5:]:
+            defer(items[5:])
+    log("run finished")
+    return True
+
+
+def fix_items(items, out):
+    fixes = []
+    for item in items:
+        n, title = item["issue"], item.get("title", "")
+        model, effort = item.get("model", "sonnet"), item.get("effort", "medium")
+        log(f"fixing #{n} with {model} ({effort}): {item.get('why', '')}")
+        result = claude("fix #%d" % n, prompt("fix", issue=n, title=title), model, effort, out)
+        if (result is None or not result.get("fixed")) and (model, effort) != ESCALATE and model != "opus":
+            log(f"#{n} not fixed by {model}: trying {ESCALATE[0]} ({ESCALATE[1]})")
+            result = claude("fix #%d" % n, prompt("fix", issue=n, title=title), *ESCALATE, out)
+        if result and result.get("fixed"):
+            fixes.append((n, result.get("summary") or title))
+            log(f"#{n} fixed")
+        else:
+            log(f"#{n} left open: " + ((result or {}).get("note") or "no answer")[:200])
+    if fixes:
+        old = pending_release()
+        fixes = old.get("fixes", []) + [[n, s] for n, s in fixes if n not in [f[0] for f in old.get("fixes", [])]]
+        json.dump({"fixes": fixes, "tries": 0}, open(PENDING, "w", encoding="utf-8"))
+        release(out)
 
 
 def pending_release():
@@ -349,7 +391,8 @@ def main():
         found = pending()
         print("new:", found or "nothing", "| runs today:", runs_today(), "(fixing:", str(runs_today(fixing=True)) + ")",
               "| claude signed in:", signed_in(),
-              "| waiting to release:", [f[0] for f in pending_release().get("fixes", [])] or "nothing")
+              "| waiting to release:", [f[0] for f in pending_release().get("fixes", [])] or "nothing",
+              "| fixes waiting:", [d["issue"] for d in deferred()] or "nothing", "| owner's changes:", owner_working())
         return
     if "--once" in sys.argv:
         print(check_once())
@@ -386,6 +429,8 @@ def main():
                         quiet_until = time.time() + 1800   # its release failed: retried after a while
                 elif retry_release() is False:
                     quiet_until = time.time() + 1800
+                elif retry_deferred():
+                    quiet_until = time.time() + 600
             try:
                 acknowledge()   # also while waiting after a failed run or at a limit
             except Exception as e:
