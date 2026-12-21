@@ -231,7 +231,8 @@ namespace Protobot.Motion {
         }
 
         /// <summary>The line drawn with slack: the extra length hanging in each straight run (a parabola, its sag from
-        /// its length), shared by their lengths. Gravity pulls it down; a vertical run bows out sideways.</summary>
+        /// its length), shared by their lengths. Gravity pulls it down; a steep run's extra hangs below its lower end
+        /// as a loop.</summary>
         public List<Vector3> Hanging(float slack) {
             if (slack <= 1e-3f || spans.Count == 0) return line;
             var total = spans.Sum(s => (s.b - s.a).magnitude);
@@ -253,12 +254,53 @@ namespace Protobot.Motion {
                 if (down.sqrMagnitude < 0.04f) down = Vector3.ProjectOnPlane(Vector3.right, dir);
                 down.Normalize();
                 const int Steps = 16;
+                // V2 (issue #33): a steep run (a cascade's rope from the post on top of one stage down to the next stage,
+                // gone slack when that stage was thrown up) bowed out sideways by its whole sag, inches off the lift: the
+                // string looked to fly out. Its extra length hangs straight down below its lower end in a narrow loop
+                // instead, blended with the sag between 53° and 32° from vertical.
+                var steep = Mathf.InverseLerp(0.6f, 0.85f, Mathf.Abs(dir.y));
+                var loop = steep > 0f ? HangingLoop(a, b, extra, down, Steps + 1) : null;
                 for (var k = 0; k <= Steps; k++) {
                     var t = k / (float)Steps;
-                    Add(result, Vector3.Lerp(a, b, t) + down * (4f * h * t * (1f - t)));
+                    var sag = Vector3.Lerp(a, b, t) + down * (4f * h * t * (1f - t));
+                    Add(result, loop != null ? Vector3.Lerp(sag, loop[k], steep) : sag);
                 }
             }
             return result;
+        }
+
+        // V2 (issue #33): a slack run from a to b whose extra length hangs below its lower end: straight down from the
+        // upper end to the loop's bottom, round it and up to the lower end (two strands `side` apart), as `count` points
+        // evenly along it.
+        private static List<Vector3> HangingLoop(Vector3 a, Vector3 b, float extra, Vector3 side, int count) {
+            var upperIsA = a.y >= b.y;
+            var upper = upperIsA ? a : b;
+            var lower = upperIsA ? b : a;
+            var depth = extra / 2f;
+            var gap = Mathf.Min(0.25f, depth * 0.5f);
+            var bottom = lower + Vector3.down * depth;
+            var shape = new List<Vector3> { upper, bottom + side * gap };
+            const int Round = 6;
+            for (var k = 1; k < Round; k++) {
+                var angle = Mathf.PI * k / Round;
+                shape.Add(bottom + side * (gap * 0.5f * (1f + Mathf.Cos(angle))) + Vector3.down * (gap * 0.5f * Mathf.Sin(angle)));
+            }
+            shape.Add(bottom);
+            shape.Add(lower);
+            if (!upperIsA) shape.Reverse();
+            // evenly along its length
+            var lengths = new float[shape.Count];
+            for (var k = 1; k < shape.Count; k++) lengths[k] = lengths[k - 1] + Vector3.Distance(shape[k - 1], shape[k]);
+            var total = lengths[^1];
+            var points = new List<Vector3>(count);
+            var j = 1;
+            for (var k = 0; k < count; k++) {
+                var at = total * k / (count - 1);
+                while (j < shape.Count - 1 && lengths[j] < at) j++;
+                var span = lengths[j] - lengths[j - 1];
+                points.Add(span > 1e-6f ? Vector3.Lerp(shape[j - 1], shape[j], (at - lengths[j - 1]) / span) : shape[j]);
+            }
+            return points;
         }
 
         private static void Add(List<Vector3> list, Vector3 p) {
