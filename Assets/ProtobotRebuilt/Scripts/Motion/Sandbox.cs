@@ -580,7 +580,8 @@ namespace Protobot.Motion {
             }
             SetBuildInterface(false);
             if (Hosted) return;
-            Devices.DevicesPanel.Open();   // V2: the Brain's devices (and the simulation's buttons)
+            // V2 (build 197): driving a sample shows its keys instead (Game/SampleDrive)
+            if (!Game.SampleDrive.Active) Devices.DevicesPanel.Open();   // V2: the Brain's devices (and the simulation's buttons)
             Audio.Sounds.Play(Audio.Sounds.Tick);
             var motors = instance.trains.Sum(t => t.motors.Count);
             Interface.Interface.Say("Simulating " + instance.bodies.Count + (instance.bodies.Count == 1 ? " body" : " bodies")
@@ -811,8 +812,11 @@ namespace Protobot.Motion {
             // A shaft holds what's locked on it, turns in the rest, and is driven by motors.
             var rotorShafts = new Dictionary<GameObject, Rotor>();
             foreach (var rotor in rotors) rotorShafts[rotor.shaft] = rotor;
+            // V2 (build 197): not a claw's fingers and what's screwed to them (linked to the claw since build 133, so an arm's
+            // shaft took them for part of the arm and a claw on an arm, as the Clawbot's, never opened in Simulate)
+            var onFingers = new HashSet<GameObject>(clawParts.SelectMany(c => c.Fingers.SelectMany(f => c.Riders(f).Append(f.gameObject))));
             foreach (var rotor in rotors) {
-                foreach (var part in rotor.parts) Union(rotor.shaft, part);
+                foreach (var part in rotor.parts) if (!onFingers.Contains(part)) Union(rotor.shaft, part);
                 foreach (var (part, point) in rotor.bearings)
                     // V2 (build 128): a differential's sides aren't hinged on its case, nor the case on them: the case turns
                     // in the frame its sides turn in (hinged on two shafts spinning opposite ways, the light case was

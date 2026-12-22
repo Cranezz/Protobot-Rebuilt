@@ -2740,6 +2740,19 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
 - Build 193 (a player's report): the plastic insert's rim (its outer 0.05": the prefab's mesh is a 0.39" disc 0.05" thick
   then the square body) sits on the hub's face (`InstantiateInserts(..., rimOnFace)`, as the original placed it); placed
   flush like the metal insert it was buried in the wheel. The metal insert (same mesh) stays flush (V2's choice).
+- Build 197 (growth plan phase 1, slice 1; NOT released): home menu "Drive a robot" and "Sample robots" under Start building
+  (`HomeWindow.Half`); File > Sample robots…. `Builds/SampleRobots`: 9 samples inside the app (`Resources/Samples/<name>.bytes`
+  = the .pbb, `Samples/Pictures/<name>.png` rendered by the app: `cs/_samplepic.cs` then `cs/_sampleimport.cs`); one opens as
+  a copy in persistentDataPath/Sample robots, a changed copy is kept ("V5 Clawbot 2"); `WordsFor` = what a sample's motors do,
+  shown by `ControlsCard` ("Arm up / down"). `V2 Interface/SamplesWindow`. `Game/SampleDrive.Begin(name)`: opens the copy,
+  waits for the screws to find their holes, `BuildField.Forced` (the season's light field, View > Field untouched; none on
+  Very Low), Simulate with the camera behind the robot, its keys instead of the Devices window, "Play a one-minute run" (only
+  with a Brain) and "Build your own robot". `Builds/Newcomer` (FirstLaunch / HasBuilds, looked at before the scene loads; the
+  editor's Temp/newcomer.txt = as if its folders were empty). Fixed: a claw on an arm turned by a shaft never opened in Simulate
+  since build 133 (the arm's rotor took the fingers: `onFingers` in Sandbox.Build); View > Field put a build on top of Pins
+  and Cups (`BuildField.Place` looked at the halves' names). Tests: `Tools/AgentTesting/p1.sh` (helpers), `p1drive.sh`,
+  `p1samples.sh`, `cs/_hold.cs` (hold keys), `_where.cs`, `_simpin.cs` (a pin between the claw's fingers), `_prefs.cs` (keep
+  and restore PlayerPrefs).
 
 ## Testing from scripts
 - `Protobot.Editor.Playtest`: `Play()` (keeps running in the background; restores Run In Background after),

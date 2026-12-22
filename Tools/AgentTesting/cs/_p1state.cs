@@ -1,0 +1,1 @@
+return (Protobot.Game.SkillsGame.Active ? "game " : "no game ") + (Protobot.Game.SampleDrive.Active ? "driving " : "") + (Protobot.Game.BuildField.Forced != null ? "forced " : "") + (Protobot.Game.BuildField.Shown ? "field " : "") + PlayerPrefs.GetInt("V2.BuildField", 0);

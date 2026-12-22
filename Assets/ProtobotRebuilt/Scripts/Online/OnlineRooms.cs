@@ -799,32 +799,10 @@ namespace Protobot.Online {
 
         /// <summary>Opens the sample robot as the build (a copy written to persistentDataPath "Sample robots", so saving changes only that copy).</summary>
         public void UseSample() {
-            var manager = FindAnyObjectByType<BuildsManager>();
-            if (manager == null) return;
-            // Shipped inside the app (Resources/Samples, the .pbb file renamed .bytes), so every copy has it (the Mac app
-            // and test builds have no Sample Builds folder).
-            var sample = Resources.Load<TextAsset>("Samples/" + SampleRobot);
-            if (sample == null) {
-                Interface.Interface.Say("The sample robot isn't in this copy of Protobot: open one of your builds", false);
-                return;
-            }
-            try {
-                var folder = Path.Combine(Application.persistentDataPath, "Sample robots");
-                Directory.CreateDirectory(folder);
-                var copy = Path.Combine(folder, SampleRobot + ".pbb");
-                File.WriteAllBytes(copy, sample.bytes);
-                Resources.UnloadAsset(sample);
-                var data = BuildsManager.ParsePath(copy);
-                if (data == null) return;
-                if (MatchSessions.Get(MatchSessions.Current?.CurrentPlayer, MatchSessions.ReadyKey) == "1") MatchSessions.Set(MatchSessions.ReadyKey, "0");
-                manager.AttemptLoad(data, copy);
-                robotSignature = null;
-                ActionLog.Write("online", "using the sample robot " + SampleRobot);
-            }
-            catch (Exception e) {
-                Debug.LogWarning("[Online] Sample robot: " + e);
-                Interface.Interface.Say("Couldn't open the sample robot: " + e.Message, false);
-            }
+            var path = SampleRobots.Open(SampleRobot);   // V2 (build 197): shared with the home menu; a changed copy is kept
+            if (path == null) return;
+            if (MatchSessions.Get(MatchSessions.Current?.CurrentPlayer, MatchSessions.ReadyKey) == "1") MatchSessions.Set(MatchSessions.ReadyKey, "0");
+            robotSignature = null;
         }
 
         private static async void SetRoomProperty(string key, string value) {

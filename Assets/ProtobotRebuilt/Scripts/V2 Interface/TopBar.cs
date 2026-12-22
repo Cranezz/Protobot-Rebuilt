@@ -264,6 +264,7 @@ namespace Protobot.Interface {
         private List<Item> FileMenu() => new() {
             new Item { label = "New build", action = () => Press(OldButton("File Menu/New Button")) },
             new Item { label = "Open…", action = () => Press(OldButton("File Menu/Open Button")) },
+            new Item { label = "Sample robots…", action = SamplesWindow.Open },   // V2 (build 197)
             new Item { label = Online.BuildTogether.Active ? "Building together…" : "Build together…", action = BuildTogetherUi.Open },   // V2 (build 104)
             new Item { divider = true },
             new Item { label = "Save", shortcut = Key("Save"), action = () => Press(OldButton("File Menu/Save Button")) },
@@ -396,7 +397,7 @@ namespace Protobot.Interface {
 
         // V2 (build 177, Design/mockups/Menus.png): a Lucide icon before each menu item (by its words).
         private static readonly (string start, string icon)[] MenuIcons = {
-            ("New build", "file-plus"), ("Build together", "users"), ("Multiplayer", "users"), ("Open replay", "video"), ("Open backups", "history"), ("Open bug log", "bug"), ("Open", "folder-open"),
+            ("New build", "file-plus"), ("Sample robots", "bot"), ("Build together", "users"), ("Multiplayer", "users"), ("Open replay", "video"), ("Open backups", "history"), ("Open bug log", "bug"), ("Open", "folder-open"),
             ("Save picture", "image"), ("Save as", "save-all"), ("Save", "save"), ("Autosave", "clock"),
             ("Import robot", "download"), ("Import part", "package-open"), ("Export plastic", "scissors"), ("Export 3D", "box"),
             ("Custom parts", "library"), ("Exit", "log-out"), ("Undo", "undo-2"), ("Redo", "redo-2"), ("Copy", "copy"), ("Paste", "clipboard"),

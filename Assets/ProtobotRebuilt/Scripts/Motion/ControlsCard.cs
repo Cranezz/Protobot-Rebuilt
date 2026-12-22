@@ -64,7 +64,7 @@ namespace Protobot.Motion {
         }
 
         private void Refresh() {
-            var signature = Signature();
+            var signature = Signature() + "#" + Builds.SampleRobots.Opened()?.name;
             if (signature == shown) return;
             shown = signature;
             for (var i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
@@ -79,6 +79,7 @@ namespace Protobot.Motion {
             }
             else Note(motors.Count == 0 ? "No motors in the build" : "No drive motors: Edit and set motors to L or R");
 
+            var sample = Builds.SampleRobots.Opened();   // V2 (build 197): a sample's motors say what they do ("Arm up / down")
             var others = motors.Where(m => Controls.Side(m.gameObject) == "").ToList();
             if (others.Count > 0) {
                 Section("Motors");
@@ -88,7 +89,9 @@ namespace Protobot.Motion {
                     var keys = new List<string>();
                     if (f != Key.None) keys.Add(Controls.KeyName(f));
                     if (r != Key.None) keys.Add(Controls.KeyName(r));
-                    Line(keys.Count > 0 ? keys.ToArray() : new[] { "-" }, motor.Label + (keys.Count == 2 ? " forward / reverse" : f != Key.None ? " forward" : r != Key.None ? " reverse" : ": no keys"));
+                    var told = keys.Count == 2 ? sample?.WordsFor(motor.Label) : null;
+                    if (told != null) Line(keys.ToArray(), told);
+                    else Line(keys.Count > 0 ? keys.ToArray() : new[] { "-" }, motor.Label + (keys.Count == 2 ? " forward / reverse" : f != Key.None ? " forward" : r != Key.None ? " reverse" : ": no keys"));
                 }
             }
             var cylinders = Controls.Cylinders().Where(c => IsMine(c.gameObject)).ToList();

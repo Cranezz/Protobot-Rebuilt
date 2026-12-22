@@ -9,14 +9,14 @@ using UnityEngine.UI;
 namespace Protobot.Interface {
     /// <summary>
     /// V2 (build 177): the home menu as the approved design draws it (Design/mockups/Main.png): one window, the original's
-    /// picture and logo on the left with the version and What's new, and on the right a welcome, Start building, Open
-    /// file, Multiplayer, Inventory, Shop and the recent builds; Join the Discord under it, Report a bug / Patch notes /
+    /// picture and logo on the left with the version and What's new, and on the right a welcome, Start building, Drive a
+    /// robot and Sample robots side by side (build 197), Open file, Multiplayer, Inventory, Shop and the recent builds; Join the Discord under it, Report a bug / Patch notes /
     /// Credits in the bottom right corner and the players online in the top right. The original launch window stays
     /// (its buttons and lists do the work and other code watches it) but is see-through and can't be clicked: this
     /// window is shown exactly while it is. Colors are Theme's, so themes restyle it.
     /// </summary>
     public class HomeWindow : MonoBehaviour {
-        private const float W = 1056f, H = 648f, LeftW = 408f, Pad = 38f;
+        private const float W = 1056f, H = 712f, LeftW = 408f, Pad = 38f;
 
         private Transform launch;
         private GameObject splash;
@@ -121,7 +121,7 @@ namespace Protobot.Interface {
             right.offsetMax = new Vector2(-Pad, 0f);
             var width = W - LeftW - Pad * 2f;
 
-            welcome = Ui.Text(right, "Welcome", "Welcome back", 15.5f, Theme.TextDim, Theme.Regular);
+            welcome = Ui.Text(right, "Welcome", Builds.Newcomer.FirstLaunch ? "Welcome to Protobot" : "Welcome back", 15.5f, Theme.TextDim, Theme.Regular);
             welcome.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -40f), new Vector2(width - 60f, 22f));
             player = Ui.Text(right, "Name", "", 29f, Theme.Text, Theme.Bold);
             player.textWrappingMode = TextWrappingModes.NoWrap;
@@ -139,19 +139,23 @@ namespace Protobot.Interface {
             newButton.onClick.AddListener(NewBuild);
             newBuild.raycastTarget = true;
 
-            Row(right, "Open file", "folder-open", Application.platform == RuntimePlatform.OSXPlayer ? "Cmd+O" : "Ctrl+O", 194f, width, () => PressOriginal("Open Button"));
-            multiplayerMeta = Row(right, "Multiplayer", "users", "", 244f, width, () => PressOriginal("Multiplayer Button"))
+            // V2 (build 197): a robot to drive with one click, and the samples to open
+            Half(right, "Drive a robot", "gamepad-2", 193f, 0f, (width - 10f) / 2f, () => Game.SampleDrive.Begin(Builds.SampleRobots.Clawbot));
+            Half(right, "Sample robots", "bot", 193f, (width + 10f) / 2f, (width - 10f) / 2f, SamplesWindow.Open);
+
+            Row(right, "Open file", "folder-open", Application.platform == RuntimePlatform.OSXPlayer ? "Cmd+O" : "Ctrl+O", 258f, width, () => PressOriginal("Open Button"));
+            multiplayerMeta = Row(right, "Multiplayer", "users", "", 308f, width, () => PressOriginal("Multiplayer Button"))
                 .transform.Find("Meta").GetComponent<TextMeshProUGUI>();
-            Row(right, "Inventory", "package", "", 294f, width, () => PressOriginal("Inventory Button"));
-            shopMeta = Row(right, "Shop", "shopping-bag", "", 344f, width, () => PressOriginal("Shop Button"))
+            Row(right, "Inventory", "package", "", 358f, width, () => PressOriginal("Inventory Button"));
+            shopMeta = Row(right, "Shop", "shopping-bag", "", 408f, width, () => PressOriginal("Shop Button"))
                 .transform.Find("Meta").GetComponent<TextMeshProUGUI>();
 
             var divider = Ui.Image(right, "Divider", Theme.Divider);
-            divider.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -408f), new Vector2(width, 1f));
+            divider.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -472f), new Vector2(width, 1f));
             var heading = Ui.Text(right, "Recent Heading", "RECENT BUILDS", 12.5f, Theme.TextFaint, Theme.SemiBold);
             heading.characterSpacing = 6f;
-            heading.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -423f), new Vector2(300f, 22f));
-            recent = Ui.Rect("Recent", right).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -452f), new Vector2(width, 150f));
+            heading.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -487f), new Vector2(300f, 22f));
+            recent = Ui.Rect("Recent", right).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -516f), new Vector2(width, 150f));
             var legal = Ui.Text(right, "Legal", "Not an official VEX product. VEX is a trademark of Innovation First.", 12.5f, Theme.TextFaint);
             legal.rectTransform.Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(14f, 22f), new Vector2(width - 14f, 20f));
         }
@@ -183,6 +187,19 @@ namespace Protobot.Interface {
             note.textWrappingMode = TextWrappingModes.NoWrap;
             note.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(170f, height));
             return button;
+        }
+
+        // V2 (build 197): two raised buttons sharing a line, for what a newcomer can do without building first.
+        private static void Half(RectTransform parent, string label, string icon, float top, float left, float width, Action onClick) {
+            var button = Ui.Button(parent, label, null, onClick, false, Theme.Radius);
+            ((RectTransform)button.transform).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(left, -top), new Vector2(width, 50f));
+            var glyph = Ui.Image(button.transform, "Icon", Theme.TextDim);
+            glyph.sprite = Theme.Icon(icon);
+            glyph.raycastTarget = false;
+            glyph.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(20f, 20f));
+            var text = Ui.Text(button.transform, "Label", label, 16.5f, Theme.Text, Theme.SemiBold);
+            text.raycastTarget = false;
+            text.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(50f, 0f), new Vector2(width - 60f, 50f));
         }
 
         private void BuildCorner() {
