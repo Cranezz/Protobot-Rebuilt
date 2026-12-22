@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protobot Rebuilt V2: free VEX V5 robot builder and simulator</title>
+<meta name="description" content="Build your VEX V5 robot from VEX's own parts, simulate it with real physics, write its code, and drive it on the Override field. Free, for Windows and Mac.">
+<meta property="og:title" content="Protobot Rebuilt V2: free VEX V5 robot builder and simulator">
+<meta property="og:description" content="Build with VEX's own parts, simulate with real physics, write robot code and drive the Override field. Free for Windows and Mac.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="assets/build.jpg">
+<meta name="theme-color" content="#16181d">
+<link rel="icon" href="assets/gear.png">
+<style>
+  :root { --bg:#16181d; --panel:#1f2229; --raised:#282c35; --line:#343944; --text:#eceff4; --dim:#a4acba; --accent:#2f8cff; --accent2:#4aa3ff; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  a { color:var(--accent2); }
+  img, video { max-width:100%; display:block; }
+  .wrap { max-width:1040px; margin:0 auto; padding:0 20px; }
+  header.top { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 0; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:20px; color:var(--text); text-decoration:none; }
+  .brand img { width:30px; height:auto; }
+  nav a { color:var(--dim); text-decoration:none; margin-left:20px; font-size:15px; }
+  nav a:hover { color:var(--text); }
+  .hero { text-align:center; padding:36px 0 20px; }
+  h1 { font-size:clamp(32px,6vw,54px); line-height:1.1; margin:0 0 16px; letter-spacing:-0.02em; }
+  .lead { font-size:clamp(18px,2.4vw,21px); color:var(--dim); max-width:700px; margin:0 auto 28px; }
+  .buttons { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; align-items:center; }
+  .btn { display:inline-block; padding:14px 26px; border-radius:10px; font-weight:700; text-decoration:none; font-size:18px; border:2px solid transparent; }
+  .btn.main { background:var(--accent); color:#fff; }
+  .btn.main:hover { background:var(--accent2); }
+  .btn.alt { background:var(--raised); color:var(--text); border-color:var(--line); }
+  .btn.alt:hover { border-color:var(--accent2); }
+  .small { font-size:14px; color:var(--dim); margin-top:14px; }
+  .shot { border-radius:14px; border:1px solid var(--line); box-shadow:0 18px 60px rgba(0,0,0,.45); width:100%; height:auto; }
+  .hero .shot { margin-top:34px; }
+  section { padding:54px 0 10px; }
+  h2 { font-size:clamp(26px,4vw,34px); margin:0 0 10px; letter-spacing:-0.01em; }
+  .sub { color:var(--dim); margin:0 0 24px; max-width:720px; }
+  .feature { display:grid; grid-template-columns:1fr 1.25fr; gap:30px; align-items:center; margin:44px 0; }
+  .feature.flip { grid-template-columns:1.25fr 1fr; }
+  .feature.flip .text { order:2; }
+  .feature h3 { font-size:24px; margin:0 0 8px; }
+  .feature p { margin:0 0 10px; color:var(--dim); }
+  video { width:100%; height:auto; border-radius:14px; border:1px solid var(--line); background:#000; }
+  .tut { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px; }
+  .tut a { display:block; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 16px; text-decoration:none; color:var(--text); }
+  .tut a:hover { border-color:var(--accent2); }
+  .tut b { display:block; }
+  .tut span { color:var(--dim); font-size:14px; }
+  .cta { text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:40px 20px; margin:50px 0 20px; }
+  .cta h2 { margin-bottom:18px; }
+  footer { color:var(--dim); font-size:14px; padding:30px 0 50px; border-top:1px solid var(--line); margin-top:40px; }
+  footer p { margin:6px 0; }
+  .notvex { background:var(--panel); border-left:4px solid var(--accent); padding:12px 16px; border-radius:6px; color:var(--text); }
+  @media (max-width:760px) {
+    nav { display:none; }
+    .feature, .feature.flip { grid-template-columns:1fr; gap:14px; margin:34px 0; }
+    .feature.flip .text { order:0; }
+    .btn { width:100%; text-align:center; }
+    .buttons { flex-direction:column; align-items:stretch; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><img src="assets/gear.png" alt="">Protobot Rebuilt V2</a>
+    <nav><a href="#see">See it</a><a href="#learn">Tutorials</a><a href="https://discord.gg/Q7dfw9DqXD">Discord</a><a href="https://github.com/Cranezz/Protobot-Rebuilt">GitHub</a></nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Build your VEX V5 robot.<br>Then watch it run.</h1>
+      <p class="lead">Protobot is a free robot builder and simulator. Snap together VEX's own parts, see your robot move with real physics, write its code, and drive it on the competition field.</p>
+      <div class="buttons">
+        <a class="btn main" href="https://github.com/Cranezz/Protobot-Rebuilt/releases/latest/download/ProtobotRebuiltV2-win-Setup.exe">Download for Windows</a>
+        <a class="btn alt" href="https://github.com/Cranezz/Protobot-Rebuilt/releases/latest">Download for Mac</a>
+      </div>
+      <p class="small">Free. No account needed. The Windows installer updates itself. The Mac version is a test version.</p>
+      <img class="shot" src="assets/build.jpg" alt="A V5 Clawbot being built in Protobot" width="1600" height="900">
+    </div>
+
+    <section id="see">
+      <h2>See it in action</h2>
+      <p class="sub">A short look at building, moving and driving a robot.</p>
+      <video controls preload="none" poster="assets/clip-poster.jpg" playsinline>
+        <source src="assets/clip.mp4" type="video/mp4">
+        Your browser can't play this video. <a href="assets/clip.mp4">Download it</a>.
+      </video>
+      <p class="small">From an earlier version: the app has changed and grown since this was recorded.</p>
+
+      <div class="feature">
+        <div class="text">
+          <h3>Build with real VEX parts</h3>
+          <p>VEX's own CAD models at full detail, in inches. Snap parts together hole to hole, cut channels with the saw, drill, bend, sketch polycarbonate, add gears, chains, pneumatics, cables and zip ties.</p>
+          <p>An Inspect tab checks your robot against the game manual: size limit, motor watts, plastic rules.</p>
+        </div>
+        <img class="shot" src="assets/build.jpg" alt="The build view" loading="lazy" width="1600" height="900">
+      </div>
+
+      <div class="feature flip">
+        <div class="text">
+          <h3>Simulate it</h3>
+          <p>Real physics: motor torque, gear ratios, wheel grip, the weight of every part. Write your code in VEXcode Python or C++, PROS or Blocks (LemLib and EZ-Template work too) and run it on the simulated robot.</p>
+        </div>
+        <img class="shot" src="assets/simulate.jpg" alt="A robot holding a pin in the simulator" loading="lazy" width="1600" height="900">
+      </div>
+
+      <div class="feature">
+        <div class="text">
+          <h3>Play the Override field</h3>
+          <p>Driving Skills, Programming Skills and Match Practice on the 2026-27 V5RC field, with the manual's start rules and scoring. A skills leaderboard with replays, and 2v2 matches online with voice chat.</p>
+        </div>
+        <img class="shot" src="assets/play.jpg" alt="Driving skills on the Override field" loading="lazy" width="1600" height="900">
+      </div>
+
+      <div class="feature flip">
+        <div class="text">
+          <h3>Fill in your notebook</h3>
+          <p>Clean pictures, exploded views, dimensioned drawings, step-by-step build instructions as pictures, PDF or video, and a parts list with costs. Your build's history is kept, and friends can join a build with a code and edit it with you.</p>
+        </div>
+        <img class="shot" src="assets/notebook.jpg" alt="An exploded view in the Notebook" loading="lazy" width="1600" height="900">
+      </div>
+    </section>
+
+    <section id="learn">
+      <h2>Learn it in a few minutes</h2>
+      <p class="sub">Twelve short tutorial videos, from your first build to robot code and online play.</p>
+      <div class="tut">
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-01-Getting-started.mp4"><b>1. Getting started</b><span>Home menu, parts, camera, undo, saving</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-02-Building-a-drivetrain.mp4"><b>2. Building a drivetrain</b><span>Six motors on 3.25" omni wheels</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-03-Saw-drill-and-bend.mp4"><b>3. Saw, drill and bend</b><span>Cut to length, drill, bend plates</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-04-Measure-and-mirror.mp4"><b>4. Measure and mirror</b><span>Measure holes and faces, mirror parts</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-05-Polycarbonate.mp4"><b>5. Polycarbonate</b><span>Sketch plastic pieces on the robot</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-06-Gears-sprockets-and-chains.mp4"><b>6. Gears, sprockets and chains</b><span>Make them turn together</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-07-Motors-and-devices.mp4"><b>7. Motors and devices</b><span>Ports, sensors, the Devices panel</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-08-Simulate-and-drive.mp4"><b>8. Simulate and drive</b><span>Run your robot with real physics</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-09-Play-a-game.mp4"><b>9. Play a game</b><span>Skills and match practice</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-10-Robot-code.mp4"><b>10. Robot code</b><span>Python, C++, PROS, Blocks</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-11-Multiplayer.mp4"><b>11. Multiplayer</b><span>Matches online with friends</span></a>
+        <a href="https://github.com/Cranezz/Protobot-Rebuilt/releases/download/tutorials/Protobot-tutorial-12-Tips-and-tricks.mp4"><b>12. Tips and tricks</b><span>Shortcuts that save time</span></a>
+      </div>
+      <p class="small">Stuck? Ask in the <a href="https://discord.gg/Q7dfw9DqXD">Protobot Discord</a>: questions, bug reports and ideas are all welcome.</p>
+    </section>
+
+    <div class="cta">
+      <h2>Ready to build?</h2>
+      <div class="buttons">
+        <a class="btn main" href="https://github.com/Cranezz/Protobot-Rebuilt/releases/latest/download/ProtobotRebuiltV2-win-Setup.exe">Download for Windows</a>
+        <a class="btn alt" href="https://github.com/Cranezz/Protobot-Rebuilt/releases/latest">Download for Mac</a>
+        <a class="btn alt" href="https://discord.gg/Q7dfw9DqXD">Join the Discord</a>
+      </div>
+      <p class="small">If Windows says it protected your PC (the app isn't code-signed yet), click <b>More info</b>, then <b>Run anyway</b>.<br>
+      On a Mac, the first time, open System Settings &gt; Privacy &amp; Security &gt; <b>Open Anyway</b>; the download page has the details.</p>
+    </div>
+  </main>
+
+  <footer>
+    <p class="notvex"><b>Protobot is a fan-made tool and not an official VEX product.</b> It is not affiliated with, sponsored by or endorsed by VEX Robotics, Innovation First or the REC Foundation. VEX, VEX Robotics and V5 are trademarks of Innovation First, Inc. The official game manual and the REC Foundation's rulings always win over this app.</p>
+    <p>Protobot was started by davegersh and carried on as Protobot Rebuilt by BreadSoup; V2 builds on it. Part and field models: VEX and the VEX-CAD community.
+    Free software under the <a href="https://github.com/Cranezz/Protobot-Rebuilt/blob/main/LICENSE">GPLv3</a>.</p>
+    <p><a href="https://github.com/Cranezz/Protobot-Rebuilt">Source code on GitHub</a> · <a href="https://github.com/Cranezz/Protobot-Rebuilt/blob/main/PRIVACY.md">Privacy</a> · <a href="https://github.com/Cranezz/Protobot-Rebuilt/blob/main/TERMS.md">Terms</a> · <a href="https://github.com/Cranezz/Protobot-Rebuilt/blob/main/CREDITS.md">Credits</a></p>
+  </footer>
+</div>
+</body>
+</html>
