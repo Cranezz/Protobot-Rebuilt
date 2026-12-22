@@ -420,6 +420,15 @@ Add new entries at the end. Newer entries win over older ones.
   `p1samples.sh`, `cs/_hold.cs` (hold keys), `_where.cs`, `_simpin.cs` (a pin between the claw's fingers), `_prefs.cs` (keep
   and restore PlayerPrefs).
 
+- Build 198 (growth plan phase 1, slice 2; NOT released): the Play page without a robot (`PlayPage.offered`: nothing built) shows
+  the V5 Clawbot and "Play with the V5 Clawbot" (`SampleDrive.Begin(name, then)`: opens the copy, waits for its screws, then
+  opens the game instead of driving); a build without a Brain gets the same button under what's wrong with it. Programming
+  Skills gives the sample `PlayPage.SampleProgram` when it has none (it backs off before turning: the Preload in front of the
+  claw keeps the Clawbot from turning, and `turn_for` 90 only turned it about 15 degrees in the game: a timed turn instead).
+  "Play against bots" and "Robot library" are behind `PlayPage.ShowBots` / `ShowLibrary` (false). Only samples with a Brain can
+  play a game: V5 Clawbot, Override Demo Robot. Tests: `p1.sh` (`playpage N`, `sample Open|Drive NAME`, `unsaved Save|Discard|
+  Cancel`, `n new|say`, `speed 8` = time scale while stepping: a stepped frame is 1/240 s and captureDeltaTime does nothing).
+
 - Build 124 (polish before the community announcement, `Release/Release v2.0 Beta 2 (build 124).md`):
   `V2 Interface/SaveIndicator` (bottom-left disk/check on `BuildsManager.OnSaveBuild`), `Online/AccountAsk` (a guest gets a
   Notices card after 3 min, once a week), `V2 Interface/PeerViews` (building together: each other person's camera pose

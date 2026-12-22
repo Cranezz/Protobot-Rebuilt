@@ -21,7 +21,10 @@ namespace Protobot.Game {
         private static PlayPage open;
         public static bool IsOpen => open != null;
 
-        private enum Section { Skills, Programming, Match, Replays, Bots, Library }   // V2 (polish): Bots and Library are "coming soon"
+        private enum Section { Skills, Programming, Match, Replays, Bots, Library }
+
+        // V2 (build 198): Play against bots and the Robot library are kept out of the menu until they work.
+        private static readonly bool ShowBots = false, ShowLibrary = false;
 
         private const string SectionKey = "V2.Play.Section";
 
@@ -32,6 +35,9 @@ namespace Protobot.Game {
         private RenderTexture portrait;
         private string buildName, robotName, problem;
         private int parts;
+        // V2 (build 198): nothing is built or open: the page offers the sample robot in its place, ready to play.
+        private bool offered;
+        private const string Sample = Builds.SampleRobots.Clawbot;   // (one with a Brain: a game needs it)
 
         public static void Open() {
             if (SkillsGame.Active || open != null) return;
@@ -103,6 +109,7 @@ namespace Protobot.Game {
             robotName = saved ? buildName : "This build (not saved yet)";
             parts = FindObjectsByType<SavedObject>(FindObjectsSortMode.None).Count(s => s.gameObject.activeInHierarchy && !s.gameObject.IsDeleted());
             problem = SkillsGame.RobotProblem();
+            offered = parts == 0;
         }
 
         // ------------------------------------------------------------------ the page
@@ -125,8 +132,8 @@ namespace Protobot.Game {
             PageStyle.NavButton(nav, Game.Pinnacle ? "Solo Coding" : "Programming Skills", section == Section.Programming, () => Show(Section.Programming));
             PageStyle.NavButton(nav, "Match Practice", section == Section.Match, () => Show(Section.Match));
             PageStyle.NavButton(nav, "Replays", section == Section.Replays, () => Show(Section.Replays));
-            PageStyle.NavButton(nav, "Play against bots", section == Section.Bots, () => Show(Section.Bots));
-            PageStyle.NavButton(nav, "Robot library", section == Section.Library, () => Show(Section.Library));
+            if (ShowBots) PageStyle.NavButton(nav, "Play against bots", section == Section.Bots, () => Show(Section.Bots));
+            if (ShowLibrary) PageStyle.NavButton(nav, "Robot library", section == Section.Library, () => Show(Section.Library));
             var divider = Ui.Image(nav, "Line", Theme.Divider);   // V2 (build 177)
             divider.Size(-1, 1f);
             Ui.Rect("Gap", nav).Size(-1, 6f);
@@ -246,6 +253,7 @@ namespace Protobot.Game {
                 Section.Match => ("Match Practice", Game.Pinnacle ? "A match on your own: 15 seconds of autonomous, then 1:45 of driving from your Alliance's Loader." : "A match on your own: 15 seconds of autonomous, then 1:45 of driving from your Alliance's side.", "0:15 + 1:45", ".Match", SkillsGame.Mode.Match),
                 _ => (Game.Pinnacle ? "Solo Driving" : "Driver Skills", Game.Pinnacle ? "One minute from the red Loader. You drive; your best run is kept on this computer." : Game.HighStakes ? "One minute on the skills field. You drive; your best run is kept on this computer (the leaderboard is this season's game)." : "One minute on the skills field. You drive, and your best run counts on the leaderboard.", "1:00", "", SkillsGame.Mode.Skills),
             };
+            if (offered) buildName = robotName = Sample;
             // V2 (build 177, the approved design: Design/mockups/Play.png): the title with the season switch on the right;
             // the robot (picture, legal chip, size, stats, how the run goes) on the left; the run's settings, a big Set up
             // the field and this mode's recent runs on the right.
@@ -308,7 +316,8 @@ namespace Protobot.Game {
             frame.Size(-1, 200f);
             frame.GetComponent<LayoutElement>().flexibleHeight = 1f;
             frame.gameObject.AddComponent<RectMask2D>();
-            if (portrait != null) {
+            if (offered) SamplesWindow.FillPicture(Ui.Rect("Sample", frame.transform).Fill(10, 24, 10, 10), Sample);
+            else if (portrait != null) {
                 var image = Ui.Rect("Picture", frame.transform).gameObject.AddComponent<RawImage>();
                 image.texture = portrait;
                 image.raycastTarget = false;
@@ -317,14 +326,14 @@ namespace Protobot.Game {
                 aspect.aspectRatio = (float)portrait.width / portrait.height;
             }
             var legal = problem == null && Builds.RuleSet.Checks && Builds.Inspection.Problems == 0;
-            var chipText = problem != null ? "Can't play yet" : legal ? "Legal for V5RC" : Builds.RuleSet.Checks ? Builds.Inspection.Problems + " to fix for V5RC" : "Free build";
-            var chipColor = problem != null ? Theme.Danger : legal ? Theme.Success : Theme.Warning;
+            var chipText = offered ? "Sample robot" : problem != null ? "Can't play yet" : legal ? "Legal for V5RC" : Builds.RuleSet.Checks ? Builds.Inspection.Problems + " to fix for V5RC" : "Free build";
+            var chipColor = offered ? new Color(0.55f, 0.76f, 1f) : problem != null ? Theme.Danger : legal ? Theme.Success : Theme.Warning;
             var chip = Ui.Image(frame.transform, "Chip", new Color(0f, 0f, 0f, 0.55f), 14f);
             chip.gameObject.AddComponent<ThemeKeep>();
             var chipRow = Ui.Rect("Row", chip.transform).Fill();
             Ui.Row(chipRow, 6f, new RectOffset(10, 12, 0, 0), TextAnchor.MiddleLeft).childForceExpandWidth = false;
             var chipIcon = Ui.Image(chipRow, "Icon", chipColor);
-            chipIcon.sprite = Theme.Icon(problem != null ? "circle-alert" : legal ? "circle-check" : "circle-alert");
+            chipIcon.sprite = Theme.Icon(offered ? "bot" : problem != null ? "circle-alert" : legal ? "circle-check" : "circle-alert");
             chipIcon.Size(15f, 15f);
             var chipLabel = Ui.Text(chipRow, "Text", chipText, 13.5f, chipColor, Theme.SemiBold);
             chipLabel.textWrappingMode = TextWrappingModes.NoWrap;
@@ -342,12 +351,17 @@ namespace Protobot.Game {
             nameText.overflowMode = TextOverflowModes.Ellipsis;
             nameText.Fit(0.75f);   // V2 (build 181): shrink before "…"
             nameText.Size(-1, 28f);
-            var factsText = Ui.Text(names, "Facts", RobotFacts(), 15f, Theme.TextDim);
+            var factsText = Ui.Text(names, "Facts", offered ? section == Section.Programming ? "VEX's starter robot, with a short program to run" : "VEX's starter robot, with an arm and a claw" : RobotFacts(), 15f, Theme.TextDim);
             factsText.textWrappingMode = TextWrappingModes.NoWrap;
             factsText.overflowMode = TextOverflowModes.Ellipsis;
             factsText.Fit(0.75f);   // V2 (build 181): shrink before "…"
             factsText.Size(-1, 22f);
-            var change = PageStyle.Soft(nameRow, "Other Robot", "Change robot", () => {
+            if (offered) {
+                var others = PageStyle.Soft(nameRow, "Other Samples", "Other samples", SamplesWindow.Open, 40f);
+                others.GetComponentInChildren<TextMeshProUGUI>().fontSize = 15f;
+                others.Size(150f, 40f);
+            }
+            var change = PageStyle.Soft(nameRow, "Other Robot", offered ? "Open my robot" : "Change robot", () => {
                 Close();
                 FindAnyObjectByType<Builds.BuildsManager>()?.OpenBuild();
             }, 40f);
@@ -382,19 +396,20 @@ namespace Protobot.Game {
                 var note = Ui.Text(right, "Note", "Alliance, starting spot and autonomous are chosen on the field next.", 14f, Theme.TextFaint);
                 note.Size(-1, 20f);
             }
-            var go = Ui.Button(right, "Start", null, () => SetUp(mode), true, Theme.Radius);
+            var withSample = problem != null;   // V2 (build 198): no robot to play: the sample one, never a dead button
+            var go = Ui.Button(right, "Start", null, () => { if (withSample) SetUpSample(mode); else SetUp(mode); }, true, Theme.Radius);
             var goRow = Ui.Rect("Row", go.transform).Fill();
             Ui.Row(goRow, 10f, null, TextAnchor.MiddleCenter).childForceExpandWidth = false;
             var goIcon = Ui.Image(goRow, "Icon", Theme.OnAccent);
             goIcon.sprite = Theme.Icon("play");
             goIcon.Size(20f, 20f);
-            var goText = Ui.Text(goRow, "Label", "Set up the field", 18f, Theme.OnAccent, Theme.Bold);
+            var goText = Ui.Text(goRow, "Label", withSample ? "Play with the " + Sample : "Set up the field", 18f, Theme.OnAccent, Theme.Bold);
             goText.textWrappingMode = TextWrappingModes.NoWrap;
             goText.Size(goText.preferredWidth + 2f, 40f);
             go.Size(-1, 56f);
-            go.interactable = problem == null;
-            if (problem != null) {
-                var warning = Ui.Text(right, "Problem", problem, Theme.FontSmall, Theme.Warning);
+            if (withSample) {
+                var warning = Ui.Text(right, "Problem", offered ? "You don't have a robot open, so this puts a copy of the sample on the field. Open yours any time."
+                    : "Your build can't play yet. " + problem, Theme.FontSmall, offered ? Theme.TextFaint : Theme.Warning);
                 warning.textWrappingMode = TextWrappingModes.Normal;
                 warning.Size(-1, 36f);
             }
@@ -547,6 +562,37 @@ namespace Protobot.Game {
             var lightField = light;
             Close();
             SkillsGame.Open(Game, lightField, mode);
+        }
+
+        // (it backs off before each turn: the Preload in front of the claw stops it from turning)
+        private const string SampleProgram = @"from vex import *
+
+# {devices}
+# {/devices}
+drivetrain.set_drive_velocity(100, PERCENT)
+drivetrain.set_turn_velocity(100, PERCENT)
+
+# Push the pin forward, back away from it, turn, and go again. Change the numbers and see what happens!
+for side in range(4):
+    drivetrain.drive_for(FORWARD, 24, INCHES)
+    drivetrain.drive_for(REVERSE, 10, INCHES)
+    drivetrain.turn(RIGHT)
+    wait(1.5, SECONDS)
+    drivetrain.stop()
+
+print(""Done in"", round(brain.timer.time(SECONDS), 1), ""seconds"")
+";
+
+        // V2 (build 198): the same with a copy of the sample robot, opened first.
+        private void SetUpSample(SkillsGame.Mode mode) {
+            var lightField = light;
+            var game = Game;
+            SampleDrive.Begin(Sample, () => {
+                // Programming Skills needs a program: the sample gets a short one, written for its own motors
+                if (mode == SkillsGame.Mode.Programming && string.IsNullOrWhiteSpace(RobotCode.CodeStore.Source))
+                    RobotCode.CodeStore.Set(RobotCode.Examples.Fill(SampleProgram));
+                SkillsGame.Open(game, lightField, mode);
+            });
         }
 
         // ------------------------------------------------------------------ replays

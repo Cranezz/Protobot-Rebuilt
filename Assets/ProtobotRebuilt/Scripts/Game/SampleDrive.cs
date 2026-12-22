@@ -27,10 +27,12 @@ namespace Protobot.Game {
         private bool driving;
         private Sandbox session;
         private Bounds robot;
+        private System.Action then;
         private bool playable;   // (a game needs a Brain: the bare drivetrains have none)
         private RectTransform waiting, about, controls;
 
-        public static void Begin(string name) {
+        /// <summary>Opens a copy of a sample and drives it, or, once it's ready, does <paramref name="then"/> instead (a game with it).</summary>
+        public static void Begin(string name, System.Action then = null) {
             var sample = SampleRobots.Find(name);
             var copy = sample != null ? SampleRobots.CopyOf(sample.name) : null;
             if (copy == null) return;
@@ -40,6 +42,7 @@ namespace Protobot.Game {
             current = go.AddComponent<SampleDrive>();
             current.sample = sample;
             current.path = copy;
+            current.then = then;
             current.started = Time.realtimeSinceStartup;
             SceneBuild.OnGenerateBuild += current.Opened;
             SampleRobots.OpenCopy(copy);   // (may first ask about unsaved changes: closing that question ends this)
@@ -83,7 +86,7 @@ namespace Protobot.Game {
             yield return null;
             // the light field; none on the lowest graphics preset (the grid's floor will do)
             var settings = GraphicsSettingsManager.Current;
-            if (settings == null || settings.preset != GraphicsPreset.VeryLow) BuildField.Forced = GameDefinition.Current;
+            if (then == null && (settings == null || settings.preset != GraphicsPreset.VeryLow)) BuildField.Forced = GameDefinition.Current;
             // the screws find their holes over the next few physics steps: until the count stops growing
             var from = Time.realtimeSinceStartup;
             var changed = from;
@@ -98,6 +101,12 @@ namespace Protobot.Game {
                 yield return null;
             }
             while (TextInput.ShortcutsPaused) yield return null;   // a window is open (it asked something): after it
+            if (then != null) {
+                var next = then;
+                Cancel();
+                next();
+                yield break;
+            }
             BuildField.Place();
             yield return null;
             robot = PageStyle.RobotBounds() ?? new Bounds(Vector3.zero, Vector3.one * 16f);   // (the parts are hidden while simulating)
