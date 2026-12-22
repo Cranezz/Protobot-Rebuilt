@@ -66,6 +66,15 @@ namespace Protobot {
             return upper.StartsWith("VX") && (upper.Contains("WHEEL") || upper.Contains("GEAR") || upper.Contains("SPROCKET") || upper.Contains("PULLEY"));
         }
 
+        /// <summary>V2 (#36): bearing flats (the original's BRNG and VEX's): the ring of bumps round each hole on one face
+        /// seats in the holes of the part they're put against, so what goes flush is the plate (the middle hole's depth),
+        /// not the bumps' tips (0.027" proud: a gap against a C-channel on that side).</summary>
+        public static bool SeatsByHole(string id) {
+            var upper = (id ?? "").ToUpperInvariant();
+            if (upper.Contains("RETAINER")) return false;
+            return upper.StartsWith("BRNG-") || (upper.StartsWith("VX") && upper.Contains("BEARING FLAT"));
+        }
+
         private static bool Measure(GameObject part, Mesh mesh, bool byHole, out Axle axle) {
             axle = default;
             var bounds = mesh.bounds;
@@ -189,7 +198,8 @@ namespace Protobot {
             if (mouseCast == null || !PartOf(placementData, out var template, out var self)) return false;
             var id = self != null && self.TryGetComponent(out SavedObject saved) ? saved.id
                 : placementData.TryParse(out PartPlacementData typed) && typed.partGenerator != null ? typed.partGenerator.GetId() : placementData.objectId;
-            if (!AxleOf(template, ByHub(id), out var axle)) return false;
+            // V2 (#36): a flat bearing's bumps go into the holes it's put against, so it's measured by its middle hole.
+            if (!AxleOf(template, ByHub(id) || SeatsByHole(id), out var axle)) return false;
             // A nut turns its face to the part it goes against.
             var nut = (id ?? "").StartsWith("NUT");
             var hover = mouseCast.gameObject;
