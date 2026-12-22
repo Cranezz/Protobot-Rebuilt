@@ -8,6 +8,6 @@ for n in "Override Demo Robot" "Odometry Robot" "6 Motor Drive" "Mecanum Drive";
   idx=$((idx+1)); step "$n"; echo "$n" > $T/sdrive.txt; u cs/_sdrive.cs >/dev/null
   for k in $(seq 1 14); do frames 30; sleep 0.3; done
   pic p1_s$idx; hold W; long 4; u cs/_where.cs | cut -c1-200
-  if [ "$n" = "Override Demo Robot" ]; then hold I; long 4; u cs/_spin.cs; hold U; long 6; u cs/_where.cs; pic p1_s1u; fi
+  if [ "$n" = "Override Demo Robot" ]; then hold I; long 4; hold U; long 6; u cs/_where.cs; pic p1_s1u; fi
   hold ""; ./errs.sh
 done
