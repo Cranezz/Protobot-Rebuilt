@@ -3221,3 +3221,4 @@ Taking over from another agent? Read `AGENT_HANDOFF.md` first (the user, testing
     "lift P" / "steps N" / stop), `samples195.sh` (every sample: checks + standing still), `reg195.sh 29 33 casc`,
     `drive195.sh`, `field195.sh`, `cs/_heldcheck.cs`, `_b195flags.cs` (old ways: "P S K B"), `_b35touch.cs` (what touches).
     lift_cycle.sh saves its rig over the open file (autosave): open a fresh copy after it.
+- Build 196 (#36, released 2026-12-21 as v2.0.0-beta.3.196): bearing flats sit flush against a C-channel on their bumped side (bumps sink into its holes).
