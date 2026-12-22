@@ -7,7 +7,10 @@ What it does:
 - Puts a "Download" table under the release's notes (the changelog first: link previews show the top): the Windows installer, the Mac zip (from this release, or
   the newest release that has one: bug-fix builds don't always rebuild the Mac app) and a line saying the other files
   are for automatic updates. Rerunning replaces the table (it sits between <!-- downloads --> markers).
-- Puts a line under the title inviting people to the Discord server (help, bug reports, update news).
+- Puts a short standing "what is Protobot" intro right under the title (between <!-- intro --> markers), before the
+  notes: someone who lands on a bug-fix release still learns what the app is and where to get it. Then a line
+  inviting people to the Discord server (help, bug reports, update news) and a "What's new in this build" label.
+  Rerunning replaces them, so the text can be changed here and applied to a release again.
 - Deletes the portable Windows zip (ProtobotRebuiltV2-win-Portable.zip): nobody downloads it (the installer needs no
   admin rights and keeps itself up to date) and it doubled the list of big files. The update files stay: the app's
   updater reads releases.win.json and the .nupkg packages, and installs from before build 40 read RELEASES.
@@ -29,7 +32,14 @@ START, END = "<!-- downloads -->", "<!-- /downloads -->"
 # A line under the title: the Discord server for help and update news (the app's LegalDocs.DiscordUrl).
 DISCORD_START, DISCORD_END = "<!-- discord -->", "<!-- /discord -->"
 DISCORD = (DISCORD_START + "\n> **Join the [Protobot Discord](https://discord.gg/Q7dfw9DqXD)** for help, to report bugs, and to hear "
-           "when there's an update.\n" + DISCORD_END)
+           "when there's an update.\n\n### What's new in this build\n" + DISCORD_END)
+# The standing intro (the same on every release): what Protobot is, in a few lines.
+INTRO_START, INTRO_END = "<!-- intro -->", "<!-- /intro -->"
+INTRO = (INTRO_START + "\n**Protobot Rebuilt V2 is a free robot builder and simulator for VEX V5.** Build your robot from VEX's own "
+         "parts, watch it move with real physics, write and run its code (VEXcode Python and C++, PROS, Blocks), and drive it on "
+         "the Override field, alone or online with other players. No account needed. For Windows and Mac. It's a fan-made "
+         "tool, not an official VEX product.\n\n**New here?** Download it from the table at the bottom of this page, or see the "
+         "[project page](https://github.com/Cranezz/Protobot-Rebuilt#readme) for pictures and what it does.\n" + INTRO_END)
 
 
 def token():
@@ -103,13 +113,17 @@ def main():
     # The Discord line right under the title (replaced on a rerun).
     if DISCORD_START in body and DISCORD_END in body:
         body = body[:body.index(DISCORD_START)] + body[body.index(DISCORD_END) + len(DISCORD_END):]
+    if INTRO_START in body and INTRO_END in body:
+        body = body[:body.index(INTRO_START)] + body[body.index(INTRO_END) + len(INTRO_END):]
     lines = body.replace("\r\n", "\n").split("\n")
     at = 1 if lines and lines[0].startswith("# ") else 0
-    body = "\n".join(lines[:at] + ["", DISCORD, ""] + lines[at:])
+    body = "\n".join(lines[:at] + ["", INTRO, "", DISCORD, ""] + lines[at:])
     body = re.sub(r"\n{3,}", "\n\n", body).rstrip() + "\n\n" + block + "\n"
 
     portable = [a for a in release["assets"] if a["name"] == PORTABLE]
     print(block)
+    if dry:
+        print("\n--- the release would start with:\n" + "\n".join(body.split("\n")[:22]) + "\n---")
     print(("would delete: " if dry else "deleting: ") + (", ".join(a["name"] for a in portable) or "nothing"))
     if dry:
         return
