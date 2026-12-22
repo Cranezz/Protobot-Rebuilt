@@ -12,6 +12,12 @@ three kinds of Claude Code run in the project folder (prompts in Tools/Bugs/prom
   3. release (sonnet, low) when anything was fixed: the bug-fix build, GitHub, the one-line #releases post, closing.
 One run at a time; what each did (and cost) goes to C:/Dev/ProtobotRebuiltV2/Bug Reports/runs/<time>.log.
 
+Release rhythm (the owner's rule since 2026-12-21: about one update a week): a fix of a P0 or P1 bug is released the
+same day, together with whatever other fixes are waiting; a fix of a P2 bug is committed and waits in
+pending_release.json until a P0/P1 release takes it along or its oldest waiting fix is RELEASE_MAX_WAIT old (6 days),
+whichever comes first. Players are answered at once when their report is filed ("tracked as #N, you'll hear here when
+it's fixed"), but the "Fixed in build N" note and the closing of the issue come only from the release (`bugs.py fixed`),
+so nobody is told a fix is out before it is.
 A release that fails (the fixes stay committed) is kept in pending_release.json and tried again every 30 minutes,
 up to RELEASE_TRIES times.
 
@@ -49,6 +55,8 @@ LOCK = os.path.join(ROOT, "watch.lock")
 PENDING = os.path.join(ROOT, "pending_release.json")   # fixes committed but not released yet
 DEFERRED = os.path.join(ROOT, "deferred_fixes.json")   # bugs filed while fixing had to wait: fixed once it can
 RELEASE_TRIES = 3
+URGENT = ("P0", "P1")            # fixed bugs of these priorities are released the same day
+RELEASE_MAX_WAIT = 6 * 86400     # the longest a committed P2 fix waits for a release (seconds)
 CLAUDE = os.path.expanduser("~/.local/bin/claude.exe")
 POLL = 60            # seconds between checks
 WAIT = 120           # after a new report, before starting (more may come)
@@ -186,7 +194,7 @@ SCHEMAS = {
             "issue": {"type": "integer"}, "title": {"type": "string"}, "priority": {"type": "string"},
             "model": {"type": "string", "enum": ["haiku", "sonnet", "opus"]},
             "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh"]}, "why": {"type": "string"}},
-            "required": ["issue", "model", "effort"]}},
+            "required": ["issue", "priority", "model", "effort"]}},
         "filed": {"type": "array", "items": {"type": "string"}}, "note": {"type": "string"}}, "required": ["plan"]},
     "fix": {"type": "object", "properties": {"fixed": {"type": "boolean"}, "summary": {"type": "string"},
                                              "note": {"type": "string"}}, "required": ["fixed"]},
@@ -254,7 +262,7 @@ def fix_run(reason, fixing=True):
     log(f"starting ({reason}) -> runs/{name}")
     with open(os.path.join(RUNS, name), "w", encoding="utf-8") as out:
         out.write(f"# Bug run, {reason}" + NL)
-        plan = claude("triage", prompt("triage"), *TRIAGE, out)
+        plan = claude("triage", prompt("triage", waiting=waiting_text()), *TRIAGE, out)
         if plan is None:
             log("triage failed")
             return False
@@ -309,7 +317,11 @@ def retry_deferred():
 
 def fix_items(items, out):
     fixes = []
+    waiting = [f[0] for f in pending_release().get("fixes", [])]
     for item in items:
+        if item.get("issue") in waiting:   # (fixed and committed, released later: the issue stays open until then)
+            log(f"#{item['issue']} is already fixed and waits for the next release")
+            continue
         n, title = item["issue"], item.get("title", "")
         model, effort = item.get("model", "sonnet"), item.get("effort", "medium")
         log(f"fixing #{n} with {model} ({effort}): {item.get('why', '')}")
@@ -318,15 +330,25 @@ def fix_items(items, out):
             log(f"#{n} not fixed by {model}: trying {ESCALATE[0]} ({ESCALATE[1]})")
             result = claude("fix #%d" % n, prompt("fix", issue=n, title=title), *ESCALATE, out)
         if result and result.get("fixed"):
-            fixes.append((n, result.get("summary") or title))
-            log(f"#{n} fixed")
+            fixes.append((n, result.get("summary") or title, str(item.get("priority") or "P1").upper()[:2]))
+            log(f"#{n} fixed ({fixes[-1][2]})" + ("" if fixes[-1][2] in URGENT else ": committed, waits for the next release"))
         else:
             log(f"#{n} left open: " + ((result or {}).get("note") or "no answer")[:200])
     if fixes:
         old = pending_release()
-        fixes = old.get("fixes", []) + [[n, s] for n, s in fixes if n not in [f[0] for f in old.get("fixes", [])]]
-        json.dump({"fixes": fixes, "tries": 0}, open(PENDING, "w", encoding="utf-8"))
-        release(out)
+        fixes = old.get("fixes", []) + [list(f) for f in fixes if f[0] not in [g[0] for g in old.get("fixes", [])]]
+        json.dump({"fixes": fixes, "tries": old.get("tries", 0), "since": old.get("since") or time.time()},
+                  open(PENDING, "w", encoding="utf-8"))
+        if release_due():
+            release(out)
+        else:
+            log("released with the next update (P0/P1 fix or at the latest in %d days)" % (RELEASE_MAX_WAIT // 86400))
+
+
+def waiting_text():
+    """For the triage prompt: issues already fixed and committed that stay open until their release."""
+    w = [f"#{f[0]}" for f in pending_release().get("fixes", [])]
+    return ", ".join(w) if w else "none"
 
 
 def pending_release():
@@ -336,6 +358,21 @@ def pending_release():
         return {}
 
 
+def release_due(p=None, now=None):
+    """Whether the committed fixes should be released now: any P0/P1 fix (an old entry without a priority counts as
+    one), a release that already failed once (retry), or the oldest waiting fix is RELEASE_MAX_WAIT old."""
+    p = pending_release() if p is None else p
+    fixes = p.get("fixes", [])
+    if not fixes:
+        return False
+    if p.get("tries", 0) > 0:
+        return True
+    if any((f[2] if len(f) > 2 else "P1") in URGENT for f in fixes):
+        return True
+    since = p.get("since")
+    return since is None or (time.time() if now is None else now) - since >= RELEASE_MAX_WAIT
+
+
 def release(out):
     """Releases the fixes in pending_release.json; keeps them there (for a retry) when it fails. True when released."""
     p = pending_release()
@@ -343,7 +380,7 @@ def release(out):
         return True
     p["tries"] = p.get("tries", 0) + 1
     json.dump(p, open(PENDING, "w", encoding="utf-8"))
-    lines = NL.join(f"- #{n}: {s}" for n, s in p["fixes"])
+    lines = NL.join(f"- #{f[0]}: {f[1]}" for f in p["fixes"])
     done = claude("release", prompt("release", fixes=lines), *RELEASE, out)
     if done and done.get("released"):
         os.remove(PENDING)
@@ -358,7 +395,7 @@ def release(out):
 
 def retry_release():
     """A release that failed before is tried again (after the quiet time), in a run of its own."""
-    if not pending_release().get("fixes") or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or owner_working() or not signed_in():
+    if not release_due() or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or owner_working() or not signed_in():
         return None
     os.makedirs(RUNS, exist_ok=True)
     name = datetime.datetime.now().strftime("%Y-%m-%d %H%M%S") + ".log"
@@ -392,6 +429,7 @@ def main():
         print("new:", found or "nothing", "| runs today:", runs_today(), "(fixing:", str(runs_today(fixing=True)) + ")",
               "| claude signed in:", signed_in(),
               "| waiting to release:", [f[0] for f in pending_release().get("fixes", [])] or "nothing",
+              "(due now)" if release_due() else "(not due)",
               "| fixes waiting:", [d["issue"] for d in deferred()] or "nothing", "| owner's changes:", owner_working())
         return
     if "--once" in sys.argv:
@@ -425,7 +463,7 @@ def main():
                         quiet_until = time.time() + 1800
                     elif result == "limit":
                         quiet_until = time.time() + 900
-                    elif pending_release().get("fixes"):
+                    elif pending_release().get("tries", 0) > 0:
                         quiet_until = time.time() + 1800   # its release failed: retried after a while
                 elif retry_release() is False:
                     quiet_until = time.time() + 1800

@@ -35,7 +35,9 @@ YOUR TASK (triage, step 1 of 3): file the new reports and plan the fixes. Don't 
    question that sorted itself out ("never mind, found it"), or a joke. Answer only a post that really reports a bug,
    asks for help with something broken, or asks for a feature. UPDATED folders (new messages in a thread already
    filed) never get an answer: at most a comment on the issue. A post that needs nothing at all: `bugs.py skip`.
-3. `bugs.py list`. Plan the fixes: every open P0, P1 and P2 bug (never ideas or P3), most urgent first, at most 5. For
+3. `bugs.py list`. Plan the fixes: every open P0, P1 and P2 bug (never ideas or P3), most urgent first, at most 5. Leave
+   out bugs that are already fixed and committed but not released yet (they stay open until their release): {waiting}.
+   Give each its priority ("P0" ... "P2") as the issue's label says. For
    each, look briefly at the code the report points to (the stack, the tool or feature named) and choose who fixes it,
    the cheapest that will do it well:
    - "haiku", "low": wording, a label, a number or a check that is obviously wrong in one place (the stack points at it).

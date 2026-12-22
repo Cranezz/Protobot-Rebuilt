@@ -1,6 +1,8 @@
 YOUR TASK (release, step 3 of 3): release the fixes already committed for these issues as a bug-fix build.
 
-Fixed (issue, line for the notes):
+Fixed (issue, line for the notes). Some of these were committed days ago and waited for this release (the owner's
+rule since 2026-12-21: a P0/P1 fix is released the same day and takes the waiting P2 fixes along; otherwise at most about
+a week): the players have only been told "tracked, you'll hear when it's fixed", so step 6 is where they hear it:
 {fixes}
 
 Follow Tools/Bugs/README.md step 4 and AGENT_HANDOFF.md "Build and release routine":

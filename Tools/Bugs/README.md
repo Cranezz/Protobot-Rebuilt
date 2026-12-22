@@ -27,6 +27,15 @@ bypassPermissions) in stages, each on the cheapest model that does it well (prom
    cheaper model couldn't do gets one more try on opus/high;
 3. **release** (sonnet, low), when anything was fixed: notes, build, push, GitHub release, one-line #releases post,
    `bugs.py fixed`.
+**Release rhythm (the owner's rule since 2026-12-21: about one update a week, 44 releases a month was too many):** a fix of
+a P0 or P1 bug is released the same day (and takes along any P2 fixes that are waiting); a fix of a P2 bug is committed and
+written to `pending_release.json` (with its priority and the time), and waits for the next release, at most 6 days
+(`RELEASE_MAX_WAIT`; the watcher checks every minute, `--status` says "due now" or "not due"). The player is answered
+at once when the report is filed ("tracked as #N, you'll hear here when it's fixed"), but the issue stays open and
+"Fixed in build N" is posted only by `bugs.py fixed` in the release run, so nobody hears a fix is out before it is.
+Triage leaves waiting issues out of its plan, and `fix_items` skips them. A failed release is retried (not waiting
+for the week). Logic test (no Discord, no release): `python -I Tools/Bugs/test_rhythm.py`.
+
 One run at a time; at most 6 runs a day fix bugs, filing and answering (triage) has its own 24 a day, a failed run waits 30 minutes; a new post still unanswered after 2 hours gets a holding reply from Proto Bot (acked.json; bugs.py's real answer still follows); each run's stages, answers and cost in
 Bug Reports/runs/. Needs the `claude` command signed in once (`claude`, then /login). `--status` and `--once` check by
 hand.
@@ -62,11 +71,11 @@ hand.
    `Tools > Protobot > Open Bug Report…`-style loading), fix it in the original's style (`// V2:` comments in its files,
    American spelling, inches), and play-test the exact case from the report. A bug that can't be reproduced or fixed
    safely: comment on the issue with what was found and leave it open.
-4. If anything was fixed: bump the build (`cs/t_bump.cs`), add `Release/Release v2.0 Beta 2 (build N).md` (short, user-facing:
+4. If anything was fixed: bump the build (`cs/t_bump.cs`), add `Release/Release v2.0 Beta 3 (build N).md` (short, user-facing:
    "Bug fixes:" bullets, one per issue, no personal details), build and release as in CLAUDE.md / AGENT_HANDOFF.md
    ("Build and release routine"): `bash Tools/AgentTesting/release_build.sh`, delete the
    BurstDebugInformation folder, copy the notes into the build folder as "Release notes.md", `vpk pack` (version
-   2.0.0-beta.2.N), `vpk upload github --tag v2.0.0-beta.2.N --releaseName "v2.0 Beta 2 (build N)"`, `python -I Tools/Release/tidy_release.py N` (Download table, no portable
+   2.0.0-beta.3.N), `vpk upload github --tag v2.0.0-beta.3.N --releaseName "v2.0 Beta 3 (build N)"`, `python -I Tools/Release/tidy_release.py N` (Download table, no portable
    zip), then a one-line
    post in #releases: `python -I Tools/Discord/post_release.py N --short` (the owner's rule: bug fixes get one line, the
    full notes are on GitHub; no ping). Revert the font atlases, commit (no co-author line), push
