@@ -60,10 +60,10 @@ CATEGORIES = [
          "topic": "Step-by-step guides. Ask questions about a guide in its post.",
          "tags": [("Start here", "🚀"), ("Building", "🔩"), ("Tools", "🪚"), ("Motion", "⚙️"), ("Simulation", "🏎️"),
                   ("Robot code", "💻"), ("Game", "🏆"), ("Online", "🌐")]},
-        {"key": "tips", "name": "tips-and-tricks", "kind": "public", "topic": "Share a shortcut, a trick or a neat build technique."},
     ]},
     {"key": "community", "name": "💬 COMMUNITY", "channels": [
-        {"key": "general", "name": "general", "kind": "public", "topic": "Talk about Protobot, robots and VEX. Be kind!"},
+        {"key": "general", "name": "general", "kind": "public", 
+         "topic": "Talk about Protobot, robots and VEX: robot code, the V5RC season, finding a match, tips. Be kind!"},
         {"key": "leaderboard", "name": "skills-leaderboard", "kind": "readonly",
          "topic": "The live Robot Skills leaderboards from Protobot (Play game > Robot Skills, signed in). Updated as soon as a new best is posted."},
         {"key": "stats", "name": "player-stats", "kind": "readonly",
@@ -72,11 +72,6 @@ CATEGORIES = [
          "topic": "Show off a robot you built in Protobot: a picture, a video or the .pbb file.",
          "tags": [("Drivetrain", "🛞"), ("Intake", "🌀"), ("Lift / Arm", "🦾"), ("Full robot", "🤖"), ("Robot code", "💻"),
                   ("Override", "🏆")]},
-        {"key": "code", "name": "robot-code", "kind": "public", "topic": "Python, C++ (PROS, VEXcode, LemLib, EZ-Template) and Blocks in Protobot."},
-        {"key": "vex", "name": "vex-competition", "kind": "public", "topic": "The V5RC game, strategy and your team's season."},
-        {"key": "lfm", "name": "find-a-match", "kind": "public", "slowmode": 30,
-         "topic": "Looking for players? Post your match's invite code (Multiplayer > Host a match > Copy invite)."},
-        {"key": "offtopic", "name": "off-topic", "kind": "public", "topic": "Anything else (keep it friendly)."},
     ]},
     {"key": "support", "name": "🛠️ SUPPORT", "channels": [
         {"key": "help", "name": "help", "kind": "support", "forum": True, "require_tag": True,
@@ -141,8 +136,8 @@ def welcome(ids):
             {"name": "🐞 Found a bug?", "value": f"Use **Help > Report a bug** inside Protobot (it sends your logs privately), "
                                                  f"or post in {ch(ids, 'bugs')}.", "inline": False},
             {"name": "💡 Have an idea or need a part?", "value": f"{ch(ids, 'ideas')} and {ch(ids, 'parts')}.", "inline": False},
-            {"name": "💬 Hang out", "value": f"{ch(ids, 'general')}, {ch(ids, 'showcase')}, {ch(ids, 'code')}, "
-                                             f"{ch(ids, 'lfm')} for online matches.", "inline": False},
+            {"name": "💬 Hang out", "value": f"{ch(ids, 'general')} and {ch(ids, 'showcase')}. Looking for a match? "
+                                             f"Ask in {ch(ids, 'general')}.", "inline": False},
             {"name": "📢 Stay up to date", "value": f"{ch(ids, 'announcements')} and {ch(ids, 'releases')}. Pick ping roles "
                                                     f"in **Channels & Roles** at the top of the channel list.", "inline": False},
         ],
@@ -193,8 +188,8 @@ def faq(ids):
                                 "for the rest."),
         ("Which robot code can I use?", "VEXcode-style Python, C++ (PROS with LemLib or EZ-Template, and VEXcode C++) and Blocks, run "
                                         "on the simulated robot. Open the Code window from the top bar."),
-        ("How do I play online?", f"Home menu > Multiplayer: host a match and share its invite code, or join one. Post codes in "
-                                  f"{ch(ids, 'lfm')}."),
+        ("How do I play online?", f"Home menu > Multiplayer > Quick match finds a room or makes one. To play with friends, create a "
+                                  f"room and share its code, for example in {ch(ids, 'general')}."),
         ("Why can't I hear voice chat?", "Players under 13 play online without voice chat (children's privacy law), and anyone can switch "
                                          "it off. A crossed-out speaker by a name means that player can't hear it."),
         ("How do I report a bug?", "Help > Report a bug in Protobot: it adds your logs and (if you want) your build, so it can be "

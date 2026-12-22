@@ -453,6 +453,25 @@ def welcome_screen():
     log("welcome screen: on")
 
 
+def merge():
+    """The five channels nobody ever posted in, folded into #general (the owner's OK, 2026-12-21). Run onboarding and
+    messages first, so nothing points at them. A channel with any message in it is left alone."""
+    for key in ("tips", "code", "vex", "lfm", "offtopic"):
+        cid = state["channels"].get(key)
+        if not cid:
+            continue
+        if call("GET", f"/channels/{cid}/messages?limit=1"):
+            log(f"  {key}: has messages now, kept")
+            continue
+        call("DELETE", f"/channels/{cid}", reason=REASON)
+        del state["channels"][key]
+        save_state(state)
+        log(f"  {key}: deleted (it was empty)")
+    topic = next(c["topic"] for cat in C.CATEGORIES for c in cat["channels"] if c["key"] == "general")
+    call("PATCH", f"/channels/{state['channels']['general']}", {"topic": topic}, REASON)
+    log("merge: done, #general's topic set")
+
+
 def onboarding():
     ids, r = state["channels"], state["roles"]
     nid = int(time.time() * 1000) << 22
@@ -465,10 +484,10 @@ def onboarding():
         {"id": str(nid + 100), "type": 0, "title": "What brings you to Protobot?", "single_select": False, "required": False,
          "in_onboarding": True, "options": [
              opt(1, "I'm new to Protobot", "Show me where to start", "🚀", channels=[ids["tutorials"], ids["download"], ids["faq"]]),
-             opt(2, "I build robots in it", "Share builds and tips", "🔩", channels=[ids["showcase"], ids["tips"]]),
-             opt(3, "I write robot code", "Python, C++ and Blocks", "💻", channels=[ids["code"]]),
-             opt(4, "I play online", "Matches and the leaderboard", "🌐", channels=[ids["lfm"]]),
-             opt(5, "I'm on a VEX team", "Get the VEX Team Member role", "🏆", roles=[r["team"]], channels=[ids["vex"]]),
+             opt(2, "I build robots in it", "Share builds and tips", "🔩", channels=[ids["showcase"], ids["general"]]),
+             opt(3, "I write robot code", "Python, C++ and Blocks", "💻", channels=[ids["help"], ids["general"]]),
+             opt(4, "I play online", "Matches and the leaderboard", "🌐", channels=[ids["general"], ids["leaderboard"]]),
+             opt(5, "I'm on a VEX team", "Get the VEX Team Member role", "🏆", roles=[r["team"]], channels=[ids["general"]]),
          ]},
         {"id": str(nid + 200), "type": 0, "title": "Which pings do you want?", "single_select": False, "required": False,
          "in_onboarding": True, "options": [
@@ -478,7 +497,7 @@ def onboarding():
          ]},
     ]
     defaults = [ids[k] for k in ("welcome", "rules", "announcements", "releases", "faq", "download", "tutorials", "general",
-                                 "help", "bugs", "ideas", "showcase", "offtopic", "tips")]
+                                 "help", "bugs", "ideas", "showcase")]
     try:
         call("PUT", f"/guilds/{G}/onboarding", {"prompts": prompts, "default_channel_ids": defaults, "enabled": True, "mode": 0}, REASON)
         log("onboarding: on (interests and ping roles)")
@@ -583,7 +602,7 @@ def check():
 
 STEPS = {"settings": settings, "roles": roles, "channels": channels, "online": online, "leaderboard": leaderboard, "stats": stats, "console": console, "event": event, "community": community, "automod": automod,
          "messages": messages, "guides": guides, "tutorials": tutorials, "welcome": welcome_screen,
-         "onboarding": onboarding, "webhooks": webhooks, "invite": invite, "check": check}
+         "onboarding": onboarding, "webhooks": webhooks, "invite": invite, "check": check, "merge": merge}
 
 if __name__ == "__main__":
     wanted = sys.argv[1:] or list(STEPS)
