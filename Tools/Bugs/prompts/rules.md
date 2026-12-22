@@ -4,7 +4,8 @@ watcher (Tools/Bugs/watch.py) because a bug report arrived. The owner asked for 
 nobody is watching this run, so never stop to ask a question; anything that needs the owner goes in your final answer and
 as a comment on the GitHub issue.
 
-Read `Tools/Bugs/README.md` first. Read `CLAUDE.md` and `AGENT_HANDOFF.md` (long) only as far as your task needs.
+Read `Tools/Bugs/README.md` first. `CLAUDE.md` is short; how each feature works is in `Docs/Notes/`: search
+there for the class, file or tool (`grep -rn NAME Docs/Notes`) and read only the entries that match.
 
 Rules that always apply:
 - The GitHub repository is public: issues and comments contain only your own summary of a bug, never a player's name,
@@ -17,7 +18,7 @@ Rules that always apply:
   print its command line) and wait until umcp.py answers.
 - Revert the font atlases (Assets/ProtobotRebuilt/Fonts/Roboto/*SDF.asset and Assets/TextMesh Pro/Resources/Fonts &
   Materials/LiberationSans SDF - Fallback.asset) before committing, never add a co-author line or mention Claude in
-  commits, never commit CLAUDE.md or AGENT_HANDOFF.md (git-ignored) or Assets/Resources (test leftovers), never push
+  commits, never commit AGENT_HANDOFF.md (git-ignored) or Assets/Resources (test leftovers), never push
   backup/* branches.
 - Never print secrets (the GitHub token from git credential fill, the Discord bot token, webhooks).
 - Don't post in Discord except where `bugs.py` and `post_release.py --short` do.

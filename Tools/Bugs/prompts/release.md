@@ -24,7 +24,7 @@ Follow Tools/Bugs/README.md step 4 and AGENT_HANDOFF.md "Build and release routi
 6. `python -I Tools/Release/tidy_release.py N` (the Download table at the top of the release, drops the portable zip),
    then `python -I Tools/Discord/post_release.py N --short`, then `python -I Tools/Bugs/bugs.py fixed ISSUE --build N` for each
    issue above.
-7. Add a short "Build N" line to CLAUDE.md, commit it and push (it is tracked: left uncommitted it counts as the owner's
+7. Add a short "Build N" line to the matching file in `Docs/Notes/` (never to CLAUDE.md), commit it and push (it is tracked: left uncommitted it counts as the owner's
    work and holds back the next fixes).
 If the build or upload fails, don't retry blindly: say what failed (the fixes stay committed; push them if step 4 didn't).
 

@@ -11,7 +11,7 @@ YOUR TASK (triage, step 1 of 3): file the new reports and plan the fixes. Don't 
    - "bugs": a bug report (or an idea posted there: file it as one).
    - "help": a question. When the question shows a bug (something in the app doesn't work as it should), file the bug as
      usual. A how-to question with nothing broken: ANSWER it (the owner's rule since 2026-12-19: players must not go
-     unhelped): `bugs.py answer FOLDER --body-file F`. Work out the answer from CLAUDE.md, Docs/ and the code (search
+     unhelped): `bugs.py answer FOLDER --body-file F`. Work out the answer from Docs/Notes/, Docs/ and the code (search
      for the tool or feature named), then write a short, friendly, exact answer: where to click (menu paths, keys), in
      plain words, no internals. If the question is unclear, ask the one question that would make it clear (which part,
      what they expected, a picture or the build file through Help > Report a bug). Never promise a feature or a date. NEVER `skip` a #help post
