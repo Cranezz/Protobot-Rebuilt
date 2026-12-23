@@ -807,3 +807,16 @@ Add new entries at the end. Newer entries win over older ones.
   simulated. `HeldCheck` counts such a tie as holding the axle. Reporter's lift: 13.9" to 41" and back, mesh drift < 0.08".
   Tests `Tools/AgentTesting/lift38.sh` (LIFT38 = the build; open / rotors / sim / bodies / "lift P" / "watch N" / stop),
   `cs/_b38.cs`.
+- Build 201 (#39, the #29 player's lift re-rigged: chain first stage, then one continuous rope over five posts: tower top
+  idler, stage 1's top, stage 2's bottom and top, stage 3's bottom): only three-post ropes were cascade couplings
+  (`Sandbox.Cascades.cs`), so this one was left to the stop walls, and its level first span held the chain-driven stage
+  1 shaking in place (~0.6" up, bodies 1-12 in/s back and forth). `MakeCascadeRopes` takes any number of posts: each
+  post's stage ranked, the stages it visits (consecutive posts on one stage count once) at least three, each a rank
+  above the last and slid on it, slides upright, a level span between two stages; `CoupleCascades` sums each post's
+  J (its span in's direction minus its span out's) per stage (`CascadeRope.owners`/`of`). `CascadeManyOff` = three posts
+  only. Lifting it then showed the chain tie keeping every inch of slip: held up against the top for 10 s it owed 256"
+  of chain and J did nothing; `MoveChainTies` now forgets slip past the 0.5" it counts (`ChainSlipKept` = old). Result:
+  stage 1 +12.5" (its slide), stage 3 +24.5", back down to the built heights, still at the top and bottom. The rope's
+  wraps round its posts aren't in the coupling's length (center to center): at the top it reads "stretched 1/4"".
+  Tests `Tools/AgentTesting/lift39.sh` (LIFT39 = the build; open / sim / "hold K" / "hold J" / free / read / ropes /
+  "watch N" / old / new), `cs/_b39.cs`, `_b39rope.cs`, `_b39tie.cs`, `_b39flags.cs` (Temp/b39flags.txt "M S").

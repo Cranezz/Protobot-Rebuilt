@@ -39,6 +39,7 @@ namespace Protobot.Motion {
 
         private const float ChainTiePlay = 0.1f;
         internal static bool ChainTieCapOff;   // tests (build 189): the coupling locked with no cap, as before
+        internal static bool ChainSlipKept;    // tests (build 201): every inch of slip kept, as before
         internal static float ChainTieMargin = 1.5f;   // the cap: this many times what the motors push the chain at stall
 
         // V2 (build 189): a chain tie pushes its stage no harder than the motors turning its chain can: locked, a stage
@@ -251,7 +252,13 @@ namespace Protobot.Motion {
                     // tie is (from the axle's point it twisted the stage and wedged it in its slide)
                     var across = Vector3.Cross(along, axis);
                     var point = tiedNow + across * (ipr - Vector3.Dot(tiedNow - center, across));
-                    var slip = Mathf.Clamp(tie.turned * ipr - moved, -0.5f, 0.5f) * SlipGain;   // how far the body is behind
+                    // V2 (build 201, #39): chain run past the stage (slipping at a hard stop) beyond the 0.5" counted is
+                    // forgotten: kept, a lift held up against its top for 10 s owed 256" of chain, and the way down did
+                    // nothing until the motor had run all of it back
+                    var behind = tie.turned * ipr - moved;
+                    var kept = Mathf.Clamp(behind, -0.5f, 0.5f);
+                    if (behind != kept && Mathf.Abs(ipr) > 1e-6f && !ChainSlipKept) tie.turned -= (behind - kept) / ipr;
+                    var slip = kept * SlipGain;   // how far the body is behind
                     tie.coupling.axis = tie.rotor.transform.InverseTransformDirection(along);
                     tie.coupling.secondaryAxis = tie.rotor.transform.InverseTransformDirection(Perpendicular(along));
                     tie.coupling.anchor = tie.rotor.transform.InverseTransformPoint(point);
