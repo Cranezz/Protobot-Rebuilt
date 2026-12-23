@@ -70,7 +70,7 @@ namespace Protobot.Polycarb {
         private static Vector3 To3(Vector2 p, float y) => new(p.x, y, p.y);
 
         // A flat face: the outline with its holes, triangulated, facing up (top) or down.
-        private static void Cap(List<Vector2> outer, List<List<Vector2>> holes, float y, bool up, List<Vector3> vertices, List<int> triangles) {
+        internal static void Cap(List<Vector2> outer, List<List<Vector2>> holes, float y, bool up, List<Vector3> vertices, List<int> triangles) {
             var xy = new List<double>();
             var holeStarts = new List<int>();
             var points = new List<Vector2>();
@@ -87,7 +87,7 @@ namespace Protobot.Polycarb {
         }
 
         // The cut edge all around a loop, facing out of the material.
-        private static void Walls(List<Vector2> loop, float half, List<Vector3> vertices, List<int> triangles) {
+        internal static void Walls(List<Vector2> loop, float half, List<Vector3> vertices, List<int> triangles) {
             for (var i = 0; i < loop.Count; i++) {
                 var a = loop[i];
                 var b = loop[(i + 1) % loop.Count];

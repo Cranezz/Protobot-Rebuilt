@@ -46,6 +46,7 @@ namespace Protobot.Polycarb {
                 HideUnusedLabels();
                 return;
             }
+            if (tool == Tool.Part) DrawGuides(canvasMouse, inside);   // V2 (#44)
             if (inPlace && tool == Tool.Project) DrawProjectHover();
             DrawOrigin();
 
@@ -89,7 +90,7 @@ namespace Protobot.Polycarb {
                 var size = selectedPoints.Contains(p.id) || p.id == hoverPoint ? 4.5f : projectedOnly.Contains(p.id) ? 2.2f : 3f;
                 shapes.Rect(c - Vector2.one * size, c + Vector2.one * size, color);
             }
-            if (showRelations) DrawRelations();
+            if (showRelations && tool != Tool.Part) DrawRelations();
             DrawOpenEnds();
             foreach (var dimension in sketch.dimensions.ToList()) DrawDimension(dimension);
             if (placingDimension && pendingDimension != null) DrawDimension(pendingDimension, true);
@@ -128,7 +129,7 @@ namespace Protobot.Polycarb {
             var rect = canvasRect.rect;
             var sheet = SheetSize;
             var corners = new[] { ToCanvas(Vector2.zero), ToCanvas(new Vector2(sheet.x, 0f)), ToCanvas(sheet), ToCanvas(new Vector2(0f, sheet.y)) };
-            shapes.Quad(corners[0], corners[1], corners[2], corners[3], Paper);
+            if (!GuidesShown) shapes.Quad(corners[0], corners[1], corners[2], corners[3], Paper);   // V2 (#44): the plastic is drawn with the parts
             var min = Vector2.Min(ToSketch(rect.min), ToSketch(new Vector2(rect.xMin, rect.yMax)));
             var max = Vector2.Max(ToSketch(rect.max), ToSketch(new Vector2(rect.xMax, rect.yMin)));
             min = Vector2.Max(min, new Vector2(-200f, -200f));
@@ -144,7 +145,7 @@ namespace Protobot.Polycarb {
             }
             var edge = new Color(Theme.Accent.r, Theme.Accent.g, Theme.Accent.b, 0.7f);
             shapes.Polyline(corners, edge, 1.5f, true);
-            Label(ToCanvas(new Vector2(sheet.x / 2f, sheet.y)) + new Vector2(0f, 14f),
+            if (!Turned) Label(ToCanvas(new Vector2(sheet.x / 2f, sheet.y)) + new Vector2(0f, 14f),
                 SheetUsage.CurrentRules == SheetUsage.Rules.Current ? "Largest piece allowed: 4\" × 8\"" : "Sheet: 12\" × 24\"", CanvasInk, false);   // V2 (build 177): the canvas is dark in every theme
         }
 
@@ -285,7 +286,7 @@ namespace Protobot.Polycarb {
                     Label((ToCanvas(opBase.Value) + ToCanvas(p)) / 2f + new Vector2(0f, 14f), Inch.Format(p.x - opBase.Value.x) + ", " + Inch.Format(p.y - opBase.Value.y), Theme.Dimension, true);
                     break;
             }
-            var drawing = tool != Tool.Select && tool != Tool.Trim && tool != Tool.Dimension && tool != Tool.Project && tool != Tool.Extend && tool != Tool.Offset;
+            var drawing = tool != Tool.Select && tool != Tool.Trim && tool != Tool.Dimension && tool != Tool.Project && tool != Tool.Part && tool != Tool.Extend && tool != Tool.Offset;
             if (!drawing && !(tool is Tool.Move or Tool.Copy && opStep != OpStep.Entities) && !(opStep == OpStep.Center)) return;
             DrawSnap(snap);
         }

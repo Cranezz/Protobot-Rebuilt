@@ -23,6 +23,20 @@ namespace Protobot.Polycarb {
         public List<Vector2> points = new();
     }
 
+    /// <summary>V2 (build 203, #44): a whole part shown with the sketch to fit the plastic to. It is only something to look
+    /// at and measure from: never cut out, exported, counted or put in the build. It's kept with the sketch because the
+    /// hole was cut to it: open the piece again and the part is still there to check against, or to cut again a little
+    /// looser. In the sheet's own space (inches): x, height above the plastic's underside, y.</summary>
+    [Serializable]
+    public class GuidePart {
+        public int id;
+        public string part;       // which part (as saved builds name it), and the changes made to it (cuts, holes)
+        public string state;
+        public string name;
+        public Vector3 position;
+        public Quaternion rotation = Quaternion.identity;
+    }
+
     // V2: Point is a sketch point on its own (a hole's place, a reference), as SolidWorks' Point tool makes.
     public enum EntityKind { Line, Rectangle, Circle, Arc, Point }
 
@@ -82,6 +96,8 @@ namespace Protobot.Polycarb {
         public int nextId = 1;
         public int origin;   // V2: the sketch's origin point (fixed at 0, 0), as every SolidWorks sketch has
         public List<DrawStroke> strokes = new();   // V2 (#24): what's drawn on the piece (PieceDrawing), in sketch inches
+
+        public List<GuidePart> guides = new();     // V2 (#44): the parts shown with it
 
         public SketchPoint Point(int id) => points.FirstOrDefault(p => p.id == id);
         public Vector2 P(int id) => Point(id)?.p ?? Vector2.zero;
@@ -151,6 +167,7 @@ namespace Protobot.Polycarb {
             relations ??= new List<SketchRelation>();
             manualHoles ??= new List<ManualHole>();
             notHoles ??= new List<Vector2>();
+            guides ??= new List<GuidePart>();
             foreach (var d in dimensions)
                 if (d.value <= 0f) d.value = Measure(d);
             // V2: rectangles are four lines (with horizontal and vertical relations), as in SolidWorks, so each

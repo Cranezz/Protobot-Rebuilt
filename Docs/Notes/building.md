@@ -97,7 +97,7 @@ Add new entries at the end. Newer entries win over older ones.
     `Popup`): line/centerline, corner/center/3-point rectangle, slot, center/perimeter circle, center/3-point/tangent
     arc, polygon, point; trim, extend, fillet, chamfer, offset (chain, side by mouse; an arc that would shrink to
     nothing is dropped for a sharp corner; copies concentric/parallel), mirror (Symmetric relations), linear/circular
-    pattern, move, copy, rotate, scale; construction (Q), delete; Smart Dimension (D); Convert entities; Relations;
+    pattern, move, copy, rotate, scale; construction (Q), delete; Smart Dimension (D); Add a part, Convert edges; Relations;
     show marks; fit; Normal to. Keys on the tools (`Tools` table). Ctrl+A/C/V, Enter applies the tool's operation or
     makes the piece, Esc steps back.
   - `SketchData` (`Sketch.cs`, `SketchOps.cs`): a fixed origin point (`origin`), Point entities, relations (horizontal,
@@ -120,12 +120,24 @@ Add new entries at the end. Newer entries win over older ones.
     on the face, u = the part axis lying flattest on it); the interface (`HideChrome`: siblings under
     `Interface.Root` except overlays/toasts) stays hidden, the camera goes orthographic and looks at the face (Normal
     to); the scene's orbit/pan buttons and the wheel turn the camera and the sketch is drawn through it
-    (`PlaneToCanvas`/`CanvasToPlane`, zoom recomputed per frame). Convert entities (`SketchProject`): an edge or hole,
+    (`PlaneToCanvas`/`CanvasToPlane`, zoom recomputed per frame). Convert edges (was "Convert entities"; `SketchProject`): an edge or hole,
     a face, a whole part, "the face I'm sketching on", or every edge/hole within a distance; edges come in as purple
     fixed reference (construction) lines unless switched to cut lines, holes as cut lines so a piece drawn over them
     gets them (a hole counts while its depth reaches the face). Make piece puts the piece on the face
     (`PlaceOnFace`, one undo step) or moves the piece being edited; leaving or closing restores the camera and
     interface (`RestoreScene`).
+  - Build 203 (#44) Add a part (`.Guides`, `.View3D`; `SketchData.guides` = `GuidePart`): whole part models shown with
+    the sheet, flat or turned (Right-drag; a stage far away on layer 15 drawn to a texture, `RenderStage`; on the robot the
+    scene itself), moved by dragging, arrows, typed X/Y/Height, 90 degree or typed turns. From the build (pick, or the
+    parts touching the piece in their real place: `EditInPlace`/`Show(part, piece)`) or the parts list. "Cut where they
+    overlap" = `PartOverlap` (every triangle clipped to the plastic's thickness and dropped flat, joined into outlines (`Areas.Outline`) on
+    a worker; "Whole outline" = the whole part seen from above; clearance = an offset) then `CurveFit` (runs of short
+    lines back to real circles/arcs). Guides are kept with the sketch only so a reopened piece can be cut again; they are
+    never exported, counted or built. `GuideModel` caches a part's mesh by id + state.
+    Convert edges was slow and ragged because every merge compared all lines with all others and arcs stayed as dozens of
+    lines; now hashed, curves fitted, only edges in sight, and a part's rim can be picked from just outside it.
+    VEX standoffs are hexagonal, so theirs is a hexagon; "Where it's inside" can be ragged inside a motor or brain (its
+    insides are modelled): use Whole outline. Tests: `ge.sh`, `conv.sh`, `pc.sh`, `cs/_hover.cs`, `cs/_simhole.cs`.
   - Make piece tilts the view into 3D (a projection in `ToCanvas`/`ToSketch`): click `Regions` areas to pick the piece, shown extruded;
   holes found live (`PolyPart.FindHoles`: every cut-out up to 1 1/4" across, exact shape; click one to leave it out:
   `SketchData.notHoles`; "Hole on a curve" puts one on any circle/arc: `manualHoles`, drawn as that curve in blue);

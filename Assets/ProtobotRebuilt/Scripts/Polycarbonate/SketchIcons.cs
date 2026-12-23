@@ -299,6 +299,19 @@ namespace Protobot.Polycarb {
                     g.Polyline(new[] { new Vector2(-10, -10), new Vector2(2, -4), new Vector2(8, -8), new Vector2(-4, -14) }, new Color(0.78f, 0.52f, 1f, 1f), 2f, true);
                     g.Line(new Vector2(-2, -2), new Vector2(-4, -8), faint, 1f);
                     break;
+                case "Part":   // V2 (#44): a block through a sheet
+                    g.Polyline(new[] { new Vector2(-12, -3), new Vector2(3, -9), new Vector2(12, -1), new Vector2(-3, 5) }, faint, 1.6f, true);
+                    g.Polyline(new[] { new Vector2(-4, -1), new Vector2(1, -3), new Vector2(5, 0), new Vector2(5, 9), new Vector2(0, 11), new Vector2(-4, 8) }, Theme.Accent, 2f, true);
+                    g.Line(new Vector2(1, -3), new Vector2(1, 6), Theme.Accent, 1.6f);
+                    g.Line(new Vector2(1, 6), new Vector2(-4, 8), Theme.Accent, 1.6f);
+                    g.Line(new Vector2(1, 6), new Vector2(5, 9), Theme.Accent, 1.6f);
+                    break;
+                case "View3D":
+                    g.Polyline(new[] { new Vector2(0, 11), new Vector2(9, 6), new Vector2(9, -5), new Vector2(0, -10), new Vector2(-9, -5), new Vector2(-9, 6) }, c, 2f, true);
+                    g.Line(new Vector2(0, 1), new Vector2(0, -10), c, 1.6f);
+                    g.Line(new Vector2(0, 1), new Vector2(9, 6), c, 1.6f);
+                    g.Line(new Vector2(0, 1), new Vector2(-9, 6), c, 1.6f);
+                    break;
                 case "Relations":
                     g.Line(new Vector2(-10, -6), new Vector2(10, -6), c, 2f);
                     g.Line(new Vector2(-10, 4), new Vector2(10, 4), c, 2f);

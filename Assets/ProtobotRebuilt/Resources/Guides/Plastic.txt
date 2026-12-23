@@ -63,7 +63,7 @@ Relations keep the sketch the shape you meant while you drag and change sizes. S
 # Colors: is the sketch defined?
 - **Blue**: free to move (under defined). Dragging changes it.
 - **White**: fully defined. Dimensions and relations fix it in place.
-- **Purple**: brought in from a part (Convert entities). It doesn't move.
+- **Purple**: brought in from a part (Convert edges). It doesn't move.
 - **Red ends**: open ends. A piece needs closed outlines, so join them up.
 You don't have to define everything, but a fully defined sketch won't change by accident.
 
@@ -71,9 +71,19 @@ You don't have to define everything, but a fully defined sketch won't change by 
 Draw a piece right where it goes on the robot:
 - Press **Sketch on a part**, then click a flat face in the build. The sketch lies on that face and the camera looks straight at it.
 - **Show only this part** hides the rest of the robot while you draw.
-- **Convert entities** brings a part's edges, holes, a whole face or a whole part into the sketch (purple). Draw over them and snap to them. Holes come in as cut lines, so a piece drawn over them gets those holes.
+- **Convert edges** brings a part's edges, holes, a whole face or a whole part into the sketch (purple). Draw over them and snap to them. Holes come in as cut lines, so a piece drawn over them gets those holes.
 - Make piece puts the finished piece on that face, in one undo step.
 - Right-click a piece already on the robot > **Edit sketch on the robot** to change it in place.
+
+# Cutting a hole for a whole part
+**Add a part** shows a part's full 3D model with the plastic, so you can cut a hole that fits it:
+- **Pick in the build** takes one or more parts from the robot. **Parts list** takes any part. If the piece is already on the robot, the parts touching it are listed: **Show** puts them right where they are.
+- Drag the part over the sheet, or drag its red and green arrows to move it one way. The blue arrow raises and lowers it. It catches holes, corners and centers of the sketch. Ctrl moves in 1/16" steps. The panel takes exact numbers.
+- **On top**, **Through** and **Under** set its height in one click. **Turn** turns it by the angle in the box.
+- The orange outline is the hole. **Where it's inside** is the exact shape inside the plastic; **Whole outline** is the shape seen from above. **Clearance** leaves a gap all round.
+- **Cut where they overlap** (or Enter) makes it ordinary cut lines you can still change.
+- Parts shown here are only a guide: they aren't added to the robot, counted or exported.
+- **3D view** turns the sheet so you can see the part go through (right-drag turns it). Click it again for the flat view.
 
 # Making the piece
 - Click the areas (regions) that make the piece. They show extruded. Click again to leave one out.
@@ -91,7 +101,7 @@ Pieces bend like plates. Pick the **Bend** tool (key 7), click the piece, and se
 - **Export for cutting…** (in the sheets window, or **Robot > Export plastic for cutting…**) saves each sheet as an SVG or DXF file for a laser cutter, CNC router or vinyl cutter, in inches or millimeters.
 
 # Tips
-- Start from Convert entities when you can: holes line up with the metal by themselves.
+- Start from Convert edges when you can: holes line up with the metal by themselves.
 - Use a centerline and Mirror for symmetric pieces: change one side and the other follows.
 - Dimension the important sizes first (hole spacing, overall size), then the rest.
 - Every tool has a key: Settings > Keyboard shortcuts > Sketch editor tools.

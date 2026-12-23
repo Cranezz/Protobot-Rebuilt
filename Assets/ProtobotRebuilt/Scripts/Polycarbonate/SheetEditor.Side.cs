@@ -127,6 +127,7 @@ namespace Protobot.Polycarb {
                 construction.Size(-1, 28f);
             }
 
+            if (tool == Tool.Part && sketch.guides.Count > 0) return;   // V2 (#44): room for the part's settings
             Dialog.Heading(side, "Sketch");
             var free = freePoints.Count + freeRadii.Count;
             if (sketch.entities.Count(e => !e.projected) == 0) Wrapped("Empty: pick a sketch tool above to start", Theme.TextFaint);
@@ -138,6 +139,7 @@ namespace Protobot.Polycarb {
                 Wrapped(open.Count + (open.Count == 1 ? " open end" : " open ends") + " (red): the outline isn't closed there, so it doesn't make an area yet. Draw to it or drag the end onto the point it should meet.", Theme.Warning);
             else if (regions != null && regions.Areas.Any())
                 Wrapped(regions.Areas.Count() + (regions.Areas.Count() == 1 ? " closed area" : " closed areas") + ": Make piece when you're ready.", Theme.Success);
+            if (!inPlace && tool != Tool.Part) BuildFitBlock();   // V2 (#44)
             if (!inPlace) {
                 Dialog.Heading(side, "Plastic in this build");
                 RulesBlock();
@@ -256,6 +258,9 @@ namespace Protobot.Polycarb {
                     NumberField("Scale", scaleFactor, v => scaleFactor = Mathf.Max(0.001f, v), "×", false);
                     ToolOptions.Switch(side, "Keep the original (copy)", transformCopy, on => transformCopy = on);
                     ApplyButton("Scale");
+                    break;
+                case Tool.Part:   // V2 (#44)
+                    BuildGuideSide();
                     break;
                 case Tool.Project: {
                     ToolOptions.Segmented(side, new[] { "Edge or hole", "Face", "Whole part" }, (int)projectMode, i => {

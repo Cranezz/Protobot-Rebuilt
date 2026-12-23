@@ -18,10 +18,10 @@ namespace Protobot.Interface {
         public static CustomPartData CustomOf(GameObject part) =>
             part != null && part.TryGetComponent(out SavedObject saved) && !string.IsNullOrEmpty(saved.id) ? CustomParts.Find(saved.id) : null;
 
-        public static void Edit(CustomPartData part) {
+        public static void Edit(CustomPartData part, GameObject piece = null) {
             if (part == null) return;
             if (part.kind == CustomParts.Polycarbonate)
-                Polycarb.SheetEditor.Edit(part);
+                Polycarb.SheetEditor.Edit(part, piece);
             else
                 ImportDialog.Edit(part);
         }
@@ -101,7 +101,7 @@ namespace Protobot.Interface {
             var options = new System.Collections.Generic.List<(string label, System.Action action)>();
             var custom = CustomOf(saved.gameObject);
             if (custom != null)
-                options.Add((custom.kind == CustomParts.Polycarbonate ? "Edit sketch" : "Edit holes", () => Edit(custom)));
+                options.Add((custom.kind == CustomParts.Polycarbonate ? "Edit sketch" : "Edit holes", () => Edit(custom, saved.gameObject)));
             // V2: a plastic piece's sketch edited where the piece is, with the robot around it.
             if (custom != null && custom.kind == CustomParts.Polycarbonate) {
                 var piece = saved.gameObject;

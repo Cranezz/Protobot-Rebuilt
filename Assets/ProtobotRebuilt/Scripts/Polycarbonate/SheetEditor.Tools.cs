@@ -41,7 +41,8 @@ namespace Protobot.Polycarb {
             (Tool.Rotate, "Rotate entities", null, "Rotate", "Select what to turn, set the centre and angle on the right, then Apply."),
             (Tool.Scale, "Scale entities", null, "Scale", "Select what to scale, set the centre and how much on the right, then Apply."),
             (Tool.Dimension, "Smart dimension", "D", "Dimension", "Click a line (length), a circle (diameter) or arc (radius); or two things for the distance or angle between them; then click where the dimension goes and type the size: it holds."),
-            (Tool.Project, "Convert entities", null, "Project", "Sketching on a part: click an edge, a hole or a face of the parts around to bring it into the sketch (purple, fixed in place) to draw from and snap to. Holes come in as holes: a piece drawn over them gets them."),
+            (Tool.Part, "Add a part", null, "Part", "Shows a part's whole model with the plastic. Line it up, raise or lower it until it goes through, then cut the hole where they overlap."),
+            (Tool.Project, "Convert edges", null, "Project", "Sketching on a part: click an edge, a hole or a face of the parts around to bring it into the sketch (purple, fixed in place) to draw from and snap to. Holes come in as holes: a piece drawn over them gets them."),
         };
 
         private static (Tool tool, string name, string key, string icon, string help) Def(Tool t) => Tools.First(x => x.tool == t);
@@ -65,7 +66,8 @@ namespace Protobot.Polycarb {
             Tool.LinearPattern => "Pattern",
             Tool.Move => "Move",
             Tool.Dimension => "Dimension",
-            Tool.Project => "Convert",
+            Tool.Project => "Convert edges",
+            Tool.Part => "Add a part",
             _ => Def(t).name,
         };
 
@@ -87,7 +89,8 @@ namespace Protobot.Polycarb {
             ("Modify", new[] { Tool.LinearPattern, Tool.CircularPattern }),
             ("Modify", new[] { Tool.Move, Tool.Copy, Tool.Rotate, Tool.Scale }),
             ("Dimension", new[] { Tool.Dimension }),
-            ("Convert", new[] { Tool.Project }),
+            ("Fit to the robot", new[] { Tool.Part }),   // V2 (#44)
+            ("Fit to the robot", new[] { Tool.Project }),
         };
 
         private readonly List<(Tool[] tools, Image background, ShapeGraphic icon, TextMeshProUGUI name)> toolGroupButtons = new();
@@ -140,13 +143,17 @@ namespace Protobot.Polycarb {
             Separator();
             Group("View");
             ToolbarButton("Fit", "Fit", "F", "Fits the sketch in the view.", Fit);
-            ToolbarButton("NormalTo", "Normal to", null, "Sketching on a part: looks straight at the sketch again (as SolidWorks' Normal To).", NormalTo);
+            ToolbarButton("NormalTo", "Normal to", null, "Looks straight at the sketch again (as SolidWorks' Normal To).", NormalTo);
+            ToolbarButton("View3D", "3D view", null, "Turns the sheet in 3D to see parts go through the plastic (right-drag turns it). Click again for the flat view.", () => {   // V2 (#44)
+                if (inPlace) Interface.Interface.Say("You're in the build: turn the view with the scene's buttons", false);
+                else SetTurned(!Turned);
+            });
         }
 
         private void SetTool(Tool newTool) {
             if (stage != Stage.Sketch) return;
             if (newTool == Tool.Project && !inPlace) {
-                Interface.Interface.Say("Convert entities brings a part's edges into the sketch: use Sketch on a part first", false);
+                Interface.Interface.Say("Convert edges works right on the robot: press Sketch on a part first (or Add a part to cut a hole for a whole part)", false);
                 return;
             }
             var keepSelection = newTool is Tool.Select or Tool.Mirror or Tool.LinearPattern or Tool.CircularPattern or Tool.Move or Tool.Copy or Tool.Rotate or Tool.Scale or Tool.Offset;
@@ -757,6 +764,9 @@ namespace Protobot.Polycarb {
                     break;
                 case Tool.Project:
                     HandleProject(pressed);
+                    break;
+                case Tool.Part:   // V2 (#44)
+                    HandleGuide(mouse, canvasMouse);
                     break;
             }
         }

@@ -52,6 +52,27 @@ namespace Protobot.Interface {
         /// <summary>The part under the mouse (a hole's part counts), or null.</summary>
         public static GameObject PartUnderMouse(out RaycastHit hit) => PartAt(MouseInput.Position, out hit);
 
+        /// <summary>V2 (#44): the part under the mouse, then any others a few pixels round it (a part's outer edge can be
+        /// pointed at from just outside it).</summary>
+        public static List<GameObject> PartsNearMouse(float pixels = 7f) {
+            var found = new List<GameObject>();
+            var mouse = (Vector2)MouseInput.Position;
+            for (var i = -1; i < 8; i++) {
+                var at = i < 0 ? mouse : mouse + new Vector2(Mathf.Cos(i * Mathf.PI / 4f), Mathf.Sin(i * Mathf.PI / 4f)) * pixels;
+                var part = PartAt(at, out _);
+                if (part != null && !found.Contains(part)) found.Add(part);
+            }
+            return found;
+        }
+
+        /// <summary>V2 (#44): whether a point of a part can be seen (nothing in front of it).</summary>
+        public static bool InSight(Vector3 point) {
+            var camera = Overlay.ViewCamera;
+            var screen = camera.WorldToScreenPoint(point);
+            if (screen.z <= 0f) return false;
+            return PartAt(screen, out var hit) == null || hit.distance > Vector3.Distance(camera.ScreenPointToRay(screen).origin, point) - 0.06f;
+        }
+
         /// <summary>V2: parts hidden from the picker (the rest of the robot while sketching on one part only).</summary>
         public static readonly HashSet<GameObject> Hidden = new();
 

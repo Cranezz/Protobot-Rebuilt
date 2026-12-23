@@ -26,13 +26,16 @@ namespace Protobot.Polycarb {
             /// <summary>The sides of square and shaped holes (circles are always holes).</summary>
             public readonly List<(Vector2 a, Vector2 b)> holeSides = new();
             public readonly List<(Vector2 c, float r)> circles = new();
-            public bool Empty => segments.Count == 0 && holeSides.Count == 0 && circles.Count == 0;
+            /// <summary>V2 (#44): the round edges that aren't holes (a rounded corner, a disc's rim).</summary>
+            public readonly List<FitCurve> curves = new();
+            public bool Empty => curves.Count == 0 && segments.Count == 0 && holeSides.Count == 0 && circles.Count == 0;
             public int HoleCount => circles.Count + holeSides.Count;
 
             public void AddRange(Shape other) {
                 segments.AddRange(other.segments);
                 holeSides.AddRange(other.holeSides);
                 circles.AddRange(other.circles);
+                curves.AddRange(other.curves);
             }
         }
 
@@ -69,16 +72,89 @@ namespace Protobot.Polycarb {
                 if (holes.Any(h => Vector2.Distance(pa, h.c) < h.r && Vector2.Distance(pb, h.c) < h.r)) continue;
                 raw.Add((pa, pb));
             }
-            shape.segments.AddRange(Merge(raw));
+            Outline(shape, raw);
             return shape;
         }
 
-        /// <summary>One edge on the plane.</summary>
-        public static Shape Edge(Vector3 a, Vector3 b, SketchPlane plane) {
+        /// <summary>V2 (#44): loose edges into the shape as whole lines, arcs and circles. (They came in as the mesh has
+        /// them: a rounded corner was eight little lines, a gear's rim a hundred, so there was no centre to snap to.)</summary>
+        public static void Outline(Shape shape, IEnumerable<(Vector2 a, Vector2 b)> edges) {
+            var straight = new List<(Vector2, Vector2)>();
+            foreach (var c in CurveFit.Edges(edges)) {
+                if (c.kind == EntityKind.Line) straight.Add((c.a, c.b));
+                else shape.curves.Add(c);
+            }
+            shape.segments.AddRange(Merge(straight));
+        }
+
+        /// <summary>V2 (#44): a whole part on the plane. One with a great many little edges (a motor, a brain, a wheel) comes
+        /// in as its outline seen from the sketch, with its holes: that's what a piece is fitted to, and thousands of
+        /// lines over each other are no use to draw from.</summary>
+        public static Shape Whole(GameObject part, SketchPlane plane) {
             var shape = new Shape();
-            var pa = plane.To2(a);
-            var pb = plane.To2(b);
-            if (Vector2.Distance(pa, pb) > 1e-3f) shape.segments.Add((pa, pb));
+            if (FeaturePicker.SharpEdges(part).Count < 20000) shape = Part(part, plane);
+            if (!shape.Empty && shape.segments.Count + shape.curves.Count <= 250) return shape;
+            var outline = new Shape();
+            foreach (var hole in part.GetComponentsInChildren<HoleCollider>()) AddHole(outline, hole, plane);
+            var model = GuideModel.Of(part, _ => true);
+            if (model == null) return outline;
+            // Sheet x, y and height as x, y, z.
+            var turn = Quaternion.Inverse(plane.Rotation);
+            var pose = Matrix4x4.TRS(turn * (part.transform.position - plane.origin), turn * part.transform.rotation, Vector3.one);
+            var swap = new Matrix4x4(new Vector4(1, 0, 0, 0), new Vector4(0, 0, 1, 0), new Vector4(0, 1, 0, 0), new Vector4(0, 0, 0, 1));
+            foreach (var loop in PartOverlap.Between(model.solid, swap * pose, -1e4f, 1e4f)) {
+                if (Regions.SignedArea(loop) <= 0f) continue;
+                foreach (var c in CurveFit.Closed(loop)) {
+                    if (c.kind == EntityKind.Line) outline.segments.Add((c.a, c.b));
+                    else outline.curves.Add(c);
+                }
+            }
+            model.Free();
+            return outline;
+        }
+
+        /// <summary>V2 (#44): the whole edge a small piece of it belongs to: on along the straight, or round the curve.
+        /// (A round edge is many short ones in the mesh: pointing at a motor's rounded corner picked one of them, 1/64"
+        /// long.)</summary>
+        public static List<(Vector3 a, Vector3 b)> Chain(List<(Vector3 a, Vector3 b)> edges, (Vector3 a, Vector3 b) start) {
+            Vector3Int Key(Vector3 p) => Vector3Int.RoundToInt(p * 1000f);
+            var at = new Dictionary<Vector3Int, List<(Vector3 a, Vector3 b)>>();
+            foreach (var e in edges)
+                foreach (var k in new[] { Key(e.a), Key(e.b) }) {
+                    if (!at.TryGetValue(k, out var list)) at[k] = list = new List<(Vector3, Vector3)>();
+                    list.Add(e);
+                }
+            var chain = new List<(Vector3 a, Vector3 b)> { start };
+            var used = new HashSet<(Vector3Int, Vector3Int)> { (Key(start.a), Key(start.b)), (Key(start.b), Key(start.a)) };
+            foreach (var forward in new[] { true, false }) {
+                var (from, to) = forward ? (start.a, start.b) : (start.b, start.a);
+                while (chain.Count < 2000 && at.TryGetValue(Key(to), out var next)) {
+                    var way = to - from;
+                    var best = 35f;
+                    Vector3? on = null;
+                    foreach (var e in next) {
+                        var other = Key(e.a) == Key(to) ? e.b : e.a;
+                        if (used.Contains((Key(to), Key(other)))) continue;
+                        var angle = Vector3.Angle(way, other - to);
+                        var ratio = way.magnitude / Mathf.Max((other - to).magnitude, 1e-5f);
+                        if (angle >= best || angle > 1f && (ratio > 2.5f || ratio < 0.4f)) continue;
+                        best = angle;
+                        on = other;
+                    }
+                    if (on == null) break;
+                    used.Add((Key(to), Key(on.Value)));
+                    used.Add((Key(on.Value), Key(to)));
+                    chain.Add((to, on.Value));
+                    (from, to) = (to, on.Value);
+                }
+            }
+            return chain;
+        }
+
+        /// <summary>One edge on the plane (V2: whole, see Chain).</summary>
+        public static Shape Edge(List<(Vector3 a, Vector3 b)> chain, SketchPlane plane) {
+            var shape = new Shape();
+            Outline(shape, chain.Select(e => (plane.To2(e.a), plane.To2(e.b))).Where(e => Vector2.Distance(e.Item1, e.Item2) > 1e-4f));
             return shape;
         }
 
@@ -121,38 +197,32 @@ namespace Protobot.Polycarb {
                 var key = ka.x < kb.x || ka.x == kb.x && ka.y < kb.y ? (ka, kb) : (kb, ka);
                 unique[key] = (a, b);
             }
-            var list = unique.Values.ToList();
-            var changed = true;
-            var guard = 0;
-            while (changed && guard++ < 2000) {
-                changed = false;
-                var at = new Dictionary<Vector2Int, List<int>>();
-                for (var i = 0; i < list.Count; i++) {
-                    foreach (var k in new[] { Key(list[i].Item1), Key(list[i].Item2) }) {
-                        if (!at.TryGetValue(k, out var l)) at[k] = l = new List<int>();
-                        l.Add(i);
-                    }
+            // (V2 (#44): each corner once. It started over after every join, so a motor's thousands of edges froze the app.)
+            var list = unique.Values.Select(v => (a: v.Item1, b: v.Item2, on: true)).ToList();
+            var at = new Dictionary<Vector2Int, List<int>>();
+            for (var i = 0; i < list.Count; i++)
+                foreach (var k in new[] { Key(list[i].a), Key(list[i].b) }) {
+                    if (!at.TryGetValue(k, out var l)) at[k] = l = new List<int>();
+                    l.Add(i);
                 }
-                foreach (var pair in at) {
-                    if (pair.Value.Count != 2) continue;
-                    var i = pair.Value[0];
-                    var j = pair.Value[1];
-                    var (a1, b1) = list[i];
-                    var (a2, b2) = list[j];
-                    var d1 = (b1 - a1).normalized;
-                    var d2 = (b2 - a2).normalized;
-                    if (Mathf.Abs(d1.x * d2.y - d1.y * d2.x) > 0.004f) continue;
-                    // The two far ends.
-                    var shared = pair.Key;
-                    var far1 = Key(a1) == shared ? b1 : a1;
-                    var far2 = Key(a2) == shared ? b2 : a2;
-                    list[i] = (far1, far2);
-                    list.RemoveAt(j);
-                    changed = true;
-                    break;
-                }
+            foreach (var pair in at) {
+                if (pair.Value.Count != 2 || pair.Value[0] == pair.Value[1]) continue;
+                var (i, j) = (pair.Value[0], pair.Value[1]);
+                var (a1, b1, _) = list[i];
+                var (a2, b2, _) = list[j];
+                var d1 = (b1 - a1).normalized;
+                var d2 = (b2 - a2).normalized;
+                if (Mathf.Abs(d1.x * d2.y - d1.y * d2.x) > 0.004f) continue;
+                // The two far ends.
+                var far1 = Key(a1) == pair.Key ? b1 : a1;
+                var far2 = Key(a2) == pair.Key ? b2 : a2;
+                if (Key(far1) == Key(far2)) continue;
+                list[i] = (far1, far2, true);
+                list[j] = (a2, b2, false);
+                var other = at[Key(far2)];
+                other[other.IndexOf(j)] = i;
             }
-            return list;
+            return list.Where(l => l.on).Select(l => (l.a, l.b)).ToList();
         }
 
         /// <summary>Adds the shape to the sketch as converted entities: purple, fixed where they are; edges as
@@ -160,22 +230,45 @@ namespace Protobot.Polycarb {
         /// <paramref name="holesAsReference"/>; what's already there isn't added twice. Returns how many were added.</summary>
         public static int Add(SketchData sketch, Shape shape, bool construction, bool holesAsReference = false) {
             var added = 0;
-            var projectedPoints = new HashSet<int>(sketch.entities.Where(e => e.projected).SelectMany(sketch.PointsOf));
+            // (V2 (#44): points by place and lines by their ends, not a search through the whole sketch for each.)
+            var places = new Dictionary<Vector2Int, List<(Vector2 p, int id)>>();
+            Vector2Int Cell(Vector2 p) => new(Mathf.FloorToInt(p.x * 100f), Mathf.FloorToInt(p.y * 100f));
+            void Keep(Vector2 p, int id) {
+                if (!places.TryGetValue(Cell(p), out var l)) places[Cell(p)] = l = new List<(Vector2, int)>();
+                l.Add((p, id));
+            }
+            foreach (var id in sketch.entities.Where(e => e.projected).SelectMany(sketch.PointsOf).Distinct().ToList()) Keep(sketch.P(id), id);
             int PointAt(Vector2 p) {
-                foreach (var id in projectedPoints)
-                    if (Vector2.Distance(sketch.P(id), p) < 1e-4f) return id;
+                var cell = Cell(p);
+                for (var x = -1; x <= 1; x++)
+                    for (var y = -1; y <= 1; y++)
+                        if (places.TryGetValue(new Vector2Int(cell.x + x, cell.y + y), out var l))
+                            foreach (var (q, id) in l)
+                                if (Vector2.Distance(q, p) < 1e-4f) return id;
                 var made = sketch.AddPoint(p).id;
-                projectedPoints.Add(made);
+                Keep(p, made);
                 return made;
             }
+            var lines = new HashSet<(int, int)>();
+            foreach (var e in sketch.entities)
+                if (e.projected && e.kind == EntityKind.Line) lines.Add((Mathf.Min(e.a, e.b), Mathf.Max(e.a, e.b)));
             foreach (var (a, b, hole) in shape.segments.Select(x => (x.a, x.b, false)).Concat(shape.holeSides.Select(x => (x.a, x.b, true)))) {
-                if (sketch.entities.Any(e => e.projected && e.kind == EntityKind.Line &&
-                    (Vector2.Distance(sketch.P(e.a), a) < 1e-4f && Vector2.Distance(sketch.P(e.b), b) < 1e-4f ||
-                     Vector2.Distance(sketch.P(e.a), b) < 1e-4f && Vector2.Distance(sketch.P(e.b), a) < 1e-4f))) continue;
-                var line = sketch.Add(EntityKind.Line, PointAt(a), PointAt(b));
+                var (from, to) = (PointAt(a), PointAt(b));
+                if (from == to || !lines.Add((Mathf.Min(from, to), Mathf.Max(from, to)))) continue;
+                var line = sketch.Add(EntityKind.Line, from, to);
                 line.projected = true;
                 line.construction = hole ? holesAsReference : construction;
                 sketch.Relate(RelationKind.Fix, line.id);
+                added++;
+            }
+            foreach (var c in shape.curves) {   // V2 (#44)
+                if (sketch.entities.Any(e => e.projected && e.kind == c.kind && Vector2.Distance(sketch.P(e.a), c.center) < 1e-3f && Mathf.Abs(e.radius - c.radius) < 1e-3f
+                                             && (c.kind == EntityKind.Circle || Vector2.Distance(sketch.P(e.b), c.a) < 1e-3f && Vector2.Distance(sketch.P(e.c), c.b) < 1e-3f))) continue;
+                var round = c.kind == EntityKind.Circle ? sketch.Add(EntityKind.Circle, PointAt(c.center), radius: c.radius)
+                    : sketch.Add(EntityKind.Arc, PointAt(c.center), PointAt(c.a), PointAt(c.b), radius: c.radius);
+                round.projected = true;
+                round.construction = construction;
+                sketch.Relate(RelationKind.Fix, round.id);
                 added++;
             }
             foreach (var (c, r) in shape.circles) {

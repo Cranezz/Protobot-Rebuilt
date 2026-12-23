@@ -28,6 +28,7 @@ namespace Protobot.Polycarb {
             Select, Line, Centerline, MidpointLine, Rectangle, CenterRectangle, ThreePointRectangle, Circle, PerimeterCircle,
             Arc, TangentArc, ThreePointArc, Slot, Polygon, Point, Trim, Extend, Fillet, Chamfer, Offset, Mirror,
             LinearPattern, CircularPattern, Move, Copy, Rotate, Scale, Dimension, Project,
+            Part,   // V2 (#44): a whole part shown with the plastic (SheetEditor.Guides)
         }
         private enum Stage { Sketch, Piece, Draw }   // V2 (#24): Draw = drawing on the piece (SheetEditor.Paint)
 
@@ -90,9 +91,10 @@ namespace Protobot.Polycarb {
 
         public static void Open() => Show(null);
 
-        public static void Edit(CustomPartData part) => Show(part);
+        /// <param name="piece">V2 (#44): the one in the build it's opened from, so the parts round it can be shown.</param>
+        public static void Edit(CustomPartData part, GameObject piece = null) => Show(part, piece);
 
-        private static void Show(CustomPartData part) {
+        private static void Show(CustomPartData part, GameObject piece = null) {
             if (Instance != null) return;
             PartsFlyout.Close();
             var root = Ui.Rect("Polycarbonate Editor", Interface.Interface.Root).Fill();
@@ -108,9 +110,11 @@ namespace Protobot.Polycarb {
             else
                 Instance.pieceName = "Plastic piece " + (CustomParts.OfKind(CustomParts.Polycarbonate).Count() + 1);
             Instance.sketch.Upgrade();
+            Instance.FindBuildPiece(piece);   // V2 (#44)
             Instance.Build();
             Instance.AnalyzeDefinition();
             Instance.BuildSide();
+            Instance.ShowPartsAtStart();   // V2 (#44)
         }
 
         public void Close() {
@@ -121,6 +125,7 @@ namespace Protobot.Polycarb {
 
         private void OnDestroy() {
             StopWatchingTyping();   // V2 (build 185)
+            FreeStage();   // V2 (#44)
             // Leaving Play mode tears everything down: nothing to put back then.
             if (!quitting) RestoreScene();
             if (Instance == this) Instance = null;
@@ -217,6 +222,7 @@ namespace Protobot.Polycarb {
             canvasRect.gameObject.AddComponent<RectMask2D>();
             var canvasBackground = canvasRect.gameObject.AddComponent<Image>();
             canvasBackground.color = new Color(0.1f, 0.11f, 0.13f, 1f);
+            MakeStageImage();   // V2 (#44): the parts shown, behind the lines
             shapes = ShapeGraphic.Create(canvasRect);
 
             // Settings on the right.
@@ -633,6 +639,7 @@ namespace Protobot.Polycarb {
         /// leaning back in perspective while the piece stage is shown.</summary>
         private Vector2 ToCanvas(Vector2 inches, float height = 0f) {
             if (inPlace) return PlaneToCanvas(inches, height);
+            if (Turned) return TurnedToCanvas(inches, height);   // V2 (#44)
             if (tilt <= 0.0001f) return inches * zoom + pan + canvasRect.rect.min;
             var theta = tilt * TiltAngle * Mathf.Deg2Rad;
             var c = ViewCenter;
@@ -648,6 +655,7 @@ namespace Protobot.Polycarb {
         private Vector2 ToSketch(Vector2 canvas) {
             if (inPlace) return CanvasToPlane(canvas);
             var flat = (canvas - canvasRect.rect.min - pan) / zoom;
+            if (Turned) return CanvasToTurned(canvas);   // V2 (#44)
             if (tilt <= 0.0001f) return flat;
             var theta = tilt * TiltAngle * Mathf.Deg2Rad;
             var c = ViewCenter;
@@ -669,7 +677,7 @@ namespace Protobot.Polycarb {
         private bool OverPanel(Vector2 mouse) =>
             RectTransformUtility.RectangleContainsScreenPoint(sidePanel, mouse) || (toolbar.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(toolbar, mouse))
             || (paintBar != null && paintBar.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(paintBar, mouse))
-            || Popup.IsOpen || (editField != null && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)editField.transform, mouse))
+            || Popup.IsOpen || PartsFlyout.IsOpen || (editField != null && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)editField.transform, mouse))
             || RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform.Find("Top"), mouse);
 
         // ------------------------------------------------------------------ input
@@ -682,7 +690,8 @@ namespace Protobot.Polycarb {
             var keyboard = Keyboard.current;
             if (mouse == null || canvasRect == null) return;
             if (pickingFace) {
-                UpdateFacePick();
+                if (pickingParts) UpdatePartPick();   // V2 (#44)
+                else UpdateFacePick();
                 return;
             }
             if (sketchChanged) {
@@ -710,11 +719,13 @@ namespace Protobot.Polycarb {
                 // Pan: right or middle drag; zoom: the wheel anywhere on the editor (about the mouse over the drawing).
                 if (inside && (mouse.middleButton.wasPressedThisFrame || (mouse.rightButton.wasPressedThisFrame && !Drawing))) {
                     panning = true;
+                    orbiting = Turned && mouse.rightButton.isPressed;   // V2 (#44): the 3D view turns
                     panMouse = canvasMouse;
                 }
                 if (panning) {
                     if (mouse.middleButton.isPressed || mouse.rightButton.isPressed) {
-                        pan += canvasMouse - panMouse;
+                        if (orbiting) Orbit(canvasMouse - panMouse);
+                        else pan += Turned ? (ToSketch(canvasMouse) - ToSketch(panMouse)) * zoom : canvasMouse - panMouse;
                         panMouse = canvasMouse;
                     }
                     else panning = false;
@@ -724,7 +735,7 @@ namespace Protobot.Polycarb {
                     var about = inside ? canvasMouse : canvasRect.rect.center;
                     var before = ToSketch(about);
                     zoom = Mathf.Clamp(zoom * (wheel > 0f ? 1.15f : 1f / 1.15f), 4f, 4000f);
-                    pan += about - ToCanvas(before);
+                    pan += Turned ? (ToSketch(about) - before) * zoom : about - ToCanvas(before);
                 }
             }
 
@@ -742,10 +753,13 @@ namespace Protobot.Polycarb {
                 else HandlePieceMouse(mouse, canvasMouse);
             }
             if (this == null || canvasRect == null) return;
+            if (stage == Stage.Sketch && tool == Tool.Part) UpdateGuideCuts();   // V2 (#44)
+            UpdateStage();
             Draw(snap, canvasMouse, inside && !panning);
             var where = inside && stage == Stage.Sketch ? "X " + Inch.Format(snap.p.x) + "   Y " + Inch.Format(snap.p.y) + "      " : "";
             status.text = stage == Stage.Draw ? "Wheel: zoom · Right-drag: pan · Ctrl+Z / Ctrl+Y: undo / redo · Esc: done drawing" : where + (inPlace
                 ? "Scene buttons: turn and pan · Wheel: zoom · Normal to: face the sketch · Ctrl: grid · Ctrl+Z / Ctrl+Y: undo / redo"
+                : Turned ? "Right-drag: turn the view · Middle-drag: pan · Wheel: zoom · F: fit · Ctrl: 1/16\" steps · Ctrl+Z / Ctrl+Y: undo / redo"
                 : (Drawing ? "Type a number: exact size · " : "") + "Wheel: zoom · Right-drag: pan · F: fit · Ctrl: snap to the grid · Ctrl+Z / Ctrl+Y: undo / redo · Ctrl+C / Ctrl+V: copy / paste");
         }
 
@@ -790,14 +804,18 @@ namespace Protobot.Polycarb {
             }
             if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame) {
                 // The tool's Apply, else Make piece.
-                if (stage == Stage.Sketch && tool is Tool.LinearPattern or Tool.CircularPattern or Tool.Rotate or Tool.Scale or Tool.Move or Tool.Copy or Tool.Mirror && OperationSource().Count > 0)
+                if (stage == Stage.Sketch && tool == Tool.Part && sketch.guides.Count > 0) CutOverlap();   // V2 (#44)
+                else if (stage == Stage.Sketch && tool is Tool.LinearPattern or Tool.CircularPattern or Tool.Rotate or Tool.Scale or Tool.Move or Tool.Copy or Tool.Mirror && OperationSource().Count > 0)
                     ApplyOperation();
                 else MakeOrCreate();
                 return;
             }
             if (global::Protobot.Tools.Keybinds.Pressed("SketchFit")) Fit();
             if (stage != Stage.Sketch) return;
-            if (!ctrl && (keyboard.deleteKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame)) DeleteSelected();
+            if (!ctrl && (keyboard.deleteKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame)) {
+                if (tool == Tool.Part && SelectedGuide != null) RemoveGuide(SelectedGuide);   // V2 (#44)
+                else DeleteSelected();
+            }
             if (global::Protobot.Tools.Keybinds.Pressed("SketchConstruction")) ToggleConstruction();
             foreach (var def in Tools)
                 if (global::Protobot.Tools.Keybinds.Pressed(ToolKeyId(def.tool))) SetTool(def.tool);
@@ -1045,7 +1063,7 @@ namespace Protobot.Polycarb {
 
         // What can still move (blue) and whether the sketch is fully defined, as SolidWorks shows it.
         private void AnalyzeDefinition() {
-            if (sketch.points.Count > 600) {
+            if (sketch.points.Count > 260) {   // V2 (#44): was 600 (a cut round a gear took seconds)
                 freePoints = new HashSet<int>(sketch.points.Select(p => p.id));
                 freeRadii = new HashSet<int>();
                 fullyDefined = false;

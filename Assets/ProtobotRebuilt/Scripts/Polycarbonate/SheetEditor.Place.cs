@@ -43,7 +43,7 @@ namespace Protobot.Polycarb {
         /// <summary>Opens the editor on a piece in the build, sketching on it where it is.</summary>
         public static void EditInPlace(CustomPartData part, GameObject piece) {
             if (Instance != null || part == null || piece == null) return;
-            Show(part);
+            Show(part, piece);   // V2 (#44): its place in the build, for the parts touching it
             var editor = Instance;
             if (editor == null) return;
             editor.placedPiece = piece;
@@ -159,6 +159,7 @@ namespace Protobot.Polycarb {
 
         private void EndFacePick() {
             pickingFace = false;
+            StopPartPick();   // V2 (#44)
             if (pickBanner != null) Destroy(pickBanner.gameObject);
             if (pickDrawing != null) Destroy(pickDrawing.gameObject);
             var exit = transform.Find("Exit Pick");
@@ -226,11 +227,13 @@ namespace Protobot.Polycarb {
             planePart = part;
             EndFacePick();
             BeginInPlace(part);
-            Interface.Interface.Say("Sketching on the " + PartLabels.Short(part) + ": Convert entities brings its edges and holes in to draw from", true);
+            Interface.Interface.Say("Sketching on the " + PartLabels.Short(part) + ": Convert edges brings its edges and holes in to draw from", true);
         }
 
         private void BeginInPlace(GameObject part) {
             inPlace = true;
+            projectFaceShape = projectWholeShape = null;
+            (pitch, yaw) = (90f, 0f);   // V2 (#44)
             HideChrome();
             SaveCamera();
             SetBackdrop(false);
@@ -356,7 +359,8 @@ namespace Protobot.Polycarb {
         /// <summary>Looks straight at the sketch, fitting it (SolidWorks' Normal To).</summary>
         private void NormalTo() {
             if (!inPlace) {
-                Interface.Interface.Say("Normal to turns the view to face the sketch when you're sketching on a part", false);
+                if (Turned) SetTurned(false);   // V2 (#44)
+                else Interface.Interface.Say("You're looking straight at the sketch already", false);
                 return;
             }
             var cam = PivotCamera.Main;
@@ -421,53 +425,89 @@ namespace Protobot.Polycarb {
         private float projectDepth = 0.25f;
         private SketchProject.Shape projectHover;
         private List<(Vector3 a, Vector3 b)> projectHover3D = new();
+        private (Vector3 a, Vector3 b) chainOf;   // V2 (#44): the edge under the mouse and the whole edge it's a piece of
+        private List<(Vector3 a, Vector3 b)> chain = new();
+        private (GameObject, Vector3Int, int) projectFace;
+        private SketchProject.Shape projectFaceShape, projectWholeShape;
+        private List<(Vector3 a, Vector3 b)> projectFaceEdges;
+        private GameObject projectWhole;
 
         private void HandleProject(bool pressed) {
             projectHover = null;
             projectHover3D.Clear();
             if (!inPlace) return;
             var part = FeaturePicker.PartUnderMouse(out var hit);
-            if (part == null) return;
+            if (part == null && projectMode != ProjectMode.Edge) return;
             var mouse = Overlay.Mouse;
             switch (projectMode) {
                 case ProjectMode.Edge: {
-                    // A hole under the mouse, else the edge nearest it.
-                    if (hit.collider != null && hit.collider.TryGetComponent(out HoleCollider hole)) {
-                        projectHover = SketchProject.Hole(hole, plane);
-                        break;
-                    }
+                    // The edge nearest the mouse, or a hole under it. (V2 (#44): a hole's marker reaches well past its rim,
+                    // so near a hole its edges and the part's own border couldn't be picked: the hole only wins when no
+                    // other edge is right there.)
+                    var hole = hit.collider != null ? hit.collider.GetComponent<HoleCollider>() : null;
                     var best = 10f;
                     (Vector3 a, Vector3 b) edge = default;
-                    foreach (var e in FeaturePicker.SharpEdges(part)) {
-                        if (!Overlay.ToScreen(e.a, out var sa) || !Overlay.ToScreen(e.b, out var sb)) continue;
-                        var d = Overlay.DistanceToSegment(mouse, sa, sb);
-                        if (d < best) {
+                    List<(Vector3 a, Vector3 b)> edges = null;
+                    var rim = hole != null ? Mathf.Max(Mathf.Abs(hole.transform.lossyScale.x), Mathf.Abs(hole.transform.lossyScale.y)) * 0.75f : 0f;
+                    bool Rim(Vector3 p) => Vector3.ProjectOnPlane(p - hole.transform.position, hole.transform.forward).magnitude < rim;
+                    foreach (var near in FeaturePicker.PartsNearMouse()) {
+                        var its = FeaturePicker.SharpEdges(near);
+                        foreach (var e in its) {
+                            if (hole != null && Rim(e.a) && Rim(e.b)) continue;
+                            if (!Overlay.ToScreen(e.a, out var sa) || !Overlay.ToScreen(e.b, out var sb)) continue;
+                            var d = Overlay.DistanceToSegment(mouse, sa, sb);
+                            if (d >= best) continue;
+                            // (not one hidden behind the part's own face)
+                            var along = (sb - sa).sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(mouse - sa, sb - sa) / (sb - sa).sqrMagnitude) : 0f;
+                            if (!FeaturePicker.InSight(Vector3.Lerp(e.a, e.b, along))) continue;
                             best = d;
                             edge = e;
+                            edges = its;
                         }
                     }
+                    if (hole != null && best > 5f) {
+                        projectHover = SketchProject.Hole(hole, plane);
+                        if (!projectHover.Empty) break;   // (a hole seen from the side has no shape here: its edges do)
+                    }
                     if (best < 10f) {
-                        projectHover = SketchProject.Edge(edge.a, edge.b, plane);
-                        projectHover3D.Add(edge);
+                        if (edge != chainOf) {
+                            chainOf = edge;
+                            chain = SketchProject.Chain(edges, edge);
+                        }
+                        projectHover = SketchProject.Edge(chain, plane);
+                        projectHover3D.AddRange(chain);
                     }
                     break;
                 }
                 case ProjectMode.Face: {
                     if (hit.collider == null) break;
                     var n = hit.normal.normalized;
-                    var facePlane = new SketchPlane { origin = hit.point, n = n };
+                    // (V2 (#44): worked out once for each face, not every frame the mouse is on it.)
+                    var face = (part, Vector3Int.RoundToInt(n * 100f), Mathf.RoundToInt(Vector3.Dot(hit.point, n) * 200f));
+                    if (face == projectFace && projectFaceShape != null) {
+                        projectHover = projectFaceShape;
+                        projectHover3D.AddRange(projectFaceEdges);
+                        break;
+                    }
+                    projectFace = face;
                     projectHover3D.AddRange(FaceEdges(part, hit.point, n));
                     projectHover = SketchProject.Part(part, plane, faceHeight: plane.Height(hit.point));
                     // A face not parallel to the sketch: just its own edges.
                     if (Mathf.Abs(Vector3.Dot(n, plane.n)) < 0.99f) {
                         projectHover = new SketchProject.Shape();
                         var raw = projectHover3D.Select(e => (plane.To2(e.a), plane.To2(e.b))).Where(s => Vector2.Distance(s.Item1, s.Item2) > 1e-3f).ToList();
-                        projectHover.segments.AddRange(SketchProject.Merge(raw));
+                        SketchProject.Outline(projectHover, raw);
                     }
+                    projectFaceShape = projectHover;
+                    projectFaceEdges = projectHover3D.ToList();
                     break;
                 }
                 case ProjectMode.Part:
-                    projectHover = SketchProject.Part(part, plane);
+                    if (projectWhole != part || projectWholeShape == null) {
+                        projectWhole = part;
+                        projectWholeShape = SketchProject.Whole(part, plane);
+                    }
+                    projectHover = projectWholeShape;
                     break;
             }
             if (!pressed) return;
@@ -523,6 +563,7 @@ namespace Protobot.Polycarb {
             if (projectHover == null) return;
             var color = new Color(Projected.r, Projected.g, Projected.b, 0.85f);
             foreach (var (a, b) in projectHover.segments.Concat(projectHover.holeSides)) shapes.Line(ToCanvas(a), ToCanvas(b), color, 2f);
+            foreach (var c in projectHover.curves) shapes.Polyline(c.Points().Select(p => ToCanvas(p)).ToList(), color, 2f);   // V2 (#44)
             foreach (var (c, r) in projectHover.circles) shapes.Polyline(CircleOnCanvas(c, r), color, 2f, true);
         }
 
