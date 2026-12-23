@@ -57,9 +57,9 @@ namespace Protobot {
         /// Removes a given object and all of its connections from the group graph
         /// </summary>
         public static void Remove(GameObject obj) {
-            if (Graph.ContainsKey(obj)) {
+            if (obj != null && Graph.ContainsKey(obj)) {
                 foreach (GameObject c in Graph[obj]) {
-                    Graph[c].Remove(obj);
+                    if (Graph.TryGetValue(c, out var back)) back.Remove(obj); // V2: c may be a destroyed part
                 }
 
                 Graph.Remove(obj);
@@ -76,8 +76,10 @@ namespace Protobot {
         private static void GetGroup(GameObject obj) {
             visited.Add(obj);
 
-            foreach (GameObject c in Graph[obj]) {
-                if (!c.IsDeleted() && !visited.Contains(c)) {
+            // V2: a neighbour destroyed without Remove (undo, a remote edit) is skipped, not read (#41)
+            if (!Graph.TryGetValue(obj, out var neighbours)) return;
+            foreach (GameObject c in neighbours.ToList()) {
+                if (c != null && !c.IsDeleted() && !visited.Contains(c)) {
                     GetGroup(c);
                 }
             }
@@ -85,10 +87,10 @@ namespace Protobot {
 
         /// <summary>V2: what one object is fastened to directly (moving parts follow these links).</summary>
         public static IEnumerable<GameObject> Neighbours(GameObject obj) =>
-            obj != null && Graph.TryGetValue(obj, out var set) ? set.ToList() : new List<GameObject>();
+            obj != null && Graph.TryGetValue(obj, out var set) ? set.Where(n => n != null).ToList() : new List<GameObject>();
 
         public static bool TryGetGroup(this GameObject obj, out List<GameObject> objs) {
-            if (Graph.ContainsKey(obj) && Graph[obj].Count > 0) {
+            if (obj != null && Graph.ContainsKey(obj) && Graph[obj].Count > 0) {
                 visited.Clear();
                 GetGroup(obj);
                 objs = visited.ToList();
