@@ -257,7 +257,7 @@ namespace Protobot.Builds {
                 else BugReport.Dialog();
                 return;
             }
-            var dialog = Dialog.Open(suggestion ? "Suggest a feature" : partRequest ? "Request a part" : "Report a bug", new Vector2(620f, suggestion ? 380f : partRequest ? 400f : 430f));
+            var dialog = Dialog.Open(suggestion ? "Suggest a feature" : partRequest ? "Request a part" : "Report a bug", new Vector2(620f, suggestion ? 450f : partRequest ? 400f : 430f));
             Ui.Column(dialog.Body, 8f);
             string what = "", id = "", link = "";
             if (suggestion) {
