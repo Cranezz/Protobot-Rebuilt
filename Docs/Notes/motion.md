@@ -798,6 +798,7 @@ Add new entries at the end. Newer entries win over older ones.
     `drive195.sh`, `field195.sh`, `cs/_heldcheck.cs`, `_b195flags.cs` (old ways: "P S K B"), `_b35touch.cs` (what touches).
     lift_cycle.sh saves its rig over the open file (autosave): open a fresh copy after it.
 - Build 200 (#37): polycarbonate pieces ("POLY-" ids) get boxes that follow their outline in `Sandbox.PlateBoxesOf` (flat sheet under 0.3": a 64-cell grid of the face, small holes close, one box per merged rectangle at the sheet's real thickness; bent: voxel surface in cells ~longest/28, boxes merged in 3D; over 96 boxes or a plain rectangle = the old hull). Test `cs/_plateboxes.cs` (L 2 boxes, cut-out 4, bent 8, flat hull).
+- Build 201 (#38, #39): a tight zip tie holding a gear axle in mesh with a pinion acts like a bearing in Simulate; a chain first stage with a continuous rope (any number of posts) is held as a cascade coupling, and a chain tie no longer keeps slip from a hard stop.
 - Build 201 (#38, the #35 player's lift with its 60T gears' standoff zip-tied to the pinion's shaft instead of run through the
   towers): a tie round two posts apart was only a strap limit (`MakeTies`), so the standoff dropped round the pinion shaft,
   the gears left the pinion and the lift fell apart. `ZipTie.MeshPairs`: tight ties whose posts sit on the lines of two gears
