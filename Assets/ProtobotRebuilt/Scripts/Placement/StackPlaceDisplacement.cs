@@ -58,12 +58,12 @@ namespace Protobot {
             var target = mouseCast.gameObject.GetComponentInParent<SavedObject>();
             if (target == null || target.gameObject == self || !(Stacks(target.id) || Base(target.id))) return false;
             var current = Placement.Instance != null ? Placement.Instance.FreeTurn : Quaternion.identity;
-            return For(mesh, current, target.gameObject, mouseCast.hit.point, self, out displacement);
+            return For(mesh, current, target.gameObject, mouseCast.hit.point, self, out displacement, id);
         }
 
-        /// <summary>Where a pin or cup (its model, held turned `turn`) goes on the stack `target` is in; V2 (build 206): `depth`
-        /// sinks it that far instead of to where the models touch.</summary>
-        public static bool For(Mesh mesh, Quaternion turn, GameObject target, Vector3 mousePoint, GameObject self, out Displacement displacement, float? depth = null) {
+        /// <summary>Where a pin or cup (its model, held turned `turn`) goes on the stack `target` is in
+        /// (`heldId`: its part id, when `self` isn't it yet).</summary>
+        public static bool For(Mesh mesh, Quaternion turn, GameObject target, Vector3 mousePoint, GameObject self, out Displacement displacement, string heldId = null) {
             displacement = null;
             var targetMesh = MeshOf(target);
             if (targetMesh == null || !targetMesh.isReadable) return false;
@@ -88,13 +88,24 @@ namespace Protobot {
             var heldUp = turn * Vector3.up;
             var same = Vector3.Dot(heldUp, upright ? Vector3.up : axis) >= 0f;
             var rotation = Quaternion.FromToRotation(heldUp, same ? axis : -axis) * turn;
-            var gap = depth is float sunk ? -sunk - Clearance : Gap(mesh, targetMesh, same, outward > 0f);
+            // V2 (build 207): as deep as VEX's field model has them; other pairs to where the models touch
+            if (heldId == null && self != null && self.TryGetComponent(out SavedObject held)) heldId = held.id;
+            var gap = target.TryGetComponent(out SavedObject under) && Depth(heldId, under.id) is float sunk ? -sunk - Clearance : Gap(mesh, targetMesh, same, outward > 0f);
             if (float.IsNaN(gap)) return false;
             // its facing end (its origin when its up runs along the axis, else its far end) that far beyond the top
             var facing = top + axis * (gap + Clearance);
             var origin = same ? facing : facing + axis * Length(mesh);
             displacement = new Displacement(origin, rotation);
             return true;
+        }
+
+        // V2 (build 207): how far a piece sits in the one under it on VEX's field (a pin in a Goal, a pin and a cup in each
+        // other); null for pairs that don't go into each other there. The models' ribs overlap a little at that depth, so
+        // stopping where they touch left a pin 1.7" high in a Goal and each joint of a tower about 0.5".
+        private static float? Depth(string held, string under) {
+            if (held == null || under == null) return null;
+            if (Base(under)) return held.StartsWith("OVPN") ? Game.GameField.InGoal : null;
+            return held.StartsWith("OVPN") && under.StartsWith("OVCP") || held.StartsWith("OVCP") && under.StartsWith("OVPN") ? Game.GameField.Nested : null;
         }
 
         /// <summary>V2 (build 206, #34): the pins and cups standing on a placed Goal, from the lowest.</summary>

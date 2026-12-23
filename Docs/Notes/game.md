@@ -305,9 +305,15 @@ Add new entries at the end. Newer entries win over older ones.
     Depths measured in VEX's field model: a Pin 3.17" into a Goal, 3.14" per joint, so 3.35" more per piece. Max 12 (over
     40"; no limit found in the notes on either manual).
   - Placed Goals get real parts at the same depths (`StackPlaceDisplacement.For(depth)`), an undo step per click. Stacks
-    placed by hand still stop where the models touch: up to 1.7" higher in the Goal, about 0.5" per joint. A placed Goal
+    placed by hand sit at the same depths since build 207 (next entry). A placed Goal
     stands on its base plate, 0.69" higher than on the field's tiles.
   - Simulate: `HeldStack` keeps a stack still until something else touches it (a Pin's hull is fatter than the Pin, and
     towers leaned and fell by themselves); `SettleStacks` gives the field's Goals a seat the hull fits.
   - Tests: `gs.sh "cmd;cmd" [shot]` + `cs/_gs.cs`, `simt.sh`, `cs/_bod.cs` (bodies while simulating: parts only move on
     Stop), `cs/_skl.cs` (Skills Goals).
+- Build 207: pins and cups stacked by hand sit at VEX's depths too (`StackPlaceDisplacement.Depth`: 3.17" in a Goal, 3.14"
+  a joint, so 3.34" a piece; it was 3.8", see build 112). Other pairs (pin on pin, cup on cup) still go to where the models
+  touch. A build's pin collides slimmer to match (`ElementShapes.Socket`, `Turned`): its ends clear the cup's walls and its
+  collar is a flat disc the cup's rim rests on. 12 high stands and settles under 0.1"; towers saved at the old spacing drop
+  to the real height in Simulate and stand. Tests: `cs/_tow.cs` (towers), `_towr.cs` (how far each piece moved),
+  `_stkpl.cs` (the real placing path with a virtual mouse). Not tested: the Move tool path.

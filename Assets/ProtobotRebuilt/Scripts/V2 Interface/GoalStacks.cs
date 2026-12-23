@@ -82,8 +82,7 @@ namespace Protobot.Interface {
             return "Placed " + (id.Contains("Red") ? "red" : id.Contains("Blue") ? "blue" : id.Contains("Tall") || id.StartsWith("OVTG") ? "tall" : "short") + " goal";
         }
 
-        // Real parts on a placed Goal, in the games' order, as deep as VEX's field model has them (placed by hand they stop
-        // where the models touch, up to 1.7" higher); one undo step.
+        // Real parts on a placed Goal, in the games' order, as deep as placing one by hand puts it; one undo step.
         private static void SetPlaced(GameObject goal, int count) {
             count = Mathf.Clamp(count, 0, GameField.StackMax);
             var stack = StackPlaceDisplacement.StackOn(goal);
@@ -104,7 +103,7 @@ namespace Protobot.Interface {
                 if (piece == null) break;
                 // (the alliance's color and a cup's clear half up, as on the field: the red pin's model runs the other way)
                 var turn = !cup && !blue ? Quaternion.identity : Quaternion.Euler(180f, 0f, 0f);
-                if (!StackPlaceDisplacement.For(piece.GetComponent<MeshFilter>().sharedMesh, turn, goal, goal.transform.position, piece, out var place, i == 0 ? GameField.InGoal : GameField.Nested)) {
+                if (!StackPlaceDisplacement.For(piece.GetComponent<MeshFilter>().sharedMesh, turn, goal, goal.transform.position, piece, out var place)) {
                     Destroy(piece);
                     break;
                 }

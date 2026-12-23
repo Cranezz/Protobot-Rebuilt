@@ -297,30 +297,51 @@ namespace Protobot.Game {
 
         private static readonly Dictionary<Mesh, List<Mesh>> Slices = new();
 
+        // V2 (build 207): the room in a cup for a pin sitting in it as deep as on VEX's field: distance from the pin's end,
+        // the most it can measure from its axis there (a hair less than `Hollow`'s walls).
+        private static readonly Vector2[] Socket = {
+            new(0f, 0.58f), new(0.32f, 0.73f), new(0.72f, 0.76f), new(1.13f, 1.16f), new(1.53f, 0.99f),
+            new(1.94f, 1.23f), new(2.34f, 1.18f), new(2.75f, 1.29f), new(3.155f, 1.5f),
+        };
+
         /// <summary>
         /// V2 (build 112): a solid piece turned round its axis (a pin placed in a build: its model runs along +Y from one
         /// end) as 16 short convex 16-sided slices following its outside, under a holder on `owner`. One hull of 96
         /// points came out a little small, and a pin stacked in a cup rattled in it.
+        /// V2 (build 207): each half is slimmed to what goes into a cup (`Socket`) as far as it sits in one on VEX's field,
+        /// and the collar between is a flat disc the cup's rim rests on: the models' ribs overlap there, and a tower at its
+        /// real height kicked apart.
         /// </summary>
         public static List<Collider> Turned(Transform owner, Mesh mesh, int layer) {
             if (!Slices.TryGetValue(mesh, out var slices) || slices == null) {
-                const int Count = 16, Around = 16;
+                const int Around = 16;
                 var vertices = mesh.vertices;
                 var low = vertices.Min(v => v.y);
                 var high = vertices.Max(v => v.y);
-                var outer = new float[Count + 1];
+                var length = high - low;
+                var count = Socket.Length;
+                var outer = new float[count];   // the outside by distance from the nearer end, at Socket's steps
+                var collar = 0f;
                 foreach (var v in vertices) {
-                    var t = (v.y - low) / (high - low) * Count;
+                    var end = Mathf.Min(v.y - low, high - v.y);
                     var r = new Vector2(v.x, v.z).magnitude;
-                    // a point counts for the slices on both sides of it, so each slice reaches the outside at its ends
-                    var k = Mathf.Clamp(Mathf.RoundToInt(t), 0, Count);
+                    collar = Mathf.Max(collar, r);
+                    var k = 0;
+                    for (var i = 1; i < count; i++) if (Mathf.Abs(Socket[i].x - end) < Mathf.Abs(Socket[k].x - end)) k = i;
                     outer[k] = Mathf.Max(outer[k], r);
                 }
+                var corner = 1f / Mathf.Cos(Mathf.PI / Around);
+                var bands = new List<(float y0, float y1, float r0, float r1)>();
+                for (var i = 0; i + 1 < count; i++) {
+                    float a = Socket[i].x, b = Socket[i + 1].x;
+                    float ra = Mathf.Min(outer[i] * corner, Socket[i].y), rb = Mathf.Min(outer[i + 1] * corner, Socket[i + 1].y);
+                    bands.Add((low + a, low + b, ra, rb));
+                    bands.Add((high - b, high - a, rb, ra));
+                }
+                var seat = Socket[count - 1].x;
+                bands.Add((low + seat, low + length - seat, collar * corner, collar * corner));
                 slices = new List<Mesh>();
-                for (var i = 0; i < Count; i++) {
-                    float y0 = Mathf.Lerp(low, high, i / (float)Count), y1 = Mathf.Lerp(low, high, (i + 1) / (float)Count);
-                    var r0 = Mathf.Max(outer[i], 0.05f) / Mathf.Cos(Mathf.PI / Around);
-                    var r1 = Mathf.Max(outer[i + 1], 0.05f) / Mathf.Cos(Mathf.PI / Around);
+                foreach (var (y0, y1, r0, r1) in bands) {
                     var points = new List<Vector3>();
                     for (var a = 0; a < Around; a++) {
                         var angle = a * Mathf.PI * 2f / Around;
@@ -329,7 +350,7 @@ namespace Protobot.Game {
                     }
                     var triangles = new List<int>();
                     for (var k = 1; k + 1 < points.Count; k++) triangles.AddRange(new[] { 0, k, k + 1 });
-                    var slice = new Mesh { name = mesh.name + " slice " + i };
+                    var slice = new Mesh { name = mesh.name + " slice " + slices.Count };
                     slice.SetVertices(points);
                     slice.SetTriangles(triangles, 0);
                     slice.RecalculateBounds();
