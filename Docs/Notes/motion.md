@@ -797,3 +797,4 @@ Add new entries at the end. Newer entries win over older ones.
     "lift P" / "steps N" / stop), `samples195.sh` (every sample: checks + standing still), `reg195.sh 29 33 casc`,
     `drive195.sh`, `field195.sh`, `cs/_heldcheck.cs`, `_b195flags.cs` (old ways: "P S K B"), `_b35touch.cs` (what touches).
     lift_cycle.sh saves its rig over the open file (autosave): open a fresh copy after it.
+- Build 200 (#37): polycarbonate pieces ("POLY-" ids) get boxes that follow their outline in `Sandbox.PlateBoxesOf` (flat sheet under 0.3": a 64-cell grid of the face, small holes close, one box per merged rectangle at the sheet's real thickness; bent: voxel surface in cells ~longest/28, boxes merged in 3D; over 96 boxes or a plain rectangle = the old hull). Test `cs/_plateboxes.cs` (L 2 boxes, cut-out 4, bent 8, flat hull).

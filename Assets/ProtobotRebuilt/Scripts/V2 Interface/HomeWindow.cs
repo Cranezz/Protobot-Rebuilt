@@ -212,11 +212,12 @@ namespace Protobot.Interface {
             // Report a bug · Patch notes · Credits: one glass bar in the bottom right corner
             var bar = Ui.Image(root, "Corner Links", Theme.Panel, 12f, true);
             corner = bar.rectTransform;
-            corner.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-30f, 30f), new Vector2(430f, 54f));
+            corner.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-30f, 30f), new Vector2(590f, 54f));
             var row = Ui.Rect("Row", corner).Fill();
             Ui.Row(row, 4f, new RectOffset(8, 8, 7, 7), TextAnchor.MiddleCenter);
             var links = new (string icon, string label, Action action)[] {
                 ("bug", "Report a bug", () => Builds.CrashGuard.ReportDialog(false)),
+                ("sparkles", "Suggest a feature", () => Builds.CrashGuard.ReportDialog(true, true)),   // V2 (build 200)
                 ("file-text", "Patch notes", PatchNotes.Open),
                 ("info", "Credits", ShowCredits),
             };

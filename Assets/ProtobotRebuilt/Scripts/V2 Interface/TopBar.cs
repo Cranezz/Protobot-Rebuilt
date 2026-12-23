@@ -367,6 +367,7 @@ namespace Protobot.Interface {
         private List<Item> HelpMenu() => new() {
             new Item { label = "Report a bug…", action = () => Builds.CrashGuard.ReportDialog(false) },   // V2: with the bug log
             new Item { label = "Request a part…", action = () => Builds.CrashGuard.ReportDialog(true) },   // V2
+            new Item { label = "Suggest a feature…", action = () => Builds.CrashGuard.ReportDialog(true, true) },   // V2 (build 200)
             new Item { label = "Open bug log folder", action = () => Application.OpenURL("file:///" + Builds.CrashGuard.LogFolder.Replace('\\', '/')) },
             new Item { label = "Check for updates…", action = () => _ = Builds.Updater.Check(true) },   // V2
             new Item { label = "Patch notes", action = PatchNotes.Open },   // V2: this version's notes
@@ -404,7 +405,7 @@ namespace Protobot.Interface {
             ("Mirror", "flip-horizontal-2"), ("Settings", "settings"), ("Controller", "gamepad-2"), ("Devices", "cpu"), ("Robot code", "code"),
             ("Make a chain", "link"), ("String", "spline"), ("Mechanism check", "gauge"), ("Check for collisions", "scan-search"),
             ("Parts list", "list"), ("Plastic sheets", "layout-grid"), ("New polycarbonate", "pen-tool"), ("Look at the origin", "crosshair"),
-            ("Move the field", "map"), ("Report a bug", "bug"), ("Request a part", "package"), ("Patch notes", "scroll-text"),
+            ("Move the field", "map"), ("Report a bug", "bug"), ("Request a part", "package"), ("Suggest a feature", "sparkles"), ("Patch notes", "scroll-text"),
             ("Check for updates", "refresh-cw"), ("Join the Protobot Discord", "message-square"), ("Protobot V2 on GitHub", "external-link"),
             ("Privacy", "shield"), ("Terms", "file-text"), ("Credits", "award"), ("Top view", "square"), ("Front view", "square"),
             ("Back view", "square"), ("Left view", "square"), ("Right view", "square"), ("Bottom view", "square"), ("Isometric", "box"),

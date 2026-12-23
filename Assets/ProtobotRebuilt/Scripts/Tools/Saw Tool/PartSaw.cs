@@ -101,7 +101,7 @@ namespace Protobot.Tools {
 
         private static void BuildOptions(RectTransform bar) {
             if (active == null || active.part == null) {
-                ToolOptions.Note(bar, "Click a part to place a cut");
+                ToolOptions.Note(bar, "Click a part to place a cut (click a gear for its teeth: chamfer them or take them off)");   // V2 (build 200): the gear options only show once a gear is picked
                 Ui.Hint(bar, "Esc", "Transform tool");
                 return;
             }

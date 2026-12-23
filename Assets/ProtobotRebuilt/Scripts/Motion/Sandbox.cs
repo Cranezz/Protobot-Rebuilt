@@ -1242,6 +1242,117 @@ namespace Protobot.Motion {
             return walls.Count is >= 2 and <= 8 && walls.Sum(Area) > 0.8f * total ? walls : null;
         }
 
+        // V2 (build 200): a polycarbonate piece collides as boxes that follow its outline (one hull filled in an L, a
+        // cut-out or a bend: a robot got stuck on a "wall" where nothing was drawn).
+        private static readonly Dictionary<Mesh, List<Bounds>> plateBoxes = new();
+        internal static bool PlateBoxesOff;   // tests
+        internal static List<Bounds> PlateBoxesOf(Mesh mesh) {
+            if (plateBoxes.TryGetValue(mesh, out var cached)) return cached;
+            List<Bounds> result = null;
+            try { result = MakePlateBoxes(mesh); }
+            catch (System.Exception e) { Debug.LogWarning("[Sim] Plate boxes for " + mesh.name + ": " + e.Message); }
+            plateBoxes[mesh] = result;
+            return result;
+        }
+
+        private static List<Bounds> MakePlateBoxes(Mesh mesh) {
+            var b = mesh.bounds;
+            var size = b.size;
+            var vertices = mesh.vertices;
+            var triangles = mesh.triangles;
+            var thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
+            var longest = Mathf.Max(size.x, size.y, size.z);
+            var grid = new bool[1, 1, 1];
+            Vector3 origin = b.min;
+            float cell;
+            bool flat = size[thin] < 0.3f;
+            int n0, n1, n2;
+            if (flat) {
+                // the outline seen from the face: cells whose middle is inside a face triangle (small holes close up)
+                int u = (thin + 1) % 3, v = (thin + 2) % 3;
+                cell = Mathf.Max(0.04f, Mathf.Max(size[u], size[v]) / 64f);
+                int nu = Mathf.Clamp(Mathf.CeilToInt(size[u] / cell), 1, 128), nv = Mathf.Clamp(Mathf.CeilToInt(size[v] / cell), 1, 128);
+                var g2 = new bool[nu, nv];
+                for (var t = 0; t < triangles.Length; t += 3) {
+                    var nrm = Vector3.Cross(vertices[triangles[t + 1]] - vertices[triangles[t]], vertices[triangles[t + 2]] - vertices[triangles[t]]);
+                    if (nrm.sqrMagnitude < 1e-12f || Mathf.Abs(nrm.normalized[thin]) < 0.95f) continue;
+                    Vector2 P(int k) => new(vertices[triangles[t + k]][u], vertices[triangles[t + k]][v]);
+                    Vector2 a = P(0), c = P(1), d = P(2);
+                    int i0 = Mathf.Max(0, Mathf.FloorToInt((Mathf.Min(a.x, c.x, d.x) - b.min[u]) / cell)), i1 = Mathf.Min(nu - 1, Mathf.FloorToInt((Mathf.Max(a.x, c.x, d.x) - b.min[u]) / cell));
+                    int j0 = Mathf.Max(0, Mathf.FloorToInt((Mathf.Min(a.y, c.y, d.y) - b.min[v]) / cell)), j1 = Mathf.Min(nv - 1, Mathf.FloorToInt((Mathf.Max(a.y, c.y, d.y) - b.min[v]) / cell));
+                    for (var i = i0; i <= i1; i++)
+                        for (var j = j0; j <= j1; j++) {
+                            var p = new Vector2(b.min[u] + (i + 0.5f) * cell, b.min[v] + (j + 0.5f) * cell);
+                            float w0 = (c.x - a.x) * (p.y - a.y) - (p.x - a.x) * (c.y - a.y);
+                            float w1 = (d.x - c.x) * (p.y - c.y) - (p.x - c.x) * (d.y - c.y);
+                            float w2 = (a.x - d.x) * (p.y - d.y) - (p.x - d.x) * (a.y - d.y);
+                            if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)) g2[i, j] = true;
+                        }
+                }
+                // map to a 3D grid with one layer along the thin axis
+                n0 = nu; n1 = nv; n2 = 1;
+                grid = new bool[nu, nv, 1];
+                for (var i = 0; i < nu; i++) for (var j = 0; j < nv; j++) grid[i, j, 0] = g2[i, j];
+                return GreedyBoxes(grid, n0, n1, n2, cell, b, thin, u, v, true);
+            }
+            // bent or thick: the surface in cells about as thick as the sheet
+            for (var attempt = 0; attempt < 4; attempt++) {
+                cell = Mathf.Max(0.1f, longest / 28f) * Mathf.Pow(1.4f, attempt);
+                n0 = Mathf.Clamp(Mathf.CeilToInt(size.x / cell), 1, 96); n1 = Mathf.Clamp(Mathf.CeilToInt(size.y / cell), 1, 96); n2 = Mathf.Clamp(Mathf.CeilToInt(size.z / cell), 1, 96);
+                grid = new bool[n0, n1, n2];
+                for (var t = 0; t < triangles.Length; t += 3) {
+                    Vector3 a = vertices[triangles[t]], c = vertices[triangles[t + 1]], d = vertices[triangles[t + 2]];
+                    var steps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max((c - a).magnitude, (d - a).magnitude, (d - c).magnitude) / (cell * 0.4f)), 1, 60);
+                    for (var i = 0; i <= steps; i++)
+                        for (var j = 0; j <= steps - i; j++) {
+                            var q = a + (c - a) * (i / (float)steps) + (d - a) * (j / (float)steps) - origin;
+                            int x = Mathf.Clamp((int)(q.x / cell), 0, n0 - 1), y = Mathf.Clamp((int)(q.y / cell), 0, n1 - 1), z = Mathf.Clamp((int)(q.z / cell), 0, n2 - 1);
+                            grid[x, y, z] = true;
+                        }
+                }
+                var boxes = GreedyBoxes(grid, n0, n1, n2, cell, b, thin, 0, 0, false);
+                if (boxes != null) return boxes;
+            }
+            return null;
+        }
+
+        private static List<Bounds> GreedyBoxes(bool[,,] grid, int n0, int n1, int n2, float cell, Bounds b, int thin, int u, int v, bool flat) {
+            var used = new bool[n0, n1, n2];
+            var boxes = new List<Bounds>();
+            var filled = 0;
+            foreach (var g in grid) if (g) filled++;
+            if (filled == 0) return null;
+            if (filled == n0 * n1 * n2 && flat) return null;   // a plain rectangle: the hull is exact
+            for (var k = 0; k < n2; k++)
+                for (var j = 0; j < n1; j++)
+                    for (var i = 0; i < n0; i++) {
+                        if (!grid[i, j, k] || used[i, j, k]) continue;
+                        int w = 1, h = 1, d = 1;
+                        while (i + w < n0 && grid[i + w, j, k] && !used[i + w, j, k]) w++;
+                        bool Row(int jj, int kk) { for (var x = i; x < i + w; x++) if (!grid[x, jj, kk] || used[x, jj, kk]) return false; return true; }
+                        while (j + h < n1 && Row(j + h, k)) h++;
+                        bool Slab(int kk) { for (var y = j; y < j + h; y++) if (!Row(y, kk)) return false; return true; }
+                        while (k + d < n2 && Slab(k + d)) d++;
+                        for (var x = i; x < i + w; x++) for (var y = j; y < j + h; y++) for (var z = k; z < k + d; z++) used[x, y, z] = true;
+                        var min = b.min + new Vector3(i, j, k) * cell;
+                        var sz = new Vector3(w, h, d) * cell;
+                        if (flat) {
+                            // grid axes are (u, v) of the face; the thin axis keeps the sheet's real thickness
+                            var m = b.min; var s = Vector3.zero;
+                            m[u] = b.min[u] + i * cell; s[u] = w * cell;
+                            m[v] = b.min[v] + j * cell; s[v] = h * cell;
+                            m[thin] = b.min[thin]; s[thin] = b.size[thin];
+                            min = m; sz = s;
+                        }
+                        // never outside the piece's own bounds
+                        var max = Vector3.Min(min + sz, b.max);
+                        var bb = new Bounds(); bb.SetMinMax(min, max);
+                        boxes.Add(bb);
+                        if (boxes.Count > 96) return null;
+                    }
+            return boxes;
+        }
+
         // V2 (build 163): field parts in the build as fixed colliders on the field layer (their own meshes where they can
         // be read, else a box per piece); the parts stay drawn as they are.
         private void MakeFieldParts(List<GameObject> fieldParts) {
@@ -1946,6 +2057,19 @@ namespace Protobot.Motion {
                         var box = shape.AddComponent<BoxCollider>();
                         box.center = b.center;
                         box.size = b.size;
+                        box.contactOffset = 0.02f;
+                        box.sharedMaterial = Material(0.35f);
+                    }
+                    body.colliders++;
+                    continue;
+                }
+                // V2 (build 200): a polycarbonate piece follows its real outline (L, cut-out, bend), not one hull.
+                if (!PlateBoxesOff && kind == WheelKind.None && BogieOf(node) == null && node.TryGetComponent(out SavedObject polySaved) && polySaved.id != null
+                    && polySaved.id.StartsWith("POLY-") && PlateBoxesOf(filter.sharedMesh) is { } plates) {
+                    foreach (var pb in plates) {
+                        var box = shape.AddComponent<BoxCollider>();
+                        box.center = pb.center;
+                        box.size = pb.size;
                         box.contactOffset = 0.02f;
                         box.sharedMaterial = Material(0.35f);
                     }

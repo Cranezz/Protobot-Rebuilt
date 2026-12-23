@@ -250,17 +250,29 @@ namespace Protobot.Builds {
 
         // ------------------------------------------------------------------ reports
 
-        public static void ReportDialog(bool partRequest) {
+        public static void ReportDialog(bool partRequest, bool suggestion = false) {   // V2 (build 200): suggestion = Suggest a feature
             // V2: a bug report is a zip with the session's action log, the build and a picture (BugReport).
             if (!partRequest) {
                 if (instance != null) instance.StartCoroutine(BugReport.OpenAfterScreenshot(() => BugReport.Dialog()));
                 else BugReport.Dialog();
                 return;
             }
-            var dialog = Dialog.Open(partRequest ? "Request a part" : "Report a bug", new Vector2(620f, partRequest ? 400f : 430f));
+            var dialog = Dialog.Open(suggestion ? "Suggest a feature" : partRequest ? "Request a part" : "Report a bug", new Vector2(620f, suggestion ? 380f : partRequest ? 400f : 430f));
             Ui.Column(dialog.Body, 8f);
             string what = "", id = "", link = "";
-            if (partRequest) {
+            if (suggestion) {
+                Dialog.Heading(dialog.Body, "What would you like Protobot to do?");
+                var idea = Ui.Field(dialog.Body, "Feature", "", v => what = v);
+                idea.lineType = TMP_InputField.LineType.MultiLineNewline;
+                idea.Size(-1, 100f);
+                idea.onValueChanged.AddListener(v => what = v);
+                Dialog.Heading(dialog.Body, "Why would it help?");
+                var why = Ui.Field(dialog.Body, "Why", "", v => id = v);
+                why.lineType = TMP_InputField.LineType.MultiLineNewline;
+                why.Size(-1, 70f);
+                why.onValueChanged.AddListener(v => id = v);
+            }
+            else if (partRequest) {
                 Dialog.Heading(dialog.Body, "The part you'd like added");
                 TMP_InputField Line(string label, Action<string> set) {
                     var input = Ui.Field(Dialog.Row(dialog.Body, label, 36f, 120f), label, "", v => set(v));
@@ -279,7 +291,7 @@ namespace Protobot.Builds {
                 field.Size(-1, 150f);
                 field.onValueChanged.AddListener(v => what = v);
             }
-            var note = Ui.Text(dialog.Body, "Note", partRequest
+            var note = Ui.Text(dialog.Body, "Note", suggestion ? "Saved with your idea: Protobot's version. Nothing is sent until you send it." : partRequest
                 ? "Saved with your request: Protobot's version. Nothing is sent until you send it."
                 : "Saved with your report: the bug log (errors with what led to them), Protobot's version and your computer's OS and graphics card. Nothing is sent until you send it.", Theme.FontSmall, Theme.TextDim);
             note.textWrappingMode = TextWrappingModes.Normal;
@@ -287,20 +299,30 @@ namespace Protobot.Builds {
             var folder = Ui.Button(dialog.Footer, "Folder", "Open log folder", () => Application.OpenURL("file:///" + LogFolder.Replace('\\', '/')), false, 6f);
             folder.Size(140f, 34f);
             var send = Ui.Button(dialog.Footer, "Send", string.IsNullOrEmpty(IssuesUrl) ? "Save report" : "Send to GitHub", () => {
-                if (partRequest && string.IsNullOrWhiteSpace(what) && string.IsNullOrWhiteSpace(id)) {
+                if (suggestion && string.IsNullOrWhiteSpace(what)) {
+                    Interface.Interface.Say("Write what you'd like Protobot to do", false);
+                    return;
+                }
+                if (partRequest && !suggestion && string.IsNullOrWhiteSpace(what) && string.IsNullOrWhiteSpace(id)) {
                     Interface.Interface.Say("Give the part's name or number", false);
                     return;
                 }
                 dialog.Close();
-                Send(partRequest, what, id, link);
+                Send(partRequest, what, id, link, suggestion);
             }, true, 6f);
             send.Size(150f, 34f);
         }
 
-        private static void Send(bool partRequest, string what, string id, string link) {
-            var title = partRequest ? "Part request: " + (string.IsNullOrWhiteSpace(what) ? id : what) : "Bug: " + First((what ?? "").Split('\n')[0], 80);
+        private static void Send(bool partRequest, string what, string id, string link, bool suggestion = false) {
+            var title = suggestion ? "Suggestion: " + First((what ?? "").Split('\n')[0], 80) : partRequest ? "Part request: " + (string.IsNullOrWhiteSpace(what) ? id : what) : "Bug: " + First((what ?? "").Split('\n')[0], 80);
             var body = new StringBuilder();
-            if (partRequest) {
+            if (suggestion) {
+                body.AppendLine("**Idea:** " + what);
+                body.AppendLine("**Why:** " + id);
+                body.AppendLine();
+                body.AppendLine("Protobot " + Application.version);
+            }
+            else if (partRequest) {
                 body.AppendLine("**Part:** " + what);
                 body.AppendLine("**VEX part number / ID:** " + id);
                 body.AppendLine("**Link:** " + link);
@@ -323,16 +345,16 @@ namespace Protobot.Builds {
             }
             var folder = Path.Combine(LogFolder, "Reports");
             Directory.CreateDirectory(folder);
-            var file = Path.Combine(folder, (partRequest ? "Part request " : "Bug report ") + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + ".md");
+            var file = Path.Combine(folder, (suggestion ? "Suggestion " : partRequest ? "Part request " : "Bug report ") + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + ".md");
             File.WriteAllText(file, "# " + title + "\n\n" + body);
             GUIUtility.systemCopyBuffer = "# " + title + "\n\n" + body;
             if (!string.IsNullOrEmpty(IssuesUrl)) {
                 var text = body.ToString();
                 if (text.Length > 6000) text = text.Substring(0, 6000) + "\n…(the rest was copied: paste it in)";
-                Application.OpenURL(IssuesUrl + "?title=" + Uri.EscapeDataString(title) + "&body=" + Uri.EscapeDataString(text) + "&labels=" + (partRequest ? "part%20request" : "bug"));
-                Interface.Interface.Announce("Opened a new GitHub issue with your " + (partRequest ? "request" : "report") + " (it's copied too, and saved in Logs\\Reports)");
+                Application.OpenURL(IssuesUrl + "?title=" + Uri.EscapeDataString(title) + "&body=" + Uri.EscapeDataString(text) + "&labels=" + (suggestion ? "idea" : partRequest ? "part%20request" : "bug"));
+                Interface.Interface.Announce("Opened a new GitHub issue with your " + (suggestion ? "idea" : partRequest ? "request" : "report") + " (it's copied too, and saved in Logs\\Reports)");
             }
-            else Interface.Interface.Announce("Saved your " + (partRequest ? "part request" : "bug report") + " (copied too): " + Path.GetFileName(file) + ", in the log folder's Reports");
+            else Interface.Interface.Announce("Saved your " + (suggestion ? "idea" : partRequest ? "part request" : "bug report") + " (copied too): " + Path.GetFileName(file) + ", in the log folder's Reports");
         }
     }
 }

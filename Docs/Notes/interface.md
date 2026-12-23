@@ -454,3 +454,4 @@ Add new entries at the end. Newer entries win over older ones.
   editor only: robot top speed/tilt, each piece's top speed, spin, travel and what kicked it), `cs/t_pinstuck.cs`
   (hold KEYS / let / check: pieces sunk into robot colliders), `cs/t_pindrop.cs`, `drive_watch.sh` (`drive_watch_i.sh`
   with the intake). Demo robot at 57 in/s: pieces leave at <= ~70 in/s from the chassis, 0 sunk.
+- Build 200: Help > Suggest a feature and a home menu link: `CrashGuard.ReportDialog(true, true)` (idea + why, GitHub issue labelled "idea"). The saw's no-selection note says gear options appear once a gear is picked (#idea from a player who couldn't click them). Not done: moving the cut from one Transform-like handle (issue #40).
