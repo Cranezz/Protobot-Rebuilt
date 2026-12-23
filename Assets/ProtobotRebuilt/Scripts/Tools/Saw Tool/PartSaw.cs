@@ -15,8 +15,10 @@ using UnityEngine.UI;
 namespace Protobot.Tools {
     // V2: the saw. Click a part: a cut plane appears through its middle, across its longest side, with a
     // dimension from a reference point (the part's end at first) to the plane.
-    // - Drag the arrow to slide the plane (1/16" steps with snapping, Shift for free). R: rotation rings to tilt
-    //   it (5° steps); Esc goes back to the arrow, Esc again cancels and switches to the Select tool.
+    // - V2 (#40): one handle like the Transform tool's, along the part's own axes: drag an arrow to move the cut that
+    //   way (1/16" steps with snapping, Shift for free; an arrow lying in the cut turns the cut square to it first, so
+    //   any straight cut is one drag), drag its ring to turn the cut about it (5° steps, on the same dial). Across,
+    //   Along and Flat (or R) are the three straight cuts through the middle. Esc cancels and goes to Transform.
     // - The dimension runs from its reference point square to the plane (V2), with legs along the part's axes
     //   (each typeable) to the plane's centre. Click its value to type a distance; drag its reference dot onto a
     //   hole, corner, edge or face (or click the dot, then the point) to measure from there instead, and drag the
@@ -33,7 +35,7 @@ namespace Protobot.Tools {
         private const float Step = 1f / 16f;
         private const float AngleStep = 5f;
 
-        private enum Mode { Pick, Move, Rotate, Reference, Target, Chamfer, Bend }
+        private enum Mode { Pick, Move, Reference, Target, Chamfer, Bend }
 
         // V2: bending (a high strength shaft or a standoff): placed like a cut, then the end past the line is
         // pointed where it should go (drag) or the angle and direction typed.
@@ -69,7 +71,6 @@ namespace Protobot.Tools {
         private Vector3 measureAxis;
         /// <summary>V2 (for fun): cut every part the plane goes through, not only the one picked.</summary>
         private static bool cutAll;
-        private float planeHalfU = 1f, planeHalfV = 1f;
         // V2: with All parts on, the plane is drawn over every part it cuts (its own middle and size), and those
         // parts are outlined; worked out again when the plane moves.
         private Vector3 drawCenter;
@@ -81,12 +82,15 @@ namespace Protobot.Tools {
         private GameObject hovered;
 
         // Dragging
-        private enum Handle { None, Arrow, RingU, RingV }
+        private enum Handle { None, Arrow, Ring }
         private Handle hover, dragging;
-        private Vector3 dragStartCenter, dragStartNormal, dragStartU, dragStartV;
-        private float dragStartT;
+        private int hoverAxis, dragAxis;   // V2 (#40): which of the part's axes the arrow or ring belongs to
+        private bool dragMoved, dragFlat;  // past a few pixels; the ring is seen edge on (turned by the angle on screen)
+        private Vector3 dragStartCenter, dragStartNormal, dragStartU, dragStartV, dragDirection, dragZero;
+        private float dragStartT, dragAngle;
         private Vector2 dragStartMouse;
-        private List<Vector2> ringU = new(), ringV = new();
+        private Vector3 dragStartPixel;
+        private readonly List<Vector2>[] rings = { new(), new(), new() };
 
         // Typing a distance on the dimension
         private TMP_InputField editField;
@@ -158,7 +162,7 @@ namespace Protobot.Tools {
                     return;
                 }
                 if (keyboard.escapeKey.wasPressedThisFrame) {
-                    if (mode == Mode.Reference || mode == Mode.Target || mode == Mode.Rotate || mode == Mode.Chamfer) {
+                    if (mode == Mode.Reference || mode == Mode.Target || mode == Mode.Chamfer) {
                         if (mode == Mode.Chamfer) feedback.Show("Back to cutting", FeedbackDisplay.DisplayType.success);
                         SetMode(Mode.Move);
                     }
@@ -174,7 +178,7 @@ namespace Protobot.Tools {
                     return;
                 }
                 else if (Keybinds.Pressed("SawTilt") && mode != Mode.Reference && mode != Mode.Target && mode != Mode.Chamfer)
-                    SetMode(mode == Mode.Rotate ? Mode.Move : Mode.Rotate);
+                    SetStraight((StraightIndex() + 1) % 3);   // V2 (#40): was the tilt rings, which are always there now
                 else if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame) {
                     ApplyCut();
                     return;
@@ -278,11 +282,11 @@ namespace Protobot.Tools {
             var snapped = PartCutting.Snap(part, localNormal, localCenter[axis], false);
             center += normal * (snapped - localCenter[axis]) * t.lossyScale[axis];
 
-            MeasurePlane(true);
-            SetEndReference();
+            Recenter();
+            SetEndReference(normal);
             mode = Mode.Move;
             ToolOptions.Rebuild();
-            feedback.Show("Drag the arrow or click the dimension to set the cut", FeedbackDisplay.DisplayType.success);
+            feedback.Show("Drag an arrow or click the dimension to set the cut", FeedbackDisplay.DisplayType.success);
         }
 
         private void EndCut() {
@@ -307,24 +311,67 @@ namespace Protobot.Tools {
             v = Vector3.Cross(normal, u).normalized;
         }
 
-        // The end of the part the plane faces away from: its extreme along -normal, on the plane's centre line.
-        private void SetEndReference() {
+        // The low end of the part along an axis (the plane's normal at first), on the line through the plane's centre.
+        private void SetEndReference(Vector3 axis) {
             var corners = FeaturePicker.Corners(part);
             var min = float.MaxValue;
             foreach (var c in corners)
-                min = Mathf.Min(min, Vector3.Dot(c - center, normal));
+                min = Mathf.Min(min, Vector3.Dot(c - center, axis));
             if (corners.Length == 0) min = -1f;
             reference = new FeaturePicker.Feature {
-                kind = FeaturePicker.Kind.Face, point = center + normal * min, normal = -normal, part = part
+                kind = FeaturePicker.Kind.Face, point = center + axis * min, normal = -axis, part = part
             };
             referenceIsEnd = true;
-            measureAxis = normal;
+            measureAxis = axis;
         }
 
-        // How big to draw the plane: the part's extent across it. Recentring (only when the cut starts) puts the
-        // plane's centre in the middle of the part's cross-section; later the centre stays where it is, so the
-        // dimension (measured to it) doesn't change when the plane is tilted.
-        private void MeasurePlane(bool recenter) {
+        // ------------------------------------------------------------------ straight cuts (V2, #40)
+
+        private static readonly string[] StraightNames = { "Across", "Along", "Flat" };
+
+        /// <summary>V2: one of the part's own axes, in the world.</summary>
+        private Vector3 PartAxis(int i) {
+            var t = part.transform;
+            return i == 0 ? t.right : i == 1 ? t.up : t.forward;
+        }
+
+        // Across goes through the longest side, Along splits the wider of the other two, Flat the thinner one.
+        private int StraightAxis(int index) {
+            var size = Vector3.Scale(part.GetComponent<MeshFilter>().sharedMesh.bounds.size, part.transform.lossyScale);
+            var longest = PartCutting.LongestAxis(part);
+            int a = (longest + 1) % 3, b = (longest + 2) % 3;
+            if (Mathf.Abs(size[b]) > Mathf.Abs(size[a]) + 0.001f) (a, b) = (b, a);
+            return index == 0 ? longest : index == 1 ? a : b;
+        }
+
+        /// <summary>V2: which straight cut the plane is square to now (-1: a slanted one).</summary>
+        private int StraightIndex() {
+            for (var i = 0; i < 3; i++)
+                if (Mathf.Abs(Vector3.Dot(PartAxis(StraightAxis(i)), normal)) > 0.99999f) return i;
+            return -1;
+        }
+
+        /// <summary>V2: a straight cut through the middle of the part (Across: in the middle gap between holes).</summary>
+        private void SetStraight(int index) {
+            var axis = StraightAxis(index);
+            var t = part.transform;
+            var middle = part.GetComponent<MeshFilter>().sharedMesh.bounds.center;
+            normal = PartAxis(axis);
+            center = t.TransformPoint(middle);
+            MakeBasis();
+            if (index == 0) {
+                var local = Vector3.zero;
+                local[axis] = 1f;
+                center += normal * (PartCutting.Snap(part, local, middle[axis], false) - middle[axis]) * t.lossyScale[axis];
+            }
+            if (referenceIsEnd) SetEndReference(normal);
+            else measureAxis = normal;
+            SetMode(Mode.Move);
+        }
+
+        // Puts the plane's centre in the middle of the part's cross-section (when the cut starts); later the centre
+        // stays where it is, so the dimension (measured to it) doesn't change when the plane is tilted.
+        private void Recenter() {
             float minU = float.MaxValue, maxU = float.MinValue, minV = float.MaxValue, maxV = float.MinValue;
             foreach (var c in FeaturePicker.Corners(part)) {
                 var d = c - center;
@@ -333,16 +380,33 @@ namespace Protobot.Tools {
                 minU = Mathf.Min(minU, du); maxU = Mathf.Max(maxU, du);
                 minV = Mathf.Min(minV, dv); maxV = Mathf.Max(maxV, dv);
             }
-            if (minU > maxU) { minU = minV = -1f; maxU = maxV = 1f; }
-            if (recenter) {
-                center += u * (minU + maxU) / 2f + v * (minV + maxV) / 2f;
-                planeHalfU = (maxU - minU) / 2f + 0.25f;
-                planeHalfV = (maxV - minV) / 2f + 0.25f;
+            if (minU <= maxU) center += u * (minU + maxU) / 2f + v * (minV + maxV) / 2f;
+        }
+
+        // V2 (#40): how much of a plane through the cut's centre to draw: where it goes through the part's box, with a
+        // little room round it (a slanted cut of a long part was drawn as long as the part).
+        private void PlaneRect(Vector3 u, Vector3 v, Vector3 normal, out Vector3 middle, out float halfU, out float halfV) {
+            float minU = float.MaxValue, maxU = float.MinValue, minV = float.MaxValue, maxV = float.MinValue;
+            void Add(Vector3 d) {
+                minU = Mathf.Min(minU, Vector3.Dot(d, u)); maxU = Mathf.Max(maxU, Vector3.Dot(d, u));
+                minV = Mathf.Min(minV, Vector3.Dot(d, v)); maxV = Mathf.Max(maxV, Vector3.Dot(d, v));
             }
-            else {
-                planeHalfU = Mathf.Max(-minU, maxU) + 0.25f;
-                planeHalfV = Mathf.Max(-minV, maxV) + 0.25f;
-            }
+            var bounds = part.GetComponent<MeshFilter>().sharedMesh.bounds;
+            var corners = new Vector3[8];
+            for (var i = 0; i < 8; i++)
+                corners[i] = part.transform.TransformPoint(bounds.center + Vector3.Scale(bounds.extents,
+                    new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f)));
+            // Any two corners: the lines between them stay inside the box, so where they cross the plane is too.
+            for (var i = 0; i < corners.Length; i++)
+                for (var j = i + 1; j < corners.Length; j++) {
+                    float a = Vector3.Dot(corners[i] - center, normal), b = Vector3.Dot(corners[j] - center, normal);
+                    if (a * b > 0f || Mathf.Abs(a - b) < 1e-6f) continue;
+                    Add(Vector3.Lerp(corners[i], corners[j], a / (a - b)) - center);
+                }
+            if (minU > maxU) Add(Vector3.zero);   // off the part
+            middle = center + u * (minU + maxU) / 2f + v * (minV + maxV) / 2f;
+            halfU = (maxU - minU) / 2f + 0.25f;
+            halfV = (maxV - minV) / 2f + 0.25f;
         }
 
         // ------------------------------------------------------------------ the dimension
@@ -372,7 +436,6 @@ namespace Protobot.Tools {
             normal = target;
             u = (turn * u).normalized;
             v = (turn * v).normalized;
-            MeasurePlane(false);
             feedback.Show("Cut " + degrees.ToString("0.#", CultureInfo.InvariantCulture) + "° from square", FeedbackDisplay.DisplayType.success);
             ToolOptions.Rebuild();
         }
@@ -447,12 +510,14 @@ namespace Protobot.Tools {
             }
             // The angle from square, beside the plane's centre (click to type one).
             var tilt = Tilt;
-            if (tilt > 0.05f && angleField == null) {
-                var angleLabel = Overlay.Text(b + new Vector2(0f, -34f), tilt.ToString("0.#", CultureInfo.InvariantCulture) + "°", color, OpenAngleField, false);
+            var angleAt = b + new Vector2(0f, -34f);
+            if (Vector2.Distance((f + b) / 2f, angleAt) < 44f) angleAt = b + new Vector2(-50f, -20f);   // V2 (#40): not under the distance
+            if (tilt > 0.05f && angleField == null && dragging != Handle.Ring) {
+                var angleLabel = Overlay.Text(angleAt, tilt.ToString("0.#", CultureInfo.InvariantCulture) + "°", color, OpenAngleField, false);
                 Ui.Tip(angleLabel, "Cut angle", null, "How far the cut is from square. Click to type an angle.");
             }
             else if (angleField != null)
-                ((RectTransform)angleField.transform).anchoredPosition = b + new Vector2(0f, -34f);
+                ((RectTransform)angleField.transform).anchoredPosition = angleAt;
             Dimension.Legs("saw", reference.point, center, part.transform.rotation, SetLeg, 0.75f);
 
             // The reference end: drag the dot onto another point, or click it, then click a point.
@@ -516,11 +581,7 @@ namespace Protobot.Tools {
                 if (overDot) Overlay.Ring(a, 9f, Color.white, 1.5f);
             }
             FeaturePicker.Draw(reference.kind == FeaturePicker.Kind.Face ? default : reference, color);
-            if (!targetDragging) {
-                Overlay.Disc(b, 5.5f, Color.black, true);
-                Overlay.Disc(b, 4.5f, mode == Mode.Target ? Theme.Accent : Color.white, true);
-                if (overTarget) Overlay.Ring(b, 9f, Color.white, 1.5f);
-            }
+            overCenter = overTarget;   // V2 (#40): drawn as the middle of the handle
 
             if (editField == null) {
                 var label = Overlay.Text((f + b) / 2f, Inch.Format(d), color, OpenEditField, true);
@@ -533,7 +594,6 @@ namespace Protobot.Tools {
         // V2: the plane's centre goes to a point (the second end of the measurement); the plane keeps its angle.
         private void MovePlaneTo(FeaturePicker.Feature target) {
             center = target.point;
-            MeasurePlane(false);
             SetMode(Mode.Move);
             feedback.Show("Cut through the " + target.Describe().ToLowerInvariant() + ": " + Inch.Format(Distance) + " from " + ReferenceName, FeedbackDisplay.DisplayType.success);
             ToolOptions.Rebuild();
@@ -634,22 +694,55 @@ namespace Protobot.Tools {
             }
         }
 
+        // V2 (#40): the handle, the Transform tool's look: an arrow along each of the part's axes with a small ring
+        // round it. The nearest one under the mouse is picked.
+        private const float RingAt = 0.74f, RingSize = 0.2f;   // of the arrow's length
+        private bool overCenter;
+
+        // A ring about the plane's own normal would turn it into itself.
+        private bool RingShown(int axis) => Mathf.Abs(Vector3.Dot(PartAxis(axis), normal)) < 0.9998f;
+
+        // An arrow pointing at the camera can't be followed with the mouse.
+        private bool ArrowShown(int axis, out Vector2 from, out Vector2 tip) {
+            tip = from = default;
+            return Overlay.ToScreen(center, out from) && Overlay.ToScreen(center + PartAxis(axis) * HandleLength, out tip)
+                && Vector2.Distance(from, tip) > 26f;
+        }
+
+        private void PickHandle(Vector2 mouse) {
+            hover = Handle.None;
+            if (mode != Mode.Move || overCenter) return;
+            var best = 9f;
+            for (var i = 0; i < 3; i++) {
+                if (ArrowShown(i, out var from, out var tip)) {
+                    var d = Overlay.DistanceToSegment(mouse, from + (tip - from).normalized * 12f, tip);
+                    if (d < best) (best, hover, hoverAxis) = (d, Handle.Arrow, i);
+                }
+                if (RingShown(i) && rings[i].Count > 1) {
+                    var d = Overlay.DistanceTo(rings[i], mouse);
+                    if (d < best) (best, hover, hoverAxis) = (d, Handle.Ring, i);
+                }
+            }
+        }
+
+        private static readonly List<UnityEngine.EventSystems.RaycastResult> under = new();
+
+        // Handles count as interface themselves (Overlay): nothing else of it may lie over the one pressed.
+        private static bool OnTop() {
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events == null) return true;
+            events.RaycastAll(new UnityEngine.EventSystems.PointerEventData(events) { position = MouseInput.Position }, under);
+            return under.Count == 0 || under[0].gameObject == Overlay.Instance.gameObject;
+        }
+
         private void UpdateHandles() {
             var mouse = Overlay.Mouse;
             if (dragging == Handle.None) {
-                hover = Handle.None;
-                if (mode == Mode.Move && Overlay.ToScreen(center - normal * HandleLength, out var a) && Overlay.ToScreen(center + normal * HandleLength, out var b)
-                    && Overlay.DistanceToSegment(mouse, a, b) < 9f)
-                    hover = Handle.Arrow;
-                if (mode == Mode.Rotate) {
-                    var du = ringU.Count > 1 ? Overlay.DistanceTo(ringU, mouse) : float.MaxValue;
-                    var dv = ringV.Count > 1 ? Overlay.DistanceTo(ringV, mouse) : float.MaxValue;
-                    if (Mathf.Min(du, dv) < 8f) hover = du <= dv ? Handle.RingU : Handle.RingV;
-                }
-                if (dotPressed) return;
-                if (hover != Handle.None && MouseInput.LeftButton.wasPressedThisFrame)
-                    StartDrag(hover);
-                else if (hover == Handle.None && MouseInput.LeftButton.wasPressedThisFrame && !MouseInput.overUI) {
+                PickHandle(mouse);
+                if (dotPressed || targetPressed) return;
+                if (hover != Handle.None && MouseInput.LeftButton.wasPressedThisFrame && OnTop())
+                    StartDrag(hover, hoverAxis);
+                else if (hover == Handle.None && !overCenter && MouseInput.LeftButton.wasPressedThisFrame && !MouseInput.overUI) {
                     // Another part: cut that one instead.
                     var other = FeaturePicker.PartUnderMouse(out _);
                     if (other != null && other != part && PartCutting.IsCuttable(other))
@@ -658,8 +751,7 @@ namespace Protobot.Tools {
                 return;
             }
             if (!MouseInput.LeftButton.isPressed) {
-                if (dragging != Handle.Arrow)
-                    MeasurePlane(false);  // tilted: fit the plane to the part again
+                if (dragging == Handle.Ring) RingDial.Clear();
                 dragging = Handle.None;
                 ToolOptions.Rebuild();
                 return;
@@ -667,14 +759,30 @@ namespace Protobot.Tools {
             Drag();
         }
 
-        private void StartDrag(Handle handle) {
+        private void StartDrag(Handle handle, int axis) {
             dragging = handle;
+            dragAxis = axis;
+            dragDirection = PartAxis(axis);
+            dragMoved = false;
+            dragAngle = 0f;
             dragStartCenter = center;
             dragStartNormal = normal;
             dragStartU = u;
             dragStartV = v;
             dragStartMouse = Overlay.Mouse;
-            dragStartT = AxisParameter(center, normal);
+            dragStartPixel = MouseInput.Position;
+            dragStartT = AxisParameter(center, dragDirection);
+            dragFlat = !OnDial(out dragZero);
+        }
+
+        // Where the mouse is on the turn's plane, from the cut's centre (false: it's seen too edge on).
+        private bool OnDial(out Vector3 from) {
+            var ray = Overlay.ViewCamera.ScreenPointToRay(MouseInput.Position);
+            from = Vector3.zero;
+            if (Mathf.Abs(Vector3.Dot(ray.direction, dragDirection)) < 0.15f) return false;
+            if (!new Plane(dragDirection, dragStartCenter).Raycast(ray, out var distance)) return false;
+            from = ray.GetPoint(distance) - dragStartCenter;
+            return from.sqrMagnitude > 1e-6f;
         }
 
         // Where the mouse ray passes closest to the line through origin along axis (as a distance along it).
@@ -688,49 +796,118 @@ namespace Protobot.Tools {
         }
 
         private void Drag() {
+            if (!dragMoved) {
+                // (a click on a handle changes nothing)
+                if (Vector2.Distance(Overlay.Mouse, dragStartMouse) < 3f) return;
+                dragMoved = true;
+                if (dragging == Handle.Arrow) StartMove();
+            }
             if (dragging == Handle.Arrow) {
-                var t = AxisParameter(dragStartCenter, dragStartNormal);
-                center = dragStartCenter + normal * (t - dragStartT);
+                center = dragStartCenter + dragDirection * (AxisParameter(dragStartCenter, dragDirection) - dragStartT);
                 SetDistance(Snap(Distance));
                 return;
             }
-            // Rings: the angle the mouse has turned around the plane's centre on screen.
-            if (!Overlay.ToScreen(dragStartCenter, out var c)) return;
-            var angle = Vector2.SignedAngle(Overlay.Mouse - c, dragStartMouse - c);
+            // Rings: the angle the mouse has turned round the cut's centre.
+            float angle;
+            if (!dragFlat && OnDial(out var now)) angle = Vector3.SignedAngle(dragZero, now, dragDirection);
+            else if (dragFlat && Overlay.ToScreen(dragStartCenter, out var c))
+                angle = -Vector2.SignedAngle(Overlay.Mouse - c, dragStartMouse - c) * Mathf.Sign(Vector3.Dot(Overlay.ViewCamera.transform.forward, dragDirection));
+            else return;
             var free = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
-            angle = PositionTool.snapping && !free ? Mathf.Round(angle / AngleStep) * AngleStep : Mathf.Round(angle);
-            var axis = dragging == Handle.RingU ? dragStartU : dragStartV;
-            var camDot = Vector3.Dot(Overlay.ViewCamera.transform.forward, axis);
-            var rotation = Quaternion.AngleAxis(angle, -axis * Mathf.Sign(camDot));
+            dragAngle = PositionTool.snapping && !free ? Mathf.Round(angle / AngleStep) * AngleStep : Mathf.Round(angle);
+            var rotation = Quaternion.AngleAxis(dragAngle, dragDirection);
             normal = (rotation * dragStartNormal).normalized;
             u = (rotation * dragStartU).normalized;
             v = (rotation * dragStartV).normalized;
         }
 
-        private static readonly Color ArrowColor = new(0.35f, 0.9f, 1f, 1f);
+        // An arrow lying in the cut turns the cut square to it, where it is; either way the distance is measured the
+        // way the cut moves.
+        private void StartMove() {
+            if (Mathf.Abs(Vector3.Dot(dragDirection, normal)) < 0.02f) {
+                normal = dragDirection;
+                MakeBasis();
+            }
+            if (Mathf.Abs(Vector3.Dot(dragDirection, measureAxis)) > 0.9999f) return;
+            if (referenceIsEnd) SetEndReference(dragDirection);
+            else measureAxis = dragDirection;
+        }
 
         private void DrawHandles() {
-            var length = HandleLength;
+            for (var i = 0; i < 3; i++) rings[i].Clear();
+            if (mode == Mode.Chamfer || mode == Mode.Bend || targetDragging || !Overlay.ToScreen(center, out var middle)) return;
+            if (dragging == Handle.Ring && dragMoved) {
+                RingDial.Draw(dragStartCenter, dragDirection, dragStartPixel, MouseInput.Position, dragAngle, AngleStep,
+                    Tilt.ToString("0.#", CultureInfo.InvariantCulture) + "° from square");
+                return;
+            }
+            var ball = mode == Mode.Target ? Theme.Accent : overCenter ? Color.white : new Color(0.78f, 0.78f, 0.78f, 1f);
             if (mode == Mode.Move) {
-                var color = hover == Handle.Arrow || dragging == Handle.Arrow ? Theme.Warning : ArrowColor;
-                if (Overlay.ToScreen(center - normal * length, out var a) && Overlay.ToScreen(center + normal * length, out var b)) {
-                    Overlay.Line(a, b, color, 3f, true, 9f);
-                    Overlay.Arrowhead(b, a, color, 16f, 13f);
-                    Overlay.Arrowhead(a, b, color, 16f, 13f);
+                // The ones pointing away first, then the middle, then the ones pointing at the camera.
+                var view = Overlay.ViewCamera.transform.forward;
+                var order = new[] { 0, 1, 2 }.OrderByDescending(i => Vector3.Dot(PartAxis(i), view)).ToArray();
+                var drawn = false;
+                foreach (var i in order) {
+                    if (!drawn && Vector3.Dot(PartAxis(i), view) <= 0f) {
+                        Overlay.Disc(middle, 9f, ball, true);
+                        drawn = true;
+                    }
+                    DrawAxis(i);
                 }
-                if (Overlay.ToScreen(center, out var mid)) {
-                    Overlay.Disc(mid, 5f, Color.white);
+                if (!drawn) Overlay.Disc(middle, 9f, ball, true);
+                // The straight cut an arrow lying in the plane would make.
+                if (hover == Handle.Arrow && dragging == Handle.None && Mathf.Abs(Vector3.Dot(PartAxis(hoverAxis), normal)) < 0.02f) {
+                    var n = PartAxis(hoverAxis);
+                    Vector3 a = normal, b = Vector3.Cross(n, a);
+                    PlaneRect(a, b, n, out var at, out var halfA, out var halfB);
+                    DrawRect(at, a * halfA, b * halfB, new Color(1f, 0.35f, 0.3f, 0.45f));
                 }
             }
-            else if (mode == Mode.Rotate) {
-                var hu = hover == Handle.RingU || dragging == Handle.RingU;
-                var hv = hover == Handle.RingV || dragging == Handle.RingV;
-                // Turning about u tilts the plane one way, about v the other (drawn in the plane's colours).
-                ringU = Overlay.WorldCircle(center, u, length, hu ? Theme.Warning : Theme.AxisX, 2.5f, true);
-                ringV = Overlay.WorldCircle(center, v, length, hv ? Theme.Warning : Theme.AxisY, 2.5f, true);
-                if (dragging != Handle.None && Overlay.ToScreen(center, out var c)) {
-                    Overlay.Text(c + new Vector2(0f, 40f), Tilt.ToString("0.#", CultureInfo.InvariantCulture) + "° from square", Theme.Text);
-                }
+            else Overlay.Disc(middle, 9f, ball, true);
+            if (overCenter) Overlay.Ring(middle, 12f, Color.white, 1.5f);
+        }
+
+        private void DrawAxis(int i) {
+            var mine = dragging != Handle.None && dragAxis == i;
+            if (dragging != Handle.None && !mine) return;   // while dragging, only what's dragged
+            var axis = PartAxis(i);
+            var length = HandleLength;
+            Color Shade(Handle handle) => dragging == handle && mine || dragging == Handle.None && hover == handle && hoverAxis == i
+                ? Color.Lerp(Theme.Axis(i), Color.white, 0.5f) : Theme.Axis(i);
+            if (ArrowShown(i, out var from, out var tip)) {
+                var color = Shade(Handle.Arrow);
+                Overlay.Line(from, tip - (tip - from).normalized * 14f, color, 5f, true, 9f);
+                Overlay.Arrowhead(tip, from, color, 22f, 17f);
+            }
+            if (RingShown(i) && dragging != Handle.Arrow)
+                rings[i].AddRange(Overlay.WorldCircle(center + axis * length * RingAt, axis, length * RingSize, Shade(Handle.Ring), 3.5f, true));
+        }
+
+        /// <summary>V2 (#40): the keys for what the saw is doing now, for the corner card (ContextKeys).</summary>
+        public static IEnumerable<(string keys, string words)> Keys() {
+            if (active == null || !active.isActiveAndEnabled) yield break;
+            var next = Keybinds.Label("SawTilt");
+            switch (active.part == null ? Mode.Pick : active.mode) {
+                case Mode.Pick:
+                    yield return ("Click", "Choose the part to cut");
+                    yield return ("Esc", "Transform tool");
+                    break;
+                case Mode.Move:
+                    yield return ("Drag", "Arrows move it, rings turn it");
+                    yield return ("Shift", "Don't snap");
+                    if (!string.IsNullOrEmpty(next)) yield return (next, "Next straight cut");
+                    yield return ("Enter", "Cut");
+                    yield return ("Esc", "Cancel");
+                    break;
+                case Mode.Reference:
+                case Mode.Target:
+                    yield return ("Click", "A hole, corner, edge or face");
+                    yield return ("Esc", "Back");
+                    break;
+                default:
+                    yield return ("Enter", "Do it");
+                    yield return ("Esc", "Back");
+                    break;
             }
         }
 
@@ -781,11 +958,9 @@ namespace Protobot.Tools {
             foreach (var old in crossed)
                 if (old != null && old != part) SetOutline(old, false);
             crossed = cutAll ? Crossed(out _) : new List<GameObject>();
-            drawCenter = center;
-            drawHalfU = planeHalfU;
-            drawHalfV = planeHalfV;
+            PlaneRect(u, v, normal, out drawCenter, out drawHalfU, out drawHalfV);
             if (!cutAll) return;
-            float minU = -planeHalfU, maxU = planeHalfU, minV = -planeHalfV, maxV = planeHalfV;
+            float minU = float.MaxValue, maxU = float.MinValue, minV = float.MaxValue, maxV = float.MinValue;
             foreach (var obj in crossed)
                 if (obj != part) OutlineFeature.SetOutline(obj.GetComponent<MeshRenderer>(), true, CrossedColor);
             // V2: with All parts the plane is drawn across the whole build (every part's extent along it), so it's
@@ -815,11 +990,11 @@ namespace Protobot.Tools {
         }
 
         private void DrawPlaneOutline() {
-            var corners = new[] {
-                drawCenter + u * drawHalfU + v * drawHalfV, drawCenter - u * drawHalfU + v * drawHalfV,
-                drawCenter - u * drawHalfU - v * drawHalfV, drawCenter + u * drawHalfU - v * drawHalfV,
-            };
-            var color = new Color(1f, 0.35f, 0.3f, 0.9f);
+            DrawRect(drawCenter, u * drawHalfU, v * drawHalfV, new Color(1f, 0.35f, 0.3f, 0.9f));
+        }
+
+        private static void DrawRect(Vector3 middle, Vector3 a, Vector3 b, Color color) {
+            var corners = new[] { middle + a + b, middle - a + b, middle - a - b, middle + a - b };
             for (var i = 0; i < 4; i++)
                 Overlay.Line(corners[i], corners[(i + 1) % 4], color, 1.5f);
         }
@@ -839,6 +1014,7 @@ namespace Protobot.Tools {
             var name = NameOf(part);
             ToolOptions.Note(bar, name.Length > 34 ? name.Substring(0, 33) + "…" : name);
             Ui.Divider(bar, true).Size(1f, 22f);
+            ToolOptions.Segmented(bar, StraightNames, StraightIndex(), SetStraight);   // V2 (#40)
             ToolOptions.Note(bar, "Distance");
             var field = Ui.Field(bar, "Distance", Inch.Format(Distance, false), text => {
                 if (Inch.TryParse(text, out var inches)) TypeDistance(inches);
@@ -850,7 +1026,7 @@ namespace Protobot.Tools {
                 else feedback.Show("Type an angle in degrees, like 45", FeedbackDisplay.DisplayType.alert);
             }, Theme.FontBody, TextAlignmentOptions.Center);
             angle.Size(60f, 30f);
-            Ui.Tip(angle, "Cut angle", null, "Degrees from square (0 = straight across). R shows rings to tilt it by dragging.");
+            Ui.Tip(angle, "Cut angle", null, "Degrees from square (0 = straight across). Drag a ring on the handle to turn it.");
             var from = Ui.Button(bar, "From", "From: " + (referenceIsEnd ? "part end" : reference.Describe().ToLowerInvariant()), () => SetMode(Mode.Reference), mode == Mode.Reference, 5f, Theme.FontSmall);
             from.Size(-1f, 30f);
             Ui.Tip(from, "Measure from", null, "Click, then click a hole, corner or face on any part to measure the cut from it.");
@@ -859,9 +1035,7 @@ namespace Protobot.Tools {
             Ui.Tip(to, "Cut at a point", null, "Click, then click a hole, corner, edge or face: the cut moves there (keeping its angle).");
             ToolOptions.Note(bar, "Pieces " + Inch.Format(behind) + " + " + Inch.Format(ahead));
             Ui.Divider(bar, true).Size(1f, 22f);
-            if (mode == Mode.Rotate) Ui.Hint(bar, "R", "slide", "Esc", "back");
-            else if (mode == Mode.Reference || mode == Mode.Target) Ui.Hint(bar, "Esc", "back");
-            else Ui.Hint(bar, "R", "tilt", "Shift", "free", "Esc", "cancel");
+            // (V2, #40: the keys are on the corner card, ContextKeys)
             ToolOptions.Switch(bar, "All parts", cutAll, on => {
                 cutAll = on;
                 if (!on) ClearCrossed();

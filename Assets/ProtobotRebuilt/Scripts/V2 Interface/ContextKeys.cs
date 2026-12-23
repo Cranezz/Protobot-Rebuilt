@@ -67,6 +67,9 @@ namespace Protobot.Interface {
                 Add("Esc", "Stop placing");
                 return lines;
             }
+            // V2 (#40): the Cut tool says its own (they were on its options bar).
+            foreach (var (keys, words) in Tools.PartSaw.Keys()) Add(keys, words);
+            if (lines.Count > 0) return lines;
             switch (QuickPlace.Target()) {
                 case 1:
                     Add(Key("QuickScrew", "C"), "Screw it together", true);

@@ -36,7 +36,7 @@ Add new entries at the end. Newer entries win over older ones.
   it (click/options to type, `SetTilt`), an "All parts" switch (every part the endless plane goes through by its mesh points, connected or not, is
   outlined and the drawn plane grows to cover them (`UpdateCrossed`, `drawCenter/drawHalfU/V`); cut in one undo step;
   parts held in a moving `Pivot` are left alone), plus legs along the part's axes to the plane's centre (each typeable,
-  `Dimension.Legs`); drag the arrow (1/16" snapping, Shift free), R for tilt rings (5°), click the value to type a
+  `Dimension.Legs`); one handle (build 205, below; 1/16" and 5° snapping, Shift free), click the value to type a
   distance, drag the colored dot onto a hole/corner/edge/face to measure from there, drag the white centre dot (or
   "Cut at a point") to put the cut on a point; Enter cuts, Esc steps back then switches to Select.
   Square cuts of generated channels/angles/plates on a gap between holes give generated parts, square shaft cuts give
@@ -506,3 +506,12 @@ Add new entries at the end. Newer entries win over older ones.
   Flush, Swing, stacks) keep that place even under the floor. Parts already under stay until moved. View > Set the
   robot / the selection on the floor: one undo step. In Simulate the parts' own renderers are off (merged ones drawn), so
   measure heights before it. Tests: `fl.sh` + `cs/_floor.cs`, `cs/_robodrag.cs` (203 parts: no slower than off).
+- Build 205 (#40), the Cut tool's one handle (`PartSaw`: `PickHandle/StartDrag/Drag/StartMove/DrawHandles`): looks like the
+  Transform tool's (an arrow along each of the part's own axes, a small ring round each; drawn with `Overlay`, dial =
+  `RingDial`). An arrow lying in the cut turns the cut square to it first (outlined while hovering), so any straight cut
+  is one drag; the distance is then measured that way (`measureAxis`, from the part's low end unless a point was chosen).
+  The ring about the cut's own normal is hidden. Across / Along / Flat (`SetStraight`, `StraightAxis`; key R, was the tilt
+  rings) = straight cuts through the middle. The plane is drawn only where it goes through the part (`PlaneRect`). Key hints
+  moved from the options bar to the corner card (`PartSaw.Keys` -> `ContextKeys`). Handles count as interface in `Overlay`
+  (`MouseInput.overUI` is true on them): test a press with `OnTop()`. Test: `Tools/AgentTesting/sawt.sh` + `cs/_saw.cs`
+  (a mouse of its own; the editor must already be paused, `cs/_pause.cs`, or frames don't step inside the call).

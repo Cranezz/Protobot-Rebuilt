@@ -35,7 +35,7 @@ namespace Protobot.Tools {
             const string place = "Placing and editing";
             Add("ResetTurn", place, "Placing: set the part's turn back", "T");
             Add("Mirror", place, "Mirror the selected part (arrows on its sides)", "M");
-            Add("SawTilt", place, "Saw: tilt rings", "R");
+            Add("SawTilt", place, "Cut: next straight cut", "R");
             const string sim = "Simulation (drive)";
             Add("DriveForward", sim, "Left stick forward (W)", "W", true);
             Add("DriveBack", sim, "Left stick back", "S", true);
