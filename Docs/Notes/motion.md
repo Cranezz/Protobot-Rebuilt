@@ -821,3 +821,4 @@ Add new entries at the end. Newer entries win over older ones.
   wraps round its posts aren't in the coupling's length (center to center): at the top it reads "stretched 1/4"".
   Tests `Tools/AgentTesting/lift39.sh` (LIFT39 = the build; open / sim / "hold K" / "hold J" / free / read / ropes /
   "watch N" / old / new), `cs/_b39.cs`, `_b39rope.cs`, `_b39tie.cs`, `_b39flags.cs` (Temp/b39flags.txt "M S").
+- Build 202 (#41, #42): `GroupManager.GetGroup` skips destroyed neighbours so Simulate starts after parts are removed/undone in a shared build; View > Field shows in Build together (placed once the shared build has loaded).
