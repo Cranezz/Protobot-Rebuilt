@@ -59,6 +59,7 @@ namespace Protobot.Tools {
             if (move.HasValue) {
                 var step = TransformGizmo.MoveStep;
                 manager.NextKind = Motion.Linkage.MoveKind.Translate;
+                manager.NextAlongLine = true;
                 manager.DisplaceTo(new Displacement(t.position + move.Value * step, t.rotation), 0f);
                 Interface.Interface.Say("Moved " + Inch.Format(step) + " (arrow keys: one snap step)");
             }

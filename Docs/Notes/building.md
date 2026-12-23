@@ -497,3 +497,12 @@ Add new entries at the end. Newer entries win over older ones.
   (`SpokesOff`, `SpokeInfo()`; tests `cs/_spokesim.cs` cut|info, `_spokedbg.cs`, `flaprun.sh`).
 
 - Build 196 (#36, released 2026-12-21 as v2.0.0-beta.3.196): bearing flats sit flush against a C-channel on their bumped side (bumps sink into its holes).
+
+- Build 204 (#43): View > Keep parts above the floor (`Tools/FloorStop`, off at first, PlayerPrefs `V2.KeepAboveFloor`; held
+  only while building, not on a sample robot's own field, `BuildField.Forced`). The floor is y = 0. `MovementManager.DisplaceTo`
+  stops arrows along their own line (`NextAlongLine`), lifts free drags and turns so the lowest mesh point of all that moves
+  rests on it, and on a joint to a grounded part turns only as far as fits (`OnJointAboveFloor`, halving); `TurnDrag` the
+  same; `Placement` lifts what's placed or pasted on the grid. Parts lined up with another one (a screw in a hole, Move,
+  Flush, Swing, stacks) keep that place even under the floor. Parts already under stay until moved. View > Set the
+  robot / the selection on the floor: one undo step. In Simulate the parts' own renderers are off (merged ones drawn), so
+  measure heights before it. Tests: `fl.sh` + `cs/_floor.cs`, `cs/_robodrag.cs` (203 parts: no slower than off).

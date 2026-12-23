@@ -48,7 +48,7 @@ namespace Protobot.Tools {
             if (snapping && movementManager.MovingObj != null)
                 pos = global ? TransformGizmo.SnapToGrid(pos + gizmoOffset, startPosition + gizmoOffset, SnapAxis) - gizmoOffset
                              : startPosition + TransformGizmo.SnapDelta(pos - startPosition, SnapAxis);
-            movementManager.MoveTo(pos);
+            movementManager.MoveTo(pos, SnapAxis.HasValue);   // V2 (#43): an arrow stops at the floor along itself
             return pos;
         }
     }

@@ -180,6 +180,7 @@ namespace Protobot.Motion {
                 Audio.Sounds.Play(Audio.Sounds.Error);
                 return;
             }
+            floorLoad = FloorStop.Holds ? new FloorStop.Load(PartsManager.FindLoadedObjects(), Vector3.zero, Quaternion.identity) : null;
             pressed = t;   // (kept as the target while dragging)
             dragging = true;
             raw = applied = 0f;
@@ -227,7 +228,7 @@ namespace Protobot.Motion {
             var delta = wanted - applied;
             var stalled = false;
             if (Mathf.Abs(delta) > 1e-4f) {
-                var got = Turn(t, delta);
+                var got = TurnAboveFloor(t, delta);
                 applied += got;
                 stalled = Mathf.Abs(got) < Mathf.Abs(delta) * 0.5f;
                 if (Mathf.Abs(delta) > 1e-3f) lastSign = Mathf.Sign(delta);
@@ -252,6 +253,23 @@ namespace Protobot.Motion {
         }
 
         private float RatioOf(Target t) => run != null && run.system.ratio.TryGetValue(t.rotor, out var k) ? k : 1f;
+
+        // V2 (build 204, #43): with View > Keep parts above the floor, it stops where something would go under the floor.
+        private FloorStop.Load floorLoad;
+
+        private float TurnAboveFloor(Target t, float degrees) {
+            if (floorLoad == null) return Turn(t, degrees);
+            var floor = Mathf.Min(FloorStop.Height, floorLoad.LowNow()) - 1e-3f;
+            var got = Turn(t, degrees);
+            if (floorLoad.LowNow() >= floor) return got;
+            got += Turn(t, -got);
+            for (var part = degrees / 2f; Mathf.Abs(part) > 0.05f; part /= 2f) {
+                var more = Turn(t, part);
+                if (floorLoad.LowNow() >= floor) got += more;
+                else got += more + Turn(t, -more);
+            }
+            return got;
+        }
 
         // Turns the target by `degrees` about its axle; how far it went.
         private float Turn(Target t, float degrees) {

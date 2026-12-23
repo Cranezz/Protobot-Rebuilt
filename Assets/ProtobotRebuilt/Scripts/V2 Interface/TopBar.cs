@@ -312,6 +312,11 @@ namespace Protobot.Interface {
                 fieldItems.Add(new Item { label = i == 0 ? "No field" : "Field: " + names[i], check = Game.BuildField.Choice == choice, action = () => Game.BuildField.Choice = choice });
             }
             if (Game.BuildField.Choice > 0) fieldItems.Add(new Item { label = "Move the field to the robot", action = Game.BuildField.Place });
+            // V2 (build 204, #43): the floor as a stop, and the robot onto it (Tools/FloorStop)
+            fieldItems.Add(new Item { divider = true });
+            fieldItems.Add(new Item { label = "Keep parts above the floor", check = Tools.FloorStop.On, action = () => Tools.FloorStop.On = !Tools.FloorStop.On });
+            fieldItems.Add(new Item { label = "Set the robot on the floor", action = () => Tools.FloorStop.SetOnFloor(false) });
+            if (Tools.SelectTool.SelectedPart != null) fieldItems.Add(new Item { label = "Set the selection on the floor", action = () => Tools.FloorStop.SetOnFloor(true) });
             fieldItems.Insert(0, new Item { divider = true });
             list.InsertRange(at < 0 ? list.Count : at, fieldItems);
             return list;

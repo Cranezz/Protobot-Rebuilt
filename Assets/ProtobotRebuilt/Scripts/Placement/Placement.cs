@@ -182,6 +182,8 @@ namespace Protobot {
                                 newDisplacement = new Displacement(newDisplacement.translation.Position - new Vector3(middle.x, 0f, middle.z), newDisplacement.rotation.Orientation);
                             }
 
+                            onGrid = placePosition is PlanePlaceDisplacement;
+                            newDisplacement = AboveFloor(newDisplacement);   // V2 (#43)
                             currentDisplacement = newDisplacement;
                             newDisplacement.Displace(gameObject, 0.05f);   // V2: was 0.25 s: the part trailed the mouse
                             break;
@@ -194,6 +196,21 @@ namespace Protobot {
         }
 
         private Mesh displayMesh;  // V2
+
+        // V2 (build 204, #43): on the grid, the part rests on the floor instead of standing half under it (View > Keep parts
+        // above the floor). Held by a hole, a screw or a stack it keeps that place.
+        private Tools.FloorStop.Load floorLoad;
+        private bool onGrid = true;
+        private float gridHeight;   // where the grid had it before it was lifted
+
+        private Displacement AboveFloor(Displacement wanted) {
+            if (!onGrid || !Tools.FloorStop.Holds || displayMesh == null) return wanted;
+            floorLoad ??= new Tools.FloorStop.Load(displayMesh);
+            var (position, turn) = (wanted.translation.Position, wanted.rotation.Orientation);
+            gridHeight = position.y;
+            var stop = Tools.FloorStop.Stop(floorLoad, position, position, turn, false);
+            return stop == position ? wanted : new Displacement(stop, turn);
+        }
 
         /// <summary>V2: placing that starts with the part turned this way (paste: the copied part's turn).</summary>
         public void StartPlacing(PlacementData newPlacementData, Quaternion turn) {
@@ -214,6 +231,8 @@ namespace Protobot {
             // V2: the preview's mesh is made for it each time: free the last one (they piled up, never freed).
             if (displayMesh != null) Destroy(displayMesh);
             displayMesh = newPlacementData.GetDisplayMesh();
+            floorLoad = null;
+            onGrid = true;
             meshFilter.mesh = displayMesh;
             freeRotation = startRotation = Quaternion.identity;  // V2
             snappedTurn = false;
@@ -303,6 +322,7 @@ namespace Protobot {
                 }
             }
             else if (isGameObjectPlacement) {
+                movementManager.NextStopsAtFloor = onGrid;   // V2 (#43)
                 movementManager.DisplaceTo(currentDisplacement, 0);
                 StopPlacing();
             }
@@ -337,7 +357,11 @@ namespace Protobot {
             Quaternion newRot = Quaternion.AngleAxis(angle, -initRotVector * Mathf.Sign(camDot)) * initRot;
 
             Rotation rot = new Rotation(newRot);
-            currentDisplacement = new Displacement(currentDisplacement.translation.Position, newRot);
+            // V2 (#43): on the grid it rests on the floor at this turn (from the grid's own height: it comes back down)
+            var at = currentDisplacement.translation.Position;
+            if (onGrid && Tools.FloorStop.Holds) at.y = gridHeight;
+            currentDisplacement = AboveFloor(new Displacement(at, newRot));
+            if (currentDisplacement.translation.Position != transform.position) currentDisplacement.translation.Translate(gameObject, 0.05f);
             rot.Rotate(gameObject);
         }
     }
