@@ -38,6 +38,30 @@ namespace Protobot.Game {
 
         public static bool Shown => host != null && host.shown;
 
+        // ------------------------------------------------------------------ stacks on the goals (V2, build 206, #34)
+
+        /// <summary>V2: the field shown whose Goals can hold a chosen stack (null: none, or High Stakes).</summary>
+        public static GameField StackField => Shown && Forced == null && host.field != null && host.field.CanStack ? host.field : null;
+
+        private static string StackKey(GameDefinition definition) => "V2.FieldStacks." + definition.title;
+
+        /// <summary>V2: puts this many pieces on a Goal (null: on all of them), remembered with the field.</summary>
+        public static void SetStack(GameField.Goal goal, int count) {
+            var field = StackField;
+            if (field == null || Sandbox.Running) return;
+            foreach (var g in field.goals)
+                if (goal == null || g == goal) field.SetStack(g, count);
+            PlayerPrefs.SetString(StackKey(field.definition), string.Join(",", field.goals.Select(g => field.StackCount(g))));
+        }
+
+        private static void LoadStacks(GameField field) {
+            if (!field.CanStack) return;
+            var saved = PlayerPrefs.GetString(StackKey(field.definition), "").Split(',');
+            if (saved.Length != field.goals.Count) return;
+            for (var i = 0; i < saved.Length; i++)
+                if (int.TryParse(saved[i], out var n) && n != field.StackCount(field.goals[i])) field.SetStack(field.goals[i], n);
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create() {
             var go = new GameObject("Build Field");
@@ -57,6 +81,7 @@ namespace Protobot.Game {
                 try {
                     field = GameField.Create(definition, true, false);   // the light model: it stays up while building
                     field.transform.SetParent(transform, false);
+                    if (Forced == null) LoadStacks(field);   // V2 (build 206, #34)
                     // V2 (GitHub #42): a shared build's parts arrive after the field is made: place it once they're in
                     placeWhenLoaded = Online.BuildTogether.Active && Online.BuildTogether.Current.Loading;
                     if (!placeWhenLoaded) Place();
@@ -151,7 +176,10 @@ namespace Protobot.Game {
             Sandbox.BuildEnvironment = root => {
                 if (field == null) return;
                 if (field.definition.HighStakes) field.MakeHighStakesPieces(root);
-                else field.MakePieces(root);
+                else {
+                    var (pins, cups, _) = field.MakePieces(root);
+                    field.SettleStacks(root, pins, cups);   // V2 (build 206, #34): as deep in the Goals as they're drawn
+                }
             };
             host.simulating = true;
         }

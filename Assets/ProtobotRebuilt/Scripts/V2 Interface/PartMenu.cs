@@ -81,7 +81,7 @@ namespace Protobot.Interface {
             if (l.StartsWith("fasten tight")) return "lock";
             if (l.Contains("insert")) return "hexagon";
             if (l.StartsWith("mirror")) return "flip-horizontal-2";
-            if (l.StartsWith("put flush")) return "layers";   // V2 (build 184)
+            if (l.StartsWith("put flush") || l.StartsWith("stacks on")) return "layers";   // V2 (build 184, 206)
             if (l.StartsWith("save group")) return "save";
             if (l.Contains("chain")) return "link";
             if (l.Contains("string")) return "spline";
@@ -193,6 +193,7 @@ namespace Protobot.Interface {
             // V2 (build 184, a player's ask): a face flat against another part's face, or on the floor
             // (V2 build 186: "Put flush against…" moved into the Move tool: click a face, then the face it goes against)
             options.Add(("Mirror…", () => Tools.MirrorTool.OpenFor(part)));   // V2: was in the Select tool
+            if (part.TryGetComponent(out SavedObject goalPart) && StackPlaceDisplacement.Base(goalPart.id)) options.Add(("Stacks on goals…", GoalStacks.Open));   // V2 (build 206, #34)
             options.Add(("Save group…", () => Builds.SavedGroups.SaveDialog(part)));   // V2: a sub-assembly to place again
             return options;
         }

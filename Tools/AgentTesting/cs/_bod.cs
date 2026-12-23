@@ -1,0 +1,4 @@
+var o = "running " + Protobot.Motion.Sandbox.Running + " t " + Time.time.ToString("F1") + " fixed " + Time.fixedTime.ToString("F1") + " paused " + UnityEditor.EditorApplication.isPaused;
+foreach (var b in UnityEngine.Object.FindObjectsByType<Rigidbody>(FindObjectsSortMode.None).OrderBy(b => b.worldCenterOfMass.y)) { if (b.GetComponentsInChildren<Collider>().Length == 0) continue; var bb = b.GetComponentsInChildren<Collider>()[0].bounds; foreach (var c in b.GetComponentsInChildren<Collider>()) bb.Encapsulate(c.bounds); o += "\n" + b.name + " kin " + b.isKinematic + " sleep " + b.IsSleeping() + " m " + b.mass.ToString("F2") + " x" + bb.center.x.ToString("F2") + " top " + bb.max.y.ToString("F2") + " tilt " + Vector3.Angle(b.transform.up, Vector3.up).ToString("F1"); }
+foreach (var a in UnityEngine.Object.FindObjectsByType<ArticulationBody>(FindObjectsSortMode.None)) o += "\nart " + a.name + " y " + a.worldCenterOfMass.y.ToString("F2");
+return o;

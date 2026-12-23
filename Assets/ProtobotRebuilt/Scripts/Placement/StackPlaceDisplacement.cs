@@ -61,8 +61,9 @@ namespace Protobot {
             return For(mesh, current, target.gameObject, mouseCast.hit.point, self, out displacement);
         }
 
-        /// <summary>Where a pin or cup (its model, held turned `turn`) goes on the stack `target` is in.</summary>
-        public static bool For(Mesh mesh, Quaternion turn, GameObject target, Vector3 mousePoint, GameObject self, out Displacement displacement) {
+        /// <summary>Where a pin or cup (its model, held turned `turn`) goes on the stack `target` is in; V2 (build 206): `depth`
+        /// sinks it that far instead of to where the models touch.</summary>
+        public static bool For(Mesh mesh, Quaternion turn, GameObject target, Vector3 mousePoint, GameObject self, out Displacement displacement, float? depth = null) {
             displacement = null;
             var targetMesh = MeshOf(target);
             if (targetMesh == null || !targetMesh.isReadable) return false;
@@ -87,7 +88,7 @@ namespace Protobot {
             var heldUp = turn * Vector3.up;
             var same = Vector3.Dot(heldUp, upright ? Vector3.up : axis) >= 0f;
             var rotation = Quaternion.FromToRotation(heldUp, same ? axis : -axis) * turn;
-            var gap = Gap(mesh, targetMesh, same, outward > 0f);
+            var gap = depth is float sunk ? -sunk - Clearance : Gap(mesh, targetMesh, same, outward > 0f);
             if (float.IsNaN(gap)) return false;
             // its facing end (its origin when its up runs along the axis, else its far end) that far beyond the top
             var facing = top + axis * (gap + Clearance);
@@ -96,16 +97,31 @@ namespace Protobot {
             return true;
         }
 
+        /// <summary>V2 (build 206, #34): the pins and cups standing on a placed Goal, from the lowest.</summary>
+        public static List<GameObject> StackOn(GameObject goal, IEnumerable<SavedObject> parts = null) {
+            var list = new List<GameObject>();
+            var part = goal;
+            var axis = goal.transform.up.y < 0f ? -goal.transform.up : goal.transform.up;
+            var pieces = (parts ?? FindObjectsByType<SavedObject>(FindObjectsSortMode.None)).Where(o => Stacks(o.id)).ToArray();
+            while (list.Count < 64) {
+                var mesh = MeshOf(part);
+                var next = mesh != null ? Above(part, mesh, axis, null, pieces) : null;
+                if (next == null || list.Contains(next)) break;
+                list.Add(part = next);
+            }
+            return list;
+        }
+
         private static Mesh MeshOf(GameObject part) => part.GetComponent<MeshFilter>()?.sharedMesh;
 
         private static Vector3 Middle(GameObject part, Mesh mesh) => part.transform.position + part.transform.up * (Length(mesh) / 2f);
 
         // The stackable piece sitting on `part`'s end along `axis`: on its axis line, its middle beyond the part's middle.
-        private static GameObject Above(GameObject part, Mesh mesh, Vector3 axis, GameObject self) {
+        private static GameObject Above(GameObject part, Mesh mesh, Vector3 axis, GameObject self, SavedObject[] pieces = null) {
             var middle = Middle(part, mesh);
             GameObject best = null;
             var nearest = float.MaxValue;
-            foreach (var other in FindObjectsByType<SavedObject>(FindObjectsSortMode.None)) {
+            foreach (var other in pieces ?? FindObjectsByType<SavedObject>(FindObjectsSortMode.None)) {
                 if (other.gameObject == part || other.gameObject == self || !other.gameObject.activeInHierarchy || !Stacks(other.id)) continue;
                 if (Mathf.Abs(Vector3.Dot(other.transform.up, axis)) < 0.98f) continue;
                 var otherMesh = MeshOf(other.gameObject);

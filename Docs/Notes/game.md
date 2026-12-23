@@ -298,3 +298,16 @@ Add new entries at the end. Newer entries win over older ones.
   model too): wheels bolted at 1" (the HS pattern) go through solid plastic and spin free (`cs/_gearholes.cs`,
   `_gearopen.cs` (open grid by rays), `_boltin.cs`, `_wheelspin.cs`; bolted through its holes the 6-motor drive's
   screw-joint wheels drive).
+- Build 206 (#34), stacks on Goals in Build: View > "Stacks on goals…" (or a placed Goal's right-click menu) opens
+  `GoalStacks`: a row per Goal with -/+ and the height of the top above the floor, "All goals", labels on the field.
+  - Field: `BuildField.SetStack` -> `GameField.SetStack` (GameField.Stacks.cs) copies the field's own Pins/Cups under
+    `display`; kept per game in PlayerPrefs `V2.FieldStacks.<title>`. Only BuildField calls it, so games start by the rules.
+    Depths measured in VEX's field model: a Pin 3.17" into a Goal, 3.14" per joint, so 3.35" more per piece. Max 12 (over
+    40"; no limit found in the notes on either manual).
+  - Placed Goals get real parts at the same depths (`StackPlaceDisplacement.For(depth)`), an undo step per click. Stacks
+    placed by hand still stop where the models touch: up to 1.7" higher in the Goal, about 0.5" per joint. A placed Goal
+    stands on its base plate, 0.69" higher than on the field's tiles.
+  - Simulate: `HeldStack` keeps a stack still until something else touches it (a Pin's hull is fatter than the Pin, and
+    towers leaned and fell by themselves); `SettleStacks` gives the field's Goals a seat the hull fits.
+  - Tests: `gs.sh "cmd;cmd" [shot]` + `cs/_gs.cs`, `simt.sh`, `cs/_bod.cs` (bodies while simulating: parts only move on
+    Stop), `cs/_skl.cs` (Skills Goals).

@@ -883,6 +883,7 @@ namespace Protobot.Motion {
             MakeBogieWheels();   // V2
             foreach (var body in bodies)
                 if (body.rb != null) body.startInverse = Matrix4x4.TRS(body.rb.position, Quaternion.Normalize(body.rb.rotation), Vector3.one).inverse;
+            if (!Hosted) HoldStacks();   // V2 (build 206, #34)
             main = bodies.OrderByDescending(b => b.mass).First();
             if (RobotOf != null)   // V2: several robots: the camera follows this computer's
                 main = bodies.Where(b => b.nodes.Any(n => RobotOf(n) == LocalRobot)).OrderByDescending(b => b.mass).FirstOrDefault() ?? main;
@@ -1979,6 +1980,19 @@ namespace Protobot.Motion {
         private static bool Hardware(GameObject part) {
             if (!part.TryGetComponent(out SavedObject saved) || string.IsNullOrEmpty(saved.id)) return false;
             return saved.id.StartsWith("SCRW") || saved.id.StartsWith("NUT") || saved.id.StartsWith("RBMP");
+        }
+
+        // V2 (build 206, #34): pins and cups on a Goal placed in the build, and the Goal, stand still until something
+        // touches them, like the stacks on the field's Goals: at their real depth they overlap the Goal's simple shape,
+        // which threw them out.
+        private void HoldStacks() {
+            foreach (var body in bodies) {
+                if (body.rb == null || body.nodes.Count != 1 || !body.nodes[0].TryGetComponent(out SavedObject saved) || !StackPlaceDisplacement.Base(saved.id)) continue;
+                var held = new List<Rigidbody> { body.rb };
+                foreach (var piece in StackPlaceDisplacement.StackOn(body.nodes[0]))
+                    if (bodyOf.TryGetValue(piece, out var its) && its.rb != null && its.nodes.Count == 1) held.Add(its.rb);
+                Game.HeldStack.Hold(held);
+            }
         }
 
         private float NodeMass(GameObject node, List<PneumaticCylinder> cylinders) {
