@@ -316,8 +316,9 @@ Add new entries at the end. Newer entries win over older ones.
     field round the build (`Place`: the clear spot nearest the field's middle for the build's footprint: field colliders on
     layer 19 by CheckBox, pieces by name; "Move the field to the robot"), grid hidden; Simulate (`Sandbox.Begin` ->
     `BeforeSimulate`: FloorHeight 0, BuildEnvironment = the field's MakePieces / MakeHighStakesPieces; `AfterSimulate` in
-    Stop) runs on it with live pieces (6-motor drive on Override: 77 pieces, robot settles). Hidden in games/replays and
-    Build together.
+    Stop) runs on it with live pieces (6-motor drive on Override: 77 pieces, robot settles). Hidden in games/replays only;
+    Build together shows it too (GitHub #42: it was hidden there; placed once the shared build has loaded). Test:
+    `cs/t_repro42.cs` (Temp/r42.txt: choice N / fake on / fake off).
   - Testing: Play doesn't tick with Unity in the background here (frame stays 1): step with `Playtest.Frames(30)` (7 x 30
     for a sample's screws to connect). Fake Shift with `InputSystem.QueueStateEvent(kb, new KeyboardState(Key.LeftShift))`
     + `InputSystem.Update()`.

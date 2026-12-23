@@ -13,7 +13,7 @@ namespace Protobot.Game {
         private static BuildField host;
         private GameField field;
         private readonly List<Renderer> hiddenGrid = new();
-        private bool shown, simulating;
+        private bool shown, simulating, placeWhenLoaded;
 
         /// <summary>0 = no field, else 1 + the game's index in <see cref="GameDefinition.All"/>.</summary>
         public static int Choice {
@@ -47,7 +47,8 @@ namespace Protobot.Game {
 
         private void Update() {
             var definition = Chosen;
-            var want = definition != null && !SkillsGame.Active && !ReplayViewer.Active && !(Sandbox.Running && Sandbox.Hosted) && !Online.BuildTogether.Active;
+            // V2 (GitHub #42): Build together shows the field too (it's this computer's own view, nothing is shared)
+            var want = definition != null && !SkillsGame.Active && !ReplayViewer.Active && !(Sandbox.Running && Sandbox.Hosted);
             if (field != null && (definition == null || field.definition != definition)) {
                 Destroy(field.gameObject);
                 field = null;
@@ -56,7 +57,9 @@ namespace Protobot.Game {
                 try {
                     field = GameField.Create(definition, true, false);   // the light model: it stays up while building
                     field.transform.SetParent(transform, false);
-                    Place();
+                    // V2 (GitHub #42): a shared build's parts arrive after the field is made: place it once they're in
+                    placeWhenLoaded = Online.BuildTogether.Active && Online.BuildTogether.Current.Loading;
+                    if (!placeWhenLoaded) Place();
                 }
                 catch (System.Exception e) {
                     Debug.LogWarning("[BuildField] " + e);
@@ -70,6 +73,10 @@ namespace Protobot.Game {
                 shown = want;
                 if (want) HideGrid();
                 else ShowGrid();
+            }
+            if (placeWhenLoaded && !(Online.BuildTogether.Active && Online.BuildTogether.Current.Loading)) {
+                placeWhenLoaded = false;
+                Place();
             }
             // Simulate (not a game's): the field's pieces come alive in it, and go back after.
             if (simulating && !Sandbox.Running) {
