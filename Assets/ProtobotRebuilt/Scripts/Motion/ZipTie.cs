@@ -588,6 +588,31 @@ namespace Protobot.Motion {
             return list;
         }
 
+        /// <summary>V2 (build 201, issue #38): the pairs of tight ties round the axles of two gears in mesh, each post on one gear's line (a
+        /// lift's 60T gears turning on a standoff that is zip-tied to the pinion's shaft, nothing else holding that standoff).
+        /// The strap keeps the axles from parting and the teeth keep them from closing in, so the tie holds the gears in mesh
+        /// as a bearing would. (A tie's pull alone held them only from going further apart: the axle dropped round the
+        /// pinion's shaft in Simulate and the pinion turned without the gears.)</summary>
+        public static List<(BandPost a, Rotor ra, BandPost b, Rotor rb)> MeshPairs(List<Rotor> rotors) {
+            var found = new List<(BandPost, Rotor, BandPost, Rotor)>();
+            var geared = rotors.Where(r => r.gears.Count > 0).ToList();
+            if (geared.Count < 2) return found;
+            static bool OnLine(BandPost post, Rotor r) =>
+                Mathf.Abs(Vector3.Dot(post.Axis, r.axis.normalized)) > 0.99f && Vector3.ProjectOnPlane(post.Center - r.start, r.axis).magnitude < 0.1f;
+            foreach (var tie in All) {
+                if (tie == null || !tie.Tight || !tie.gameObject.activeInHierarchy || tie.gameObject.IsDeleted()) continue;
+                foreach (var (a, b, clamp, _) in tie.Pairs()) {
+                    if (clamp || !a.HasAxis || !b.HasAxis || Mathf.Abs(Vector3.Dot(a.Axis, b.Axis)) < 0.99f) continue;
+                    var pair = (from ra in geared where OnLine(a, ra)
+                                from rb in geared where rb != ra && OnLine(b, rb) && !OnLine(a, rb)
+                                where ra.gears.Any(ga => rb.gears.Any(gb => GearTrain.Meshes(ga, gb)))
+                                select (ra, rb)).FirstOrDefault();
+                    if (pair.ra != null) found.Add((a, pair.ra, b, pair.rb));
+                }
+            }
+            return found;
+        }
+
         private static bool IsCable(GameObject part) => part.GetComponent<PneumaticTube>() != null;
 
         private static readonly Dictionary<(GameObject, GameObject), (long version, bool touching)> touchingSeen = new();

@@ -798,3 +798,12 @@ Add new entries at the end. Newer entries win over older ones.
     `drive195.sh`, `field195.sh`, `cs/_heldcheck.cs`, `_b195flags.cs` (old ways: "P S K B"), `_b35touch.cs` (what touches).
     lift_cycle.sh saves its rig over the open file (autosave): open a fresh copy after it.
 - Build 200 (#37): polycarbonate pieces ("POLY-" ids) get boxes that follow their outline in `Sandbox.PlateBoxesOf` (flat sheet under 0.3": a 64-cell grid of the face, small holes close, one box per merged rectangle at the sheet's real thickness; bent: voxel surface in cells ~longest/28, boxes merged in 3D; over 96 boxes or a plain rectangle = the old hull). Test `cs/_plateboxes.cs` (L 2 boxes, cut-out 4, bent 8, flat hull).
+- Build 201 (#38, the #35 player's lift with its 60T gears' standoff zip-tied to the pinion's shaft instead of run through the
+  towers): a tie round two posts apart was only a strap limit (`MakeTies`), so the standoff dropped round the pinion shaft,
+  the gears left the pinion and the lift fell apart. `ZipTie.MeshPairs`: tight ties whose posts sit on the lines of two gears
+  in mesh. `Sandbox.TieRide` joins the axle that doesn't turn to what holds the other gear's axle (that axle, or the motor /
+  bearing its shaft turns in), so the gears turn on the frame as through a hole; no strap limit for those pairs
+  (`MeshTieCount`). A tie round two turning shafts stays a limit. The orbit a real tie allows round the other shaft isn't
+  simulated. `HeldCheck` counts such a tie as holding the axle. Reporter's lift: 13.9" to 41" and back, mesh drift < 0.08".
+  Tests `Tools/AgentTesting/lift38.sh` (LIFT38 = the build; open / rotors / sim / bodies / "lift P" / "watch N" / stop),
+  `cs/_b38.cs`.

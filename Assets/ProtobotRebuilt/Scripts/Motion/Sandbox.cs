@@ -858,7 +858,7 @@ namespace Protobot.Motion {
                 if (screw != null && on.All(o => o.GetComponent<Screw>() != null || rotorShafts.ContainsKey(o) || rotorParts.Contains(o))) Union(screw, part);
             }
             LooseRide(parts, rotors, hinges);   // V2 (build 110)
-            TieRide();   // V2 (build 114)
+            TieRide(rotors);   // V2 (build 114; build 201: ties holding gears in mesh)
             PinRide(nodes, rotors, hinges, cylinders);   // V2 (build 195)
 
             // Bodies.
@@ -1104,13 +1104,40 @@ namespace Protobot.Motion {
             || part.GetComponent<UniversalJoint>() != null || part.GetComponent<SlideTruck>() != null || part.GetComponent<ChainLoop>() != null;
 
         // V2 (build 114): parts a zip tie pulls tight against each other are one body.
-        private void TieRide() {
+        private void TieRide(List<Rotor> rotors) {
             foreach (var tie in ZipTie.All) {
                 if (tie == null || !tie.gameObject.activeInHierarchy || tie.gameObject.IsDeleted()) continue;
                 foreach (var (a, b, clamp, _) in tie.Pairs())
                     if (clamp && parent.ContainsKey(a.part) && parent.ContainsKey(b.part)) Union(a.part, b.part);
             }
+            // V2 (build 201, issue #38): a tight tie holding two gears in mesh (ZipTie.MeshPairs) holds the axle that doesn't
+            // turn (gears turning on a standoff) in what the other gear's axle is held by: that axle itself, or what its shaft
+            // turns in (the motor on a pinion's shaft). It was only a strap limit: a lift's standoff dropped round the pinion
+            // shaft and the pinion turned without its 60T gears. A tie round two turning shafts stays a limit.
+            meshTies.Clear();
+            // (what turns is read before any of these joins: a tied axle joined to the frame isn't a turning shaft)
+            var turning = new HashSet<GameObject>(rotors.Where(r => !r.fixedToFrame && r.shaft != null && parent.ContainsKey(r.shaft)).Select(r => Find(r.shaft)));
+            bool Turns(GameObject part) => turning.Contains(Find(part));
+            GameObject HeldBy(Rotor rotor) =>
+                rotor.motors.Select(m => m.gameObject).FirstOrDefault(parent.ContainsKey)
+                ?? rotor.bearings.Select(x => x.part).FirstOrDefault(p => parent.ContainsKey(p) && !Turns(p));
+            var joins = new List<(GameObject axle, GameObject holder, GameObject a, GameObject b)>();
+            foreach (var (a, ra, b, rb) in ZipTie.MeshPairs(rotors)) {
+                if (!parent.ContainsKey(a.part) || !parent.ContainsKey(b.part)) continue;
+                bool aTurns = Turns(a.part), bTurns = Turns(b.part);
+                if (aTurns && bTurns) continue;
+                var holder = aTurns ? HeldBy(ra) : bTurns ? HeldBy(rb) : b.part;
+                if (holder != null) joins.Add((aTurns ? b.part : a.part, holder, a.part, b.part));
+            }
+            foreach (var (axle, holder, a, b) in joins) {
+                Union(axle, holder);
+                meshTies.Add((a, b));
+            }
         }
+
+        /// <summary>V2 (build 201, issue #38): the tie pairs the last run made bearings of (TieRide), not strap limits.</summary>
+        private readonly HashSet<(GameObject, GameObject)> meshTies = new();
+        public static int MeshTieCount => instance != null ? instance.meshTies.Count : 0;   // (tests)
 
         /// <summary>V2 (build 114): the zip tie limits the last run made (tests): two bodies and how far apart.</summary>
         public static readonly List<(Rigidbody a, Rigidbody b, float most)> TieLimits = new();
@@ -1122,7 +1149,7 @@ namespace Protobot.Motion {
             foreach (var tie in ZipTie.All) {
                 if (tie == null || !tie.gameObject.activeInHierarchy || tie.gameObject.IsDeleted()) continue;
                 foreach (var (a, b, clamp, most) in tie.Pairs()) {
-                    if (clamp || !bodyOf.TryGetValue(a.part, out var ba) || !bodyOf.TryGetValue(b.part, out var bb) || ba == bb || ba.rb == null || bb.rb == null) continue;
+                    if (clamp || meshTies.Contains((a.part, b.part)) || !bodyOf.TryGetValue(a.part, out var ba) || !bodyOf.TryGetValue(b.part, out var bb) || ba == bb || ba.rb == null || bb.rb == null) continue;
                     var joint = ba.rb.gameObject.AddComponent<ConfigurableJoint>();
                     joint.connectedBody = bb.rb;
                     joint.autoConfigureConnectedAnchor = false;

@@ -28,6 +28,7 @@ namespace Protobot.Motion {
                 Mathf.Abs(Vector3.Dot(pin.axis.normalized, r.axis.normalized)) > 0.99f && Vector3.ProjectOnPlane(pin.point - r.start, r.axis).magnitude < OnLine;
 
             var seen = new HashSet<Rotor>();
+            List<(BandPost a, Rotor ra, BandPost b, Rotor rb)> tied = null;
             foreach (var motor in motors) {
                 var system = GearTrain.SystemOf(motor, rotors);
                 if (system == null) continue;
@@ -61,6 +62,14 @@ namespace Protobot.Motion {
                             next.Enqueue(other);
                         }
                     if (!held) loose.Add(rotor);
+                }
+                // V2 (build 201, issue #38): a tight zip tie holding the axle in mesh with a gear whose axle is held (the
+                // lift's standoff tied to the pinion's shaft) holds it too: Simulate makes the tie its bearing.
+                if (loose.Count > 0) {
+                    tied ??= ZipTie.MeshPairs(rotors);
+                    static bool TieOn(BandPost post, Rotor r) =>
+                        Mathf.Abs(Vector3.Dot(post.Axis, r.axis.normalized)) > 0.99f && Vector3.ProjectOnPlane(post.Center - r.start, r.axis).magnitude < OnLine;
+                    loose.RemoveAll(r => tied.Any(t => (TieOn(t.a, r) && !loose.Contains(t.rb)) || (TieOn(t.b, r) && !loose.Contains(t.ra))));
                 }
                 if (loose.Count > 0) {
                     var gears = loose.SelectMany(r => r.gears).Where(g => g.part != null).ToList();
