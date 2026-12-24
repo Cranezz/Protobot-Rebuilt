@@ -366,16 +366,19 @@ def same(folder, number, body_file):
 
 
 def answer(folder, body_file):
-    """Answers a question (a #help post, or a #general message with --reply): the text in body_file, as Proto Bot."""
+    """Answers a question in a #help post: the text in body_file, as Proto Bot. Never in #general (the owner's rule since
+    2026-12-23: people answer each other there), whatever triage asks for."""
     meta = meta_of(folder)
+    if meta.get("source") == "general":
+        print("(#general: Proto Bot doesn't answer questions there, the owner's rule: nothing posted)")
+        return
     text = open(body_file, encoding="utf-8").read().strip()
     if not text:
         sys.exit("empty answer")
     global QUIET
     QUIET = False
     tell_thread(meta, text[:1900])
-    if meta.get("source") != "general":
-        set_meta(folder, status="answered")
+    set_meta(folder, status="answered")
     print("answered", folder)
 
 

@@ -20,8 +20,9 @@ YOUR TASK (triage, step 1 of 3): file the new reports and plan the fixes. Don't 
      A feature request asked there: file it as an idea.
    - "general": the #general chat (the first line says so). Lines starting with ">" are new; the rest is context. Look at
      each new player message: one that reports something broken in Protobot -> file it (`issue`/`same`) with
-     `--reply MESSAGE_ID` (its id from the line); one that asks how to do something in Protobot -> `bugs.py answer FOLDER
-     --reply MESSAGE_ID --body-file F` as for "help"; a feature request -> an idea with `--reply`. Leave alone (no reply):
+     `--reply MESSAGE_ID` (its id from the line); a feature request -> an idea with `--reply`. NEVER answer a question
+     there, how-to questions included (the owner's rule since 2026-12-23: people talk to each other in #general; the script
+     refuses it too): leave it, and say in "note" that a question is waiting for the owner. Leave alone too (no reply):
      chatter, jokes, thanks, anything not about Protobot, a question the OWNER (marked OWNER) or another player has
      already answered or is answering in the lines after it, and messages to someone else. One folder can need several
      replies (one command each) or none: then `bugs.py skip FOLDER --why "chat"`. Without --reply nothing is posted.
