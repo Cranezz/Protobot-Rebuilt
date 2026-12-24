@@ -96,3 +96,7 @@ Add new entries at the end. Newer entries win over older ones.
   Transform Global mode snaps the gizmo's point onto the world grid (`TransformGizmo.SnapToGrid`, `PositionTool.global`;
   Local keeps steps from the start, #9). Test `cs/t_fix130.cs` (saw DEG / bt / snap). Release lesson: new sample builds
   must be copied into the build folder's Sample Builds by hand before `vpk pack` (130 was repacked for them).
+- Build 208 (2026-12-23): builds 203-207 (#34, #40, #43, #44, stacks at VEX's depth) released for Windows and Mac (the Mac
+  app before it was build 195), with an Update Pings post. After the PC slept the MCP bridge said "Instance not found" for
+  a minute, then reconnected by itself: run the step again. `post_release.py` takes the notes' first line only as the
+  summary: keep it on one line.
