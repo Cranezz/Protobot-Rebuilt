@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Protobot {
@@ -50,17 +51,76 @@ namespace Protobot {
                 enabled = false;
                 return;
             }
+            // V2 (#49): a copy of a part (a cut's two pieces, a duplicate) came with the inserts its original had, which
+            // nothing hid or moved any more: they hovered where the hole had been.
+            foreach (var left in transform.Cast<Transform>().Where(t => Groups.Contains(t.name)).ToList()) DestroyImmediate(left.gameObject);
             metalInserts = InstantiateInserts(metalInsertPrefab, "Metal Inserts");
             brassInserts = BronzeAdapter();
             if (plasticInsertPrefab != null) {
                 plasticInserts = InstantiateInserts(plasticInsertPrefab, "Plastic Inserts", true);
                 plasticRound = PlasticRound();
+                plasticOwn = plasticInsertPrefab.GetComponentInChildren<MeshRenderer>(true)?.sharedMaterial;
             }
 
             holeCol.OnSetDetector += Show;
             // A screw or shaft can be through it already (it went on before this started).
             Show(holeCol.detectors != null && holeCol.detectors.Count > 0 ? holeCol.detectors[0] : null);
         }
+
+        private static readonly string[] Groups = { "Metal Inserts", "Brass Inserts", "Plastic Inserts", "Plastic Round Inserts" };
+
+        // V2 (#49): what cuts have left of the hole along its axis (from its middle). False when a cut goes through the
+        // hole itself: an insert needs all of it.
+        private bool HoleLeft(GameObject part, out float from, out float to) {
+            to = holeCol.holeData.depth / 2f;
+            from = -to;
+            if (part == null || !part.TryGetComponent(out SavedObject saved) || string.IsNullOrEmpty(saved.state) || !saved.state.Contains("cut:")) return true;
+            var middle = part.transform.InverseTransformPoint(transform.position);
+            Vector3 Dir(Vector3 local) => part.transform.InverseTransformDirection(transform.TransformDirection(local)).normalized;
+            Vector3 axis = Dir(Vector3.forward), right = Dir(Vector3.right), up = Dir(Vector3.up);
+            const float Half = AdapterSide / 2f;
+            foreach (var entry in saved.state.Split(';')) {
+                if (!Tools.PartCutting.TryParse(entry, out var point, out var normal)) continue;
+                normal = normal.normalized;
+                var d = Vector3.Dot(middle - point, normal);   // how far inside the kept side the middle is
+                var across = Half * (Mathf.Abs(Vector3.Dot(right, normal)) + Mathf.Abs(Vector3.Dot(up, normal)));
+                var along = Vector3.Dot(axis, normal);
+                if (Mathf.Abs(along) < 0.05f) {
+                    if (d < across) return false;
+                    continue;
+                }
+                // The hole's walls all inside: d + z * along >= across.
+                var end = (across - d) / along;
+                if (along > 0f) from = Mathf.Max(from, end); else to = Mathf.Min(to, end);
+            }
+            return to - from > 0.06f;
+        }
+
+        // V2 (#49): the pieces at the ends of what's left of the hole (no change on a part that isn't cut).
+        private readonly Dictionary<Transform, (Vector3 position, Vector3 scale)> built = new();
+        private void Fit(GameObject inserts, float from, float to) {
+            if (inserts == null) return;
+            var half = holeCol.holeData.depth / 2f;
+            var length = to - from;
+            var pieces = inserts.transform.Cast<Transform>().ToList();
+            foreach (var piece in pieces) if (!built.ContainsKey(piece)) built[piece] = (piece.localPosition, piece.localScale);
+            var axis = pieces[0].parent.InverseTransformDirection(transform.forward);
+            var unit = pieces[0].parent.InverseTransformVector(transform.forward).magnitude;   // the hole's own scale
+            foreach (var piece in pieces) {
+                var (position, scale) = built[piece];
+                var whole = length > half * 2f - 0.001f;
+                var side = pieces.Count == 1 ? 0f : piece == pieces[0] ? 1f : -1f;
+                var room = side == 0f ? length : length / Mathf.Max(half * 2f, 0.001f);
+                piece.localPosition = whole ? position : side == 0f ? position + axis * ((from + to) / 2f * unit)
+                    : position + axis * ((side > 0f ? to - half : from + half) * unit);
+                var shorter = whole ? 1f : side == 0f ? Mathf.Min(1f, (room - 0.01f) / Mathf.Max(Mathf.Min(AdapterLength, half * 2f) - 0.01f, 0.01f))
+                    : Mathf.Min(1f, room);
+                piece.localScale = new Vector3(scale.x, scale.y, scale.z * shorter);
+            }
+        }
+
+        private Material plasticOwn;
+        private string shownState;
 
         private void Show(HoleDetector detector) {
             if (detector == null && holeCol.detectors != null && holeCol.detectors.Count > 0) detector = holeCol.detectors[0];
@@ -72,7 +132,18 @@ namespace Protobot {
             var screw = through != null && through.GetComponent<Screw>() != null;
             var normalShaft = through != null && through.name.Contains("Normal Shaft");
             // A high strength shaft (or anything else that fills the hole) leaves no room for an insert.
-            var show = !gone && (through == null || screw || normalShaft);
+            var show = !gone && (through == null || screw || normalShaft) && !Motion.Inserts.IsNone(part);
+            // V2 (#49): not in a hole a cut went through, and at the ends of what's left of one cut shorter.
+            shownState = StateOf(part);
+            float from = 0f, to = 0f;
+            if (show && !HoleLeft(part, out from, out to)) show = false;
+            else if (show) foreach (var inserts in new[] { metalInserts, brassInserts, plasticInserts, plasticRound }) Fit(inserts, from, to);
+            if (plasticOwn != null) {   // V2 (#51): in its color
+                var plastic = Motion.Inserts.InColor(plasticOwn, part);
+                foreach (var inserts in new[] { plasticInserts, plasticRound })
+                    foreach (var drawn in inserts.GetComponentsInChildren<MeshRenderer>(true))
+                        if (drawn.sharedMaterial != plastic) drawn.sharedMaterial = plastic;
+            }
             if (screw) round = true;   // a screw is an axle: it turns in the round one
             metalInserts.SetActive(show && metal && !round);
             if (brassInserts != null) brassInserts.SetActive(show && metal && round);
@@ -81,6 +152,8 @@ namespace Protobot {
             shownGone = gone;
             shownVersion = Motion.Dynamics.Version;
         }
+
+        private static string StateOf(GameObject part) => part != null && part.TryGetComponent(out SavedObject saved) ? saved.state : null;
 
         private long shownVersion = -1;
 
@@ -96,8 +169,8 @@ namespace Protobot {
 
         private void LateUpdate() {
             if (metalInserts == null) return;
-            if (Gone != shownGone || Motion.Dynamics.Version != shownVersion) Show(null);   // undo/redo of the kind too
             var part = holeCol.holeData != null ? holeCol.holeData.part : null;
+            if (Gone != shownGone || Motion.Dynamics.Version != shownVersion || !ReferenceEquals(StateOf(part), shownState)) Show(null);   // undo/redo of the kind too
             if (part == null || part.layer == shownLayer) return;
             shownLayer = part.layer;
             foreach (var child in GetComponentsInChildren<Transform>(true))

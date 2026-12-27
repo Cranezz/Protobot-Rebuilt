@@ -66,6 +66,8 @@ namespace Protobot.Interface {
             ("Brake", "Brake when stopped"), ("Hold", "Hold its position when stopped"), ("Coast", "Coast when stopped"),
         };
 
+        public const string TakeInsertOut = "Take the insert out";   // V2 (#49)
+
         /// <summary>V2 (build 177): the Lucide icon for an action, by its words.</summary>
         private static string MenuIcon(string label) {
             var l = label.ToLowerInvariant();
@@ -79,6 +81,7 @@ namespace Protobot.Interface {
             if (l.StartsWith("ground") || l.StartsWith("unground")) return "anchor";
             if (l.StartsWith("make it a joint") || l.StartsWith("swing") || l.StartsWith("hinge") || l.StartsWith("bend")) return "rotate-cw";
             if (l.StartsWith("fasten tight")) return "lock";
+            if (label == TakeInsertOut) return "circle-x";   // V2 (#49)
             if (l.Contains("insert")) return "hexagon";
             if (l.StartsWith("mirror")) return "flip-horizontal-2";
             if (l.StartsWith("put flush") || l.StartsWith("stacks on")) return "layers";   // V2 (build 184, 206)
@@ -173,11 +176,15 @@ namespace Protobot.Interface {
                                                          : ("Make it a joint (parts turn on it)", () => Motion.Linkage.SetJoint(part, true)));
             // V2 (build 168): a wheel, gear or sprocket's insert: square turns with the shaft, round spins on it (an idler)
             // V2 (build 192): plastic or metal, square or round (the part panel shows these as one Insert dropdown)
-            if (Motion.Inserts.Takes(part)) {
+            if (Motion.Inserts.Offered(part)) {
                 var now = Motion.Inserts.KindOf(part);
                 for (var k = 0; k < Motion.Inserts.Names.Length; k++) {
                     var kind = (Motion.Inserts.Kind)k;
-                    if (kind == now) continue;
+                    if (kind == now || kind == Motion.Inserts.Kind.None && !Motion.Inserts.Shows(part)) continue;
+                    if (kind == Motion.Inserts.Kind.None) {   // V2 (#49)
+                        options.Add((TakeInsertOut, () => Motion.Inserts.Set(part, kind)));
+                        continue;
+                    }
                     var round = kind == Motion.Inserts.Kind.PlasticRound || kind == Motion.Inserts.Kind.MetalRound;
                     options.Add((Motion.Inserts.Names[k] + " insert" + (round ? " (spins on the shaft)" : " (turns with the shaft)"), () => Motion.Inserts.Set(part, kind)));
                 }

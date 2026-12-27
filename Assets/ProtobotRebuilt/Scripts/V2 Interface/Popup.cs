@@ -12,12 +12,12 @@ namespace Protobot.Interface {
         private static Popup open;
         private RectTransform list;
 
-        public static Button Choice(Transform parent, string[] labels, int selected, Action<int> onSelect, float width = 110f) {
+        public static Button Choice(Transform parent, string[] labels, int selected, Action<int> onSelect, float width = 110f, string none = "") {   // V2: none = shown when nothing is chosen
             var button = Ui.Button(parent, "Choice", null, null);
             button.Size(width, 32f);
             button.targetGraphic.color = Theme.Field;
-            var label = Ui.Text(button.transform, "Label", selected >= 0 && selected < labels.Length ? labels[selected] : "",
-                Theme.FontBody, Theme.Text, Theme.Regular);
+            var label = Ui.Text(button.transform, "Label", selected >= 0 && selected < labels.Length ? labels[selected] : none,
+                Theme.FontBody, selected >= 0 ? Theme.Text : Theme.TextDim, Theme.Regular);
             label.rectTransform.Fill(10, 0, 24, 0);
             Chevron(button.transform);
             button.onClick.AddListener(() => Open((RectTransform)button.transform, labels, selected, i => {
@@ -91,6 +91,12 @@ namespace Protobot.Interface {
             // V2: as wide as the longest label ("Go to src/robot-config.cpp"), up to 420.
             var wide = Mathf.Min(widest + 32f, 420f);
             if (wide > panel.sizeDelta.x) panel.sizeDelta = new Vector2(wide, panel.sizeDelta.y);
+            // V2: upward when there's no room below (the part panel is at the bottom of the screen), and kept on it.
+            var screen = root.rect;
+            var at = panel.anchoredPosition;
+            if (at.y - height < 8f) at.y = Mathf.Min(Layout.FromScreen(corners[1]).y + 4f + height, screen.height - 8f);
+            at.x = Mathf.Clamp(at.x, 8f, Mathf.Max(8f, screen.width - panel.sizeDelta.x - 8f));
+            panel.anchoredPosition = at;
             // Show the chosen item.
             if (selected > 0)
                 content.anchoredPosition = new Vector2(0f, Mathf.Clamp(selected * itemHeight - height / 2f, 0f, Mathf.Max(0f, labels.Length * itemHeight - height + 8f)));

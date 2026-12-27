@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Protobot.Motion;
+using Protobot.StateSystems;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -61,8 +62,11 @@ namespace Protobot.Interface {
                 lastPlacing = Online.PartCharms.Placing;
                 shownVersion = -1;
             }
-            if (part != null && (part != shownPart || Dynamics.Version != shownVersion)) {
+            KeepPickedColor();
+            var picked = part != null ? Tools.MultiSelect.Picked(part) : null;   // V2 (#51): several parts, changed together
+            if (part != null && (part != shownPart || Dynamics.Version != shownVersion || !SameParts(picked, shownPicked))) {
                 shownPart = part;
+                shownPicked = picked;
                 shownVersion = Dynamics.Version;
                 using (Theme.IsLight ? Theme.Borrow(Theme.Default) : null) Fill(part);
             }
@@ -133,14 +137,139 @@ namespace Protobot.Interface {
                 main = ms.color;
             var box = Bounds(part);
             Hero(part, main, box, skins);
+            if (shownPicked != null) {   // V2 (#51): several: only the settings they share
+                if (!Properties(shownPicked)) {
+                    var none = Ui.Text(body, "None", "These parts have no settings in common.", 13f, Theme.TextDim, null, TextAlignmentOptions.Center);
+                    none.Size(-1, 40f);
+                }
+                return;
+            }
 
             var options = PartMenu.OptionsFor(part.GetComponent<SavedObject>(), box.center);
+            options.RemoveAll(o => o.label == PartMenu.TakeInsertOut || o.label.Contains(" insert (") && Motion.Inserts.Names.Any(n => o.label.StartsWith(n)));   // V2 (#49): a row
             Tabs(options.Count);
             if (Tab == 0) {
                 Colors(part, areas, skins);
                 Charms(part);
             }
-            else Actions(options);
+            else {
+                var any = Properties(new List<GameObject> { part });
+                if (options.Count > 0 || !any) Actions(options);
+            }
+        }
+
+        // ------------------------------------------------------------------ V2 (#49, #51): settings as rows (what the part
+        // is; what's done to it stays a button). With several parts picked: the ones every part has, changed together.
+
+        private List<GameObject> shownPicked;
+
+        private static bool SameParts(List<GameObject> a, List<GameObject> b) => a == null || b == null ? a == b : a.SequenceEqual(b);
+
+        private bool Properties(List<GameObject> parts) {
+            if (!parts.All(Motion.Inserts.Offered)) return false;
+            var rows = Ui.Rect("Settings", body);
+            var column = Ui.Column(rows, 6f);
+            column.childControlWidth = column.childControlHeight = column.childForceExpandWidth = true;
+            column.childForceExpandHeight = false;
+
+            var seen = parts.All(Motion.Inserts.Shows);
+            var kind = Shared(parts, p => (int)Motion.Inserts.KindOf(p), -1);
+            var choice = Popup.Choice(Property(rows, "Insert"), seen ? Motion.Inserts.Names : Motion.Inserts.Names.Take((int)Motion.Inserts.Kind.None).ToArray(), kind, i => {
+                Motion.Inserts.Set(parts, (Motion.Inserts.Kind)i);
+                shownVersion = -1;
+            }, 296f, "Mixed");
+            ((RectTransform)choice.transform).Fill();
+            Ui.Tip(choice, "Insert", null, "What's in its middle hole. Square turns with the shaft; round spins freely on it (an idler). Plastic, metal or none is only how it looks.");
+            if (seen && parts.All(Motion.Inserts.IsPlastic)) InsertColors(Property(rows, "Insert color"), parts);
+            return true;
+        }
+
+        // A setting's row: its name at the left, room for the control at the right.
+        private static RectTransform Property(RectTransform rows, string name) {
+            var row = Ui.Rect(name, rows);
+            row.Size(-1, 32f);
+            var label = Ui.Text(row, "Label", name, Theme.FontSmall, Theme.TextDim);
+            label.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(4f, 0f), new Vector2(96f, 32f));
+            return Ui.Rect("Control", row).Fill(Width - 20f - 296f);
+        }
+
+        private static T Shared<T>(List<GameObject> parts, System.Func<GameObject, T> of, T mixed) {
+            var first = of(parts[0]);
+            return parts.All(p => EqualityComparer<T>.Default.Equals(of(p), first)) ? first : mixed;
+        }
+
+        private void InsertColors(RectTransform control, List<GameObject> parts) {
+            const string Mixed = "mixed";
+            var now = Shared(parts, Motion.Inserts.ColorOf, Mixed);
+            var x = 2f;
+            Button Round(string name, Color color, bool chosen) {
+                if (chosen) {
+                    Ui.Image(control, "Ring", Theme.Accent, 18f).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x + 14f, 0f), new Vector2(36f, 36f));
+                    Ui.Image(control, "Gap", root.GetComponent<Image>().color, 16f).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x + 14f, 0f), new Vector2(32f, 32f));
+                }
+                var edge = Ui.Image(control, name, Theme.Border, 14f, true);
+                edge.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x + 14f, 0f), new Vector2(28f, 28f));
+                Ui.Image(edge.transform, "Color", color, 13f).rectTransform.Fill(1f, 1f, 1f, 1f);
+                x += 36f;
+                var button = edge.gameObject.AddComponent<Button>();
+                button.transition = Selectable.Transition.None;
+                Ui.Tip(edge, name);
+                return button;
+            }
+            foreach (var (name, hex) in Motion.Inserts.Colors) {
+                var pick = hex;
+                Round(name, hex == null ? Motion.Inserts.Green : ColorPickerPanel.Hex(hex), now == hex).onClick.AddListener(() => {
+                    Motion.Inserts.SetColor(parts, pick);
+                    shownVersion = -1;
+                });
+            }
+            var own = now != null && now != Mixed && Motion.Inserts.Colors.All(c => c.hex != now);
+            var more = Round("More colors", own ? ColorPickerPanel.Hex(now) : Theme.Field, own);
+            if (!own) {
+                var glyph = Ui.Image(more.transform, "Icon", Theme.TextDim);
+                glyph.sprite = Theme.Icon("palette");
+                glyph.preserveAspect = true;
+                glyph.rectTransform.Fill(6f, 6f, 6f, 6f);
+            }
+            more.onClick.AddListener(() => {
+                if (ColorPickerPanel.JustClosed) return;
+                var start = now == null || now == Mixed ? Motion.Inserts.Green : ColorPickerPanel.Hex(now);
+                ColorPickerPanel.Toggle((RectTransform)more.transform, start, color => PickColor(parts, ColorUtility.ToHtmlStringRGB(color)));
+            });
+        }
+
+        // The picker says every step of a drag: shown at most ten times a second, one undo step once it rests (or closes).
+        private List<GameObject> coloring;
+        private List<IElement> beforeColor;
+        private string pickedColor, drawnColor;
+        private float pickedAt, drawnAt;
+
+        private void PickColor(List<GameObject> parts, string hex) {
+            if (coloring == null) {
+                coloring = parts;
+                beforeColor = Motion.Inserts.Tokens(parts);
+                drawnColor = null;
+            }
+            pickedColor = hex;
+            pickedAt = Time.unscaledTime;
+        }
+
+        private void KeepPickedColor() {
+            if (coloring == null) return;
+            var done = !ColorPickerPanel.IsOpen || Time.unscaledTime - pickedAt > 0.6f && UnityEngine.InputSystem.Mouse.current?.leftButton.isPressed != true;
+            if (pickedColor != drawnColor && (done || Time.unscaledTime - drawnAt > 0.1f)) {
+                Motion.Inserts.ShowColor(coloring, pickedColor);
+                drawnColor = pickedColor;
+                drawnAt = Time.unscaledTime;
+                shownVersion = -1;
+            }
+            if (!done) return;
+            coloring.RemoveAll(p => p == null);
+            if (coloring.Count > 0) {
+                StateSystem.AddElements(beforeColor);
+                StateSystem.AddState(new State(Motion.Inserts.Tokens(coloring)));
+            }
+            coloring = null;
         }
 
         // ------------------------------------------------------------------ header
@@ -161,6 +290,8 @@ namespace Protobot.Interface {
             if (picture.texture == null) picture.color = new Color(1f, 1f, 1f, 0f);
 
             var shortName = PartLabels.Short(part);
+            var several = shownPicked;   // V2 (#51)
+            if (several != null) shortName = Shared(several, PartLabels.Short, null) is string alike ? alike + " × " + several.Count : several.Count + " parts";
             var name = Ui.Text(card, "Name", shortName, 20f, Color.white, Theme.Bold);
             name.textWrappingMode = TextWrappingModes.NoWrap;
             name.overflowMode = TextOverflowModes.Ellipsis;
@@ -170,7 +301,7 @@ namespace Protobot.Interface {
             name.rectTransform.offsetMin = new Vector2(118f, -40f);
             name.rectTransform.offsetMax = new Vector2(-38f, -12f);
             var full = part.TryGetComponent(out Parts_List.PartName partName) ? Fancy(partName.name) : Fancy(part.name);
-            var sub = Ui.Text(card, "Kind", full != shortName ? full : Kind(part), 12f, new Color(1f, 1f, 1f, 0.6f));
+            var sub = Ui.Text(card, "Kind", several != null ? "Changed together" : full != shortName ? full : Kind(part), 12f, new Color(1f, 1f, 1f, 0.6f));
             sub.textWrappingMode = TextWrappingModes.NoWrap;
             sub.overflowMode = TextOverflowModes.Ellipsis;
             sub.rectTransform.anchorMin = new Vector2(0f, 1f);
@@ -187,6 +318,7 @@ namespace Protobot.Interface {
             chips.offsetMin = new Vector2(118f, -114f);
             chips.offsetMax = new Vector2(-10f, -66f);
             var grams = partName != null ? partName.weightInGrams : 0f;
+            if (several != null) grams = several.Sum(p => p.TryGetComponent(out Parts_List.PartName n) ? n.weightInGrams : 0f);
             var x = 0f;
             var y = 0f;
             void Chip(string text, Color color, string tip) {
@@ -208,12 +340,13 @@ namespace Protobot.Interface {
             var chipBack = new Color(0f, 0f, 0f, 0.32f);
             var size = box.size == Vector3.zero ? null : Inch.Format(Round(box.size.x)) + " × " + Inch.Format(Round(box.size.z)) + " × " + Inch.Format(Round(box.size.y));
             var list = new List<(string, Color, string)>();
-            if (grams > 0f) list.Add(((grams / 453.592f).ToString("0.00") + " lb", chipBack, "Weight"));
+            if (grams > 0f) list.Add(((grams / 453.592f).ToString("0.00") + " lb", chipBack, several != null ? "Weight together" : "Weight"));
+            if (several != null) size = null;
             if (size != null) list.Add((size, chipBack, "Size (width × depth × height)"));
-            if (Linkage.IsGrounded(part)) list.Add(("Grounded", new Color(0.85f, 0.27f, 0.25f, 0.9f), "Fixed in place: it doesn't move"));
-            if (part.GetComponent<Screw>() != null && Linkage.IsJoint(part)) list.Add(("Joint", new Color(0.55f, 0.36f, 0.95f, 0.9f), "Parts turn on this screw"));
-            if (skins.Count > 0) list.Add(("Skinned", new Color(0.95f, 0.66f, 0.15f, 0.9f), "Wearing a skin from the Locker"));
-            if (Online.PartCharms.Of(part).Count > 0) list.Add(("Charm", new Color(1f, 0.42f, 0.7f, 0.9f), "A charm hangs from it"));
+            if (several == null && Linkage.IsGrounded(part)) list.Add(("Grounded", new Color(0.85f, 0.27f, 0.25f, 0.9f), "Fixed in place: it doesn't move"));
+            if (several == null && part.GetComponent<Screw>() != null && Linkage.IsJoint(part)) list.Add(("Joint", new Color(0.55f, 0.36f, 0.95f, 0.9f), "Parts turn on this screw"));
+            if (several == null && skins.Count > 0) list.Add(("Skinned", new Color(0.95f, 0.66f, 0.15f, 0.9f), "Wearing a skin from the Locker"));
+            if (several == null && Online.PartCharms.Of(part).Count > 0) list.Add(("Charm", new Color(1f, 0.42f, 0.7f, 0.9f), "A charm hangs from it"));
             foreach (var (text, color, tip) in list) Chip(text, color, tip);
 
             var close = Ui.Button(card, "Close", "×", () => closedFor = shownPart, false, 14f, 20f);
@@ -531,8 +664,7 @@ namespace Protobot.Interface {
                 none.Size(-1, 40f);
                 return;
             }
-            var list = options.Where(o => !o.label.Contains("cartridge (") && !o.label.EndsWith("when stopped")
-                                          && !(o.label.Contains(" insert (") && Motion.Inserts.Names.Any(n => o.label.StartsWith(n)))).ToList();
+            var list = options.Where(o => !o.label.Contains("cartridge (") && !o.label.EndsWith("when stopped")).ToList();
             var motor = shownPart != null ? shownPart.GetComponent<MotorDrive>() : null;
             if (motor != null && motor.HasCartridge) {
                 var rpm = motor.Rpm;
@@ -548,21 +680,11 @@ namespace Protobot.Interface {
                 var nextMode = now == "Brake" ? "Hold" : now == "Hold" ? "Coast" : "Brake";
                 list.Insert(Mathf.Min(2, list.Count), ("When stopped: " + now, () => Controls.SetStopping(part, nextMode)));
             }
-            // V2 (build 192): the insert (plastic/metal, square/round) as one dropdown button
-            RectTransform insertButton = null;
-            if (shownPart != null && Motion.Inserts.Takes(shownPart)) {
-                var part = shownPart;
-                var kind = Motion.Inserts.KindOf(part);
-                list.Insert(Mathf.Min(1, list.Count), ("Insert: " + Motion.Inserts.Names[(int)kind], () => {
-                    if (insertButton == null) return;
-                    Popup.Open(insertButton, Motion.Inserts.Names, (int)kind, i => { Motion.Inserts.Set(part, (Motion.Inserts.Kind)i); shownVersion = -1; });
-                }));
-            }
             var primary = new List<(string label, System.Action action)>();
             var more = new List<(string label, System.Action action)>();
             foreach (var o in list) {
                 var l = o.label.ToLowerInvariant();
-                var low = list.Count > 4 && Secondary.Any(w => l.StartsWith(w)) && !l.StartsWith("insert: ");
+                var low = list.Count > 4 && Secondary.Any(w => l.StartsWith(w));
                 if (low || primary.Count >= 4) more.Add(o);
                 else primary.Add(o);
             }
@@ -580,9 +702,7 @@ namespace Protobot.Interface {
             foreach (var (label, action) in primary) {
                 var act = action;
                 var (accent, icon) = Icons.For(label);
-                var isInsert = label.StartsWith("Insert: ");
-                var b = Chunky.Nav(grid, Shorten(label), false, () => { act(); if (!isInsert) shownVersion = -1; }, accent, icon, h);
-                if (isInsert) insertButton = (RectTransform)b.transform;
+                var b = Chunky.Nav(grid, Shorten(label), false, () => { act(); shownVersion = -1; }, accent, icon, h);
                 var face = (RectTransform)b.transform.Find("Face");
                 var text = face.Find("Label").GetComponent<TextMeshProUGUI>();
                 text.fontSize = 14f;
@@ -594,10 +714,9 @@ namespace Protobot.Interface {
                 tileRect.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(34f, 34f));
                 if (tileRect.Find("Icon") is RectTransform glyph) glyph.Fill(7f, 7f, 7f, 7f);
                 var stopTip = label.StartsWith("When stopped: ");
-                Ui.Tip(b, label.EndsWith("rpm cartridge") ? "Cartridge" : stopTip ? "When stopped" : isInsert ? "Insert" : label, null,
+                Ui.Tip(b, label.EndsWith("rpm cartridge") ? "Cartridge" : stopTip ? "When stopped" : label, null,
                     label.EndsWith("rpm cartridge") ? "Click for the next one: red 100 rpm > green 200 rpm > blue 600 rpm"
-                    : stopTip ? "What the motor does when it isn't driven. Click for the next one: Brake (stops), Hold (keeps its position: arms and lifts stay up), Coast (spins down freely)"
-                    : isInsert ? "What's in its middle hole. Square turns with the shaft; round spins freely on it (an idler). Plastic or metal is only how it looks." : null);
+                    : stopTip ? "What the motor does when it isn't driven. Click for the next one: Brake (stops), Hold (keeps its position: arms and lifts stay up), Coast (spins down freely)" : null);
                 if (face.Find("Shine") is Transform shine) Destroy(shine.gameObject);
             }
             if (more.Count == 0) return;

@@ -35,6 +35,10 @@ namespace Protobot.Interface {
 
         public static bool IsOpen => open != null;
 
+        private static float closedAt = -10f;
+        /// <summary>V2 (#51): the press on the button that opened it just closed it (its click mustn't open it again).</summary>
+        public static bool JustClosed => Time.unscaledTime - closedAt < 0.35f;
+
         private bool floating, minimized;
         private RectTransform window, header;
         private Image headerSwatch;
@@ -156,7 +160,10 @@ namespace Protobot.Interface {
         }
 
         public static void Close() {
-            if (open != null) Destroy(open.gameObject);
+            if (open != null) {
+                Destroy(open.gameObject);
+                closedAt = Time.unscaledTime;
+            }
             open = null;
         }
 
@@ -166,6 +173,14 @@ namespace Protobot.Interface {
             anchor.GetWorldCorners(corners);
             var below = Layout.FromScreen(corners[0]);
             panel.Place(Vector2.zero, new Vector2(0f, 1f), below + new Vector2(-12f, -10f), new Vector2(330f, 404f));
+            // V2 (#51): above what opened it when there's no room below (the part panel), and kept on the screen.
+            if (!floating) {
+                var screen = Interface.Root.rect;
+                var at = panel.anchoredPosition;
+                if (at.y - 404f < 8f) at.y = Mathf.Min(Layout.FromScreen(corners[1]).y + 10f + 404f, screen.height - 8f);
+                at.x = Mathf.Clamp(at.x, 8f, Mathf.Max(8f, screen.width - 338f));
+                panel.anchoredPosition = at;
+            }
 
             // Saturation / brightness square and hue bar.
             squareTexture = new Texture2D(SquareSize, SquareSize, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };

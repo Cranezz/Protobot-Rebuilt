@@ -523,3 +523,13 @@ Add new entries at the end. Newer entries win over older ones.
   export (`Free`). Test: `Tools/AgentTesting/cs/t_platex.cs` ("make": 14 plates, every font and size; "export obj mm all FILE").
   `cs/_platelay.cs` lays them flat, `_platemir.cs` mirrors one. `LicensePlate.FaceDepth` puts the number over the highest flat
   step of the face: the plate's back has 0.006" steps that cut the number, in the app too.
+- Build 211 (#49, #51): inserts. A cut copies the part with its insert pieces under the hole, and `HoleInsert.Start` made a second
+  set: the first was never controlled again (it hovered). `Start` now removes any it finds. `HoleLeft` reads the part's "cut:"
+  tokens: a cut through the hole's walls hides the insert (the hole itself stays, #21), a cut across the axle leaves a shorter
+  one, its pieces at the ends of what's left. `Inserts.Kind.None` (token "insertnone:1", only the look: how it turns is kept) and
+  "insertcolor:RRGGBB" for plastic ones (none = the green; `Inserts.InColor`: one shared material a color, with the green's own metallic
+  0.65: the scene's light then shows a color just as its swatch, at 0 red came out pink). The part panel's Actions tab starts with property rows (`PartProperties.Property`: Insert, Insert
+  color), for every wheel picked at once in one undo step ("Mixed" when they differ); dragging in the palette is
+  one undo step. `Popup.Open` opens upward and stays on the screen. Test: `Tools/AgentTesting/cs/t_ins49.cs`. (`ins.sh "rig ID" "saw 0 0.5 0" list`),
+  the rows: `cs/_insui.cs`, `_insdrag.cs` (pause first), `_insmenu.cs`. `cs/_gvsize.cs`: the Game view at another size ("1024 768", "back").
+  `Inserts.Shows`: a 1/8" gear has no insert to see (no None, no color); `Offered`: no row for a piece cut off without the hole.
