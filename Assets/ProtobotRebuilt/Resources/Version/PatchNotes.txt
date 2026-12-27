@@ -13,7 +13,7 @@ Fixes for what you reported: chains, inserts, string and exports.
 - **License plate numbers are included when you export your robot:** white letters in OBJ, raised letters in STL.
 
 ## New
-- **Take an insert out, or choose its color:** click a wheel, gear or sprocket, then Actions in the panel on the right. Insert
+- **Take an insert out, or choose its color:** click a wheel, gear or sprocket with an insert, then Actions in the panel on the right. Insert
   now has None, and a plastic insert has a row of colors under it. Pick several wheels to change them all at once.
 
 Thanks to everyone who reported these.
