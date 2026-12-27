@@ -21,6 +21,10 @@ Follow Tools/Bugs/README.md step 4 and AGENT_HANDOFF.md "Build and release routi
    belongs), push `git push origin v2-classic-protobot:main`.
 5. `vpk upload github --repoUrl https://github.com/Cranezz/Protobot-Rebuilt --token <git credential fill, never printed>
    --publish --tag v2.0.0-beta.3.N --releaseName "v2.0 Beta 3 (build N)" --outputDir C:/Dev/ProtobotRebuiltV2/Releases`.
+   Then the Mac app of the same build (every release has one: online play only joins the same build):
+   `cd Tools/AgentTesting && bash mac_build.sh` (keeps the build number), then `python -I Tools/Release/zip_mac.py
+   "C:/Dev/ProtobotRebuiltV2/Build/Protobot Mac/Protobot Rebuilt V2.app" C:/Dev/ProtobotRebuiltV2/Releases/ProtobotRebuiltV2-mac.zip`,
+   then `python -I Tools/Release/upload_mac.py N`. If only the Mac part fails, finish the steps below and say so in "note".
 6. `python -I Tools/Release/tidy_release.py N` (the Download table at the top of the release, drops the portable zip),
    then `python -I Tools/Discord/post_release.py N --short`, then `python -I Tools/Bugs/bugs.py fixed ISSUE --build N` for each
    issue above.

@@ -36,8 +36,22 @@ at once when the report is filed ("tracked as #N, you'll hear here when it's fix
 Triage leaves waiting issues out of its plan, and `fix_items` skips them. A failed release is retried (not waiting
 for the week). Logic test (no Discord, no release): `python -I Tools/Bugs/test_rhythm.py`.
 
+**When it can't work, the owner hears it** (`health.py`, since 2026-12-26; it was signed out for three days and nobody knew): a Windows
+notification plus a private message from Proto Bot (the staff's #mod-log if Discord refuses it), never in #general or a forum. Signed
+out (checked every hour, also when no report waits) and usage limit: at once; other failures: after two runs in a row; also a release
+given up, fixes held for a day, Discord unreachable for an hour (notification only), and once when it works again. At a usage limit
+it waits for the reset time in Claude's answer; runs stopped by a limit or a sign-out don't count for the day, and a fix they
+interrupt is deferred, not given up. `Bug Reports/health.json` holds the last check, the state and how many reports wait
+(`python -I Tools/Bugs/health.py` prints it, `--test` sends a test notice). Test: `python -I Tools/Bugs/test_health.py`.
+
+**A chat that works on the app** makes `Bug Reports/builder at work.txt` first and deletes it when it's done: until then the
+watcher files and answers but fixes and releases nothing (a file older than 12 hours is ignored, and the owner is told).
+
+**Requests**: the **#part-requests** forum is read too (where the part is, or "on the list", or one question), and GitHub issues
+without a label (the app's Request a part and Suggest a feature) are labelled by triage, without a comment (`bugs.py unlabeled`, `label`).
+
 One run at a time; at most 6 runs a day fix bugs, filing and answering (triage) has its own 24 a day, a failed run waits 30 minutes; a new post still unanswered after 2 hours gets a holding reply from Proto Bot (acked.json; bugs.py's real answer still follows); each run's stages, answers and cost in
-Bug Reports/runs/. Needs the `claude` command signed in once (`claude`, then /login). `--status` and `--once` check by
+Bug Reports/runs/. Needs the `claude` command signed in (`claude auth login`). `--status` and `--once` check by
 hand.
 
 ## Privacy (the repository is public)

@@ -19,6 +19,8 @@ which version), never the player's name, id, own words or files.
                                               issue/same file them without posting anything, and answer refuses (the
                                               owner's rule: Proto Bot only replies in the forums).
   python -I Tools/Bugs/bugs.py skip FOLDER --why "..."      not a bug (spam, a question): marked done, no issue
+  python -I Tools/Bugs/bugs.py unlabeled      requests sent from the app (Help > Request a part, Suggest a feature)
+  python -I Tools/Bugs/bugs.py label ISSUE --priority Pn [--idea]      puts one of those on the list (no comment)
   python -I Tools/Bugs/bugs.py list           open bugs and ideas, most urgent first (P0 oldest first)
   python -I Tools/Bugs/bugs.py fixed ISSUE --build N [--note "..."]
                                               closes it as fixed in build N and tells the forum threads that reported it
@@ -84,7 +86,8 @@ def server():
 # ------------------------------------------------------------------ GitHub
 
 def gh_token():
-    out = subprocess.run(["git", "credential", "fill"], input="protocol=https\nhost=github.com\n\n", capture_output=True, text=True)
+    out = subprocess.run(["git", "credential", "fill"], input="protocol=https\nhost=github.com\n\n", capture_output=True, text=True,
+                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     for line in out.stdout.splitlines():
         if line.startswith("password="):
             return line[len("password="):]
@@ -97,7 +100,7 @@ def gh(method, path, body=None):
                                  headers={"Authorization": "Bearer " + gh_token(), "Accept": "application/vnd.github+json",
                                           "User-Agent": "protobot-bugs", "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req) as r:
+        with urllib.request.urlopen(req, timeout=60) as r:
             data = r.read()
             return json.loads(data) if data else None
     except urllib.error.HTTPError as e:
@@ -148,7 +151,8 @@ def save_report(source, key, when, text, attachments, extra):
 
 # The Discord forums read for reports, by kind: "bugs" (#bugs), "help" (#help: questions, and bugs found asking), "ideas"
 # (#ideas: feature requests, filed as ideas and never fixed by the watcher).
-FORUM_NAMES = {"bugs": "bugs", "help": "help", "ideas": "ideas"}
+# "parts" (#part-requests, since 2026-12-26): filed as ideas too.
+FORUM_NAMES = {"bugs": "bugs", "help": "help", "ideas": "ideas", "parts": "parts"}
 
 
 def FORUMS(s):
@@ -284,7 +288,7 @@ def bot_already_answered(thread):
 def tell_thread(meta, text, final=False):
     # a post in #ideas always asks for something: it's answered even when triage passed --quiet (haiku did once, and a
     # feature request went unanswered)
-    if QUIET and not final and meta.get("forum") != "ideas":
+    if QUIET and not final and meta.get("forum") not in ("ideas", "parts"):
         print("(quiet: no answer in the thread)")
         return
     if meta.get("source") == "general":
@@ -326,7 +330,9 @@ def issue(folder, priority, title, body_file, idea):
     link(st, made["number"], folder)
     save_state(st)
     set_meta(folder, status="issue", issue=made["number"], priority=priority, **({"issue_reply": REPLY} if REPLY else {}))
-    if idea:
+    if meta.get("forum") == "parts":
+        tell_thread(meta, f"Thanks! It's on the list of parts to add: {made['html_url']}. You'll hear here when it's in Protobot.")
+    elif idea:
         tell_thread(meta, f"Thanks for the idea! It's been added to the list of features to add: {made['html_url']}. "
                           "You'll hear here when it's in Protobot.")
     else:
@@ -376,6 +382,20 @@ def skip(folder, why):
     print("skipped", folder)
 
 
+def unlabeled():
+    """Open issues without a label: Help > Request a part and Suggest a feature in the app open them, and triage labels them."""
+    return [i for i in gh("GET", f"/repos/{REPO}/issues?state=open&per_page=100") if "pull_request" not in i and not i["labels"]]
+
+
+def label(number, priority, idea):
+    """Puts such an issue on the list (no comment: GitHub tells its author when it's closed with "Added in build N")."""
+    if priority not in PRIORITIES:
+        sys.exit("priority must be P0, P1, P2 or P3")
+    ensure_labels()
+    gh("POST", f"/repos/{REPO}/issues/{number}/labels", {"labels": [PRIORITIES[priority][0], "idea" if idea else "bug", "from app"]})
+    print("labelled", number)
+
+
 def rank(i):
     names = [l["name"] for l in i.get("labels", [])]
     for p, (name, _, _) in PRIORITIES.items():
@@ -402,9 +422,12 @@ def list_open():
         print("no open bugs or ideas")
 
 
+UPDATES = " Protobot updates itself on Windows (Help > Check for updates); on a Mac, download the new version."
+
+
 def fixed(number, build, note):
     idea = any(l["name"] == "idea" for l in gh("GET", f"/repos/{REPO}/issues/{number}").get("labels", []))
-    text = f"{'Added' if idea else 'Fixed'} in build {build}." + (f" {note}" if note else "") + " Protobot updates itself (Help > Check for updates)."
+    text = f"{'Added' if idea else 'Fixed'} in build {build}." + (f" {note}" if note else "") + UPDATES
     gh("POST", f"/repos/{REPO}/issues/{number}/comments", {"body": text})
     gh("PATCH", f"/repos/{REPO}/issues/{number}", {"state": "closed", "state_reason": "completed"})
     st = load_state()
@@ -415,8 +438,8 @@ def fixed(number, build, note):
             global REPLY
             REPLY = meta.get("issue_reply")
             if meta.get("source") in ("discord", "general"):
-                tell_thread(meta, f"Added in build {build}! Protobot updates itself (Help > Check for updates). Thanks for the idea."
-                            if idea else f"Fixed in build {build}! Protobot updates itself (Help > Check for updates). Thanks for reporting it.",
+                tell_thread(meta, f"Added in build {build}!{UPDATES} Thanks for the idea."
+                            if idea else f"Fixed in build {build}!{UPDATES} Thanks for reporting it.",
                             final=True)
     print("closed", number)
 
@@ -443,6 +466,11 @@ def main():
         answer(a[1], opt("--body-file"))
     elif cmd == "skip":
         skip(a[1], opt("--why", ""))
+    elif cmd == "unlabeled":
+        for i in unlabeled():
+            print(f"#{i['number']}  {i['title']}\n{(i['body'] or '')[:1500]}\n")
+    elif cmd == "label":
+        label(a[1], opt("--priority"), "--idea" in a)
     elif cmd == "list":
         list_open()
     elif cmd == "fixed":

@@ -33,7 +33,9 @@ run) gets a short holding reply from Proto Bot (bugs.py's real answer, the issue
     python  -I Tools/Bugs/watch.py --once     one check (and a run if something is new), then stop
     python  -I Tools/Bugs/watch.py --status   what it would do now, without running anything
 
-Claude Code (the `claude` command) must be signed in once in a terminal: `claude`, then /login.
+Claude Code (the `claude` command) must be signed in in a terminal: `claude auth login`. When it isn't, when the usage limit
+is reached or when runs keep failing, the owner is told (health.py: a Windows notification and a private message).
+While "Bug Reports/builder at work.txt" exists a chat is working on the app: a run only files and answers.
 """
 import datetime
 import json
@@ -45,7 +47,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "Discord"))
+sys.path.insert(0, HERE)
 import discord_api as D  # noqa: E402
+import health  # noqa: E402
 
 ROOT = "C:/Dev/ProtobotRebuiltV2/Bug Reports"
 STATE = os.path.join(ROOT, "state.json")
@@ -65,6 +69,10 @@ TRIAGE_PER_DAY = 24       # runs that only file and answer (haiku)
 ACK_AFTER = 2 * 3600      # a new post with no answer after this gets a holding reply
 ACKED = os.path.join(ROOT, "acked.json")
 RUN_LIMIT = 4 * 3600  # a run that takes longer is stopped
+SIGNIN_EVERY = 3600       # how often the sign-in is checked when no report waits
+GITHUB_EVERY = 1800       # how often GitHub is asked for new requests from the app (they open an issue without a label)
+GITHUB_SEEN = os.path.join(ROOT, "github_seen.json")   # the ones a run has already looked at
+NOT_STARTED = "## not started"   # in the log of a run that a limit or a sign-out stopped: it doesn't count for the day
 
 
 def log(text):
@@ -91,7 +99,7 @@ def pending():
     after = st.get("app_after")
     page = D.call("GET", f"/channels/{s['channels']['app_bugs']}/messages?limit=50" + (f"&after={after}" if after else ""))
     found += [f"app report {m['id']}" for m in page if m["author"].get("id") != me]
-    kinds = {s["channels"][k]: k for k in ("bugs", "help", "ideas") if s["channels"].get(k)}   # (as bugs.py FORUMS)
+    kinds = {s["channels"][k]: k for k in ("bugs", "help", "ideas", "parts") if s["channels"].get(k)}   # (as bugs.py FORUMS)
     forums = set(kinds)
     threads = [t for t in D.call("GET", f"/guilds/{s['guild']}/threads/active")["threads"] if t.get("parent_id") in forums]
     pending.unfiled = []
@@ -119,7 +127,31 @@ def pending():
             players = [m for m in msgs if m["author"].get("id") not in (me, owner) and not m["author"].get("bot")]
             if players:
                 found.append(f"#general: {len(players)} new message{'s' if len(players) != 1 else ''}")
-    return found
+    return found + [f"request from the app (GitHub #{n})" for n in github_new()]
+
+
+def github_seen():
+    try:
+        return json.load(open(GITHUB_SEEN, encoding="utf-8")) if os.path.exists(GITHUB_SEEN) else []
+    except Exception:
+        return []
+
+
+def github_new():
+    """Issues without a label that no run has looked at: Help > Request a part and Suggest a feature open them. GitHub
+    being away never stops the watcher: the last answer stands."""
+    if time.time() - github_new.at >= GITHUB_EVERY:
+        github_new.at = time.time()
+        try:
+            import bugs
+            github_new.found = [i["number"] for i in bugs.unlabeled()]
+        except (Exception, SystemExit) as e:
+            log("couldn't check GitHub: " + str(e)[:200])
+    seen = github_seen()
+    return [n for n in github_new.found if n not in seen]
+
+
+github_new.at, github_new.found = 0.0, []
 
 
 pending.unfiled = []   # (thread id, forum) of posts bugs.py hasn't filed yet, from the last check
@@ -134,13 +166,12 @@ def runs_today(fixing=False):
     for f in os.listdir(RUNS):
         if not f.startswith(today):
             continue
-        if fixing:
-            try:
-                text = open(os.path.join(RUNS, f), encoding="utf-8", errors="replace").read()
-            except OSError:
-                continue
-            if NL + "## fix" not in text and NL + "## release" not in text:
-                continue
+        try:
+            text = open(os.path.join(RUNS, f), encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        if NL + NOT_STARTED in text or (fixing and NL + "## fix" not in text and NL + "## release" not in text):
+            continue
         n += 1
     return n
 
@@ -149,6 +180,7 @@ HOLD_TEXT = {
     "ideas": "Thanks for the idea! It's been passed on to the developer, who'll follow up here.",
     "bugs": "Thanks for the report! It's been passed on to the developer, who'll follow up here.",
     "help": "Thanks for posting! It's been passed on to the developer, who'll follow up here.",
+    "parts": "Thanks for the request! It's been passed on to the developer, who'll follow up here.",
 }
 
 
@@ -216,7 +248,9 @@ def prompt(name, **fill):
 
 
 def claude(stage, text, model, effort, out):
-    """One Claude Code run in the project folder; its structured answer (a dict) or None."""
+    """One Claude Code run in the project folder; its structured answer (a dict) or None (claude.why: "limit", "signin"
+    or "failed", claude.said: what it answered)."""
+    claude.why = claude.said = None
     out.write(NL + f"## {stage}: {model}, effort {effort}" + NL)
     out.flush()
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -227,8 +261,9 @@ def claude(stage, text, model, effort, out):
                            stdin=subprocess.DEVNULL, timeout=RUN_LIMIT, creationflags=flags)
     except subprocess.TimeoutExpired:
         out.write("timed out" + NL)
+        claude.why, claude.said = "failed", "timed out"
         return None
-    answer = None
+    answer = whole = None
     try:
         whole = json.loads(p.stdout)
         answer = whole.get("structured_output")
@@ -238,9 +273,37 @@ def claude(stage, text, model, effort, out):
         out.write(f"cost ${whole.get('total_cost_usd', 0):.2f}, {whole.get('num_turns', '?')} turns" + NL)
     except Exception:
         out.write("couldn't read the answer: " + (p.stdout or "")[-1500:] + (p.stderr or "")[-800:] + NL)
+    if answer is None:
+        whole = whole if isinstance(whole, dict) else {}
+        claude.said = str(whole.get("result") or p.stderr or p.stdout or "")[-1000:]
+        claude.why = health.why(claude.said, whole.get("api_error_status"))
     out.write(json.dumps(answer, indent=1) + NL)
     out.flush()
     return answer
+
+
+claude.why = claude.said = None
+
+
+def stopped():
+    """Whether the last Claude run was stopped by the usage limit or a sign-out (nothing wrong with the work itself)."""
+    return claude.why in ("limit", "signin")
+
+
+def report_failure():
+    """Tells the owner about the run that just failed, when it's time to."""
+    n = health.load()["waiting"]
+    if claude.why == "limit":
+        health.limit(claude.said, n, log)
+    elif claude.why == "signin":
+        health.signed_out(n, log)
+    else:
+        health.failed(n, log)
+
+
+def busy():
+    """Whether fixing has to wait: a builder chat is on the app, or the owner has uncommitted changes."""
+    return health.builder_working(log) or owner_working()
 
 
 def owner_working():
@@ -264,13 +327,18 @@ def fix_run(reason, fixing=True):
         out.write(f"# Bug run, {reason}" + NL)
         plan = claude("triage", prompt("triage", waiting=waiting_text()), *TRIAGE, out)
         if plan is None:
-            log("triage failed")
+            log("triage failed" + (f" ({claude.why})" if claude.why else ""))
+            if stopped():
+                out.write(NL + NOT_STARTED + ": " + claude.why + NL)
+            report_failure()
             return False
+        health.working(log)
+        json.dump(sorted(set(github_seen() + github_new.found))[-500:], open(GITHUB_SEEN, "w", encoding="utf-8"))
         for line in plan.get("filed", []):
             log("filed: " + line)
-        if fixing and plan.get("plan") and owner_working():
+        if fixing and plan.get("plan") and busy():
             fixing = False
-            log("the project has uncommitted changes (the owner's work): filed and answered only; the fixes run once it's committed")
+            log("someone is working on the app (a builder chat or uncommitted changes): filed and answered only; the fixes run after that")
         elif not fixing and plan.get("plan"):
             log(f"{MAX_FIX_RUNS_PER_DAY} fix runs today already: filed and answered only; the fixes run tomorrow")
         if fixing:
@@ -300,7 +368,7 @@ def defer(items):
 def retry_deferred():
     """Fixes that had to wait run as soon as they can (nothing uncommitted, fix runs left today)."""
     items = deferred()
-    if not items or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or owner_working() or not signed_in():
+    if not items or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or busy() or not signed_in():
         return None
     os.makedirs(RUNS, exist_ok=True)
     name = datetime.datetime.now().strftime("%Y-%m-%d %H%M%S") + ".log"
@@ -308,9 +376,9 @@ def retry_deferred():
     with open(os.path.join(RUNS, name), "w", encoding="utf-8") as out:
         out.write("# Bug run, fixes that waited" + NL + "## fix" + NL)   # "fix" marks it as a fixing run for runs_today
         os.remove(DEFERRED)
-        fix_items(items[:5], out)
         if items[5:]:
             defer(items[5:])
+        fix_items(items[:5], out)
     log("run finished")
     return True
 
@@ -318,7 +386,7 @@ def retry_deferred():
 def fix_items(items, out):
     fixes = []
     waiting = [f[0] for f in pending_release().get("fixes", [])]
-    for item in items:
+    for at, item in enumerate(items):
         if item.get("issue") in waiting:   # (fixed and committed, released later: the issue stays open until then)
             log(f"#{item['issue']} is already fixed and waits for the next release")
             continue
@@ -326,6 +394,12 @@ def fix_items(items, out):
         model, effort = item.get("model", "sonnet"), item.get("effort", "medium")
         log(f"fixing #{n} with {model} ({effort}): {item.get('why', '')}")
         result = claude("fix #%d" % n, prompt("fix", issue=n, title=title), model, effort, out)
+        if result is None and stopped():
+            # the limit or a sign-out, not a bug that's too hard: this one and the rest are done when Claude is back
+            defer(items[at:])
+            report_failure()
+            log(f"stopped at #{n} ({claude.why}): it and what's left run later")
+            break
         if (result is None or not result.get("fixed")) and (model, effort) != ESCALATE and model != "opus":
             log(f"#{n} not fixed by {model}: trying {ESCALATE[0]} ({ESCALATE[1]})")
             result = claude("fix #%d" % n, prompt("fix", issue=n, title=title), *ESCALATE, out)
@@ -386,16 +460,24 @@ def release(out):
         os.remove(PENDING)
         log(f"release: build {done.get('build')}")
         return True
+    if done is None and stopped():
+        p["tries"] = max(1, p["tries"] - 1)   # not the release's fault: it doesn't use up a try
+        json.dump(p, open(PENDING, "w", encoding="utf-8"))
+        report_failure()
+        log(f"release stopped ({claude.why}): tried again later")
+        return False
     log(f"release FAILED (try {p['tries']} of {RELEASE_TRIES}): " + ((done or {}).get("note") or "no answer")[:300])
     if p["tries"] >= RELEASE_TRIES:
         log("giving up on this release: the fixes stay committed; release them by hand (Tools/Bugs/README.md step 4)")
         os.replace(PENDING, PENDING.replace(".json", " (gave up).json"))
+        health.trouble("release", "a bug-fix release failed 3 times and was given up. The fixes are saved. Ask the Coordinator "
+                                  "chat to release them.", log)
     return False
 
 
 def retry_release():
     """A release that failed before is tried again (after the quiet time), in a run of its own."""
-    if not release_due() or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or owner_working() or not signed_in():
+    if not release_due() or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or busy() or not signed_in():
         return None
     os.makedirs(RUNS, exist_ok=True)
     name = datetime.datetime.now().strftime("%Y-%m-%d %H%M%S") + ".log"
@@ -411,6 +493,7 @@ def check_once():
     except Exception as e:
         log("couldn't check Discord: " + str(e)[:200])
         return "error"
+    health.checked(len(found))
     if not found:
         return "nothing"
     log("new: " + "; ".join(found))
@@ -418,9 +501,36 @@ def check_once():
         log(f"already {TRIAGE_PER_DAY} runs today: waiting for tomorrow (new posts get a holding reply)")
         return "limit"
     if not signed_in():
-        log("Claude Code isn't signed in (run `claude` in a terminal, then /login): can't start a run")
+        log("Claude Code isn't signed in (`claude auth login` in a terminal): can't start a run")
+        health.signed_out(len(found), log)
         return "signin"
     return "ok" if fix_run(", ".join(found), fixing=runs_today(fixing=True) < MAX_FIX_RUNS_PER_DAY) else "failed"
+
+
+def look_after(waiting, now=None):
+    """The checks that don't need a report: the sign-in (every hour; every 5 minutes while it's out, to go on at once), the end
+    of a usage limit, a forgotten builder file, fixes held for a day. True when the watcher can work again after a stop."""
+    now = time.time() if now is None else now
+    state, back = health.load()["state"], False
+    if now - look_after.at >= (300 if state == "signin" else SIGNIN_EVERY):
+        look_after.at = now
+        ok = signed_in()
+        if not ok:
+            health.signed_out(waiting, log, now)
+        elif state == "signin" and look_after.was is not True:   # (a run can say "signed out" while the status says it's fine:
+            back = True                                          # then only a run that works, or signing out and in, clears it)
+        look_after.was = ok
+    if state == "limit" and not health.at_limit(now):
+        back = True
+    if back:
+        health.working(log)
+    health.builder_working(log, now)
+    n = len(deferred()) + (len(pending_release().get("fixes", [])) if release_due() else 0)
+    health.held(n, n > 0 and busy(), log, now)
+    return back
+
+
+look_after.at, look_after.was = 0.0, None
 
 
 def main():
@@ -430,7 +540,8 @@ def main():
               "| claude signed in:", signed_in(),
               "| waiting to release:", [f[0] for f in pending_release().get("fixes", [])] or "nothing",
               "(due now)" if release_due() else "(not due)",
-              "| fixes waiting:", [d["issue"] for d in deferred()] or "nothing", "| owner's changes:", owner_working())
+              "| fixes waiting:", [d["issue"] for d in deferred()] or "nothing", "| owner's changes:", owner_working(),
+              "| builder at work:", os.path.exists(health.BUILDER), "| state:", health.load()["state"])
         return
     if "--once" in sys.argv:
         print(check_once())
@@ -450,12 +561,17 @@ def main():
     quiet_until = 0.0
     try:
         while True:
-            if time.time() >= quiet_until:
-                try:
-                    found = pending()
-                except Exception as e:
-                    log("couldn't check Discord: " + str(e)[:200])
-                    found = []
+            # Discord is read every time, also while runs wait: new posts still get their holding reply, and the count is right.
+            try:
+                found = pending()
+                health.checked(len(found))
+            except Exception as e:
+                log("couldn't check Discord: " + str(e)[:200])
+                found = []
+                health.discord_down(log)
+            if look_after(len(found)):
+                quiet_until = 0.0
+            if time.time() >= quiet_until and not health.at_limit():
                 if found:
                     time.sleep(WAIT)   # more reports may be on their way: one run for all
                     result = check_once()
