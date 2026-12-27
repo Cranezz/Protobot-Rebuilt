@@ -1,0 +1,8 @@
+// (Play, Simulate just started) lift and arm motors one way then the other: how far each of the 7 heaviest bodies went against the heaviest, and turned; the fastest part
+var frames = System.Type.GetType("Protobot.Editor.Playtest, Protobot.Editor").GetMethod("Frames"); var ms = Protobot.Motion.MotorDrive.All.Where(m => m != null && Protobot.Motion.Controls.Side(m.gameObject) == "").ToList();
+System.Func<Protobot.Motion.MotorDrive, float> W = m => Protobot.Motion.Controls.ForwardKey(m.gameObject) == UnityEngine.InputSystem.Key.J ? -1f : 1f;
+var bs = UnityEngine.Object.FindObjectsByType<Rigidbody>(FindObjectsSortMode.None).Where(b => b.gameObject.layer == 16).OrderByDescending(b => b.mass).ThenBy(b => b.position.x).Take(8).ToList(); var main = bs[0];
+System.Func<Rigidbody, Vector3> P = b => main.transform.InverseTransformPoint(b.worldCenterOfMass); var p0 = bs.Select(P).ToList(); var r0 = bs.Select(b => Quaternion.Inverse(main.rotation) * b.rotation).ToList(); var outp = "motors " + ms.Count; var peak = 0f; var t0 = Time.time;
+foreach (var w in new[] { 1f, -1f }) { foreach (var m in ms) m.Manual = w * W(m); for (var i = 0; i < 70; i++) { frames.Invoke(null, new object[] { 2 }); peak = Mathf.Max(peak, bs.Max(b => b.linearVelocity.magnitude)); }
+  outp += "\n   " + (w > 0 ? "+" : "-") + " " + (Time.time - t0).ToString("F1") + "s: " + string.Join("  ", bs.Select((b, i) => i == 0 ? "" : b.mass.ToString("F2") + ": " + (P(b) - p0[i]).magnitude.ToString("F1") + "in/" + Quaternion.Angle(r0[i], Quaternion.Inverse(main.rotation) * b.rotation).ToString("F0") + "d")); }
+foreach (var m in ms) m.Manual = 0f; Protobot.Motion.Sandbox.Toggle(); UnityEditor.EditorApplication.isPaused = false; return outp + " peak " + peak.ToString("F0");

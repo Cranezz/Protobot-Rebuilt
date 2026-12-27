@@ -473,3 +473,5 @@ Add new entries at the end. Newer entries win over older ones.
   use `t_openreal.cs` for File > Open).
 - Test: `Tools/AgentTesting/unsaved.sh calm FILE...` (opened untouched, looked at, simulated: all "saved", the file untouched) and
   `unsaved.sh edits FILE` (each kind of edit alone, undone, redone, saved).
+- Build 215: a recovered build shows its own name at once (it said "untitled.pbb" until saved: `BuildNameText` draws on
+  `OnGenerateBuild`, which came before `LoadRecovered` set the path).

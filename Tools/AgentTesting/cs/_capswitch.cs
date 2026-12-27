@@ -1,0 +1,1 @@
+var off = System.IO.File.ReadAllText("Temp/capswitch.txt").Trim() == "off"; typeof(Protobot.Motion.Sandbox).GetField("ChainRunsOff", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, off); return "cap off " + off;

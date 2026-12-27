@@ -80,12 +80,13 @@ namespace Protobot.Motion {
         internal static bool RopeCapOff;   // tests
 
         private void DrivePullNow() {
+            RunForces();   // V2 (build 215)
             foreach (var st in strings) {
                 if (st.drivers == null) st.drivers = DriversOf(st);
                 st.drivePull = 0f;
                 foreach (var d in st.drivers)
                     if (d.spoolJoint != null && !d.broken)
-                        st.drivePull = Mathf.Max(st.drivePull, d.spoolJoint.currentForce.magnitude / (4.448f * Newton));
+                        st.drivePull = Mathf.Max(st.drivePull, (RunOf(d) is ChainRun run ? RunPull(run, d) : d.spoolJoint.currentForce.magnitude) / (4.448f * Newton));
             }
         }
 
@@ -157,6 +158,7 @@ namespace Protobot.Motion {
                     else (first.partner, strings[^1].partner) = (strings[^1], first);
                 }
             }
+            CoupleRuns();   // V2 (build 215)
         }
 
         // V2 (build 88): an open chain run pulled past its length (its stage held by a hard stop while the motor's
@@ -479,6 +481,8 @@ namespace Protobot.Motion {
                 // feels); a point pressed against a hard stop reads the stop's push on top of it
                 pull = st.spoolJoint.currentForce.magnitude;
             }
+            var coupled = RunOf(st);   // V2 (build 215): driven by one joint (Sandbox.ChainRuns.cs)
+            if (coupled != null) pull = RunPull(coupled, st);
             // V2 (build 128): the string's pull turns the drum to unwind it. The far end hangs on its own wall (a joint
             // to the frame), so its pull never reached the drum: a winch whose motor coasted held its load as if braked.
             // Now the drum feels the pull as a torque (the frame the opposite): a coasting motor's gearbox lets the load
@@ -511,6 +515,10 @@ namespace Protobot.Motion {
                 return;
             }
             if (total < 1e-4f) return;
+            if (coupled != null) {
+                if (st.moving.Count > 0) MoveRun(coupled, st, leaves, toward, grads[0]);
+                return;
+            }
 
             // V2 (build 88): where each point is going: the slack the string will have next step if every point keeps
             // its speed. Each wall is set for that, plus its share of what's left: a point that follows the others (a
@@ -627,6 +635,7 @@ namespace Protobot.Motion {
         private void Break(SimString st, float lbf) {
             st.broken = true;
             st.brokeAt = Time.unscaledTime;
+            if (RunOf(st) is ChainRun torn && torn.joint != null) Destroy(torn.joint);
             foreach (var m in st.moving) if (m.joint != null) Destroy(m.joint);
             if (st.spoolJoint != null) Destroy(st.spoolJoint);
             st.line.broken = true;
@@ -641,6 +650,7 @@ namespace Protobot.Motion {
             st.broken = true;
             st.released = node;
             st.brokeAt = Time.unscaledTime;
+            if (RunOf(st) is ChainRun torn && torn.joint != null) Destroy(torn.joint);
             foreach (var m in st.moving) if (m.joint != null) Destroy(m.joint);
             if (st.spoolJoint != null) Destroy(st.spoolJoint);
             st.line.released = node;

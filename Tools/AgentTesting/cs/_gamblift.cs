@@ -14,5 +14,7 @@ foreach (var rb in UnityEngine.Object.FindObjectsByType<Rigidbody>(FindObjectsSo
     high = Mathf.Max(high, rb.worldCenterOfMass.y);
 }
 sb.Append("t " + Time.time.ToString("0.0") + " fastest " + fast.ToString("0.0") + " in/s (" + fastName + "), highest body " + high.ToString("0.00") + "\n");
+{ var all = UnityEngine.Object.FindObjectsByType<Rigidbody>(FindObjectsSortMode.None).Where(b => b.gameObject.layer == 16 && !b.isKinematic).OrderByDescending(b => b.mass).ToList();
+  if (all.Count > 2) sb.Append("stage " + (all[1].worldCenterOfMass.y - all[0].worldCenterOfMass.y).ToString("0.00") + "\n"); }   // (the second heaviest body over the heaviest: a lift's first moving stage)
 foreach (var line in Protobot.Motion.StringLine.All) if (line != null) sb.Append("rope " + (line.broken ? "BROKEN " : "") + line.Describe().Replace('\n', ' ') + "\n");
 return sb.ToString();

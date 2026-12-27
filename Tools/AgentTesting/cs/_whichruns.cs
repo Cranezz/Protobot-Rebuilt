@@ -1,0 +1,5 @@
+// (Play, a build open) starts Simulate and says how many open chains drive a stage by a joint (Sandbox.ChainRuns.cs), and any open chain runs left on walls
+var S = typeof(Protobot.Motion.Sandbox); var bi = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+if (!Protobot.Motion.Sandbox.Running) Protobot.Motion.Sandbox.Toggle(); var inst = S.GetField("instance", bf).GetValue(null); if (inst == null) return "no simulation";
+var subs = ((System.Collections.IEnumerable)S.GetField("strings", bi).GetValue(inst)).Cast<object>().Count(s => (bool)s.GetType().GetField("sub").GetValue(s)); var n = Protobot.Motion.Sandbox.ChainRunCount;
+var r = "strings " + Protobot.Motion.Sandbox.Strings().Count + " open chain runs " + subs + " coupled " + n + " left on walls " + (subs - 2 * n) + " lifts " + Protobot.Motion.Sandbox.Interlocks.Count; Protobot.Motion.Sandbox.Toggle(); return r;

@@ -681,6 +681,7 @@ namespace Protobot.Motion {
                 if (renderer != null) renderer.enabled = true;
             hidden.Clear();
             elementColliders.Clear();   // V2 (build 88)
+            stopShapes.Clear();   // V2 (build 215)
             if (root != null) Destroy(root.gameObject);
         }
 
@@ -917,9 +918,10 @@ namespace Protobot.Motion {
                             Physics.IgnoreCollision(a, b, true);
                         continue;
                     }
-                    if (Physics.ComputePenetration(a, a.transform.position, a.transform.rotation, b, b.transform.position, b.transform.rotation, out _, out _)
-                        || Near(a, b))
-                        Physics.IgnoreCollision(a, b, true);
+                    var into = Physics.ComputePenetration(a, a.transform.position, a.transform.rotation, b, b.transform.position, b.transform.rotation, out _, out var sunk);
+                    if (!into && !Near(a, b)) continue;
+                    if (RestOnEachOther(a, b, into ? sunk : 0f)) continue;   // V2 (build 215, #57)
+                    Physics.IgnoreCollision(a, b, true);
                 }
 
             // V2 (build 115): loose game elements in the build go on the game elements' layer once their pairs are set
@@ -1407,6 +1409,18 @@ namespace Protobot.Motion {
 
         // V2 (build 88): the colliders of loose game elements in the build (Cups, Pins...: SkillsGame.IsGameElement).
         private readonly HashSet<Collider> elementColliders = new();
+
+        // V2 (build 215, #57): the shapes of spacers and standoffs (middle, axis): teams use them as hard stops.
+        private readonly Dictionary<Collider, (Vector3 at, Vector3 axis)> stopShapes = new();
+        internal static bool StopsOff;   // tests
+
+        // Two spacers or standoffs that start out touching side by side keep colliding: an arm built resting on its hard
+        // stop fell through it. Not two end to end on one screw or shaft (they'd rub), nor two modelled into each other.
+        private bool RestOnEachOther(Collider a, Collider b, float sunk) {
+            if (StopsOff || sunk > 0.03f || !stopShapes.TryGetValue(a, out var one) || !stopShapes.TryGetValue(b, out var two)) return false;
+            if (Mathf.Abs(Vector3.Dot(one.axis, two.axis)) < 0.95f) return true;   // (crossed)
+            return Vector3.Cross(two.at - one.at, one.axis).magnitude > 0.2f;
+        }
 
         private static bool Near(Collider a, Collider b) {
             var p = b.ClosestPoint(a.bounds.center);
@@ -2142,6 +2156,10 @@ namespace Protobot.Motion {
                 collider.sharedMaterial = kind == WheelKind.Omni || kind == WheelKind.Mecanum ? Material(0f) : kind == WheelKind.Traction ? Material(1f)
                     : kind == WheelKind.Flex ? Material(1.2f) : Material(0.35f);
                 if (kind == WheelKind.Flex) FlexGrip.Register(collider);
+                if (kind == WheelKind.None && node.TryGetComponent(out SavedObject stopSaved)
+                    && Builds.PartStandards.RoleOf(stopSaved.id, node) is Builds.PartStandards.Role.Spacer or Builds.PartStandards.Role.Standoff)
+                    stopShapes[collider] = (node.TryGetComponent(out Renderer stopBounds) ? stopBounds.bounds.center : node.transform.position,
+                                            (node.GetComponentInChildren<HoleCollider>() is HoleCollider bore ? bore.transform : node.transform).forward);
                 // V2 (build 88): a game element placed in the build: flex wheels grip it softly, as the game's own pieces.
                 if (body.nodes.Count == 1 && node.TryGetComponent(out SavedObject saved) && saved.id != null && Game.SkillsGame.IsGameElement(saved.id)) {
                     elementColliders.Add(collider);

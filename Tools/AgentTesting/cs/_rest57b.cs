@@ -1,0 +1,12 @@
+var old = System.IO.File.ReadAllText("Temp/rest57.txt").Trim() == "old"; var S = typeof(Protobot.Motion.Sandbox); var nb = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+var frames = System.Type.GetType("Protobot.Editor.Playtest, Protobot.Editor").GetMethod("Frames");
+var bars = UnityEngine.Object.FindObjectsByType<Protobot.SavedObject>(FindObjectsSortMode.None).Where(o => o.id == "CCHL-1x2-25").OrderBy(o => -o.transform.position.z).ToList(); bars.Reverse();   // the lower one first
+var f = S.GetField("bodyOf", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+var sb = UnityEngine.Object.FindObjectsByType<Protobot.Motion.Sandbox>(FindObjectsSortMode.None).First(x => ((System.Collections.IDictionary)f.GetValue(x)).Count > 0);
+var body = ((System.Collections.IDictionary)f.GetValue(sb))[bars[0].gameObject]; ((Rigidbody)body.GetType().GetField("rb").GetValue(body)).isKinematic = true;
+var t0 = Time.time; var outp = "parts " + 0 + ", bodies " + ((System.Collections.IDictionary)f.GetValue(sb)).Values.Cast<object>().Distinct().Count() + ": bars at " + string.Join(" / ", bars.Select(b => b.transform.position.ToString("F2"))) + ", interlocks " + Protobot.Motion.Sandbox.Interlocks.Count + ": ";
+for (var i = 0; i < 6; i++) { frames.Invoke(null, new object[] { 6 }); outp += (Time.time - t0).ToString("F2") + " s " + (bars[1].transform.position.y - Protobot.Motion.Sandbox.SimPoint(bars[1].gameObject, bars[1].transform.position).y).ToString("F2") + "/" + (bars[0].transform.position.y - Protobot.Motion.Sandbox.SimPoint(bars[0].gameObject, bars[0].transform.position).y).ToString("F2") + "  "; }
+foreach (var v in ((System.Collections.IDictionary)f.GetValue(sb)).Values.Cast<object>().Distinct()) { var q = (Rigidbody)v.GetType().GetField("rb").GetValue(v); outp += "\n  body " + q.position.ToString("F2") + " v " + q.linearVelocity.ToString("F2") + " kin " + q.isKinematic + " grav " + q.useGravity + " sleep " + q.IsSleeping() + " joints " + q.GetComponents<Joint>().Length; }
+outp += "\n  mode " + Physics.simulationMode + " gravity " + Physics.gravity + " running " + Protobot.Motion.Sandbox.Running + " scale " + Time.timeScale;
+Protobot.Motion.Sandbox.Toggle(); Protobot.Motion.Sandbox.FloorHeight = null; S.GetField("StopsOff", nb).SetValue(null, false); S.GetField("GuidedOff", nb).SetValue(null, false); S.GetField("StrungOnly", nb).SetValue(null, false); UnityEditor.EditorApplication.isPaused = false;
+return (old ? "old rule" : "new rule") + ", drop of the upper bar: " + outp;

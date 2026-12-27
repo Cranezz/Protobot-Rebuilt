@@ -65,6 +65,8 @@ namespace Protobot.Motion {
             }
             // pairs of channels on different bodies, interlocked: q's extent along p's long axis
             var pairs = new List<(Channel p, Channel q, float qu0, float qu1, float along)>();
+            var guidedPairs = new HashSet<(GameObject, GameObject)>();
+            var Held = HeldTogether();
             for (var i = 0; i < channels.Count; i++)
                 for (var j = 0; j < channels.Count; j++) {
                     var p = channels[i];
@@ -87,8 +89,12 @@ namespace Protobot.Motion {
                     // (strung: side by side, overlapping one way across and at most StrungGap apart the other)
                     var beside = Mathf.Max(acrossV, acrossW) >= 0.02f && Mathf.Min(acrossV, acrossW) >= -StrungGap && strung.Contains((p.body, q.body))
                         && !Joined(p.body, q.body);
-                    if (!cut && !beside) continue;
+                    // (guided: side by side, each stage's bearings and spacers running in the other's channel)
+                    var guided = !cut && !beside && !GuidedOff && Mathf.Max(acrossV, acrossW) >= 0.02f && Mathf.Min(acrossV, acrossW) >= -StrungGap
+                        && !Held(p.body, q.body) && Guided(p, q);
+                    if (!cut && !beside && !guided) continue;
                     pairs.Add((p, q, qu0, qu1, along));
+                    if (guided) guidedPairs.Add((p.part, q.part));
                 }
             // V2 (build 110): the stages in order: hops from the robot's main body through the interlocks (the base 0,
             // the stage riding in it 1...)
@@ -114,6 +120,7 @@ namespace Protobot.Motion {
                     var keep = Mathf.Min(along, MaxKeptOverlap);
                     var tMin = p.u0 + keep - qu1;
                     var tMax = p.u1 - keep - qu0;
+                    if (guidedPairs.Contains((p.part, q.part))) HardStops(p, q, ref tMin, ref tMax);
                     // V2 (build 110): an upright lift's upper stage goes no lower than it's built. Lifts are drawn down
                     // (a robot starts within 18"), and what stops a stage there (its bottom brace on the deck, a standoff
                     // on the stage below) is on the body it doesn't collide with: lowered all the way, the team's stages
@@ -177,6 +184,85 @@ namespace Protobot.Motion {
                 interlocked.Add(a.rb);
                 interlocked.Add(b.rb);
             }
+        }
+
+        // V2 (build 215, #57): stages side by side with neither interlocked Cs nor a rope: each one's bearings reach over the
+        // next channel, and the spacers screwed to them run inside it. The guides hold it on a real robot; in here the stages
+        // dropped off sideways. Only bodies nothing else joins: an arm folded along its tower is held by its hinges.
+        internal static bool GuidedOff;   // tests
+
+        // Whether two bodies hang together through joints (hinges, trucks, rubber links, cylinders), directly or not.
+        private System.Func<SimBody, SimBody, bool> HeldTogether() {
+            var up = new Dictionary<Rigidbody, Rigidbody>();
+            Rigidbody Root(Rigidbody b) {
+                while (up.TryGetValue(b, out var next) && next != b) b = next;
+                return b;
+            }
+            void Join(Rigidbody a, Rigidbody b) {
+                if (a == null || b == null) return;
+                a = Root(a);
+                b = Root(b);
+                if (a != b) up[a] = b;
+            }
+            foreach (var body in bodies) {
+                if (body.rb == null) continue;
+                foreach (var joint in body.rb.GetComponents<Joint>()) Join(body.rb, joint.connectedBody);
+                foreach (var node in body.nodes)   // (cylinders get their slide later)
+                    if (node != null && node.TryGetComponent(out PneumaticCylinder cylinder) && cylinder.Rod != null && bodyOf.TryGetValue(cylinder.Rod.gameObject, out var rod))
+                        Join(body.rb, rod.rb);
+            }
+            return (a, b) => a.rb != null && b.rb != null && Root(a.rb) == Root(b.rb);
+        }
+
+        // A part's extents along a channel's axes.
+        private static bool Extents(GameObject part, Channel c, out Vector3 lo, out Vector3 hi) {
+            lo = Vector3.one * float.MaxValue;
+            hi = Vector3.one * float.MinValue;
+            if (part == null || !part.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) return false;
+            var b = filter.sharedMesh.bounds;
+            var m = part.transform.localToWorldMatrix;
+            for (var k = 0; k < 8; k++) {
+                var pt = m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1f : 1f, (k & 2) == 0 ? -1f : 1f, (k & 4) == 0 ? -1f : 1f)));
+                var at = new Vector3(Vector3.Dot(pt, c.u), Vector3.Dot(pt, c.v), Vector3.Dot(pt, c.w));
+                lo = Vector3.Min(lo, at);
+                hi = Vector3.Max(hi, at);
+            }
+            return true;
+        }
+
+        // Guides of one stage inside the other's channel at two places or more, 2"+ apart along it.
+        private static bool Guided(Channel p, Channel q) {
+            float first = float.MaxValue, last = float.MinValue;
+            void Look(Channel channel, SimBody other) {
+                foreach (var part in other.nodes) {
+                    if (part == null || Hardware(part) || IsChannel(part.GetComponent<SavedObject>()?.id) || !Extents(part, channel, out var lo, out var hi)) continue;
+                    if (hi.x < channel.u0 || lo.x > channel.u1 || Mathf.Min(hi.y, channel.v1) - Mathf.Max(lo.y, channel.v0) < 0.1f
+                        || Mathf.Min(hi.z, channel.w1) - Mathf.Max(lo.z, channel.w0) < 0.1f) continue;
+                    var middle = Vector3.Dot(part.transform.position, p.u);
+                    first = Mathf.Min(first, middle);
+                    last = Mathf.Max(last, middle);
+                }
+            }
+            Look(p, q.body);
+            Look(q, p.body);
+            return last - first >= 2f;
+        }
+
+        // Where the two stages' own parts (spacers, standoffs, bearings, nuts) run into each other as q slides on p.
+        private static void HardStops(Channel p, Channel q, ref float min, ref float max) {
+            List<(Vector3 lo, Vector3 hi)> Boxes(SimBody body) {
+                var boxes = new List<(Vector3, Vector3)>();
+                foreach (var part in body.nodes)
+                    if (part != null && part.GetComponent<Screw>() == null && !IsChannel(part.GetComponent<SavedObject>()?.id) && Extents(part, p, out var lo, out var hi)) boxes.Add((lo, hi));
+                return boxes;
+            }
+            var fixedOnes = Boxes(p.body);
+            foreach (var (lo, hi) in Boxes(q.body))
+                foreach (var (at, to) in fixedOnes) {
+                    if (Mathf.Min(hi.y, to.y) - Mathf.Max(lo.y, at.y) < 0.05f || Mathf.Min(hi.z, to.z) - Mathf.Max(lo.z, at.z) < 0.05f) continue;
+                    if (at.x >= hi.x - 0.02f) max = Mathf.Min(max, Mathf.Max(0f, at.x - hi.x));
+                    else if (lo.x >= to.x - 0.02f) min = Mathf.Max(min, Mathf.Min(0f, to.x - lo.x));
+                }
         }
 
         // V2 (build 110): a rope running between a post on each of two interlocked stages (a cascade's standoffs) stops

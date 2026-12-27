@@ -841,7 +841,7 @@ Add new entries at the end. Newer entries win over older ones.
   counted as before (`WindPerDegree`, the simulator). A new end on a pulley starts with 1 turn, and the Turns stepper stops at
   what fits. The Winch Drum, shafts and standoff winches are unchanged. Test: `Tools/AgentTesting/cs/t_strs.cs`.
   `strs.sh` = 1, 3 and 6 turns of each kind; `cs/_strturns.cs` clicks the stepper.
-- Build 212, checked, not fixed: the sample "Cascade Lift (chain)" flies apart in Simulate about one start in four (208's code 12 of
+- Build 212 (fixed in 215, below): the sample "Cascade Lift (chain)" flies apart in Simulate about one start in four (208's code 12 of
   40, build 212 9 of 40; Simulate builds the same 73 bodies and 30 joints in both). `Tools/AgentTesting/flyapart.sh NAME N` counts it (one
   run proves nothing), `cs/_simdump.cs` writes down everything Simulate built, to compare two versions of the code.
 - Build 213 (#39, #47): a lift pulled by a zip tie on its chain sometimes stayed down for a whole Simulate session. In the first build
@@ -849,3 +849,24 @@ Add new entries at the end. Newer entries win over older ones.
   sprocket beside it took that end; the later looks only tried ends that had nothing. They now also take back an end on a chain's links that
   isn't on the chain (`ZipTie.LateUpdate`, `taken`). Tests: `cs/_tieforce.cs` does it on purpose (hands the ends to the sprockets),
   `stuck39.sh N M` counts stuck lifts over N fresh Play sessions, `cs/_probe39.cs` = what each tie holds and Simulate's chain ties.
+- Build 215, the chain lift sample flying apart: an open chain with both ends on one stage was two runs, each held by two walls (at the
+  sprocket's rim and at the stage), each moved by half of what the run was out. Nothing made the two pull alike. Driven onto its bottom
+  stop, 25 lbf of motor became 2400 lbf of chain in 0.3 s and the slides gave way (5 runs of 5 when driven down first); and 5 lbf of rubber
+  bands crept the stage up against motors stalled at 39 lbf, pulling the light sprocket shaft 0.3" off its axle. Capping the walls' pull
+  stopped the first, not the second. Now one joint from the sprocket's shaft drives the stage, as a zip tie's does (`Sandbox.ChainRuns.cs`:
+  `CoupleRuns`, `MoveRun`), no harder than `ChainRunMargin` (1.5) x the motors' stall pull; the walls stay slack. A joint's `currentForce`
+  leaves its drives out, so the pull shown comes from `RunForces`. An open chain whose ends are on two different bodies keeps its walls.
+  Tests: `slowdown.sh on|off N` (onto its bottom stop, up, down again; off = the walls), `flyapart.sh`, `cs/_simon.cs` then
+  `cs/_runphys.cs` (Temp/runphys.txt up / down: stage and chain speed, shaft off its axle, slack, pull) or `cs/_flytrace.cs` (every
+  joint's force before a failure). Run 30 or more: 6 good runs in a row meant nothing. Never run two of these at once: they share one Unity.
+- Build 215, #57: a railless lift whose channels stand side by side, edge to edge, with no string: neither `cut` nor `beside`, so nothing
+  guided its stages and they fell off sideways. `Guided` (`Sandbox.Interlocks.cs`): each stage's bearings and spacers reach into the
+  other's channel at two places 2"+ apart, and no joint ties the two bodies together (`HeldTogether`: an arm folded along its tower has
+  hinges). They get the same slide joint, ending where the stages' own spacers, standoffs and bearings meet (`HardStops`). Also spacers and
+  standoffs that start out touching side by side keep colliding (`RestOnEachOther`), so an arm built resting on its hard stop stays on it;
+  two end to end on one screw don't. Tests: `cs/_sp57.cs`, `cs/_push57.cs` (pushes the stages up), `cs/_rest57a.cs` then `_rest57b.cs`
+  (a bar on another's standoffs: drops 0.33" by the old rule, 0.04" now). `GuidedOff`, `StopsOff` for tests. Physics only steps after the
+  call that starts Simulate returns: start it in one script, measure in the next.
+  Of 16 reported robots the guided stages change only #57's; the resting spacers also touch three others (`cs/_stopson.cs` then
+  `cs/_abmove.cs`, rule off and on: the same travel). `eachbuild.sh SCRIPT FILE...` runs a script on a copy of each build under its own name:
+  Autosave wrote the open build back over a copy whose name was reused, and every build measured was the first one.

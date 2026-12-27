@@ -299,8 +299,8 @@ namespace Protobot.Builds {
         /// <summary>V2: a recovery copy (CrashGuard) opened as the build at <paramref name="originalPath"/>, with its
         /// changes unsaved (saving writes them to that file).</summary>
         public void LoadRecovered(BuildData data, string originalPath) {
+            buildPath = originalPath ?? "";   // before the build is made: its name is drawn then (it said "untitled.pbb")
             SceneBuild.GenerateBuild(data);
-            buildPath = originalPath ?? "";
             savedBuildData = buildPath != "" && File.Exists(buildPath) ? ParsePath(buildPath) ?? SceneBuild.DefaultBuild : SceneBuild.DefaultBuild;
             recovered = true;   // V2 (build 214)
             StopSettling();
