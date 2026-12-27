@@ -841,3 +841,6 @@ Add new entries at the end. Newer entries win over older ones.
   counted as before (`WindPerDegree`, the simulator). A new end on a pulley starts with 1 turn, and the Turns stepper stops at
   what fits. The Winch Drum, shafts and standoff winches are unchanged. Test: `Tools/AgentTesting/cs/t_strs.cs`.
   `strs.sh` = 1, 3 and 6 turns of each kind; `cs/_strturns.cs` clicks the stepper.
+- Build 212, checked, not fixed: the sample "Cascade Lift (chain)" flies apart in Simulate about one start in four (208's code 12 of
+  40, build 212 9 of 40; Simulate builds the same 73 bodies and 30 joints in both). `Tools/AgentTesting/flyapart.sh NAME N` counts it (one
+  run proves nothing), `cs/_simdump.cs` writes down everything Simulate built, to compare two versions of the code.
