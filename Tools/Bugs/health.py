@@ -237,8 +237,8 @@ def held(waiting_fixes, blocked, log=print, now=None):
         h.pop("held_since", None)
         h["notified"].pop("held", None)
     elif now - h.setdefault("held_since", now) >= DAY:
-        trouble("held", f"{waiting_fixes} bug fix{'es have' if waiting_fixes != 1 else ' has'} waited a day because the project has "
-                        "unfinished changes. Ask the Coordinator chat to finish or save them.", log, now)
+        trouble("held", f"{waiting_fixes} bug fix{'es have' if waiting_fixes != 1 else ' has'} waited a day because a chat's "
+                        "work on the app isn't finished or released yet. Ask the Coordinator chat about it.", log, now)
     save()
 
 

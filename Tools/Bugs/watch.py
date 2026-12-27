@@ -58,6 +58,7 @@ WATCH_LOG = os.path.join(ROOT, "watch.log")
 LOCK = os.path.join(ROOT, "watch.lock")
 PENDING = os.path.join(ROOT, "pending_release.json")   # fixes committed but not released yet
 DEFERRED = os.path.join(ROOT, "deferred_fixes.json")   # bugs filed while fixing had to wait: fixed once it can
+TAKEN = os.path.join(ROOT, "taken_by_chats.json")      # issues a chat fixes and the owner releases (bugs.py take / untake / fixed)
 RELEASE_TRIES = 3
 URGENT = ("P0", "P1")            # fixed bugs of these priorities are released the same day
 RELEASE_MAX_WAIT = 6 * 86400     # the longest a committed P2 fix waits for a release (seconds)
@@ -212,7 +213,8 @@ def acknowledge():
 
 def signed_in():
     try:
-        out = subprocess.run([CLAUDE, "auth", "status"], capture_output=True, text=True, timeout=60)
+        out = subprocess.run([CLAUDE, "auth", "status"], capture_output=True, text=True, timeout=60,
+                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         return '"loggedIn": true' in out.stdout
     except Exception:
         return False
@@ -351,11 +353,21 @@ def fix_run(reason, fixing=True):
     return True
 
 
-def deferred():
+def taken():
+    """Issues a chat is fixing, or has fixed and the owner hasn't released yet: the watcher neither fixes them again nor
+    releases anything while there are any (its release would carry the chat's commits out without the owner's yes)."""
     try:
-        return json.load(open(DEFERRED, encoding="utf-8")) if os.path.exists(DEFERRED) else []
+        return json.load(open(TAKEN, encoding="utf-8")) if os.path.exists(TAKEN) else []
     except Exception:
         return []
+
+
+def deferred():
+    try:
+        items = json.load(open(DEFERRED, encoding="utf-8")) if os.path.exists(DEFERRED) else []
+    except Exception:
+        return []
+    return [i for i in items if i.get("issue") not in taken()]
 
 
 def defer(items):
@@ -386,6 +398,7 @@ def retry_deferred():
 def fix_items(items, out):
     fixes = []
     waiting = [f[0] for f in pending_release().get("fixes", [])]
+    items = [i for i in items if i.get("issue") not in taken()]
     for at, item in enumerate(items):
         if item.get("issue") in waiting:   # (fixed and committed, released later: the issue stays open until then)
             log(f"#{item['issue']} is already fixed and waits for the next release")
@@ -413,7 +426,9 @@ def fix_items(items, out):
         fixes = old.get("fixes", []) + [list(f) for f in fixes if f[0] not in [g[0] for g in old.get("fixes", [])]]
         json.dump({"fixes": fixes, "tries": old.get("tries", 0), "since": old.get("since") or time.time()},
                   open(PENDING, "w", encoding="utf-8"))
-        if release_due():
+        if taken():
+            log("not released: a chat's fixes are waiting for the owner's yes, and these go out with them")
+        elif release_due():
             release(out)
         else:
             log("released with the next update (P0/P1 fix or at the latest in %d days)" % (RELEASE_MAX_WAIT // 86400))
@@ -421,7 +436,7 @@ def fix_items(items, out):
 
 def waiting_text():
     """For the triage prompt: issues already fixed and committed that stay open until their release."""
-    w = [f"#{f[0]}" for f in pending_release().get("fixes", [])]
+    w = [f"#{n}" for n in [f[0] for f in pending_release().get("fixes", [])] + taken()]
     return ", ".join(w) if w else "none"
 
 
@@ -477,7 +492,7 @@ def release(out):
 
 def retry_release():
     """A release that failed before is tried again (after the quiet time), in a run of its own."""
-    if not release_due() or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or busy() or not signed_in():
+    if not release_due() or taken() or runs_today(fixing=True) >= MAX_FIX_RUNS_PER_DAY or busy() or not signed_in():
         return None
     os.makedirs(RUNS, exist_ok=True)
     name = datetime.datetime.now().strftime("%Y-%m-%d %H%M%S") + ".log"
@@ -526,7 +541,7 @@ def look_after(waiting, now=None):
         health.working(log)
     health.builder_working(log, now)
     n = len(deferred()) + (len(pending_release().get("fixes", [])) if release_due() else 0)
-    health.held(n, n > 0 and busy(), log, now)
+    health.held(n, n > 0 and (bool(taken()) or busy()), log, now)
     return back
 
 
@@ -541,7 +556,7 @@ def main():
               "| waiting to release:", [f[0] for f in pending_release().get("fixes", [])] or "nothing",
               "(due now)" if release_due() else "(not due)",
               "| fixes waiting:", [d["issue"] for d in deferred()] or "nothing", "| owner's changes:", owner_working(),
-              "| builder at work:", os.path.exists(health.BUILDER), "| state:", health.load()["state"])
+              "| builder at work:", os.path.exists(health.BUILDER), "| taken by chats:", taken() or "nothing", "| state:", health.load()["state"])
         return
     if "--once" in sys.argv:
         print(check_once())
@@ -550,7 +565,8 @@ def main():
     if os.path.exists(LOCK):
         try:
             pid = int(open(LOCK).read().strip())
-            alive = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True).stdout
+            alive = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True,
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0).stdout
             if str(pid) in alive:
                 log(f"another watcher is running (pid {pid}): this one stops")
                 return

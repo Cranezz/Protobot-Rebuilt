@@ -19,6 +19,8 @@ which version), never the player's name, id, own words or files.
                                               issue/same file them without posting anything, and answer refuses (the
                                               owner's rule: Proto Bot only replies in the forums).
   python -I Tools/Bugs/bugs.py skip FOLDER --why "..."      not a bug (spam, a question): marked done, no issue
+  python -I Tools/Bugs/bugs.py take ISSUE...  a chat fixes these: the watcher leaves them alone and releases nothing until
+                                              "fixed" (their release) or "untake ISSUE..." (given back)
   python -I Tools/Bugs/bugs.py unlabeled      requests sent from the app (Help > Request a part, Suggest a feature)
   python -I Tools/Bugs/bugs.py label ISSUE --priority Pn [--idea]      puts one of those on the list (no comment)
   python -I Tools/Bugs/bugs.py list           open bugs and ideas, most urgent first (P0 oldest first)
@@ -422,6 +424,17 @@ def list_open():
         print("no open bugs or ideas")
 
 
+def take(numbers, on=True):
+    """Issues a chat fixes itself: the watcher leaves them alone and releases nothing until they're released ("fixed") or
+    given back ("untake")."""
+    path = os.path.join(ROOT, "taken_by_chats.json")
+    have = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else []
+    numbers = [int(n) for n in numbers]
+    have = sorted(set(have) | set(numbers)) if on else [n for n in have if n not in numbers]
+    json.dump(have, open(path, "w", encoding="utf-8"))
+    return have
+
+
 UPDATES = " Protobot updates itself on Windows (Help > Check for updates); on a Mac, download the new version."
 
 
@@ -441,6 +454,7 @@ def fixed(number, build, note):
                 tell_thread(meta, f"Added in build {build}!{UPDATES} Thanks for the idea."
                             if idea else f"Fixed in build {build}!{UPDATES} Thanks for reporting it.",
                             final=True)
+    take([number], False)
     print("closed", number)
 
 
@@ -466,6 +480,8 @@ def main():
         answer(a[1], opt("--body-file"))
     elif cmd == "skip":
         skip(a[1], opt("--why", ""))
+    elif cmd in ("take", "untake"):
+        print("taken by chats:", take(a[1:], cmd == "take") or "nothing")
     elif cmd == "unlabeled":
         for i in unlabeled():
             print(f"#{i['number']}  {i['title']}\n{(i['body'] or '')[:1500]}\n")

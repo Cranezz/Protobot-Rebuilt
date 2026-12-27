@@ -16,7 +16,7 @@ import watch  # noqa: E402
 DAY, bad = 86400, 0
 T = tempfile.mkdtemp()
 health.ROOT, health.FILE, health.BUILDER = T, os.path.join(T, "health.json"), os.path.join(T, "builder.txt")
-for name in ("PENDING", "DEFERRED", "RUNS", "GITHUB_SEEN", "WATCH_LOG", "STATE", "ACKED"):
+for name in ("TAKEN", "PENDING", "DEFERRED", "RUNS", "GITHUB_SEEN", "WATCH_LOG", "STATE", "ACKED"):
     setattr(watch, name, os.path.join(T, name.lower() + ".json"))
 watch.ROOT, watch.log = T, lambda text: None
 os.makedirs(watch.RUNS)
@@ -34,7 +34,7 @@ def check(name, ok, extra=""):
 
 def fresh():
     health._health = None
-    for f in (health.FILE, health.BUILDER, watch.PENDING, watch.DEFERRED):
+    for f in (health.FILE, health.BUILDER, watch.PENDING, watch.DEFERRED, watch.TAKEN):
         if os.path.exists(f):
             os.remove(f)
     for f in os.listdir(watch.RUNS):
@@ -170,6 +170,22 @@ sent.clear()
 answers[:] = [{"structured_output": {"released": False, "note": "n"}}]
 watch.release(io.StringIO())
 check("a release given up is told", not watch.pending_release() and any("given up" in t for _, t in sent))
+# issues a chat has taken
+time.sleep(1.1)
+fresh()
+json.dump([1], open(watch.TAKEN, "w"))
+p1 = {"structured_output": {"plan": [{"issue": 1, "priority": "P1", "model": "opus", "effort": "low"},
+                                     {"issue": 2, "priority": "P1", "model": "opus", "effort": "low"}], "filed": []}}
+answers[:] = [p1, fixed]
+watch.fix_run("t")
+check("a taken issue isn't fixed again, another one is, and nothing is released",
+      [f[0] for f in watch.pending_release()["fixes"]] == [2] and answers == [] and watch.retry_release() is None)
+check("triage is told to leave it out", "#1" in watch.waiting_text() and "#2" in watch.waiting_text())
+json.dump([{"issue": 1}], open(watch.DEFERRED, "w"))
+check("nor from the list of fixes that waited", watch.deferred() == [] and watch.retry_deferred() is None)
+os.remove(watch.TAKEN)
+answers[:] = [{"structured_output": {"released": True, "build": 9}}]
+check("once it's released, the rest goes out", watch.retry_release() is True and not watch.pending_release())
 check("no notice names a channel players read", not any("#general" in t for _, t in sent))
 print("PASS" if not bad else f"{bad} FAILED")
 sys.exit(1 if bad else 0)

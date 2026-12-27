@@ -45,7 +45,9 @@ interrupt is deferred, not given up. `Bug Reports/health.json` holds the last ch
 (`python -I Tools/Bugs/health.py` prints it, `--test` sends a test notice). Test: `python -I Tools/Bugs/test_health.py`.
 
 **A chat that works on the app** makes `Bug Reports/builder at work.txt` first and deletes it when it's done: until then the
-watcher files and answers but fixes and releases nothing (a file older than 12 hours is ignored, and the owner is told).
+watcher files and answers but fixes and releases nothing (a file older than 12 hours is ignored, and the owner is told). It also runs
+`bugs.py take ISSUE...` for the issues it fixes: they stay open until their release, and without that the watcher would fix them again
+and release the chat's commits on its own. `bugs.py fixed` (at the release) or `untake` ends it.
 
 **Requests**: the **#part-requests** forum is read too (where the part is, or "on the list", or one question), and GitHub issues
 without a label (the app's Request a part and Suggest a feature) are labelled by triage, without a comment (`bugs.py unlabeled`, `label`).
