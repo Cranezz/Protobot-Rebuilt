@@ -6,7 +6,11 @@ permissions:
   contents: write
 jobs:
   update:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
@@ -87,4 +91,4 @@ jobs:
         run: mkdir -p out; cp *.png out/ 2>/dev/null; cp "$LOGS"/*.log out/ 2>/dev/null; ls out
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: mac-update-test, path: out, retention-days: 1}
+        with: {name: "${{ matrix.os }}", path: out, retention-days: 1}
