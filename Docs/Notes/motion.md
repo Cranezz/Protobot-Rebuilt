@@ -834,3 +834,10 @@ Add new entries at the end. Newer entries win over older ones.
   the wraps come off, what the chain and each sprocket turned), `cs/_armchain.cs` (a chain on `t_tens`'s swinging arm).
   `gate2.sh`, `batch.sh` = numbers to compare before and after a change (they work on copies in `Temp/pt`, taken again from
   `Temp/pt/orig` each time: autosave writes into an opened copy).
+- Build 212 (#48): string wound on a pulley piles up in its groove. An end on a pulley that turns with a shaft counts as a drum
+  (`StringUi.IsDrum`), and its turns were laid side by side like a winch drum's: 3 turns of VEX rope are 0.39" wide, the pulley
+  0.375". `StringUi.GrooveTurns` = where each turn fits between the flanges (read from the pulley's own shape, layer by layer);
+  `StringPath.Of` lays the coil there and the string comes and goes at the groove's middle. Radius, wound length and pull are
+  counted as before (`WindPerDegree`, the simulator). A new end on a pulley starts with 1 turn, and the Turns stepper stops at
+  what fits. The Winch Drum, shafts and standoff winches are unchanged. Test: `Tools/AgentTesting/cs/t_strs.cs`.
+  `strs.sh` = 1, 3 and 6 turns of each kind; `cs/_strturns.cs` clicks the stepper.

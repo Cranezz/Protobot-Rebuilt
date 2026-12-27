@@ -110,10 +110,15 @@ namespace Protobot.Motion {
             }
             // A spool's coils: the turns sit side by side along its axis, the string leaving from the last one.
             var pitch = stringRadius * 2.1f;
-            float Along(int i) => nodes[i].spool ? (turns * pitch) / 2f : 0f;
+            // V2 (#48): on a pulley they pile up in its groove instead (side by side they went through its flanges), and the
+            // string comes and goes at the groove's middle. What's wound and its pull are counted as on a drum.
+            var piles = new List<(float up, float shift)>[n];
+            foreach (var i in new[] { 0, n - 1 })
+                if (nodes[i].spool && StringUi.IsPulley(nodes[i].post)) piles[i] = StringUi.GrooveTurns(nodes[i].post, stringRadius);
+            float Along(int i) => nodes[i].spool && piles[i] == null ? (turns * pitch) / 2f : 0f;
 
             Vector2 To2(int i, Vector3 w) => new(Vector3.Dot(w - c[i], basis[i].u), Vector3.Dot(w - c[i], basis[i].v));
-            Vector3 On(int i, float phi, float shift = 0f) => c[i] + (basis[i].u * Mathf.Cos(phi) + basis[i].v * Mathf.Sin(phi)) * radius[i] + axes[i].normalized * shift;
+            Vector3 On(int i, float phi, float shift = 0f, float up = 0f) => c[i] + (basis[i].u * Mathf.Cos(phi) + basis[i].v * Mathf.Sin(phi)) * (radius[i] + up) + axes[i].normalized * shift;
             // Tangent from a point to a circle (way +1 = round it counterclockwise): arriving at, or leaving from.
             float Arrive(int i, Vector3 from, int way) {
                 var q = To2(i, from);
@@ -187,7 +192,11 @@ namespace Protobot.Motion {
                             // V2 (build 88): at the last point the string arrives and goes on round the same way (it was
                             // drawn coiling back the other way)
                             var phi = i == 0 ? phiOut[i] - ways[i] * total * (1f - t) : phiIn[i] + ways[i] * total * (1f - t);
-                            coil.Add(On(i, phi, -Along(i) + t * 2f * Along(i)));
+                            if (piles[i] != null) {
+                                var (up, shift) = InPile(piles[i], turns * t, turns);
+                                coil.Add(On(i, phi, shift, up));
+                            }
+                            else coil.Add(On(i, phi, -Along(i) + t * 2f * Along(i)));
                         }
                         if (i == n - 1) coil.Reverse();
                         path.coils.Add(coil);
@@ -228,6 +237,19 @@ namespace Protobot.Motion {
                 path.knots[k] = (at, along.normalized);
             }
             return path;
+        }
+
+        // V2 (#48): where in a pulley's pile the string is after some of its turns: each turn in its own place, going over to
+        // the next one's in its last fifth; the last turn comes back to the groove's middle, where the string leaves.
+        private static (float up, float shift) InPile(List<(float up, float shift)> pile, float turn, float turns) {
+            var k = Mathf.FloorToInt(turn);
+            var (up, shift) = pile[Mathf.Min(k, pile.Count - 1)];
+            var next = pile[Mathf.Min(k + 1, pile.Count - 1)];
+            var over = Mathf.SmoothStep(0f, 1f, (turn - k - 0.8f) / 0.2f);
+            up = Mathf.Lerp(up, next.up, over);
+            shift = Mathf.Lerp(shift, next.shift, over);
+            var back = Mathf.SmoothStep(0f, 1f, (turns - turn) / 0.2f);
+            return (up * back, shift * back);
         }
 
         /// <summary>The line drawn with slack: the extra length hanging in each straight run (a parabola, its sag from
@@ -388,7 +410,7 @@ namespace Protobot.Motion {
             var text = Inch.Format(Mathf.Round(length * 8f) / 8f) + " " + (kind.IsChain ? kind.shortName.ToLowerInvariant() + " (" + LinkCount + " links)" : kind.shortName.ToLowerInvariant());
             var slack = Slack;
             text += slack > 0.06f ? " · " + Inch.Format(Mathf.Round(slack * 8f) / 8f) + " slack" : slack < -0.06f ? " · stretched " + Inch.Format(Mathf.Round(-slack * 8f) / 8f) + " too far" : " · tight";
-            if (Path.wound > 0f) text += " · " + turns.ToString("0.#", CultureInfo.InvariantCulture) + " turns on the drum";
+            if (Path.wound > 0f) text += " · " + turns.ToString("0.#", CultureInfo.InvariantCulture) + (nodes.Any(n => n.spool && StringUi.IsPulley(n.post)) ? turns > 0.95f && turns < 1.05f ? " turn on the pulley" : " turns on the pulley" : " turns on the drum");   // V2 (#48)
             text += kind.IsChain ? "\n" + LinkCount + " links of " + kind.chain.name.ToLowerInvariant() + ", its ends bolted to their parts"
                 : "\nCut it " + Inch.Format(Mathf.Ceil(CutLength * 4f) / 4f) + " (knots and turns included) · " + kind.RatingText;
             return text;

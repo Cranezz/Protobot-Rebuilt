@@ -12,6 +12,6 @@ case $what in
    cp "$f" ../../Temp/pt/rt.pbb; open Temp/pt/rt.pbb; a=$(b count); b save >/dev/null; open Temp/pt/rt.pbb; z=$(b count)
    echo "$(basename "$f"): $a | again: $z"; done;;
  speed) open Temp/pt/chain_a.pbb; echo "still: $(b 'ft 100')"; b "quiet 0.3"; echo "running: $(b 'ft 100')"; b "quiet 0"; st 20;;
- lifts) for n in "$@"; do f=$(ls "../../Sample Builds"/*"$n"*.pbb ../../Temp/pt/*"$n"*.pbb 2>/dev/null | head -1); echo "## $f"; cp "$f" ../../Temp/pt/rt.pbb; open Temp/pt/rt.pbb
+ lifts) for n in "$@"; do [ -f "../../Temp/pt/orig/$n.pbb" ] && cp "../../Temp/pt/orig/$n.pbb" ../../Temp/pt/; f=$(ls "../../Sample Builds"/*"$n"*.pbb ../../Temp/pt/*"$n"*.pbb 2>/dev/null | head -1); echo "## $f"; cp "$f" ../../Temp/pt/rt.pbb; open Temp/pt/rt.pbb
    g sim; st 30; g read; for w in 1 -1; do g "drive $w" >/dev/null; for i in 1 2 3; do st 40; g read | head -3; done; done; g stop; st 5; done;;
 esac

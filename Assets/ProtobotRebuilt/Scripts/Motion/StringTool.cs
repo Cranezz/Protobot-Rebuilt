@@ -89,7 +89,8 @@ namespace Protobot.Motion {
         private void Make() {
             var route = picks.Select(p => p.Copy()).ToList();
             StringUi.MarkSpools(route);
-            var path = StringLine.PathOf(route, kind, 3f);
+            var turns = StringUi.FirstTurns(route);
+            var path = StringLine.PathOf(route, kind, turns);
             if (route.Count < 2 || !path.Valid) {
                 Interface.Interface.Say(path.problem ?? "Tie it to two things at least", false);
                 Audio.Sounds.Play(Audio.Sounds.Error);
@@ -100,7 +101,7 @@ namespace Protobot.Motion {
             generator.param1.value = kind.key;
             var obj = generator.Generate(route[0].post.Center, Quaternion.identity);
             var line = obj.GetComponent<StringLine>();
-            line.Set(route, path.tight + slack, 3f);
+            line.Set(route, path.tight + slack, turns);
             StateSystem.AddElement(new ObjectElement(obj) { existing = false });
             StateSystem.AddState(new State(new List<IElement> { new ObjectElement(obj), new StringLine.StringElement(line) }));
             Audio.Sounds.Play(Audio.Sounds.Clack);
@@ -182,7 +183,7 @@ namespace Protobot.Motion {
             else if (hover == null) list.Add(new StringNode { post = BandUi.Finger(camera, camera.ScreenPointToRay(MouseInput.Position), picks[^1].post) });
             var ends = list.Select(p => p.Copy()).ToList();
             if (onNew || index == picks.Count - 1) StringUi.MarkSpools(ends);
-            var path = StringLine.PathOf(ends, kind, 3f);
+            var path = StringLine.PathOf(ends, kind, StringUi.FirstTurns(ends));
             if (hover != null) BandUi.Ring(camera, hover, Color.white);
             if (!path.Valid) {
                 look.Hide();
@@ -257,6 +258,48 @@ namespace Protobot.Motion {
         // V2 (build 127): also anything on a turning shaft's own line: a ring of standoffs on a gear (StandoffWinch), the
         // shaft itself, a spacer or collar on it: an end there winds on it.
         public static bool IsDrum(BandPost post) => post.part != null && ((post.part.GetComponent<SavedObject>()?.id ?? "").Contains("Winch Drum") || StandoffWinch.Winds(post));
+
+        /// <summary>V2 (#48): a pulley (string wound on it piles up in its groove), not a winch drum.</summary>
+        public static bool IsPulley(BandPost post) => post?.part != null && IsGrooved(post.part) && !(post.part.GetComponent<SavedObject>()?.id ?? "").Contains("Winch Drum");
+
+        /// <summary>V2 (#48): the turns a new string starts with: 3 on a drum, 1 on a pulley.</summary>
+        public static float FirstTurns(IList<StringNode> route) => route.Any(n => n.spool && IsPulley(n.post)) ? 1f : 3f;
+
+        private static readonly Dictionary<string, List<(float up, float shift)>> grooves = new();
+
+        /// <summary>V2 (#48): where each turn of string lies in a pulley's groove, from its bottom out, as many as fit inside
+        /// the flanges: how far out from the first turn, and how far along the axle from the groove's middle.</summary>
+        public static List<(float up, float shift)> GrooveTurns(BandPost post, float stringRadius) {
+            var mesh = post.part.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
+            var key = (mesh != null ? mesh.GetInstanceID() : 0) + "|" + post.local.ToString("F3") + "|" + post.axisLocal.ToString("F3") + "|" + stringRadius.ToString("F4");
+            if (grooves.TryGetValue(key, out var turns)) return turns;
+            turns = new List<(float up, float shift)>();
+            const float Step = 0.02f, Seen = 0.04f;   // (RadiusAt sees a wall this much early)
+            float At(float s) => Strands.RadiusAt(post.part, post.local, post.axisLocal.normalized, s);
+            float Rim(int way) {
+                var most = 0f;
+                for (var s = 0f; s <= 0.5f; s += Step) most = Mathf.Max(most, At(s * way));
+                return most;
+            }
+            float Wall(int way, float height) {   // from the groove's middle to the flange, this far above its bottom
+                var s = 0f;
+                while (s < 0.5f && At((s + Step) * way) <= post.radius + height + 0.002f) s += Step;
+                return s + Seen;
+            }
+            var deep = Mathf.Min(Rim(1), Rim(-1)) - post.radius;
+            var thick = stringRadius * 2f;
+            for (var layer = 0; layer < 30; layer++) {
+                var middle = stringRadius + layer * thick * 0.87f;
+                if (layer > 0 && middle + stringRadius > deep + 0.02f) break;
+                float left = Wall(-1, middle), right = Wall(1, middle);
+                var side = Mathf.Max(1, 1 + Mathf.FloorToInt((left + right - thick) / (thick * 1.03f)));
+                for (var k = 0; k < side; k++) {
+                    var across = ((layer % 2 == 0 ? k : side - 1 - k) - (side - 1) / 2f) * thick * 1.03f;
+                    turns.Add((layer * thick * 0.87f, (side > 1 || layer > 0 ? (right - left) / 2f : 0f) + across));
+                }
+            }
+            return grooves[key] = turns;
+        }
 
         // The pulley's or drum's groove: the narrowest place across its width, where the string sits.
         private static void Groove(BandPost post) {
@@ -439,6 +482,7 @@ namespace Protobot.Motion {
         private Vector2 pressAt;
         private StringNode original;
         private IElement before;
+        private float turnsBefore;   // V2 (#48)
 
         public static bool Busy => instance != null && (instance.dragging != null || instance.hovered);
         private bool hovered;
@@ -477,10 +521,12 @@ namespace Protobot.Motion {
                     if (found) {
                         line.nodes[dragIndex] = new StringNode { post = post, side = 0 };
                         StringUi.MarkSpools(line.nodes);
+                        line.turns = line.nodes[dragIndex].spool && StringUi.IsPulley(post) && !original.spool ? 1f : turnsBefore;   // V2 (#48)
                         Overlay.MouseText(StringUi.What(post, !middle) + "\n" + line.Describe().Split('\n')[0], Color.white);
                     }
                     else {
                         line.nodes[dragIndex] = original.Copy();
+                        line.turns = turnsBefore;
                         Overlay.MouseText(middle || inserting ? "Let go here to take this point out" : "Onto a hole, post or edge", middle || inserting ? Theme.Warning : Color.white);
                     }
                     line.editing = true;
@@ -548,6 +594,7 @@ namespace Protobot.Motion {
 
         private void StartDrag(StringLine line, int index, bool insert) {
             before = new StringLine.StringElement(line);
+            turnsBefore = line.turns;
             dragging = line;
             dragIndex = index;
             inserting = insert;
@@ -671,7 +718,18 @@ namespace Protobot.Motion {
                 var turns = Ui.Rect("Turns", panel);
                 Ui.Row(turns, 10f);
                 turns.Size(-1, 30f);
-                BandUi.Stepper(turns, "Turns", Mathf.RoundToInt(line.turns), 1, 30, t => Change(line, () => line.turns = t), "How many times it's wound round the drum already (each turn takes up a drum's round of string).");
+                // V2 (#48): on a pulley, only as many as fit in its groove
+                var pulley = line.nodes.FirstOrDefault(n => n.spool && StringUi.IsPulley(n.post));
+                var fits = pulley != null ? StringUi.GrooveTurns(pulley.post, line.kind.PathRadius).Count : 30;
+                BandUi.Stepper(turns, "Turns", Mathf.RoundToInt(line.turns), 1, 30, t => {
+                    if (t > fits && t > line.turns) {
+                        Interface.Interface.Say((fits == 1 ? "Only 1 turn of " : "Only " + fits + " turns of ") + line.kind.shortName.ToLowerInvariant() + (fits == 1 ? " fits" : " fit") + " in this pulley's groove. A winch drum holds more.", false);
+                        Audio.Sounds.Play(Audio.Sounds.Error);
+                        return;
+                    }
+                    Change(line, () => line.turns = t);
+                }, pulley != null ? "How many times it's wound round the pulley already: the turns pile up in its groove."
+                    : "How many times it's wound round the drum already (each turn takes up a drum's round of string).");
             }
             StringUi.Spec(panel, line.kind);
             Ui.Hint(panel, "Drag a dot", "move a point", "Click a post's dot", "other side");
