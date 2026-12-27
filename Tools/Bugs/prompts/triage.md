@@ -19,13 +19,12 @@ YOUR TASK (triage, step 1 of 3): file the new reports and plan the fixes. Don't 
      pictures, gets an answer that asks for the build file (a vague post with a video was skipped once and went unhelped).
      A feature request asked there: file it as an idea.
    - "general": the #general chat (the first line says so). Lines starting with ">" are new; the rest is context. Look at
-     each new player message: one that reports something broken in Protobot -> file it (`issue`/`same`) with
-     `--reply MESSAGE_ID` (its id from the line); a feature request -> an idea with `--reply`. NEVER answer a question
-     there, how-to questions included (the owner's rule since 2026-12-23: people talk to each other in #general; the script
-     refuses it too): leave it, and say in "note" that a question is waiting for the owner. Leave alone too (no reply):
-     chatter, jokes, thanks, anything not about Protobot, a question the OWNER (marked OWNER) or another player has
-     already answered or is answering in the lines after it, and messages to someone else. One folder can need several
-     replies (one command each) or none: then `bugs.py skip FOLDER --why "chat"`. Without --reply nothing is posted.
+     each new player message: one that reports something broken in Protobot -> file it (`issue`/`same`); a feature request
+     -> an idea. Proto Bot posts NOTHING in #general (the owner's rule since 2026-12-26: it only replies in the forums; the
+     script refuses it too), so filing there is silent. A question is left alone: say in "note" that it's waiting for the
+     owner. Leave alone too: chatter, jokes, thanks, anything not about Protobot, a question the OWNER (marked OWNER) or another player has
+     already answered or is answering in the lines after it, and messages to someone else. One folder can hold several
+     bugs or ideas (one command each) or none: then `bugs.py skip FOLDER --why "chat"`.
    - "ideas": a feature request. File it as an idea: `bugs.py issue FOLDER --priority P3 --idea --title "..." --body-file F`
      (the body: what's wanted and what it's for, in your own words), or `bugs.py same FOLDER N` when that idea is already
      filed. The script answers the thread that it's been added to the list of features to add. Ideas are never fixed by

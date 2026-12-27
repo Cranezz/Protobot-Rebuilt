@@ -14,10 +14,10 @@ which version), never the player's name, id, own words or files.
   python -I Tools/Bugs/bugs.py same FOLDER ISSUE --body-file FILE
                                               a report of a known issue: adds a comment to it and links it
   (issue/same answer the thread once (never twice in one thread); --quiet files it without answering at all)
-  python -I Tools/Bugs/bugs.py answer FOLDER --body-file FILE [--reply MESSAGE_ID]
-                                              answers a question as Proto Bot (a #help post's thread; a #general message
-                                              with --reply). #general folders: issue/same/answer need --reply (the id of
-                                              the player's message the answer replies to), else they don't post.
+  python -I Tools/Bugs/bugs.py answer FOLDER --body-file FILE
+                                              answers a question as Proto Bot (a #help post's thread). #general folders:
+                                              issue/same file them without posting anything, and answer refuses (the
+                                              owner's rule: Proto Bot only replies in the forums).
   python -I Tools/Bugs/bugs.py skip FOLDER --why "..."      not a bug (spam, a question): marked done, no issue
   python -I Tools/Bugs/bugs.py list           open bugs and ideas, most urgent first (P0 oldest first)
   python -I Tools/Bugs/bugs.py fixed ISSUE --build N [--note "..."]
@@ -179,7 +179,7 @@ def fetch():
     st["app_after"] = after
     # #general (the owner's ask, 2026-12-19: players report bugs and ask for help in the chat too): the new messages since
     # the last fetch, from players (not the bot, not the server's owner), as one folder with the chat just before them for
-    # context. Triage answers each message that reports a bug or asks for help as a reply to it (--reply MESSAGE_ID).
+    # context. Bugs and ideas in it are filed, but nothing is posted there.
     general = s["channels"].get("general")
     if general:
         owner = D.call("GET", f"/guilds/{s['guild']}").get("owner_id")
@@ -288,21 +288,10 @@ def tell_thread(meta, text, final=False):
         print("(quiet: no answer in the thread)")
         return
     if meta.get("source") == "general":
-        if not REPLY or REPLY not in meta.get("messages", []):
-            print("(#general: no --reply MESSAGE_ID of a new player message: no answer)")
-            return
-        answered = meta.get("answered", [])
-        if REPLY in answered and not final:
-            print("(already answered that message)")
-            return
-        try:
-            D.call("POST", f"/channels/{meta['channel']}/messages", {"content": text, "allowed_mentions": {"parse": [], "replied_user": True},
-                                                                     "message_reference": {"message_id": REPLY, "fail_if_not_exists": False}})
-            meta["answered"] = answered + [REPLY]
-            set_meta(meta["_folder"], answered=meta["answered"])
-        except Exception as e:
-            print("couldn't reply in #general:", str(e)[:150])
-    elif meta.get("source") == "discord" and meta.get("thread"):
+        # the owner's rule since 2026-12-26: Proto Bot only replies in the forums. What's said in #general is still filed.
+        print("(#general: filed, nothing posted: Proto Bot only replies in the forums)")
+        return
+    if meta.get("source") == "discord" and meta.get("thread"):
         if not final and bot_already_answered(meta["thread"]):
             print("(already answered in that thread: no second answer)")
             return
