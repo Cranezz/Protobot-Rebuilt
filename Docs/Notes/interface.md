@@ -455,3 +455,21 @@ Add new entries at the end. Newer entries win over older ones.
   (hold KEYS / let / check: pieces sunk into robot colliders), `cs/t_pindrop.cs`, `drive_watch.sh` (`drive_watch_i.sh`
   with the intake). Demo robot at 57 in/s: pieces leave at <= ~70 in/s from the chassis, 0 sunk.
 - Build 200: Help > Suggest a feature and a home menu link: `CrashGuard.ReportDialog(true, true)` (idea + why, GitHub issue labelled "idea"). The saw's no-selection note says gear options appear once a gear is picked (#idea from a player who couldn't click them). Not done: moving the cut from one Transform-like handle (issue #40).
+## Unsaved changes (build 214)
+- `BuildsManager.HasUnsavedChanges` (the dot, the save question, `AutoSave`, `CrashGuard`, the Updater, Build together) used to
+  compare only which parts there are and where (`ObjectData.Equals`): a change to nothing but a color, hole, insert, string turns
+  or anything else in `states` was never seen as unsaved, so it could be lost. `ObjectData.SameLook` compares colors and edits too,
+  part by part by `uid` (`BuildData.ByUid`): 344 parts take as long as before (15 ms), 838 parts 16 ms instead of 25.
+- What counts as saved comes from the scene, never from the file (`BuildData.fromScene`): older files have no ids, colors or edits
+  as they're written now. A build just opened counts as saved until it has settled (`BuildsManager.Settled`): at the first key or
+  button pressed (`onAnyButtonPress` comes before any tool acts, so an early edit isn't swallowed), or after 2.5 s and 90 frames.
+  A script that edits in that time without a press IS swallowed: tests must wait for "settling False".
+- States are compared in any order of kinds (`SetToken` puts the one set last), decimals within 0.002. The color of an area with a
+  skin on isn't compared (the skin is in `states`).
+- What the app writes by itself after that goes through `Dynamics.SetOwnToken` / `BuildsManager.Rewritten` (ports given
+  automatically, `ZipTie.Mend`, old elastics, what a robot program sets in Simulate): not the player's change. New code that rewrites
+  a part's state on its own must do the same, or opening a build shows it as unsaved.
+- A recovery copy (`LoadRecovered`) is unsaved until it's saved, whatever it's like (`t_openfile.cs` opens builds that way:
+  use `t_openreal.cs` for File > Open).
+- Test: `Tools/AgentTesting/unsaved.sh calm FILE...` (opened untouched, looked at, simulated: all "saved", the file untouched) and
+  `unsaved.sh edits FILE` (each kind of edit alone, undone, redone, saved).

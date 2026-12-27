@@ -119,6 +119,22 @@ namespace Protobot.Motion {
             saved.state = kept.Count > 0 ? string.Join(";", kept) + ";" : "";
         }
 
+        /// <summary>V2 (build 214): a token out of a saved part's edits, or null.</summary>
+        public static string TokenIn(string states, string key) {
+            if (string.IsNullOrEmpty(states)) return null;
+            foreach (var entry in states.Split(';'))
+                if (entry.StartsWith(key + ":")) return entry.Substring(key.Length + 1);
+            return null;
+        }
+
+        /// <summary>V2 (build 214): SetToken for what the app writes by itself, not the player: it isn't an unsaved change.</summary>
+        public static void SetOwnToken(GameObject part, string key, string value) {
+            if (part == null || !part.TryGetComponent(out SavedObject saved)) return;
+            var before = saved.state;
+            SetToken(part, key, value);
+            Builds.BuildsManager.Rewritten(saved, before);
+        }
+
         // ------------------------------------------------------------------ build version
 
         private static int stateChanges;

@@ -1,4 +1,4 @@
-# Protobot Rebuilt V2, v2.0 Beta 3 (build 213)
+# Protobot Rebuilt V2, v2.0 Beta 3 (build 214)
 
 Fixes for what you reported: chains, inserts, string and exports.
 
@@ -8,6 +8,8 @@ Fixes for what you reported: chains, inserts, string and exports.
 - **A lift pulled by its chain no longer stays down** in Simulate. It happened now and then with the first build you opened.
 - **String runs in the pulley's groove** instead of over its edges. The turns pile up between the flanges like on a real one.
 - **Cutting a flex wheel, gear or sprocket no longer leaves its insert floating.**
+- **Changing only a color, hole, insert or string now counts as an unsaved change.** Protobot asks before you lose it, and
+  Autosave and the recovery copy include it.
 - **License plate numbers are included when you export your robot:** white letters in OBJ, raised letters in STL.
 
 ## New

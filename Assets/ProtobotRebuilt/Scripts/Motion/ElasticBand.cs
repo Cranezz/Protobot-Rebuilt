@@ -379,7 +379,10 @@ namespace Protobot.Motion {
             posts.Clear();
             posts.Add(Attach(start, Vector3.zero, 0.1f, false, false));
             posts.Add(Attach(end, Vector3.zero, 0.1f, false, false));
+            var saved = GetComponent<SavedObject>();
+            var before = saved.state;
             Save();
+            Builds.BuildsManager.Rewritten(saved, before);   // V2 (build 214): the app's change, not the player's
         }
 
         private BandPost Attach(Vector3 center, Vector3 axis, float radius, bool inside, bool hole) {

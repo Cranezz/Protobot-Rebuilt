@@ -232,7 +232,7 @@ namespace Protobot.Devices {
                     for (var q = p; q < p + d.ports; q++) wireUsed.Add(q);
             }
             foreach (var d in found)   // V2: remembered for next time
-                if (d.part != null && d.port > 0 && d.OnBrain && Kept(d) != d.CodePort) Dynamics.SetToken(d.part, "port", d.CodePort.ToString());
+                if (d.part != null && d.port > 0 && d.OnBrain && Kept(d) != d.CodePort) Dynamics.SetOwnToken(d.part, "port", d.CodePort.ToString());
             devices.AddRange(found.Where(d => !d.threeWire).OrderBy(d => d.port));
             devices.AddRange(found.Where(d => d.threeWire).OrderBy(d => d.port));
             Loop.Ensure();

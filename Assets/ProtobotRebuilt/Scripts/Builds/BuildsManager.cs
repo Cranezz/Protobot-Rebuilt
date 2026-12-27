@@ -10,6 +10,7 @@ using SFB;
 using Protobot.UI;
 using Protobot.InputEvents;
 using UnityEngine.SceneManagement;
+using UnityEngine.InputSystem.Utilities;   // V2 (onAnyButtonPress.CallOnce)
 
 namespace Protobot.Builds {
     public class BuildsManager : MonoBehaviour {
@@ -119,6 +120,8 @@ namespace Protobot.Builds {
             if (!quiet) Interface.Interface.Announce("Saved " + PathToFileName(buildPath));
 
             savedBuildData = sceneBuildData;
+            recovered = false;   // V2 (build 214)
+            StopSettling();
             OnSaveBuild?.Invoke(sceneBuildData);
             then?.Invoke();
         }
@@ -126,7 +129,68 @@ namespace Protobot.Builds {
         /// <summary>V2: what's in the scene now counts as saved (after the file was written elsewhere).</summary>
         public void MarkSaved() {
             savedBuildData = SceneBuild.ToBuildData();
+            recovered = false;   // V2 (build 214)
+            StopSettling();
             OnSaveBuild?.Invoke(savedBuildData);
+        }
+
+        // ------------------------------------------------------------------ V2 (build 214): what counts as saved
+
+        // A build just opened is compared with what it is in the scene once it has settled, not with its file: older files
+        // have no ids, colors or edits as they're written now, and some parts finish a moment after (ties and strings look
+        // for their parts). It has settled at the first key or button pressed (nothing can be edited before that), or after
+        // this long. Until then only which parts there are and where is compared, with the file.
+        private const float SettleTime = 2.5f;
+        private const int SettleFrames = 90, FirstFrames = 3;
+        private bool settling, pressed;
+        private float settleFrom;
+        private int settleFrame;
+        private IDisposable press;
+
+        // A recovery copy opened: unsaved until it's saved, whatever it's like.
+        private bool recovered;
+
+        private void StartSettling() {
+            StopSettling();
+            settling = true;
+            settleFrom = Time.realtimeSinceStartup;
+            settleFrame = Time.frameCount;
+            press = UnityEngine.InputSystem.InputSystem.onAnyButtonPress.CallOnce(_ => {
+                pressed = true;
+                if (settling && Time.frameCount - settleFrame >= FirstFrames) Settled();
+            });
+        }
+
+        private void StopSettling() {
+            settling = pressed = false;
+            press?.Dispose();
+            press = null;
+        }
+
+        private void Settled() {
+            // (parts put away or moving: wait for the build itself)
+            if (Motion.Sandbox.Running || Game.SkillsGame.Active) return;
+            StopSettling();
+            savedBuildData = SceneBuild.ToBuildData();
+        }
+
+        private void Update() {
+            if (!settling) return;
+            var frames = Time.frameCount - settleFrame;
+            if (pressed ? frames >= FirstFrames : frames >= SettleFrames && Time.realtimeSinceStartup - settleFrom >= SettleTime) Settled();
+        }
+
+        private void OnDestroy() => StopSettling();
+
+        private static BuildsManager current;
+
+        /// <summary>The app itself (not the player) rewrote a part's edits: what was saved counts as this now, unless the player
+        /// had changed the part.</summary>
+        public static void Rewritten(SavedObject part, string before) {
+            if (current == null) current = FindAnyObjectByType<BuildsManager>();
+            var saved = current != null ? current.savedBuildData : null;
+            if (saved == null || !saved.fromScene || part == null || !saved.ByUid.TryGetValue(part.uid, out var was)) return;
+            if (ObjectData.SameStates(was.states, before)) was.states = part.state;
         }
 
         public void SaveAs() {
@@ -164,7 +228,8 @@ namespace Protobot.Builds {
                 return sceneBuild.parts.Length > 0;
             }
 
-            return !sceneBuild.CompareData(savedBuildData);
+            if (settling && !recovered) return false;   // V2 (build 214): just opened, nothing pressed yet
+            return recovered || !sceneBuild.CompareData(savedBuildData);
         }
 
         public void OpenBuild() {
@@ -237,13 +302,17 @@ namespace Protobot.Builds {
             SceneBuild.GenerateBuild(data);
             buildPath = originalPath ?? "";
             savedBuildData = buildPath != "" && File.Exists(buildPath) ? ParsePath(buildPath) ?? SceneBuild.DefaultBuild : SceneBuild.DefaultBuild;
+            recovered = true;   // V2 (build 214)
+            StopSettling();
             FindObjectOfType<PartListOutput>()?.CalculatePartsList();
         }
 
         public void LoadAttempt() {
             savedBuildData = attemptData;
             buildPath = attemptPath;
+            recovered = false;   // V2 (build 214)
             SceneBuild.GenerateBuild(attemptData);
+            StartSettling();
 
             // V2: a file from an older version: ask whether to upgrade it to the new format.
             if (buildPath != "" && BuildFile.IsOld(buildPath))

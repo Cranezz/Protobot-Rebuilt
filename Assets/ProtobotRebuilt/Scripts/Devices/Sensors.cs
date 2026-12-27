@@ -180,7 +180,7 @@ namespace Protobot.Devices {
 
         public int Led {
             get => int.TryParse(Dynamics.Token(part, "led"), out var v) ? Mathf.Clamp(v, 0, 100) : 0;
-            set => Dynamics.SetToken(part, "led", value <= 0 ? null : Mathf.Clamp(value, 0, 100).ToString(CultureInfo.InvariantCulture));
+            set => Set("led", value <= 0 ? null : Mathf.Clamp(value, 0, 100).ToString(CultureInfo.InvariantCulture));
         }
 
         public string ColorName => !Near ? "None" : DevicesFormat.ColorName(Hue, Saturation, Brightness);
@@ -310,7 +310,7 @@ namespace Protobot.Devices {
         /// <summary>The zero the user set, in degrees of the raw angle (kept in the part: the real sensor keeps it).</summary>
         private float ZeroOffset {
             get => float.TryParse(Dynamics.Token(part, "zero"), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0f;
-            set => Dynamics.SetToken(part, "zero", Mathf.Abs(value) < 0.001f ? null : value.ToString("0.###", CultureInfo.InvariantCulture));
+            set => Set("zero", Mathf.Abs(value) < 0.001f ? null : value.ToString("0.###", CultureInfo.InvariantCulture));
         }
 
         private bool Reversed => Controls.Reversed(part);

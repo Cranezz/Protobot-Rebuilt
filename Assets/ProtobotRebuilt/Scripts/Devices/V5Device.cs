@@ -6,6 +6,13 @@ using UnityEngine;
 namespace Protobot.Devices {
     /// <summary>V2: a device on the V5 Brain (a motor, a sensor, a solenoid): its port and its readings.</summary>
     public abstract class V5Device {
+        /// <summary>V2 (build 214): keeps something in the part. Set while simulating (a robot program does), it isn't the player's
+        /// change to the build.</summary>
+        protected void Set(string key, string value) {
+            if (Motion.Sandbox.Running) Motion.Dynamics.SetOwnToken(part, key, value);
+            else Motion.Dynamics.SetToken(part, key, value);
+        }
+
         public readonly GameObject part;
         public readonly DeviceKind kind;
         public int port;          // smart 1-21 (more: not on the brain), 3-wire 1-8 = A-H

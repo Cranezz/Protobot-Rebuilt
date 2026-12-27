@@ -226,6 +226,7 @@ namespace Protobot.Builds {
                 code = RobotCode.CodeStore.Token,   // V2 (Phase 9): the robot's program
                 timeline = Timeline.Serialize(),   // V2 (build 97)
                 versions = Versions.Serialize(),   // V2 (build 99)
+                fromScene = true,   // V2 (build 214)
             };
         }
     }

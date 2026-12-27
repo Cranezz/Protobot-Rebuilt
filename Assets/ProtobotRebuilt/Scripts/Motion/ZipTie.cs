@@ -850,7 +850,10 @@ namespace Protobot.Motion {
                 var (chain, at) = OnChain(held.Center, NearChain);
                 if (chain == null) continue;
                 posts[i] = new BandPost { part = chain.gameObject, local = chain.transform.InverseTransformPoint(at) };
+                var saved = GetComponent<SavedObject>();
+                var before = saved.state;
                 Save();
+                Builds.BuildsManager.Rewritten(saved, before);   // (build 214: not the player's change)
                 Refresh(true);
                 return;
             }

@@ -185,6 +185,9 @@ namespace Protobot.Online {
             return m;
         }
 
+        /// <summary>V2 (build 214): the color areas with a skin on them in a saved part's edits.</summary>
+        public static HashSet<int> AreasIn(string states) => new(Parse(Dynamics.TokenIn(states, Key)).Select(s => s.index));
+
         private static List<Slot> Parse(string token) {
             var list = new List<Slot>();
             if (string.IsNullOrEmpty(token)) return list;

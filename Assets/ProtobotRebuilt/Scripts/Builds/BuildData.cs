@@ -42,12 +42,35 @@ namespace Protobot.Builds {
             if ((data.code ?? "") != (code ?? "")) return false;   // V2 (Phase 9)
             if ((data.versions ?? "") != (versions ?? "")) return false;   // V2 (build 99): a version saved or removed
 
+            // V2 (build 214): what was saved came from the scene: part by part by their lasting ids, colors and edits too.
+            if (data.fromScene) {
+                var saved = data.ByUid;
+                foreach (var part in parts)
+                    if (!saved.TryGetValue(part.uid, out var was) || !part.Equals(was) || !part.SameLook(was)) return false;
+                return true;
+            }
+
             foreach (ObjectData part in parts) {
                 if (!data.parts.Contains(part))
                     return false;
             }
 
             return true;
+        }
+
+        /// <summary>V2 (build 214): made from the parts in the scene (SceneBuild.ToBuildData), not read from a file: every part
+        /// has its lasting id and its colors and edits as the app writes them.</summary>
+        [NonSerialized] public bool fromScene;
+
+        [NonSerialized] private Dictionary<int, ObjectData> byUid;
+
+        public Dictionary<int, ObjectData> ByUid {
+            get {
+                if (byUid != null) return byUid;
+                byUid = new Dictionary<int, ObjectData>(parts.Length);
+                foreach (var part in parts) byUid[part.uid] = part;
+                return byUid;
+            }
         }
     }
 }
