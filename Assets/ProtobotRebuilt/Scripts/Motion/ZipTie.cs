@@ -790,7 +790,15 @@ namespace Protobot.Motion {
         }
 
         private BandPost Attach(Vector3 center, Vector3 axis, float radius, bool hole) {
-            var part = Strands.PartAt(center, Mathf.Max(0.25f, (hole ? 0.05f : radius) + 0.15f), p => p == gameObject || p.GetComponent<ZipTie>() != null || p.GetComponent<ElasticBand>() != null);
+            // V2 (#47): a point on a chain's links is the chain's (a sprocket or channel whose box reaches there took it), and
+            // a round post or a hole never is (the standoff a chain was tied to came back as the chain).
+            var part = IsPoint(axis, radius, hole) ? OnChain(center, OnLinks).chain?.gameObject : null;
+            var reach = Mathf.Max(0.25f, (hole ? 0.05f : radius) + 0.15f);
+            bool Not(GameObject p) => p == gameObject || p.GetComponent<ZipTie>() != null || p.GetComponent<ElasticBand>() != null || p.GetComponent<ChainLoop>() != null;
+            // A thin round post is a standoff, a spacer or a shaft before it's the sprocket beside it (whose box covers it: the
+            // tie went round with the sprocket when the chain was run).
+            if (part == null && !hole && radius > 0.01f && radius < 0.25f) part = Strands.PartAt(center, reach, p => Not(p) || ChainFamily.ForSprocket(p) != null);
+            if (part == null) part = Strands.PartAt(center, reach, Not);
             return new BandPost {
                 part = part,
                 local = part != null ? part.transform.InverseTransformPoint(center) : center,
@@ -799,13 +807,76 @@ namespace Protobot.Motion {
             };
         }
 
+        // V2 (#47): how far from a chain's middle line a tie round its links can be, and how far a tie's other end can be
+        // from the chain it was tied to.
+        private const float OnLinks = 0.35f, NearChain = 1f;
+
+        private static bool IsPoint(Vector3 axis, float radius, bool hole) => !hole && radius < 0.01f && axis.sqrMagnitude < 1e-8f;
+
+        /// <summary>V2 (#47): the chain whose links run nearest a point (within reach), and where on them.</summary>
+        private static (ChainLoop chain, Vector3 at) OnChain(Vector3 point, float reach) {
+            (ChainLoop chain, Vector3 at) best = (null, point);
+            foreach (var chain in ChainLoop.All) {
+                if (chain == null || chain.gameObject.IsDeleted() || chain.Path == null || !chain.Path.Valid) continue;
+                var local = chain.transform.InverseTransformPoint(point);
+                var half = chain.family.WidthFor(chain.style) / 2f;
+                var path = chain.Path.points;
+                for (var i = 0; i < path.Count; i++) {
+                    Vector2 a = path[i], ab = path[(i + 1) % path.Count] - a, flat = local;
+                    var on = a + ab * Mathf.Clamp01(Vector2.Dot(flat - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-8f));
+                    var at = new Vector3(on.x, on.y, Mathf.Clamp(local.z, -half, half));
+                    var d = Vector3.Distance(at, local);
+                    if (d >= reach) continue;
+                    reach = d;
+                    best = (chain, chain.transform.TransformPoint(at));
+                }
+            }
+            return best;
+        }
+
+        // V2 (#47): a build being opened may not have all its parts in the physics yet when a tie looks for what it's on: it
+        // was on nothing from then on (a chain's tie carried nothing in Simulate, about every other time). It looks again
+        // some frames later; the chains are on their sprockets by the second look.
+        private static readonly int[] Looks = { 1, 4, 20, 60 };
+        private int loadedAt, looks = Looks.Length;
+
+        // V2 (#47): builds up to 208 turned a chain round with its sprocket when it was run, and the end of a tie on it went
+        // along: too long to draw, it looked gone. That end goes back on the chain, beside the tie's other end.
+        private void Mend() {
+            if (Shape == null || Shape.Valid || posts.Count != 2) return;
+            for (var i = 0; i < 2; i++) {
+                BandPost lost = posts[i], held = posts[1 - i];
+                if (!IsPoint(lost.axisLocal, lost.radius, lost.hole) || OnChain(lost.Center, OnLinks).chain != null) continue;
+                var (chain, at) = OnChain(held.Center, NearChain);
+                if (chain == null) continue;
+                posts[i] = new BandPost { part = chain.gameObject, local = chain.transform.InverseTransformPoint(at) };
+                Save();
+                Refresh(true);
+                return;
+            }
+        }
+
         // ------------------------------------------------------------------ following its parts
 
         private void LateUpdate() {
+            if (looks < Looks.Length && Time.frameCount >= loadedAt + Looks[looks] && !Sandbox.Running) {
+                looks++;
+                var found = false;
+                Physics.SyncTransforms();
+                for (var i = 0; i < posts.Count; i++) {
+                    if (posts[i].part != null) continue;
+                    posts[i] = Attach(posts[i].Center, posts[i].Axis, posts[i].radius, posts[i].hole);
+                    found |= posts[i].part != null;
+                }
+                if (found) Refresh(true);
+                if (looks > 1) Mend();
+            }
             var token = Dynamics.Token(gameObject, "ziptie");
             if (token == null) return;
             if (token != parsedToken) {
                 Load(token);
+                loadedAt = Time.frameCount;
+                looks = 0;
                 lastCenters = new Vector3[0];
             }
             if (seenVersion != Dynamics.Version) {

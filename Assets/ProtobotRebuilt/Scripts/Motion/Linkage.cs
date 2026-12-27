@@ -192,6 +192,13 @@ namespace Protobot.Motion {
             public bool HasLinks => pins.Count > 0 || bodies.Any(b => b.grounded);
         }
 
+        /// <summary>V2 (#47): what holds a chain's sprocket in place: the parts its axle turns in, or the sprocket itself
+        /// when it's on no axle that turns.</summary>
+        public static IEnumerable<GameObject> ChainHolders(GameObject sprocket, List<Rotor> rotors) {
+            var rotor = rotors?.FirstOrDefault(r => r.parts.Contains(sprocket));
+            return rotor == null || rotor.fixedToFrame ? new[] { sprocket } : rotor.bearings.Select(b => b.part).Where(p => p != null).Distinct();
+        }
+
         /// <summary>The bodies (tight together) and pins (joints) among some objects.</summary>
         public static Mechanism Analyze(IEnumerable<GameObject> objects) {
             // Parts and what connects them (a cylinder's rod thread isn't a part of its own); a selected hole's face moves with its part.
@@ -279,11 +286,15 @@ namespace Protobot.Motion {
                         break;
                     }
 
-            // V2: a chain is carried by the body most of its sprockets are on (a grounded one first).
+            // V2: a chain is carried by the body most of its sprockets turn in (the frame, a lift's stage, an arm); of two
+            // alike, a grounded one. V2 (#47): what they turn in, not the sprockets themselves: with one sprocket at each
+            // end it went with the driven one and turned round with it.
             foreach (var chain in chains) {
-                var best = GroupManager.Neighbours(chain).Where(set.Contains).GroupBy(Find)
-                    .OrderByDescending(g => set.Any(o => Find(o) == g.Key && IsGrounded(o)) ? 1 : 0).ThenByDescending(g => g.Count())
-                    .FirstOrDefault();
+                var on = GroupManager.Neighbours(chain).Where(set.Contains).ToList();
+                var votes = on.SelectMany(s => ChainHolders(s, ShaftPinsOff ? null : GearTrain.Current()).Where(set.Contains).Select(Find).Distinct()).ToList();
+                if (votes.Count == 0) votes = on.Select(Find).ToList();
+                var best = votes.GroupBy(v => v).OrderByDescending(g => g.Count())
+                    .ThenByDescending(g => set.Any(o => Find(o) == g.Key && IsGrounded(o)) ? 1 : 0).FirstOrDefault();
                 if (best != null) Union(chain, best.Key);
             }
 

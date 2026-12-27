@@ -71,6 +71,7 @@ namespace Protobot.Motion {
             var run = new Run { system = system, parts = parts, starter = starter };
             FindHanging(run);
             FindRiders(run, CurrentRotors());
+            FindCarriedChains(run, CurrentRotors());
             foreach (var slider in system.sliders) {
                 var start = slider.parts.Where(p => p != null).Select(p => (p.transform, p.transform.position)).ToList();
                 run.sliders.Add((slider, start, 0f, GearKit.CamReach(slider)));
@@ -301,6 +302,38 @@ namespace Protobot.Motion {
             }
         }
 
+        // V2 (#47): a chain whose sprockets turn in something the system swings (an arm on its shaft, what hangs from it)
+        // goes round with that, and the zip ties on it with the chain. A chain on the frame stays where it is: its links run.
+        private static void FindCarriedChains(Run run, List<Rotor> all) {
+            var moverOf = new Dictionary<GameObject, object>();
+            foreach (var rotor in run.system.rotors)
+                foreach (var part in rotor.parts) if (part != null) moverOf[part] = rotor;
+            foreach (var (carrier, parts) in run.riders)
+                foreach (var part in parts) moverOf[part] = carrier;
+            foreach (var (_, _, body, _) in run.hanging)
+                foreach (var part in body.objects) moverOf[part] = body;
+            foreach (var chain in ChainLoop.All) {
+                if (chain == null || chain.gameObject.IsDeleted() || moverOf.ContainsKey(chain.gameObject)) continue;
+                var votes = new List<(object mover, GameObject sprocket)>();
+                foreach (var sprocket in GroupManager.Neighbours(chain.gameObject))
+                    foreach (var mover in Linkage.ChainHolders(sprocket, all).Select(p => moverOf.TryGetValue(p, out var m) ? m : null).Distinct())
+                        votes.Add((mover, sprocket));
+                var best = votes.GroupBy(v => v.mover ?? run).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key == run ? 1 : 0).FirstOrDefault();
+                if (best == null || best.Key == run) continue;
+                if (best.Key is Rotor turns) {
+                    if (best.Any(v => Swings(turns, v.sprocket))) run.riders.Add((turns, new List<GameObject> { chain.gameObject }));
+                }
+                else if (best.Key is Linkage.Body hangs) {
+                    hangs.objects.Add(chain.gameObject);
+                    hangs.start[chain.transform] = (chain.transform.position, chain.transform.rotation);
+                }
+            }
+        }
+
+        // V2 (#47): whether a turning shaft takes this sprocket round it (not one that's on the shaft: that only spins).
+        private static bool Swings(Rotor rotor, GameObject sprocket) =>
+            Vector3.ProjectOnPlane(sprocket.transform.position - rotor.start, rotor.axis).magnitude > 0.1f;
+
         // V2 (build 163, a player's six-bar lift: turning its gear by hand tore its joints 3-7" apart): when the system's
         // turning parts are links of a linkage that closes on itself, the whole linkage follows each step (pinned bodies
         // trailed, then the loops closed by Linkage.Relax). The bodies a rotor turns lead; the frame (what holds the
@@ -363,6 +396,15 @@ namespace Protobot.Motion {
                 else if (body.grounded || body.objects.Any(frameParts.Contains)) still.Add(body);
             }
             if (driven.Count == 0) return;
+            // V2 (#47): a chain never turns round with a shaft it only runs over (its links run instead).
+            foreach (var chain in mech.bodyOf.Keys.Where(o => o != null && o.GetComponent<ChainLoop>() != null).ToList()) {
+                var body = mech.bodyOf[chain];
+                var turns = driven.FirstOrDefault(d => d.Item1 == body).Item2;
+                if (turns == null || body.objects.Count < 2 || GroupManager.Neighbours(chain).Any(s => Swings(turns, s)
+                    && Linkage.ChainHolders(s, CurrentRotors()).Any(p => mech.bodyOf.TryGetValue(p, out var b) && b == body))) continue;
+                body.objects.Remove(chain);
+                body.start.Remove(chain.transform);
+            }
             // The robot's frame: a grounded body, else the biggest other one (with the drive wheels). It isn't held
             // while solving (the shaft's bearings may be on a moving stage: a six-bar's gears turn in its middle stage).
             var others = mech.bodies.Where(b => driven.All(d => d.Item1 != b)).ToList();

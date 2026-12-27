@@ -822,3 +822,15 @@ Add new entries at the end. Newer entries win over older ones.
   Tests `Tools/AgentTesting/lift39.sh` (LIFT39 = the build; open / sim / "hold K" / "hold J" / free / read / ropes /
   "watch N" / old / new), `cs/_b39.cs`, `_b39rope.cs`, `_b39tie.cs`, `_b39flags.cs` (Temp/b39flags.txt "M S").
 - Build 202 (#41, #42): `GroupManager.GetGroup` skips destroyed neighbours so Simulate starts after parts are removed/undone in a shared build; View > Field shows in Build together (placed once the shared build has loaded).
+- Build 209 (#47): a chain run in Build (Devices panel, a motor's Run, turning by hand) stays on its sprockets. `Linkage.Analyze`
+  gave a chain to the body most of its *sprockets* were on: one sprocket at each end is a draw, the driven one won, and
+  `MotorRunner` turned the chain round with it; the ends of the zip ties on it went along, too long to draw, so they looked
+  gone. Now a chain goes with what its sprockets *turn in* (`Linkage.ChainHolders`: the bearings); `FindCarriedChains` takes
+  one along whose sprockets all turn in an arm that is swung (or hang from it); `FindLoops` never keeps it in a driven body
+  it only runs over. `ZipTie.Attach`: a point on a chain's links belongs to the chain, a round post never does, and not to a
+  sprocket whose box covers the standoff beside it. A tie whose parts weren't in the physics yet when its build opened looks for them again (`Looks`, up to 60 frames later: it held
+  nothing in Simulate about every other time). `ZipTie.Mend` (from the second look) puts a chain end lost by
+  208 or older back on the chain beside the tie's other end. Tests: `Tools/AgentTesting/chainrun.sh` ("run c0 90": how far
+  the wraps come off, what the chain and each sprocket turned), `cs/_armchain.cs` (a chain on `t_tens`'s swinging arm).
+  `gate2.sh`, `batch.sh` = numbers to compare before and after a change (they work on copies in `Temp/pt`, taken again from
+  `Temp/pt/orig` each time: autosave writes into an opened copy).
