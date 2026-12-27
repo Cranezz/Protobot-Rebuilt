@@ -844,3 +844,8 @@ Add new entries at the end. Newer entries win over older ones.
 - Build 212, checked, not fixed: the sample "Cascade Lift (chain)" flies apart in Simulate about one start in four (208's code 12 of
   40, build 212 9 of 40; Simulate builds the same 73 bodies and 30 joints in both). `Tools/AgentTesting/flyapart.sh NAME N` counts it (one
   run proves nothing), `cs/_simdump.cs` writes down everything Simulate built, to compare two versions of the code.
+- Build 213 (#39, #47): a lift pulled by a zip tie on its chain sometimes stayed down for a whole Simulate session. In the first build
+  opened after the app starts, a tie could look for its chain before the chain was laid out (`ChainLoop.Path` not valid yet), and the
+  sprocket beside it took that end; the later looks only tried ends that had nothing. They now also take back an end on a chain's links that
+  isn't on the chain (`ZipTie.LateUpdate`, `taken`). Tests: `cs/_tieforce.cs` does it on purpose (hands the ends to the sprockets),
+  `stuck39.sh N M` counts stuck lifts over N fresh Play sessions, `cs/_probe39.cs` = what each tie holds and Simulate's chain ties.

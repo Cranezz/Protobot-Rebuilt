@@ -864,7 +864,12 @@ namespace Protobot.Motion {
                 var found = false;
                 Physics.SyncTransforms();
                 for (var i = 0; i < posts.Count; i++) {
-                    if (posts[i].part != null) continue;
+                    // V2 (#39): so does an end on a chain's links that something beside them took: the first build opened after
+                    // the app starts has its chains laid out later than this looked, the sprocket got the tie, and the lift
+                    // it pulls stayed down.
+                    var taken = posts[i].part != null && posts[i].part.GetComponent<ChainLoop>() == null && IsPoint(posts[i].axisLocal, posts[i].radius, posts[i].hole)
+                        && OnChain(posts[i].Center, OnLinks).chain != null;
+                    if (posts[i].part != null && !taken) continue;
                     posts[i] = Attach(posts[i].Center, posts[i].Axis, posts[i].radius, posts[i].hole);
                     found |= posts[i].part != null;
                 }
