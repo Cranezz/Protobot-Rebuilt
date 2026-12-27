@@ -76,7 +76,7 @@ def main():
         "url": url,
         "color": C.BLUE,
         "description": body[:4000],
-        "fields": [{"name": "Get it", "value": f"Protobot updates itself (Help > Check for updates). [Full notes and download]({url})", "inline": False}],
+        "fields": [{"name": "Get it", "value": f"Protobot updates itself (Help > Check for updates). On a Mac that starts with build 218: if you have an older one, download it once more. [Full notes and download]({url})", "inline": False}],
     }
     state = load_state()
     channel = state["channels"]["releases"]

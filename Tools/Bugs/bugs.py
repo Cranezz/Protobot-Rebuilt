@@ -435,7 +435,7 @@ def take(numbers, on=True):
     return have
 
 
-UPDATES = " Protobot updates itself on Windows (Help > Check for updates); on a Mac, download the new version."
+UPDATES = " Protobot updates itself on Windows (Help > Check for updates); on a Mac it does too from build 218 on (download that one by hand once)."
 
 
 def fixed(number, build, note):

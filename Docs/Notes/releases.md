@@ -110,3 +110,5 @@ Add new entries at the end. Newer entries win over older ones.
   Not checked with `codesign`: until 218 every Mac app shipped with a broken signature inside (Git's CRLF in StandaloneFileBrowser.bundle; now
   `-text` in .gitattributes), so a strict check would have refused every update. Tested on GitHub's Mac machines (macos-15, a temporary branch and a
   draft release, both deleted after): `Tools/Release/mac_update_test/`.
+- Build 218 (2026-12-27): builds 209-218 (#47, #48, #49, #50, #51, #54, #57) released for Windows and Mac, with a ping. Macs update themselves from this
+  build on; older Mac copies need it by hand once. 216 was packed but never released (`Releases/unpublished 2.0.0-beta.3.216`).
