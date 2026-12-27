@@ -1,0 +1,90 @@
+name: Mac update test
+on:
+  push:
+    branches: [mac-update-test]
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APP: /Applications/Protobot Rebuilt V2.app
+      LOGS: /Users/runner/Library/Logs/Protobot/ProtobotRebuiltV2
+    steps:
+      - name: Get the app as players get it
+        run: |
+          sw_vers; uname -m
+          for a in mac old; do
+            url=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq ".[] | select(.draft and .tag_name==\"mac-update-test\") | .assets[] | select(.name==\"ProtobotRebuiltV2-$a.zip\") | .url")
+            curl -sSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o $a.zip "$url" & done; wait
+          shasum -a 256 *.zip; mkdir -p x o feed bad real
+          ditto -x -k mac.zip x; ditto -x -k old.zip o; ls x
+          codesign --verify --deep --verbose=1 "x/Protobot Rebuilt V2.app" && echo "SIGNATURE OK (as zipped)"
+          for a in o x; do xattr -w com.apple.quarantine "0083;00000000;Safari;" "$a/Protobot Rebuilt V2.app"; echo "Gatekeeper on $a:"; spctl -a -vv "$a/Protobot Rebuilt V2.app" 2>&1 | head -4 || true; xattr -cr "$a/Protobot Rebuilt V2.app"; done
+          mv "o/Protobot Rebuilt V2.app" "$APP"
+      - name: 0. The build before updates to the shipped zip, untouched
+        run: |
+          sha=$(shasum -a 256 mac.zip | cut -d' ' -f1); size=$(stat -f %z mac.zip)
+          echo "{\"tag_name\":\"v2.0.0-beta.3.218\",\"body\":\"\",\"assets\":[{\"name\":\"ProtobotRebuiltV2-mac.zip\",\"size\":$size,\"digest\":\"sha256:$sha\",\"browser_download_url\":\"file://$PWD/mac.zip\"}]}" > real/release.json
+          open -n "$APP" --args -profile mactest -age-test adult -update-from "$PWD/real" -update-now -after-update -profile mactest -age-test adult
+          for i in $(seq 1 120); do sleep 1; grep -q 'build 218<' "$APP/Contents/Info.plist" 2>/dev/null && { echo "swapped after ${i}s"; break; }; done
+          for i in $(seq 1 60); do sleep 1; grep -q "the last update" "$LOGS/Player.log" 2>/dev/null && break; done; sleep 12; screencapture -x 0.png || true
+          grep -hE "Updater|Mac update|update download|Exception" "$LOGS"/Player*.log; pkill -x ProtobotRebuiltV2; sleep 3
+          grep -q "last update: installed" "$LOGS/Player.log"; diff -r "x/Protobot Rebuilt V2.app" "$APP" && echo "identical to the shipped app"
+      - name: Make a pretend build 219
+        run: |
+          mkdir y; cp -R "$APP" y/; P="y/Protobot Rebuilt V2.app"
+          sed -i '' 's/build 218</build 219</g' "$P/Contents/Info.plist"; grep -c 'build 219<' "$P/Contents/Info.plist"
+          codesign -f --deep -s - "$P"
+          ditto -c -k --keepParent "$P" feed/ProtobotRebuiltV2-mac.zip
+          sha=$(shasum -a 256 feed/ProtobotRebuiltV2-mac.zip | cut -d' ' -f1); size=$(stat -f %z feed/ProtobotRebuiltV2-mac.zip); wrong=$(printf '0%.0s' $(seq 64))
+          for f in feed bad; do [ $f = feed ] && d=$sha || d=$wrong
+            echo "{\"tag_name\":\"v2.0.0-beta.3.219\",\"body\":\"**Test:** notes\",\"assets\":[{\"name\":\"ProtobotRebuiltV2-mac.zip\",\"size\":$size,\"digest\":\"sha256:$d\",\"browser_download_url\":\"file://$PWD/feed/ProtobotRebuiltV2-mac.zip\"}]}" > $f/release.json; done
+          cat > run.sh <<'S'
+          # run.sh SECONDS PATTERN args...: starts the app, waits for PATTERN in its log, prints the updater's lines
+          secs=$1; pat=$2; shift 2; rm -f "$LOGS"/Player*.log
+          open -n "$APP" --args -profile mactest -age-test adult "$@"
+          for i in $(seq 1 $secs); do sleep 1; grep -qE "$pat" "$LOGS"/Player*.log 2>/dev/null && { echo "seen after ${i}s"; break; }; done
+          grep -hE "Updater|Mac update|update download|update install|Exception" "$LOGS"/Player*.log | head -20
+          S
+          cat > quit.sh <<'S'
+          pkill -x ProtobotRebuiltV2; for i in $(seq 1 20); do pgrep -x ProtobotRebuiltV2 >/dev/null || exit 0; sleep 0.5; done; pkill -9 -x ProtobotRebuiltV2; true
+          S
+      - name: 1. Asks the real GitHub
+        run: |
+          bash run.sh 90 'this is build 218|update check failed'; grep -hm3 -E "Renderer|Version:|Direct|Metal" "$LOGS/Player.log" || head -30 "$LOGS/Player.log"
+          screencapture -x 1.png || true; bash quit.sh
+          grep -q "newest the same" "$LOGS/Player.log"
+      - name: 2. Offers the update
+        run: |
+          bash run.sh 60 'newest 2.0.0-beta.3.219' -update-from "$PWD/feed"; sleep 5; screencapture -x 2.png || true; bash quit.sh
+          grep -q 'build 218<' "$APP/Contents/Info.plist"; ls -A /Applications | grep "Protobot update" && exit 1 || true
+      - name: 3. Refuses a damaged download
+        run: |
+          bash run.sh 90 'arrived damaged' -update-from "$PWD/bad" -update-now; sleep 2; screencapture -x 3.png || true; bash quit.sh
+          grep -q 'build 218<' "$APP/Contents/Info.plist" && codesign --verify --deep "$APP" && echo "still build 218, whole"
+          grep -q "arrived damaged" "$LOGS/Player.log"; ls -A /Applications | grep "Protobot update" && exit 1 || true
+      - name: 4. A folder it can't write to
+        run: |
+          mkdir ro; cp -R "$APP" ro/; chmod 555 ro; A="$APP"; export APP="$PWD/ro/Protobot Rebuilt V2.app"
+          bash run.sh 60 "can't write beside" -update-from "$PWD/feed" -update-now; sleep 2; screencapture -x 4.png || true; bash quit.sh; chmod 755 ro
+          grep -q "can't write beside" "$LOGS/Player.log"
+      - name: 5. Updates and restarts
+        run: |
+          rm -f "$LOGS"/Player*.log; open -n "$APP" --args -profile mactest -age-test adult -update-from "$PWD/feed" -update-now -after-update -profile mactest -age-test adult
+          sleep 3; old=$(pgrep -x ProtobotRebuiltV2); echo "old process $old"
+          for i in $(seq 1 180); do sleep 1; [ $((i%4)) = 0 ] && [ $i -lt 41 ] && screencapture -x "5-$i.png"; grep -q 'build 219<' "$APP/Contents/Info.plist" 2>/dev/null && { echo "swapped after ${i}s"; break; }; done
+          for i in $(seq 1 60); do sleep 1; grep -q "the last update" "$LOGS/Player.log" 2>/dev/null && break; done
+          sleep 12; new=$(pgrep -x ProtobotRebuiltV2); echo "new process $new"; screencapture -x 6.png || true
+          for f in "$LOGS"/Player*.log; do echo "== $f"; grep -hE "Updater|Mac update|update download|update install|Exception" "$f"; done
+          ls -lA /Applications | grep -i protobot; xattr "$APP"; codesign --verify --deep "$APP" && echo "signature ok"
+          bash quit.sh
+          grep -q 'build 219<' "$APP/Contents/Info.plist"; [ -n "$new" ] && [ "$new" != "$old" ]; grep -q "last update: installed" "$LOGS/Player.log"
+          ls -A /Applications | grep "Protobot update" && exit 1 || true
+      - if: always()
+        run: mkdir -p out; cp *.png out/ 2>/dev/null; cp "$LOGS"/*.log out/ 2>/dev/null; ls out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: mac-update-test, path: out, retention-days: 1}

@@ -100,3 +100,13 @@ Add new entries at the end. Newer entries win over older ones.
   app before it was build 195), with an Update Pings post. After the PC slept the MCP bridge said "Instance not found" for
   a minute, then reconnected by itself: run the step again. `post_release.py` takes the notes' first line only as the
   summary: keep it on one line.
+- Mac updates (build 218, `Builds/MacUpdate.cs`): no Velopack (it packages Mac apps only on a Mac). Asks GitHub's `releases/latest`, downloads
+  `ProtobotRebuiltV2-mac.zip`, checks GitHub's SHA-256 `digest` and the build number in Info.plist, unpacks with `ditto` into ".Protobot update"
+  beside the app, then after Protobot quits `swap.sh` moves the old app out and the new one in (and back if that fails), then opens it.
+  A copy run from Downloads (App Translocation) or a folder it can't write to says so and links the releases page. A release without its Mac zip
+  offers Macs nothing: upload it right after `vpk upload`. The zip must keep its name, and hold one .app whose Info.plist says "build N".
+  Tests: `-update-from <folder with release.json>`, `-update-now`, `-update-live`, `-after-update <arguments for the updated app>`.
+  `Updater.Package` is what both kinds of update give the shared windows.
+  Not checked with `codesign`: until 218 every Mac app shipped with a broken signature inside (Git's CRLF in StandaloneFileBrowser.bundle; now
+  `-text` in .gitattributes), so a strict check would have refused every update. Tested on GitHub's Mac machines (macos-15, a temporary branch and a
+  draft release, both deleted after): `Tools/Release/mac_update_test/`.

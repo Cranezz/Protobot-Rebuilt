@@ -79,7 +79,7 @@ def table(release, mac_asset, mac_build):
                     "Done, then System Settings > Privacy & Security > **Open Anyway**. If it says the app **is "
                     "damaged** (Apple Silicon Macs), open Terminal, paste "
                     "`xattr -cr \"/Applications/Protobot Rebuilt V2.app\"`, press Return and open the app again. "
-                    "Macs don't update by themselves. |")
+                    "From build 218 on it updates itself. |")
     return "\n".join([START, "## Download", "", *rows, "",
                       "_The other files below (.nupkg, RELEASES, releases.win.json) are what Protobot's automatic updates "
                       "download. You don't need them._", END])

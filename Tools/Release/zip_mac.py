@@ -38,7 +38,8 @@ HELP = """Protobot Rebuilt V2 for Mac (Intel and Apple Silicon)
      Then open the app again. (This removes the "downloaded from the internet" flag that
      macOS puts on the app; nothing else changes.)
 
-Macs don't update by themselves: download new versions from the GitHub releases page.
+From build 218 on Protobot updates itself: it asks when a new version is out. Keep it in your
+Applications folder: macOS doesn't let an app opened from Downloads update itself.
 Help: the Protobot Discord (link on the releases page).
 """
 
