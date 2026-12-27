@@ -14,6 +14,9 @@ namespace Protobot.Motion {
         private static readonly float[] SizeShare = { 0.5f, 0.68f, 0.82f };
         public static readonly string[] FontNames = { "Bold", "Medium", "Regular", "Classic" };
 
+        /// <summary>How far the text floats off the plate's face (inches).</summary>
+        public const float TextLift = 0.003f;
+
         private TextMeshPro front, back;
         private string shown;
 
@@ -71,8 +74,8 @@ namespace Protobot.Motion {
             // V2: on the plate's face itself (it's recessed inside its rim), found by a ray from outside toward the
             // middle; the rim's top (the bounds) left the text floating above the face.
             var half = Vector3.Dot(size, thin) / 2f;
-            var frontDepth = FaceDepth(filter.sharedMesh, bounds.center, thin, half) + 0.003f;
-            var backDepth = FaceDepth(filter.sharedMesh, bounds.center, -thin, half) + 0.003f;
+            var frontDepth = FaceDepth(filter.sharedMesh, bounds.center, thin, half) + TextLift;
+            var backDepth = FaceDepth(filter.sharedMesh, bounds.center, -thin, half) + TextLift;
             front = Face(front, "Plate Text Front", bounds.center + thin * frontDepth, Quaternion.LookRotation(-thin, upWay), width, height);
             back = Face(back, "Plate Text Back", bounds.center - thin * backDepth, Quaternion.LookRotation(thin, upWay), width, height);
         }
@@ -100,6 +103,18 @@ namespace Protobot.Motion {
             }
             Object.DestroyImmediate(probe);
             if (!found || depth <= 0f) depth = half;
+            else {
+                // V2 (#50): the plate's back has shallow steps (0.006"): over the lowest one the number was cut by the
+                // others, in the app and in exports. Its highest flat step near this depth it is.
+                var vertices = mesh.vertices;
+                var normals = mesh.normals;
+                var step = depth;
+                for (var i = 0; i < normals.Length; i++) {
+                    var d = Vector3.Dot(vertices[i] - center, way);
+                    if (d > step && d < depth + 0.01f && Vector3.Dot(normals[i], way) > 0.999f) step = d;
+                }
+                depth = step;
+            }
             return faceDepths[(mesh, way)] = depth;
         }
 

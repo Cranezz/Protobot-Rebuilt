@@ -74,7 +74,9 @@ namespace Protobot.Builds {
                     return;
                 }
                 var scale = millimetres ? 25.4f : 1f;
-                var triangles = format == Format.Obj ? WriteObj(path, shapes, scale) : WriteStl(path, shapes, scale);
+                long triangles;
+                try { triangles = format == Format.Obj ? WriteObj(path, shapes, scale) : WriteStl(path, shapes, scale); }
+                finally { Free(shapes); }
                 Interface.Interface.Announce("Exported " + shapes.Select(s => s.part).Distinct().Count() + " parts (" + triangles.ToString("N0", CultureInfo.InvariantCulture)
                                         + " triangles) to " + Path.GetFileName(path) + (millimetres ? " in mm" : " in inches"));
             }
@@ -99,6 +101,11 @@ namespace Protobot.Builds {
             public Mesh mesh;
             public Matrix4x4 matrix;
             public Material[] materials;
+            public Color? color;   // V2 (#50): letters made for the export: one color, their mesh freed after
+        }
+
+        private static void Free(List<Shape> shapes) {
+            foreach (var shape in shapes) if (shape.color != null) UnityEngine.Object.Destroy(shape.mesh);
         }
 
         // What's drawn of every part (and its children: rods, links, inserts), not hole colliders or marks.
@@ -108,7 +115,16 @@ namespace Protobot.Builds {
             foreach (var part in parts.Where(p => p != null && !p.IsDeleted()).Distinct()) {
                 foreach (var renderer in part.GetComponentsInChildren<MeshRenderer>()) {
                     if (!renderer.enabled || !renderer.gameObject.activeInHierarchy || renderer.gameObject.layer == HoleCollider.HOLE_COLLISIONS_LAYER) continue;
-                    if (renderer.GetComponent<TMPro.TMP_Text>() != null) continue;
+                    if (renderer.TryGetComponent(out TMPro.TMP_Text text)) {
+                        // V2 (#50): a license plate's number, as real letters: just above the face, white (OBJ), or
+                        // standing 0.02" out of it so it shows and prints without colors (STL)
+                        if (!part.TryGetComponent(out Motion.LicensePlate plate)) continue;
+                        var face = Motion.LicensePlate.TextLift;
+                        var letters = format == Format.Stl ? Motion.PlateLetters.Build(text, plate.Font, face - 0.02f, face + 0.01f)
+                                                           : Motion.PlateLetters.Build(text, plate.Font, face - 0.005f, 0f);
+                        if (letters != null) shapes.Add(new Shape { part = part, mesh = letters, matrix = renderer.localToWorldMatrix, color = Color.white });
+                        continue;
+                    }
                     if (Polycarb.PieceDrawing.IsDrawing(renderer)) continue;   // V2 (#24): a plastic piece's drawing (a picture, not a shape)
                     if (renderer.sharedMaterial == Motion.Dynamics.Highlight) continue;
                     if (!renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null || !filter.sharedMesh.isReadable) continue;
@@ -142,8 +158,8 @@ namespace Protobot.Builds {
                     }
                     writer.Write(sb);
                     for (var s = 0; s < shape.mesh.subMeshCount; s++) {
-                        var material = s < shape.materials.Length ? shape.materials[s] : shape.materials.LastOrDefault();
-                        var color = material != null ? material.color : Color.gray;
+                        var material = shape.materials == null ? null : s < shape.materials.Length ? shape.materials[s] : shape.materials.LastOrDefault();
+                        var color = shape.color ?? (material != null ? material.color : Color.gray);
                         var metallic = material != null && material.HasProperty("_Metallic") ? material.GetFloat("_Metallic") : 0f;
                         var smooth = material != null && material.HasProperty("_Smoothness") ? material.GetFloat("_Smoothness") : 0.3f;
                         var key = "c" + ColorUtility.ToHtmlStringRGBA(color) + "m" + Mathf.RoundToInt(metallic * 100) + "s" + Mathf.RoundToInt(smooth * 100);

@@ -515,3 +515,11 @@ Add new entries at the end. Newer entries win over older ones.
   moved from the options bar to the corner card (`PartSaw.Keys` -> `ContextKeys`). Handles count as interface in `Overlay`
   (`MouseInput.overUI` is true on them): test a press with `OnTop()`. Test: `Tools/AgentTesting/sawt.sh` + `cs/_saw.cs`
   (a mouse of its own; the editor must already be paused, `cs/_pause.cs`, or frames don't step inside the call).
+- Build 210 (#50): license plate numbers in File > Export 3D model. `ModelExport.Gather` skips TextMesh Pro texts (flat squares
+  with the letters in a picture); a plate's are now made as real letters by `Motion/PlateLetters`: outlines of the four plate
+  fonts from `Resources/Plate Letters.txt` (made by `Tools/PlateLetters/bake.py`; run it again if a plate font or
+  `LicensePlate.Clean`'s letters change), triangulated with `Geometry/Earcut`, placed where TMP put each character. OBJ: white,
+  0.005" above the face; STL: solid letters 0.02" out of the face and 0.01" into it. The letters' meshes are freed after the
+  export (`Free`). Test: `Tools/AgentTesting/cs/t_platex.cs` ("make": 14 plates, every font and size; "export obj mm all FILE").
+  `cs/_platelay.cs` lays them flat, `_platemir.cs` mirrors one. `LicensePlate.FaceDepth` puts the number over the highest flat
+  step of the face: the plate's back has 0.006" steps that cut the number, in the app too.
