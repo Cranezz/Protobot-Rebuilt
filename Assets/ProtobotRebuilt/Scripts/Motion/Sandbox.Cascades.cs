@@ -20,6 +20,8 @@ namespace Protobot.Motion {
             public int[] of;                  // each post's index in owners
             public float most;                // the rope's longest (as built plus its slack, inches)
             public float pull;                // last step's pull (N, for tests)
+            public Vector3 slide;             // V2 (#58): a loop's slide, in its first stage's frame (zero: not a loop)
+            public string dbg;                // (tests: DebugStrings)
         }
 
         private readonly List<CascadeRope> cascadeRopes = new();
@@ -32,7 +34,7 @@ namespace Protobot.Motion {
             if (instance == null) return "";
             var sb = new System.Text.StringBuilder(instance.cascadeWhy + "\n");
             foreach (var c in instance.cascadeRopes)
-                sb.Append("cascade rope " + c.line.name + " length " + instance.Length(c).ToString("F2") + " of " + c.most.ToString("F2") + " pull " + (c.pull / (4.448f * Newton)).ToString("F1") + " lbf\n");
+                sb.Append("cascade rope " + c.line.name + " length " + instance.Length(c).ToString("F2") + " of " + c.most.ToString("F2") + " pull " + (c.pull / (4.448f * Newton)).ToString("F1") + " lbf" + (c.dbg != null ? " || " + c.dbg : "") + "\n");
             return sb.ToString();
         }
 
@@ -96,9 +98,14 @@ namespace Protobot.Motion {
                 for (var i = 1; i < n; i++) if (b[i] != stages[stages.Count - 1]) stages.Add(b[i]);
                 cascadeWhy += "ranks " + string.Join(",", System.Array.ConvertAll(b, x => rank[x].ToString())) + " masses " + string.Join(",", System.Array.ConvertAll(b, x => x.rb.mass.ToString("F3"))) + "; ";
                 if (stages.Count < 3) continue;
+                // V2 (#58): or a rope that leaves a stage and comes back to it over the one on its slide (tied to the tower,
+                // up over a pulley on the stage, down round another and back up to the tower). Its length hardly changes
+                // as the stage moves, until a span lies level at either end of its travel: there it stops the stage, and
+                // as stop walls the stage jumped about (98 lbf in the rope, the pulleys thrown round at 400 rad/s).
+                var loop = !CascadeLoopsOff && new HashSet<SimBody>(stages).Count == 2 && Has(stages[0], stages[1]);
                 var inRow = true;
                 for (var i = 0; i + 1 < stages.Count && inRow; i++)
-                    inRow = rank[stages[i]] < rank[stages[i + 1]] && Has(stages[i], stages[i + 1]);
+                    inRow = (loop || rank[stages[i]] < rank[stages[i + 1]]) && Has(stages[i], stages[i + 1]);
                 if (!inRow) continue;
                 var up = UpOf(stages[0], stages[1]);
                 if (up.y < 0.7f) continue;
@@ -113,8 +120,9 @@ namespace Protobot.Motion {
                     var span = posts[i + 1] - posts[i];
                     if (span.sqrMagnitude > 1e-6f && Mathf.Abs(Vector3.Dot(span.normalized, up)) < 0.5f) level = true;
                 }
-                if (!level && !CascadeAll) continue;
+                if (!level && !CascadeAll && !loop) continue;   // (a loop has no drum: the posts are all on the two stages)
                 var c = new CascadeRope { line = line, rb = new Rigidbody[n], p = new Vector3[n], of = new int[n] };
+                if (loop) c.slide = b[0].rb.transform.InverseTransformDirection(up);
                 var owners = new List<Rigidbody>();
                 for (var i = 0; i < n; i++) {
                     c.rb[i] = b[i].rb;
@@ -149,10 +157,14 @@ namespace Protobot.Motion {
                     var j = new Vector3[c.owners.Length];
                     var rate = 0f;
                     var grown = -c.most;
+                    // V2 (#58): a loop pulls only along its slide (the slide holds the stage sideways: pulled sideways as well by a
+                    // span lying level, the two fought and the robot flipped over)
+                    var slide = c.slide != Vector3.zero ? c.rb[0].transform.TransformDirection(c.slide).normalized : Vector3.zero;
                     for (var i = 0; i < n; i++) {
                         var ji = Vector3.zero;
                         if (i > 0) ji += (at[i] - at[i - 1]).normalized;
                         if (i + 1 < n) { ji -= (at[i + 1] - at[i]).normalized; grown += Vector3.Distance(at[i], at[i + 1]); }
+                        if (slide != Vector3.zero) ji = Vector3.Project(ji, slide);
                         j[c.of[i]] += ji;
                         rate += Vector3.Dot(ji, c.rb[i].GetPointVelocity(at[i]));
                     }
@@ -180,6 +192,7 @@ namespace Protobot.Motion {
                     var before = total[k1];
                     total[k1] = Mathf.Min(0f, before + lambda);
                     lambda = total[k1] - before;
+                    if (DebugStrings && pass == 0) c.dbg = "grown " + grown.ToString("F3") + " rate " + rate.ToString("F2") + " den " + denominator.ToString("F3") + " j " + string.Join(" ", System.Array.ConvertAll(j, x => x.ToString("F2"))) + " v " + string.Join(" ", System.Array.ConvertAll(c.owners, o => o.linearVelocity.ToString("F2"))) + " lambda " + lambda.ToString("F3");
                     if (lambda == 0f) continue;
                     for (var k = 0; k < c.owners.Length; k++)
                         if (!c.owners[k].isKinematic) c.owners[k].linearVelocity += j[k] * (lambda / Mass(c.owners[k]));
@@ -192,6 +205,7 @@ namespace Protobot.Motion {
         internal static float CascadePull = 0.2f;
         internal static bool CascadeAll;     // tests: every cascade rope coupled, level spans or not
         internal static bool CascadeRigid;   // tests: the ropes rigid (no spring)
+        internal static bool CascadeLoopsOff; // tests (#58): ropes going out and back between two stages as stop walls, as before
         internal static bool CascadeManyOff; // tests (build 201): only three-post ropes coupled, as before   // share of a grown rope's excess pulled back per step
     }
 }

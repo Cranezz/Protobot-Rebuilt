@@ -874,3 +874,13 @@ Add new entries at the end. Newer entries win over older ones.
   `get_position`): the solver leaves the shaft a speed it doesn't turn by. `RunTurned` (`Sandbox.ChainRuns.cs`) gives those trains' `Level` from the
   shaft's real turn. `cs/_shaftturn.cs` (real turn, by its speed, motor count), `cs/_turns.cs` (count and height). Other joints under a
   stalled motor may do the same a little (0.02 turns a second with the old walls): not looked at.
+- #58: a rope tied to a railless lift's tower, up over a pulley on the stage, down round another and back up to the tower (ranks 0,1,1,0)
+  jumped about in Simulate when the lift ran: as stop walls (frame the tower, walls on the two pulleys, 0.005 kg bodies) the pulleys spun
+  at 400 rad/s, 98 lbf in the rope, the robot walked 1-4". Its length hardly changes as the stage moves until a span lies level near the
+  ends of the travel, where it stops the stage, and walls can't hold a level span (build 189). `MakeCascadeRopes` now also couples a
+  rope going out and back between two interlocked stages joined by a slide (`loop`, no level span needed, no drum possible), and
+  `CoupleCascades` pulls such a rope only along the slide (`CascadeRope.slide`): coupled in 3D its level span pulled the stage sideways
+  against the slide and the robot flipped. Result: base within 0.05" over two cycles, stage stops at the same height each run.
+  Other ropes are unchanged (samples and 5 reported cascades, `frames58.sh` with `cs/_s58flag.cs` 1/0). Tried and dropped: on a tie,
+  taking for the frame the body the pulleys turn on (still 136 lbf spikes). Tests: `loop58.sh FILE [0|1] [N]` (1 = `CascadeLoopsOff`),
+  `cs/_s58.cs`, `cs/_s58pos.cs`, `cs/_s58hide.cs` (takes the strings out); `DebugStrings` adds each coupling's step to `CascadeRopesText()`.
