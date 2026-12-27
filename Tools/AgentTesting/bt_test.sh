@@ -9,6 +9,7 @@ step "load the demo robot"
 cd ../..; echo "Override Demo Robot.pbb" > Temp/sample.txt; cd Tools/AgentTesting; u cs/t_loadsample.cs; sleep 8
 step "share"
 rm -f ../../Temp/bt_code.txt
+cd ../..; echo "joinas editor" > Temp/bt.txt; cd Tools/AgentTesting; u cs/t_bt.cs   # (a saved "viewer" would undo the joiner's changes)
 cd ../..; echo share > Temp/bt.txt; cd Tools/AgentTesting; u cs/t_bt.cs
 for i in $(seq 1 30); do [ -f ../../Temp/bt_code.txt ] && break; sleep 2; done
 [ -f ../../Temp/bt_code.txt ] || stall "sharing didn't finish in 60s"

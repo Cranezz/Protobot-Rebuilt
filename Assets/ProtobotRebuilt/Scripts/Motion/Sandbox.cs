@@ -3081,7 +3081,8 @@ namespace Protobot.Motion {
                 frame.AddForce(-n * (change * rb.mass), ForceMode.Impulse);
                 rb.WakeUp();
             }
-            foreach (var (motor, k) in train.motors) motor.Level = k * next / FreeSpeed(motor);
+            var shown = instance != null ? instance.RunTurned(train, next, dt) : next;
+            foreach (var (motor, k) in train.motors) motor.Level = k * shown / FreeSpeed(motor);
             train.drive = a;
             if (train.blocked != 0) Ratchet(train, a, speed);
         }

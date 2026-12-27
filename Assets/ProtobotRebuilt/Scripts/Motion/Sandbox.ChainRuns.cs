@@ -21,6 +21,7 @@ namespace Protobot.Motion {
             public float behind, perTurn;   // as the last step was set up: how far behind the stage was, and its inches per radian
             public Vector3 alongInFrame, axisInRotor;
             public bool pulling;
+            public Quaternion? was;   // the shaft against its frame at the last step (RunTurned)
         }
 
         private readonly List<ChainRun> chainRuns = new();
@@ -59,6 +60,26 @@ namespace Protobot.Motion {
                 }
                 chainRuns.Add(new ChainRun { a = a, b = b, body = body, rotor = a.spoolBody, joint = joint, cap = cap, spring = cap / 0.02f });   // (the whole pull at 0.02" behind)
             }
+        }
+
+        // The speed a train's motors show (the panel, get_position). Pushing a chain's stage against its stop, the solver leaves the
+        // shaft a speed it doesn't turn by: 13 rpm backwards while it stood still, 2 turns off after 9 s. Its real turn since the
+        // last step then. (From the vector part: ToAngleAxis goes through acos, too coarse for one step's turn.)
+        private float RunTurned(Train train, float speed, float dt) {
+            foreach (var run in chainRuns) {
+                if (run.joint == null) continue;
+                foreach (var (rb, frame, axisLocal, _, k) in train.rotors) {
+                    if (rb == null || rb != run.rotor || Mathf.Abs(k) < 1e-6f) continue;
+                    var now = (frame != null ? Quaternion.Inverse(frame.rotation) : Quaternion.identity) * rb.rotation;
+                    var was = run.was;
+                    run.was = now;
+                    if (was == null) return speed;
+                    var q = Quaternion.Inverse(was.Value) * now;
+                    var half = q.x * axisLocal.x + q.y * axisLocal.y + q.z * axisLocal.z;
+                    return 2f * Mathf.Asin(Mathf.Clamp(q.w < 0f ? -half : half, -1f, 1f)) / (dt * k);
+                }
+            }
+            return speed;
         }
 
         private ChainRun RunOf(SimString st) {

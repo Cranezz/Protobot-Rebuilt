@@ -870,3 +870,7 @@ Add new entries at the end. Newer entries win over older ones.
   Of 16 reported robots the guided stages change only #57's; the resting spacers also touch three others (`cs/_stopson.cs` then
   `cs/_abmove.cs`, rule off and on: the same travel). `eachbuild.sh SCRIPT FILE...` runs a script on a copy of each build under its own name:
   Autosave wrote the open build back over a copy whose name was reused, and every build measured was the first one.
+- Build 216: motors stalled against a chain lift's stop counted turns the shaft didn't make (13 rpm backwards, 2 turns after 9 s, in the panel and
+  `get_position`): the solver leaves the shaft a speed it doesn't turn by. `RunTurned` (`Sandbox.ChainRuns.cs`) gives those trains' `Level` from the
+  shaft's real turn. `cs/_shaftturn.cs` (real turn, by its speed, motor count), `cs/_turns.cs` (count and height). Other joints under a
+  stalled motor may do the same a little (0.02 turns a second with the old walls): not looked at.

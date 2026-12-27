@@ -214,7 +214,7 @@ namespace Protobot.Interface {
             Section("Saving");
             AddRow(new Option {
                 title = "Autosave",
-                description = "Saves the open build to its file once it has one (File > Save as…): every minute, or a couple of seconds after every change. A copy is kept in the backups folder (File > Open backups folder) every 5 minutes, the last 12. Whatever you choose, a recovery copy is made a couple of seconds after every change, so a crash loses almost nothing.",
+                description = "Saves the open build to its file once it has one (File > Save as…): every minute, or a couple of seconds after every change. A copy is kept in the backups folder (File > Open backups folder) every 5 minutes, the last 12. Whatever you choose, a recovery copy is made every minute while something is unsaved, so a crash loses little.",
                 choices = new[] { "Off", "Every minute", "After every change" },
                 get = () => (int)Builds.AutoSave.Current, set = i => Builds.AutoSave.Current = (Builds.AutoSave.Mode)i,
             });

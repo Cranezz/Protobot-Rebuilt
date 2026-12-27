@@ -1,0 +1,9 @@
+// (Play, Simulate started by _simon.cs) drives the lift motors as Temp/turns.txt says (one number: 80 double frames; "stop" ends Simulate): each motor's turn count and the stage's height. One phase a call: longer ones run past the call limit.
+var S = typeof(Protobot.Motion.Sandbox); var bi = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance; var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+var frames = System.Type.GetType("Protobot.Editor.Playtest, Protobot.Editor").GetMethod("Frames"); var ms = Protobot.Motion.MotorDrive.All.Where(m => m != null && Protobot.Motion.Controls.Side(m.gameObject) == "").ToList();
+System.Func<Protobot.Motion.MotorDrive, float> W = m => Protobot.Motion.Controls.ForwardKey(m.gameObject) == UnityEngine.InputSystem.Key.J ? -1f : 1f;
+var devs = ms.Select(m => (Protobot.Devices.MotorDevice)Protobot.Devices.V5Brain.Of(m.gameObject)).ToList();
+var bs = UnityEngine.Object.FindObjectsByType<Rigidbody>(FindObjectsSortMode.None).Where(b => b.gameObject.layer == 16 && !b.isKinematic).OrderByDescending(b => b.mass).ToList();
+System.Func<string> R = () => string.Join(" ", devs.Select(d => (d.Degrees / 360.0).ToString("F3"))) + " stage " + (bs[1].worldCenterOfMass.y - bs[0].worldCenterOfMass.y).ToString("F2"); var o = "start " + R() + "\n"; var t0 = Time.time;
+var c = System.IO.File.ReadAllText("Temp/turns.txt").Trim(); if (c == "stop") { foreach (var m in ms) m.Manual = 0f; Protobot.Motion.Sandbox.Toggle(); UnityEditor.EditorApplication.isPaused = false; return "stopped"; }
+foreach (var m in ms) m.Manual = float.Parse(c) * W(m); frames.Invoke(null, new object[] { 160 }); UnityEditor.EditorApplication.isPaused = true; return c + " " + R() + " shaft in/s " + bs.Max(b => b.linearVelocity.magnitude).ToString("F1");
