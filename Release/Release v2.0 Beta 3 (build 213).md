@@ -1,10 +1,11 @@
-# Protobot Rebuilt V2, v2.0 Beta 3 (build 212)
+# Protobot Rebuilt V2, v2.0 Beta 3 (build 213)
 
 Fixes for what you reported: chains, inserts, string and exports.
 
 ## Fixed
 - **Chains stay on their sprockets** when you run them in Build, and parts zip-tied to a chain no longer disappear. A build
   where they did gets its zip ties back when you open it.
+- **A lift pulled by its chain no longer stays down** in Simulate. It happened now and then with the first build you opened.
 - **String runs in the pulley's groove** instead of over its edges. The turns pile up between the flanges like on a real one.
 - **Cutting a flex wheel, gear or sprocket no longer leaves its insert floating.**
 - **License plate numbers are included when you export your robot:** white letters in OBJ, raised letters in STL.
