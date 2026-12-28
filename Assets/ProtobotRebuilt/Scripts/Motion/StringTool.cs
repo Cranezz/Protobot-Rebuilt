@@ -375,7 +375,7 @@ namespace Protobot.Motion {
                 ("Round", "Click each pulley, post or shaft it goes round (on the side the mouse is on; click it again for the other side), or a hole it goes through."),
                 ("Wind", "End it on a winch drum and it's wound on: a motor or the hand crank turning the drum winds it on or lets it out. One turn of the drum takes up its distance round."),
                 // V2 (build 127)
-                ("No drum?", "Screw two or more standoffs into a gear or sprocket round its shaft and end the string on one of them: it winds round all of them, like a drum. Ending it on the shaft itself winds it on the shaft."),
+                ("No drum?", "Screw two or more standoffs into a gear or sprocket round its shaft and end the string on one of them (or on a spacer on one): it winds round all of them, like a drum. Ending it on the shaft itself winds it on the shaft."),
                 ("Pull", "In Simulate it can't stretch: a tight string stops what it's tied to, and doubled back round a pulley on what moves it pulls twice as hard (block and tackle). Point at it to see its pull; past its rating it breaks."),
                 ("Release", "Tie an end round a pin (a screw, standoff or shaft) that a piston or motor pulls out of its hole: when the pin's end passes the loop, the string lets go."),
                 ("Rules", "Any non-elastic string or rope up to 1/4\" thick is legal (R19d). VEX's rope comes in the Winch and Pulley Kit, 4 ft of it."),

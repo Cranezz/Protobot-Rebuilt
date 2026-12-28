@@ -113,7 +113,12 @@ namespace Protobot.Motion {
         /// <summary>A string's post on a standoff or screw of a ring: the ring's drum on the gear's axle instead.</summary>
         public static bool Convert(BandPost post) {
             if (post == null || post.part == null || post.hole || !post.HasAxis) return false;
-            var ring = Find(post.part, post.Center, post.radius);
+            // V2 (#61): a spacer (or collar, washer, nut) on one of the ring's screws or standoffs: the ring that screw is
+            // in, the string round the outside of the spacers (screws through stacked gears with spacers between them as
+            // the drum: an end on a spacer was tied round that one spacer and never wound)
+            var on = IsPostPart(post.part) ? post.part : PostUnder(post.part, post.Center, post.Axis);
+            if (on == null) return false;
+            var ring = Find(on, post.Center, post.radius);
             if (ring == null) return false;
             var t = ring.hub.transform;
             post.part = ring.hub;
@@ -122,6 +127,21 @@ namespace Protobot.Motion {
             post.radius = ring.radius;
             post.what = "standoff winch";
             return true;
+        }
+
+        /// <summary>V2 (#61): the standoff or screw a round part (a spacer) sits on, turning with the same shaft, or null.</summary>
+        private static GameObject PostUnder(GameObject part, Vector3 center, Vector3 axis) {
+            var rotor = RotorOf(part);
+            if (rotor == null) return null;
+            foreach (var p in rotor.parts) {
+                if (p == null || p == part || !IsPostPart(p) || !ElasticTool.PostLine(p, out var o, out var l)) continue;
+                if (Mathf.Abs(Vector3.Dot(l.normalized, axis.normalized)) < 0.98f) continue;
+                if (Vector3.ProjectOnPlane(center - o, l).magnitude > 0.06f) continue;
+                var (low, high) = Span(p, o, l.normalized);
+                var along = Vector3.Dot(center - o, l.normalized);
+                if (along >= low - 0.1f && along <= high + 0.1f) return p;
+            }
+            return null;
         }
 
         /// <summary>Whether a post is on the line of a shaft that turns what it's on (an end there winds on it): a

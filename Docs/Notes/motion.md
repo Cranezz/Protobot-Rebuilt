@@ -841,6 +841,14 @@ Add new entries at the end. Newer entries win over older ones.
   counted as before (`WindPerDegree`, the simulator). A new end on a pulley starts with 1 turn, and the Turns stepper stops at
   what fits. The Winch Drum, shafts and standoff winches are unchanged. Test: `Tools/AgentTesting/cs/t_strs.cs`.
   `strs.sh` = 1, 3 and 6 turns of each kind; `cs/_strturns.cs` clicks the stepper.
+- #61 (build 218's report): a drum made of stacked gears held together by screws round the shaft, with nylon spacers on the screws
+  between the gears, wasn't a winch: an end clicked on a spacer was tied round that one spacer (only screws and standoffs made a
+  ring), so it never wound in the build or Simulate. `StandoffWinch.Convert` now takes a spacer (or collar, washer, nut) on a ring
+  screw or standoff turning with the same shaft as a click on that screw (`PostUnder`): the drum is the ring, its radius counts
+  the spacer's outside. Reopening needs nothing new (`HubAt` finds the ring by its screws). Strings saved before stay tied (drag the
+  end onto the spacer again). Tests on the reporter's build (local only): `cs/t_winch61.cs` (the player's clicks, make, sim, drive
+  one motor, read), `cs/t_winch61lift.cs` (a string from the spacer drum over the tower's pulley to the middle stage: it rises its
+  12.5" travel and comes down again).
 - Build 212 (fixed in 215, below): the sample "Cascade Lift (chain)" flies apart in Simulate about one start in four (208's code 12 of
   40, build 212 9 of 40; Simulate builds the same 73 bodies and 30 joints in both). `Tools/AgentTesting/flyapart.sh NAME N` counts it (one
   run proves nothing), `cs/_simdump.cs` writes down everything Simulate built, to compare two versions of the code.
