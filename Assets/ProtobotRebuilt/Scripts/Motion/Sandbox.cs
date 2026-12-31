@@ -150,6 +150,7 @@ namespace Protobot.Motion {
             // V2 (build 88, string phase 3): which way each hinge's angular X turns its rotor (+1/-1), and whether the
             // motors drive this train through those hinges' drives (trains without wheels: winches, arms, lifts).
             public readonly List<float> hingeSigns = new();
+            public float[] hingeWeights;   // V2 (build 219): each hinge's share of the drive (HingeWeights)
             public bool byJoint;
             // V2 (advanced gear kit): racks and lead screw nuts it drives along their slide joint (k: inches per radian
             // of the train's turn), and the way its first rotor can't turn (a ratchet: +1 / -1, 0 free).
@@ -3177,19 +3178,47 @@ namespace Protobot.Motion {
         // V2 (build 88, tests): the old way for every train (the motor stepped in Turn, no rotor inertia: compare runs)
         internal static bool JointMotorsOff;
 
+        internal static bool SharesByLoad = true;   // tests (build 219): false = every hinge alike, as before
+        private static float[] HingeWeights(Train train) {
+            var n = train.hinges.Count;
+            if (train.hingeWeights != null && train.hingeWeights.Length == n) return train.hingeWeights;
+            var weights = new float[n];
+            for (var i = 0; i < n; i++) weights[i] = 1f;
+            if (SharesByLoad) {
+                var on = new int[n];   // which rotor each hinge turns
+                var count = new Dictionary<int, int>();
+                for (var i = 0; i < n; i++) {
+                    var joint = train.hinges[i].joint;
+                    on[i] = joint == null ? -1 : train.rotors.FindIndex(r => r.rb != null && (r.rb == joint.connectedBody || r.rb.gameObject == joint.gameObject) && Mathf.Abs(r.k - train.hinges[i].k) < 1e-4f);
+                    if (on[i] >= 0) count[on[i]] = count.TryGetValue(on[i], out var c) ? c + 1 : 1;
+                }
+                if (on.All(x => x >= 0))
+                    for (var i = 0; i < n; i++) {
+                        var (rb, _, axisLocal, pointLocal, _) = train.rotors[on[i]];
+                        weights[i] = Mathf.Max(1e-4f, Inertia(rb, rb.transform.TransformDirection(axisLocal), rb.transform.TransformPoint(pointLocal))) / count[on[i]];
+                    }
+            }
+            return train.hingeWeights = weights;
+        }
+
         // V2 (build 88): the motors through the hinges: each hinge's drive aims at its ratio of the train's speed `aim`,
         // with its share of the damping `damper` and of the stall torque `most` (sum of k * k * damper / sum = damper).
         private static void DriveHinges(Train train, float aim, float damper, float most) {
             train.holding = -1f;   // (Hold sets them again when the motors stop)
+            // V2 (build 219): each shaft's share by what it turns (its inertia), not alike: a lift's pinion got 92% of the
+            // push and had to pass it on through the gear joints, which at a stall the solver never brought into step (a
+            // player's double reverse four-bar: its two arms 1.2 and 6.5 degrees off, more each time up and down, then it
+            // jammed). The arms are driven themselves now and the gears only even out what's left.
+            var weights = HingeWeights(train);
             var sum = 0f;
-            foreach (var (_, k) in train.hinges) sum += k * k;
+            for (var i = 0; i < train.hinges.Count; i++) sum += train.hinges[i].k * train.hinges[i].k * weights[i];
             if (sum <= 0f) return;
             for (var i = 0; i < train.hinges.Count; i++) {
                 var (joint, k) = train.hinges[i];
                 if (joint == null) continue;
                 var sign = i < train.hingeSigns.Count ? train.hingeSigns[i] : 1f;
                 joint.targetAngularVelocity = new Vector3(JointDriveSign * sign * k * aim, 0f, 0f);
-                joint.angularXDrive = new JointDrive { positionSpring = 0f, positionDamper = damper / sum, maximumForce = most * Mathf.Abs(k) / sum };
+                joint.angularXDrive = new JointDrive { positionSpring = 0f, positionDamper = damper * weights[i] / sum, maximumForce = most * Mathf.Abs(k) * weights[i] / sum };
             }
         }
 

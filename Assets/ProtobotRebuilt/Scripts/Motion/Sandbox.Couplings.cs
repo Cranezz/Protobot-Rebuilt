@@ -320,8 +320,14 @@ namespace Protobot.Motion {
                     var first = train.rotors[0];
                     if (first.rb == null || Mathf.Abs(first.k) < 1e-6f) continue;
                     var seen = new HashSet<Rigidbody> { first.rb };
+                    var linked = new List<(Rigidbody rb, Rigidbody frame, Vector3 axisLocal, Vector3 pointLocal, float k)>();
                     foreach (var other in train.rotors.Skip(1)) {
                         if (other.rb == null || Mathf.Abs(other.k) < 1e-6f || !seen.Add(other.rb)) continue;
+                        // V2 (build 219): two shafts that turn alike (a lift's two sides, each geared to one pinion) are locked to
+                        // each other too: at a stall, through the pinion alone, they stood 4 degrees apart
+                        foreach (var twin in linked)
+                            if (MakeTurnLock(twin.rb, twin.frame, twin.axisLocal, twin.k, other.rb, other.frame, other.axisLocal, other.k)) break;
+                        linked.Add(other);
                         if (MakeTurnLock(first.rb, first.frame, first.axisLocal, first.k, other.rb, other.frame, other.axisLocal, other.k)) continue;
                         if (MakeGearLink(first.rb, first.frame, first.axisLocal, first.pointLocal, first.k, other.rb, other.frame, other.axisLocal, other.pointLocal, other.k)) continue;
                         // k0 w_i - k_i w_0 = 0
