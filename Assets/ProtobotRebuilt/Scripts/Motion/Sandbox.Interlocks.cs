@@ -230,12 +230,17 @@ namespace Protobot.Motion {
             return true;
         }
 
+        // V2 (build 219, #63): a nut running inside the next channel guides it like a spacer does: stages held by bearings over
+        // each other's edges, with only the lock nut of the last screw inside the neighbour, fell off the tower.
+        internal static bool GuideNutsOff;   // tests
+        private static bool GuideNut(GameObject part) => !GuideNutsOff && (part.GetComponent<SavedObject>()?.id ?? "").StartsWith("NUT");
+
         // Guides of one stage inside the other's channel at two places or more, 2"+ apart along it.
         private static bool Guided(Channel p, Channel q) {
             float first = float.MaxValue, last = float.MinValue;
             void Look(Channel channel, SimBody other) {
                 foreach (var part in other.nodes) {
-                    if (part == null || Hardware(part) || IsChannel(part.GetComponent<SavedObject>()?.id) || !Extents(part, channel, out var lo, out var hi)) continue;
+                    if (part == null || Hardware(part) && !GuideNut(part) || IsChannel(part.GetComponent<SavedObject>()?.id) || !Extents(part, channel, out var lo, out var hi)) continue;
                     if (hi.x < channel.u0 || lo.x > channel.u1 || Mathf.Min(hi.y, channel.v1) - Mathf.Max(lo.y, channel.v0) < 0.1f
                         || Mathf.Min(hi.z, channel.w1) - Mathf.Max(lo.z, channel.w0) < 0.1f) continue;
                     var middle = Vector3.Dot(part.transform.position, p.u);

@@ -1,0 +1,8 @@
+// (Play, simulating) every body: mass, start height -> now, up, its joints and what parts it's made of
+var F = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic; var T = typeof(Protobot.Motion.Sandbox);
+var inst = T.GetField("instance", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+var bodyOf = (System.Collections.IDictionary)T.GetField("bodyOf", F).GetValue(inst); var by = new System.Collections.Generic.Dictionary<Rigidbody, System.Collections.Generic.List<string>>();
+foreach (System.Collections.DictionaryEntry e in bodyOf) { var rb = (Rigidbody)e.Value.GetType().GetField("rb").GetValue(e.Value); var go = (GameObject)e.Key; if (rb == null || go == null) continue; if (!by.ContainsKey(rb)) by[rb] = new System.Collections.Generic.List<string>(); by[rb].Add(go.GetComponent<Protobot.SavedObject>()?.id); }
+var js = UnityEngine.Object.FindObjectsByType<Joint>(FindObjectsSortMode.None); var sb = new System.Text.StringBuilder();
+foreach (var kv in by.OrderByDescending(k => k.Key.mass).Take(16)) { var rb = kv.Key; sb.Append("m" + rb.mass.ToString("F3") + " at " + rb.worldCenterOfMass.ToString("F1") + " up " + Vector3.Dot(rb.rotation * Vector3.up, Vector3.up).ToString("F2") + " v " + rb.linearVelocity.magnitude.ToString("F1") + " joints " + string.Join(",", js.Where(j => j.GetComponent<Rigidbody>() == rb || j.connectedBody == rb).Select(j => "m" + (j.GetComponent<Rigidbody>() == rb ? j.connectedBody : j.GetComponent<Rigidbody>())?.mass.ToString("F3")).Take(8)) + " :: " + string.Join(", ", kv.Value.GroupBy(x => x).OrderByDescending(g => g.Count()).Take(9).Select(g => g.Count() + "x " + g.Key)) + "\n"); }
+return sb.ToString();

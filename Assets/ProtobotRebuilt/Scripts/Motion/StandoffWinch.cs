@@ -116,7 +116,8 @@ namespace Protobot.Motion {
             // V2 (#61): a spacer (or collar, washer, nut) on one of the ring's screws or standoffs: the ring that screw is
             // in, the string round the outside of the spacers (screws through stacked gears with spacers between them as
             // the drum: an end on a spacer was tied round that one spacer and never wound)
-            var on = IsPostPart(post.part) ? post.part : PostUnder(post.part, post.Center, post.Axis);
+            // V2 (build 219): the shaft (or a spacer on it) seen between the ring's posts: the string goes round the ring there
+            var on = IsPostPart(post.part) ? post.part : PostUnder(post.part, post.Center, post.Axis) ?? PostAround(post);
             if (on == null) return false;
             var ring = Find(on, post.Center, post.radius);
             if (ring == null) return false;
@@ -140,6 +141,22 @@ namespace Protobot.Motion {
                 var (low, high) = Span(p, o, l.normalized);
                 var along = Vector3.Dot(center - o, l.normalized);
                 if (along >= low - 0.1f && along <= high + 0.1f) return p;
+            }
+            return null;
+        }
+
+        /// <summary>V2 (build 219): a standoff or screw running past a point on its shaft's own line (the shaft inside a
+        /// winch's ring), or null.</summary>
+        private static GameObject PostAround(BandPost post) {
+            if (post.what == "Gear" || !Winds(post)) return null;
+            var rotor = RotorOf(post.part);
+            var axis = rotor.axis.normalized;
+            var along = Vector3.Dot(post.Center - rotor.start, axis);
+            foreach (var p in rotor.parts) {
+                if (p == null || p == post.part || !IsPostPart(p) || !ElasticTool.PostLine(p, out var o, out var l)) continue;
+                if (Mathf.Abs(Vector3.Dot(l.normalized, axis)) < 0.98f || OffLine(rotor, o) < 0.12f) continue;
+                var (low, high) = Span(p, rotor.start, axis);
+                if (along > low + 0.15f && along < high - 0.15f) return p;
             }
             return null;
         }

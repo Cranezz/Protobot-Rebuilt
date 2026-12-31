@@ -34,7 +34,6 @@ namespace Protobot.Motion {
             public ConfigurableJoint spoolJoint;
             public float wound, total, spoolPhi = float.NaN, spoolRadius;
             public float drumPull = float.NaN;   // V2 (build 127): DrumPull
-            public float overrun;      // V2 (build 219): inches its drum turned on past the string's end (all of it off)
             public float drumTurned;   // V2 (build 219): inches its rim really turned in the last step
             public float drumTorque;   // V2 (build 128): the string's pull turning its drum (debug)
             public float drumLoad;     // V2 (build 128): that pull, smoothed
@@ -436,11 +435,7 @@ namespace Protobot.Motion {
                         var way = whole.ways.Length > st.spool && whole.ways[st.spool] != 0 ? whole.ways[st.spool] : 1;
                         // (the coil lies behind where it leaves: that point moving on round the drum the way it goes
                         // round lengthens the coil at the first point, shortens it at the last: StringPath.Of)
-                        // V2 (build 219): a drum turning on with all its string off winds nothing till it has turned back as far
-                        // (it wound on at once: a stage came down 1.6" above where it started)
-                        var on = st.wound - st.overrun + st.spoolRadius * turned * (st.spool == 0 ? way : -way);
-                        st.wound = Mathf.Max(0f, on);
-                        st.overrun = Mathf.Max(0f, -on);
+                        st.wound = Mathf.Max(0f, st.wound + st.spoolRadius * turned * (st.spool == 0 ? way : -way));
                     }
                     st.spoolPhi = phi;
                     if (!st.sub) st.line.simTurns = st.spoolRadius > 1e-4f ? st.wound / (2f * Mathf.PI * st.spoolRadius) : 0f;

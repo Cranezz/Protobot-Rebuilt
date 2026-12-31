@@ -1,0 +1,1 @@
+return string.Join("\n", Protobot.Motion.Sandbox.Interlocks.Select(i => i.a.name + " on " + i.b.name + " at " + i.a.transform.position.ToString("F1") + "/" + i.b.transform.position.ToString("F1") + " down " + i.down.ToString("F2") + " up " + i.up.ToString("F2")));
