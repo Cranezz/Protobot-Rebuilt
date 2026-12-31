@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Protobot.Motion {
@@ -21,6 +22,12 @@ namespace Protobot.Motion {
             public float most;                // the rope's longest (as built plus its slack, inches)
             public float pull;                // last step's pull (N, for tests)
             public Vector3 slide;             // V2 (#58): a loop's slide, in its first stage's frame (zero: not a loop)
+            // V2 (build 219): an end wound on the shaft that runs the lift's chain (its sprocket's, turning on the tower): the
+            // drum's body, its axis in it, the shaft's turn last step, inches wound per radian, how much is on it and how far
+            // the drum turned on with all of it off
+            public Rigidbody drum, drumFrame;
+            public Vector3 drumAxis, drumMark, frameMark;
+            public float drumAngle, perRadian, wound, overrun, whole, winding;
             public string dbg;                // (tests: DebugStrings)
         }
 
@@ -49,6 +56,41 @@ namespace Protobot.Motion {
             return body;
         }
 
+        // V2 (build 219): an end wound on a post something turns. The String tool winds an end on any shaft, so a lift's rope
+        // tied to a plain shaft across the tower was a winch's: it wasn't coupled, and it ran off the shaft, which nothing holds
+        // (a player's stages rose 8" of 12.5" and bounced on it). A shaft with no motor, ratchet or band on it is a post: tied.
+        private readonly HashSet<Rigidbody> idleShafts = new();
+        internal static bool IdleDrumsOff;   // tests: every wound end a winch, as before
+
+        // V2 (build 219): shafts whose gears and chains carry a lift's stage on a zip-tied chain. A rope wound on one lets out or
+        // takes in as the chain runs, so its stages move with the chain's: held like the cascade ropes. As stop walls it
+        // fought the chain's push at the top and threw a player's stages up and down at 100 in/s.
+        private readonly HashSet<Rigidbody> chainShafts = new();
+        internal static bool ChainDrumsOff;   // tests: such a rope as stop walls, as before
+
+        private void FindIdleShafts(List<Rotor> rotors) {
+            idleShafts.Clear();
+            chainShafts.Clear();
+            if (IdleDrumsOff) return;
+            var banded = new HashSet<GameObject>(ElasticBand.All.Where(b => b != null && b.gameObject.activeInHierarchy)
+                                                 .SelectMany(b => b.posts.Select(p => p.part)).Where(p => p != null));
+            var done = new HashSet<Rotor>();
+            foreach (var first in rotors) {
+                if (!done.Add(first)) continue;
+                var system = GearTrain.SystemOf(first, rotors);
+                foreach (var rotor in system.rotors) done.Add(rotor);
+                if (!ChainDrumsOff && system.chains.Any(c => c.chain != null && TiesOn(c.chain).Any(t => bodyOf.TryGetValue(t.other.part, out var tied) && tied != main)))
+                    foreach (var rotor in system.rotors)
+                        if (bodyOf.TryGetValue(rotor.shaft, out var shaft) && shaft.rb != null) chainShafts.Add(shaft.rb);
+                if (system.blocked != 0 || system.slips.Count > 0 || system.differentials.Count > 0 || system.rotors.Any(r => r.motors.Count > 0)) continue;
+                foreach (var rotor in system.rotors)
+                    if (bodyOf.TryGetValue(rotor.shaft, out var body) && body.rb != null && !body.nodes.Any(banded.Contains)) idleShafts.Add(body.rb);
+            }
+        }
+
+        private bool WoundOn(StringNode node, Dictionary<SimBody, int> rank) =>
+            node.spool && !(node.post?.part != null && bodyOf.TryGetValue(node.post.part, out var own) && (idleShafts.Contains(own.rb) || rank != null && rank.ContainsKey(own)));
+
         private float Length(CascadeRope c) {
             var length = 0f;
             for (var i = 0; i + 1 < c.p.Length; i++) length += Vector3.Distance(c.rb[i].transform.TransformPoint(c.p[i]), c.rb[i + 1].transform.TransformPoint(c.p[i + 1]));
@@ -76,10 +118,15 @@ namespace Protobot.Motion {
                 var b = new SimBody[n];
                 var posts = new Vector3[n];
                 var ok = true;
+                var drum = -1;
                 for (var i = 0; i < n && ok; i++) {
                     var post = line.nodes[i].post;
                     b[i] = PostBody(post);
-                    ok = b[i] != null && b[i].rb != null && rank.ContainsKey(b[i]) && !line.nodes[i].spool;
+                    ok = b[i] != null && b[i].rb != null && rank.ContainsKey(b[i]);
+                    if (ok && WoundOn(line.nodes[i], rank)) {
+                        ok = drum < 0 && bodyOf.TryGetValue(post.part, out var shaft) && chainShafts.Contains(shaft.rb);
+                        drum = i;
+                    }
                     if (ok) posts[i] = post.Center;
                 }
                 if (!ok) {
@@ -120,7 +167,7 @@ namespace Protobot.Motion {
                     var span = posts[i + 1] - posts[i];
                     if (span.sqrMagnitude > 1e-6f && Mathf.Abs(Vector3.Dot(span.normalized, up)) < 0.5f) level = true;
                 }
-                if (!level && !CascadeAll && !loop) continue;   // (a loop has no drum: the posts are all on the two stages)
+                if (!level && !CascadeAll && !loop && drum < 0) continue;   // (a loop has no drum: the posts are all on the two stages)
                 var c = new CascadeRope { line = line, rb = new Rigidbody[n], p = new Vector3[n], of = new int[n] };
                 if (loop) c.slide = b[0].rb.transform.InverseTransformDirection(up);
                 var owners = new List<Rigidbody>();
@@ -135,6 +182,21 @@ namespace Protobot.Motion {
                 var path = StringLine.PathOf(line.nodes, line.kind, line.turns);
                 var slack = path.Valid ? Mathf.Max(0f, line.length - path.tight) : 0f;
                 c.most = Length(c) + slack;
+                if (drum >= 0) {
+                    var post = line.nodes[drum].post;
+                    c.drum = bodyOf[post.part].rb;
+                    var on = PostBody(post).rb;
+                    var axis = post.Axis.normalized;
+                    var mark = Perpendicular(axis);
+                    c.drumAxis = c.drum.transform.InverseTransformDirection(axis);
+                    c.drumMark = c.drum.transform.InverseTransformDirection(mark);
+                    c.frameMark = on.transform.InverseTransformDirection(mark);
+                    c.drumFrame = on;
+                    var way = path.ways != null && path.ways.Length > drum && path.ways[drum] != 0 ? path.ways[drum] : 1;
+                    c.perRadian = (post.radius + line.kind.PathRadius) * (drum == 0 ? -way : way);   // (as Sandbox.Strings winds: the point it leaves at stays, the drum turns)
+                    c.wound = path.wound;
+                    c.whole = c.most + c.wound;
+                }
                 cascadeWhy += "coupled " + line.name + " most " + c.most.ToString("F2") + "; ";
                 cascadeRopes.Add(c);
                 coupledLines.Add(line);
@@ -146,6 +208,7 @@ namespace Protobot.Motion {
         private void CoupleCascades() {
             if (cascadeRopes.Count == 0) return;
             var total = new float[cascadeRopes.Count];
+            foreach (var c in cascadeRopes) Wind(c);
             for (var pass = 0; pass < 4; pass++)
                 for (var k1 = 0; k1 < cascadeRopes.Count; k1++) {
                     var c = cascadeRopes[k1];
@@ -168,6 +231,7 @@ namespace Protobot.Motion {
                         j[c.of[i]] += ji;
                         rate += Vector3.Dot(ji, c.rb[i].GetPointVelocity(at[i]));
                     }
+                    rate += c.winding;   // V2 (build 219): what the drum takes in shortens it
                     var denominator = 0f;
                     var light = float.MaxValue;
                     for (var k = 0; k < c.owners.Length; k++) {
@@ -198,6 +262,22 @@ namespace Protobot.Motion {
                         if (!c.owners[k].isKinematic) c.owners[k].linearVelocity += j[k] * (lambda / Mass(c.owners[k]));
                 }
             for (var k = 0; k < cascadeRopes.Count; k++) cascadeRopes[k].pull = -total[k] / Time.fixedDeltaTime;
+        }
+
+        // V2 (build 219): how far a rope's drum really turned since the last step (its speed here still has the motors' push in it).
+        private void Wind(CascadeRope c) {
+            if (c.drum == null || c.drumFrame == null) return;
+            var axis = c.drum.transform.TransformDirection(c.drumAxis);
+            var angle = Vector3.SignedAngle(c.drumFrame.transform.TransformDirection(c.frameMark), Vector3.ProjectOnPlane(c.drum.transform.TransformDirection(c.drumMark), axis), axis) * Mathf.Deg2Rad;
+            var turned = Mathf.DeltaAngle(c.drumAngle * Mathf.Rad2Deg, angle * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+            c.drumAngle = angle;
+            var before = c.wound;
+            var on = c.wound - c.overrun + c.perRadian * turned;
+            c.wound = Mathf.Max(0f, on);
+            c.overrun = Mathf.Max(0f, -on);
+            c.winding = (c.wound - before) / Time.fixedDeltaTime;
+            c.most = c.whole - c.wound;
+            if (Mathf.Abs(c.perRadian) > 1e-4f) c.line.simTurns = c.wound / (2f * Mathf.PI * Mathf.Abs(c.perRadian));
         }
 
         private static float Mass(Rigidbody rb) => rb.isKinematic ? 1e6f : Mathf.Max(rb.mass, 1e-4f);

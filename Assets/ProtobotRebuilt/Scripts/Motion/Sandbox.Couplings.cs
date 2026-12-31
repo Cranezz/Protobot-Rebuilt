@@ -113,6 +113,35 @@ namespace Protobot.Motion {
             return true;
         }
 
+        // V2 (build 219): two parallel shafts in one frame that turn alike (a chain round two equal sprockets): no point between
+        // them moves alike (GearPoint), so they had the impulse coupling only, and at a stall the lift's top shaft ran on at 12
+        // rad/s while the bottom one stood (its stages stopped 1.5" up on the way down, a string on that shaft wound on by
+        // itself). A joint that locks their turn to each other and nothing else holds them.
+        internal static bool TurnLockOff;   // tests
+        private static bool MakeTurnLock(Rigidbody a, Rigidbody frameA, Vector3 axisA, float kA, Rigidbody b, Rigidbody frameB, Vector3 axisB, float kB) {
+            if (TurnLockOff || frameA != frameB) return false;
+            var nA = a.transform.TransformDirection(axisA).normalized;
+            var parallel = Vector3.Dot(nA, b.transform.TransformDirection(axisB).normalized);
+            if (Mathf.Abs(parallel) < 0.999f || Mathf.Abs(kB / kA * Mathf.Sign(parallel) - 1f) > 1e-3f) return false;
+            var joint = a.gameObject.AddComponent<ConfigurableJoint>();
+            joint.connectedBody = b;
+            joint.autoConfigureConnectedAnchor = false;
+            joint.enableCollision = true;   // (what collides stays as it was)
+            joint.anchor = Vector3.zero;
+            joint.connectedAnchor = b.transform.InverseTransformPoint(a.transform.position);
+            joint.axis = a.transform.InverseTransformDirection(nA);
+            joint.secondaryAxis = a.transform.InverseTransformDirection(Perpendicular(nA));
+            joint.xMotion = joint.yMotion = joint.zMotion = ConfigurableJointMotion.Free;
+            joint.angularXMotion = ConfigurableJointMotion.Locked;
+            joint.angularYMotion = joint.angularZMotion = ConfigurableJointMotion.Free;
+            joint.projectionMode = JointProjectionMode.None;
+            foreach (var rb in new[] { a, b }) {
+                rb.solverIterations = Mathf.Max(rb.solverIterations, GearIterations);
+                rb.solverVelocityIterations = Mathf.Max(rb.solverVelocityIterations, GearVelocityIterations);
+            }
+            return true;
+        }
+
         // Before each step: each gear joint's lock moved to where the two shafts' surfaces meet at the ratio now.
         private void MoveGearLinks() {
             foreach (var g in gearLinks) {
@@ -293,6 +322,7 @@ namespace Protobot.Motion {
                     var seen = new HashSet<Rigidbody> { first.rb };
                     foreach (var other in train.rotors.Skip(1)) {
                         if (other.rb == null || Mathf.Abs(other.k) < 1e-6f || !seen.Add(other.rb)) continue;
+                        if (MakeTurnLock(first.rb, first.frame, first.axisLocal, first.k, other.rb, other.frame, other.axisLocal, other.k)) continue;
                         if (MakeGearLink(first.rb, first.frame, first.axisLocal, first.pointLocal, first.k, other.rb, other.frame, other.axisLocal, other.pointLocal, other.k)) continue;
                         // k0 w_i - k_i w_0 = 0
                         var c = new Coupling { kind = "mesh", own = true, turned = new float[2] };

@@ -34,6 +34,8 @@ namespace Protobot.Motion {
             public ConfigurableJoint spoolJoint;
             public float wound, total, spoolPhi = float.NaN, spoolRadius;
             public float drumPull = float.NaN;   // V2 (build 127): DrumPull
+            public float overrun;      // V2 (build 219): inches its drum turned on past the string's end (all of it off)
+            public float drumTurned;   // V2 (build 219): inches its rim really turned in the last step
             public float drumTorque;   // V2 (build 128): the string's pull turning its drum (debug)
             public float drumLoad;     // V2 (build 128): that pull, smoothed
             // V2 (phase 4, releases): an end tied round a pin that slides in a hole of another body (a screw or shaft a
@@ -116,6 +118,7 @@ namespace Protobot.Motion {
             return set;
         }
         internal static float SpoolLead = 0.01f;   // V2 (build 110): inches a step a drum may always wind into (StringStop); build 111: not with springy walls (they let a drum start; the lead made a stalled lift creep)
+        internal static bool DrumLeadOff;   // tests (build 219): the drum's speed believed, as before
         internal static bool GiveSpool;   // (tests: the drum's end in the give too; it walked a chain lift at its stop)   // (4 shook a cascade carriage; 0.5 lowered it at a fifth of its speed)
         private const int BreakSteps = 60;   // 1/4 s past the rating (V2 build 110: was 1/40 s; a stage slamming into its stop spiked a cascade rope past 100 lb under a 23 lbf winch)
 
@@ -196,7 +199,7 @@ namespace Protobot.Motion {
                 // A winch: an end wound on a round post (its drum) turns the string on and off it.
                 for (var e = 0; e < 2; e++) {
                     var end = e == 0 ? 0 : nodeList.Count - 1;
-                    if (nodeList[end].spool && nodeList[end].Round) st.spool = end;
+                    if (nodeList[end].Round && WoundOn(nodeList[end], null)) st.spool = end;
                 }
                 st.wound = wound;
                 st.total = st.target + st.wound;
@@ -426,12 +429,18 @@ namespace Protobot.Motion {
                     var axisLocal = st.spoolBody.transform.InverseTransformDirection(axis);
                     var u = Vector3.Cross(axisLocal, Mathf.Abs(axisLocal.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
                     var phi = Mathf.Atan2(Vector3.Dot(local, Vector3.Cross(axisLocal, u)), Vector3.Dot(local, u));
+                    st.drumTurned = 0f;
                     if (!float.IsNaN(st.spoolPhi)) {
                         var turned = Mathf.DeltaAngle(st.spoolPhi * Mathf.Rad2Deg, phi * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                        st.drumTurned = Mathf.Abs(st.spoolRadius * turned);
                         var way = whole.ways.Length > st.spool && whole.ways[st.spool] != 0 ? whole.ways[st.spool] : 1;
                         // (the coil lies behind where it leaves: that point moving on round the drum the way it goes
                         // round lengthens the coil at the first point, shortens it at the last: StringPath.Of)
-                        st.wound = Mathf.Max(0f, st.wound + st.spoolRadius * turned * (st.spool == 0 ? way : -way));
+                        // V2 (build 219): a drum turning on with all its string off winds nothing till it has turned back as far
+                        // (it wound on at once: a stage came down 1.6" above where it started)
+                        var on = st.wound - st.overrun + st.spoolRadius * turned * (st.spool == 0 ? way : -way);
+                        st.wound = Mathf.Max(0f, on);
+                        st.overrun = Mathf.Max(0f, -on);
                     }
                     st.spoolPhi = phi;
                     if (!st.sub) st.line.simTurns = st.spoolRadius > 1e-4f ? st.wound / (2f * Mathf.PI * st.spoolRadius) : 0f;
@@ -555,7 +564,9 @@ namespace Protobot.Motion {
                 var rim = st.spoolBody.GetPointVelocity(leaves) - (st.frame != null ? st.frame.GetPointVelocity(leaves) : Vector3.zero);
                 // (the lead only while the string isn't already stretched: given at a stall it wound on and on into the
                 // stretch, 300-600 lbf in the ropes of a lift at its stop)
-                spoolAhead = Mathf.Max(0f, Vector3.Dot(rim, (leaves - toward).normalized) * Time.fixedDeltaTime) + (!st.soft && (st.slack > -SpoolLead || underCap) ? SpoolLead : 0f);
+                // V2 (build 219): no further than it really turns: a motor at its stall reads as 1700 rad/s on a light shaft here,
+                // before the physics takes it back, and that wound rope on that never was (a player's stages rose by themselves)
+                spoolAhead = Mathf.Min(Mathf.Max(0f, Vector3.Dot(rim, (leaves - toward).normalized) * Time.fixedDeltaTime), DrumLeadOff ? 1e6f : 1.5f * st.drumTurned + 0.005f) + (!st.soft && (st.slack > -SpoolLead || underCap) ? SpoolLead : 0f);
                 coming += spoolAhead;
             }
             var step = (st.slack - coming) / total;   // each moves this far along its way (beyond where it's going) to make the string exactly its length
@@ -625,7 +636,7 @@ namespace Protobot.Motion {
                 joint.linearLimit = new SoftJointLimit { limit = StringReach, contactDistance = StringContact };
             }
             if (DebugStrings) {
-                var d = new System.Text.StringBuilder("ways " + string.Join(",", whole.ways) + " nodes " + string.Join(" ", st.world.Select(w => w.center.ToString("F2"))) + " slack " + st.slack.ToString("F3") + " step " + step.ToString("F4") + " coming " + coming.ToString("F4") + (spoolWay != Vector3.zero ? " drum torque " + st.drumTorque.ToString("F1") + " driven " + DrumDriven(st) + " holdable " + DrumPull(st).ToString("F0") + " intrain " + trains.Any(t => t.rotors.Any(r => r.rb == st.spoolBody)) + " spool ahead " + spoolAhead.ToString("F4") + " give " + give[st.moving.Count].ToString("F4") + " f " + (st.spoolJoint.currentForce.magnitude / (4.448f * Newton)).ToString("F1") : ""));
+                var d = new System.Text.StringBuilder("ways " + string.Join(",", whole.ways) + " nodes " + string.Join(" ", st.world.Select(w => w.center.ToString("F2"))) + " slack " + st.slack.ToString("F3") + " step " + step.ToString("F4") + " coming " + coming.ToString("F4") + (spoolWay != Vector3.zero ? " drum torque " + st.drumTorque.ToString("F1") + " leaves " + leaves.ToString("F2") + " toward " + toward.ToString("F2") + " rim " + st.spoolBody.GetPointVelocity(leaves).ToString("F2") + " w " + st.spoolBody.angularVelocity.ToString("F2") + " com " + st.spoolBody.worldCenterOfMass.ToString("F2") + " turned " + st.drumTurned.ToString("F4") + " driven " + DrumDriven(st) + " holdable " + DrumPull(st).ToString("F0") + " intrain " + trains.Any(t => t.rotors.Any(r => r.rb == st.spoolBody)) + " spool ahead " + spoolAhead.ToString("F4") + " give " + give[st.moving.Count].ToString("F4") + " f " + (st.spoolJoint.currentForce.magnitude / (4.448f * Newton)).ToString("F1") : ""));
                 for (var k = 0; k < st.moving.Count; k++)
                     d.Append(" | n" + st.moving[k].node + " at " + st.world[st.moving[k].node].center.ToString("F2") + " g " + grads[k].ToString("F2") + " ah " + ahead[k].ToString("F4") + " gv " + give[k].ToString("F4") + " f " + (st.moving[k].joint != null ? (st.moving[k].joint.currentForce.magnitude / (4.448f * Newton)).ToString("F1") : "-"));
                 st.dbg = d.ToString();

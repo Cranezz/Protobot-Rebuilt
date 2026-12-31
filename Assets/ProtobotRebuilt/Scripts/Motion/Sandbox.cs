@@ -844,7 +844,10 @@ namespace Protobot.Motion {
             foreach (var rotor in rotors)
                 foreach (var (part, _) in rotor.bearings)
                     if (onShafts.TryGetValue(part, out var count) && count == 1 && !screwed.Contains(part) && part.GetComponent<MotorDrive>() == null && !Differentials.Is(part))
-                        Union(rotor.shaft, part);
+                        // V2 (build 219): but a sensor the shaft turns through stays with what the shaft turns in: nothing screwed it
+                        // on, so its housing went round with a lift's shaft and hit the stages coming down
+                        Union(StandsStill(part) ? rotor.bearings.Select(x => x.part).Concat(rotor.motors.Select(m => m.gameObject))
+                                                       .FirstOrDefault(p => p != part && p != null && parent.ContainsKey(p) && !alone.Contains(p) && Find(p) != Find(rotor.shaft)) ?? rotor.shaft : rotor.shaft, part);
             // V2 (build 135, a team's drive "violently bouncing"): a spacer or washer held only by joint screws (a wheel
             // spinning on a 2.5" screw with washers either side) rides on the screw's body, as its nut does. On its own it
             // was a 5 g body hinged to both the frame and the wheel, the wheel's train took it for the wheel's frame, and the
@@ -931,6 +934,7 @@ namespace Protobot.Motion {
             MakeFlexes();   // V2
             MakeUJoints();   // V2
             MakeSlideTrucks();   // V2
+            FindIdleShafts(rotors);   // V2 (build 219)
             MakeInterlocks();   // V2 (build 109): railless lifts (Sandbox.Interlocks.cs)
             MakeElastics();   // V2
             MakeTies();   // V2 (build 114)
@@ -994,6 +998,7 @@ namespace Protobot.Motion {
                 foreach (var p in rotor.parts) used.Add(p);
                 foreach (var (p, _) in rotor.bearings) used.Add(p);
             }
+            StandoffRide(parts, used);   // V2 (build 219)
             var groups = parts.GroupBy(Find).Select(g => g.ToList()).ToList();
             var sizes = groups.ToDictionary(g => Find(g[0]), g => g.Count);
             var owner = parts.ToHashSet();
@@ -1043,6 +1048,40 @@ namespace Protobot.Motion {
                 Union(best, group[0]);
                 sizes[Find(best)] = bestSize + group.Count;
                 LooseParts.AddRange(group);
+            }
+        }
+
+        private static bool StandsStill(GameObject part) => WirePorts.Id(part) is string id && id.StartsWith("SNSR") && !SensorsRideOff;
+        internal static bool SensorsRideOff;   // tests (build 219): sensors go round with their shaft, as before
+
+        internal static bool StandoffRideOff;   // tests (build 219)
+
+        // V2 (build 219): a standoff with no screw in either end, set exactly between a hole of one part and a hole of another
+        // (a lift's stage drawn before its screws), holds both. Each of a stage's two channels was loose, went with the biggest
+        // body it touched, and they ended up on different stages: a player's third stage was part of the second.
+        private void StandoffRide(List<GameObject> parts, HashSet<GameObject> used) {
+            if (StandoffRideOff) return;
+            HoleCollider[] holes = null;
+            foreach (var part in parts) {
+                if (used.Contains(part) || !WirePorts.Id(part).StartsWith("SNDF") || GroupManager.Neighbours(part).Any(n => n != null)) continue;
+                if (!part.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) continue;
+                holes ??= parts.Where(p => !Interface.AssemblyOrder.IsFastener(p) && !Moves(p) && !WirePorts.Id(p).StartsWith("SNDF")).SelectMany(p => p.GetComponentsInChildren<HoleCollider>()).ToArray();
+                var axis = part.transform.forward;
+                var b = filter.sharedMesh.bounds;
+                var middle = part.transform.TransformPoint(b.center);
+                var half = b.extents.z * part.transform.lossyScale.z;
+                var ends = new HashSet<GameObject>[] { new(), new() };
+                foreach (var hole in holes) {
+                    var d = hole.transform.position - middle;
+                    var along = Vector3.Dot(d, axis);
+                    var past = Mathf.Abs(along) - half;
+                    if (past < -0.05f || past > hole.transform.lossyScale.z / 2f + 0.06f) continue;
+                    if ((d - along * axis).magnitude > 0.06f || Vector3.Cross(axis, hole.transform.forward).magnitude > 0.05f) continue;
+                    var owner = hole.GetComponentInParent<SavedObject>();
+                    if (owner != null && parent.ContainsKey(owner.gameObject)) ends[along > 0f ? 1 : 0].Add(owner.gameObject);
+                }
+                if (ends[0].Count == 0 || ends[1].Count == 0) continue;
+                foreach (var end in ends) foreach (var on in end) Union(on, part);
             }
         }
 
