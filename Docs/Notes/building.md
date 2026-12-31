@@ -538,3 +538,7 @@ Add new entries at the end. Newer entries win over older ones.
 - Text in the plastic editor (`SketchText`, `SheetEditor.Text`, `Tool.Text`): letters are `EntityKind.Outline` entities, never screw holes. Our fonts are in `Resources/Sketch Letters.txt`, made by `Tools/SketchLetters/bake.py`; fonts installed on the computer are read by `TrueType`. "Bridges" cut A, 0, 4 as a stencil. Tests: `text219.sh` (on screen), `cs/_textdata.cs` (every font, a font of the computer, a missing one, angle, editing, moving, pattern, mirror, saving).
 - Split (`SheetEditor.Split`, a plastic piece's menu): a line across it makes each side its own piece, in place, one undo step; the original stays in the library. Tested with undo (`split219.sh`).
 - Nibbler (`PartNibble`, Drill tool > Nibble): cells of 1/16" -> rectangles -> `HoleDrilling.CutAway` + `Line`; saved as `nib:` in `SavedObject.state`. Tests: `cs/_nib219.cs` (cut, holes eaten, undo, redo), `cs/_nibmouse.cs` + `cs/_nibsaved.cs` (a drag by mouse on a channel or a plastic piece, pictures, the same after loading).
+- Groups with no screws (`PartTogether`): several parts picked > "Group them": they move, copy and undo together; `Renew` gives copies their own group.
+- Metal (`PartMetal`): aluminum or steel after placing, one part or all picked ones; changes weight and name. Nut kind (`HardwareSwap`) swaps
+  in place. "Select all screws/nuts" in the part panel does a whole robot. Test: `cs/_grpt219.cs`.
+- Plastic size: judged by the smallest box at any angle against 4 x 8 (`PolyPart`), not by the way it lies.

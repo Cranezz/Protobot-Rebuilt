@@ -892,3 +892,17 @@ Add new entries at the end. Newer entries win over older ones.
   Other ropes are unchanged (samples and 5 reported cascades, `frames58.sh` with `cs/_s58flag.cs` 1/0). Tried and dropped: on a tie,
   taking for the frame the body the pulleys turn on (still 136 lbf spikes). Tests: `loop58.sh FILE [0|1] [N]` (1 = `CascadeLoopsOff`),
   `cs/_s58.cs`, `cs/_s58pos.cs`, `cs/_s58hide.cs` (takes the strings out); `DebugStrings` adds each coupling's step to `CascadeRopesText()`.
+
+## Build 219: lifts in Simulate, and "Can't turn"
+All of it is marked `V2 (build 219)` in the code; switches named `…Off` are for tests. Test robots are copies of players' builds, kept out of git.
+- An end wound on the shaft that runs the lift's chain runs with that chain; equal sprockets on one chain (and a lift's two sides geared to
+  one pinion) are locked to turn alike, or the sides drifted apart. A drum's lead is what its rim really turned (`drumTurned`,
+  `DrumLeadOff`): a stalled motor reads as 1700 rad/s on a light shaft.
+- `HingeWeights` (`SharesByLoad`): a drive's push is shared by what each shaft turns, not alike: the pinion got 92% of it and geared
+  lifts fell out of step. Tests: `drift219.sh`, `sync219.sh`, `long219.sh NAME [UP]`, `links219.sh`.
+- Standoffs with no screws set exactly between two parts' holes hold both (`StandoffRide`); a sensor its shaft goes through stays with
+  the frame (`SensorsRideOff`); a nut in the next channel guides it like a spacer (#63).
+- String tool: a click on the shaft inside a ring of posts goes round the ring (a winch of standoffs); an end on a post something turns winds.
+- Turning a lift by a gear that can't: the message names the part and screw holding it and outlines them (`GearSystem.jamParts`, `Rotor.heldBy`).
+- `jams219.sh FILE...`: where a double reverse four-bar snags. One reported lift snags at -17 degrees: its pivot spacers wedge on a screw.
+- Everything in one run: `sims219.sh OUTDIR` (about an hour, one Unity).

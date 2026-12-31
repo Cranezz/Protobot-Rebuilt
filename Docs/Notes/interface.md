@@ -475,3 +475,9 @@ Add new entries at the end. Newer entries win over older ones.
   `unsaved.sh edits FILE` (each kind of edit alone, undone, redone, saved).
 - Build 215: a recovered build shows its own name at once (it said "untitled.pbb" until saved: `BuildNameText` draws on
   `OnGenerateBuild`, which came before `LoadRecovered` set the path).
+
+## Build 219: size box and the look of the view
+- `SizeBox` (View > Size box): a box to fit in: sizes, "18 in cube", center on the robot, arrows on its faces, room left on each side;
+  parts that stick out are outlined. Its card sits at the bottom left (`CardTop`; `ContextKeys` goes above it). Test: `cs/_view219.cs`.
+- `ViewLook`: Even light (Shift+S: extra shadowless lights, as metal ignores ambient light), Hide interface (F10, Esc brings it back),
+  Background color (Settings > Appearance > 3D view).
