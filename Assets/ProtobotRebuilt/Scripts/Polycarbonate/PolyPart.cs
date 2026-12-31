@@ -271,6 +271,32 @@ namespace Protobot.Polycarb {
             return best;
         }
 
+        /// <summary>V2 (build 219): the box to judge a piece's size by: the smallest one, or, when that's too big, one at any
+        /// other angle that is within the limit (the box with the least area can be a hair too long: a 4 × 7 piece with a
+        /// slanted side was 3.255 × 8.021 and refused).</summary>
+        public static (Vector2 size, float angle) FittingBox(List<Vector2> hull, Vector2 limit) {
+            var smallest = SmallestBox(hull);
+            float Over(Vector2 s) => Mathf.Max(Mathf.Min(s.x, s.y) - Mathf.Min(limit.x, limit.y), Mathf.Max(s.x, s.y) - Mathf.Max(limit.x, limit.y));
+            if (hull.Count < 3 || Over(smallest.size) <= 1e-3f) return smallest;
+            var best = smallest;
+            void Try(float angle) {
+                var size = BoxAt(hull, angle);
+                if (Over(size) < Over(best.size) - 1e-5f) best = (size, angle);
+            }
+            for (var i = 0; i < hull.Count; i++) {
+                var edge = hull[(i + 1) % hull.Count] - hull[i];
+                if (edge.sqrMagnitude > 1e-10f) Try(-Mathf.Atan2(edge.y, edge.x));
+            }
+            for (var i = 0; i < 360; i++) Try(i * 0.5f * Mathf.Deg2Rad);
+            var step = 0.25f * Mathf.Deg2Rad;
+            for (var i = 0; i < 12; i++, step /= 2f) {
+                var at = best.angle;
+                Try(at - step);
+                Try(at + step);
+            }
+            return best;
+        }
+
         public static Vector2 BoxAt(List<Vector2> hull, float angle) {
             float cos = Mathf.Cos(angle), sin = Mathf.Sin(angle);
             var min = new Vector2(float.MaxValue, float.MaxValue);

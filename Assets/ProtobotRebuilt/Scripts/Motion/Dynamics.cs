@@ -101,6 +101,31 @@ namespace Protobot.Motion {
             return found;
         }
 
+        /// <summary>V2 (build 219): the shortest way fastening goes from the start objects to a stop object (both ends in it),
+        /// or null.</summary>
+        public static List<GameObject> PathTo(IEnumerable<GameObject> start, ICollection<GameObject> stop, System.Func<GameObject, bool> skip) {
+            var from = new Dictionary<GameObject, GameObject>();
+            var queue = new Queue<GameObject>();
+            foreach (var s in start)
+                if (s != null && from.TryAdd(s, null)) queue.Enqueue(s);
+            while (queue.Count > 0) {
+                var obj = queue.Dequeue();
+                foreach (var next in GroupManager.Neighbours(obj)) {
+                    if (next == null || next.IsDeleted() || from.ContainsKey(next) || !Linkage.Fastens(obj, next)) continue;
+                    if (!stop.Contains(next) && skip != null && skip(next)) continue;
+                    from[next] = obj;
+                    if (stop.Contains(next)) {
+                        var path = new List<GameObject>();
+                        for (var at = next; at != null; at = from[at]) path.Add(at);
+                        path.Reverse();
+                        return path;
+                    }
+                    queue.Enqueue(next);
+                }
+            }
+            return null;
+        }
+
         // ------------------------------------------------------------------ saved state tokens
 
         public static string Token(GameObject part, string key) {

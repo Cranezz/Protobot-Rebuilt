@@ -422,7 +422,7 @@ namespace Protobot.Polycarb {
             if (chosen.Count > 0 && regions != null) {
                 var loops = regions.Outline(chosen);
                 var hull = PolyPart.Hull(loops.Where(l => Regions.SignedArea(l) > 0f).SelectMany(l => l).ToList());
-                var (box, _) = PolyPart.SmallestBox(hull);
+                var (box, _) = PolyPart.FittingBox(hull, SheetUsage.MaxPiece);
                 var area = loops.Sum(Regions.SignedArea);
                 Wrapped(chosen.Count + (chosen.Count == 1 ? " area" : " areas") + " · " + Inch.Format(Mathf.Min(box.x, box.y)) + " × " +
                         Inch.Format(Mathf.Max(box.x, box.y)) + " · " + area.ToString("0.##", CultureInfo.InvariantCulture) + " sq in", Theme.Text, 22f);

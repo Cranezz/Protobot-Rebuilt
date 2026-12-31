@@ -20,6 +20,8 @@ namespace Protobot.Motion {
         public readonly List<MotorDrive> motors = new();
         public readonly List<Gear> gears = new();
         public bool fixedToFrame;       // what's locked on it is also fastened to what it turns in
+        // V2 (build 219): how: from what's locked on it, part by part (screws too), to the part it turns in
+        public List<GameObject> heldBy;
         // V2 (build 128): differentials it's the case or a side of
         public readonly List<Differential> differentials = new();
         public string Name => shaft != null ? Interface.PartLabels.Short(shaft) : "shaft";
@@ -35,6 +37,7 @@ namespace Protobot.Motion {
     }
 
     public class DriveSystem {
+        public List<GameObject> jamParts;   // V2 (build 219): the parts and screws that hold a jammed one (Rotor.heldBy)
         public readonly List<Rotor> rotors = new();
         public readonly Dictionary<Rotor, float> ratio = new();             // turn of each about its own axis, per turn of the first
         public readonly List<(Gear a, Gear b)> meshes = new();
@@ -213,6 +216,11 @@ namespace Protobot.Motion {
             }
             // Screwed tight to what the screw also holds (the wheel bolted to the channel): it can't spin.
             rotor.fixedToFrame = rotor.parts.Contains(screw) || GroupManager.Neighbours(screw).Any(n => n != rotor.shaft && rotor.parts.Contains(n) && Linkage.Fastens(screw, n));
+            if (rotor.fixedToFrame) {   // V2 (build 219): what of it the axle screw also holds
+                var stop = new HashSet<GameObject> { screw };
+                foreach (var n in GroupManager.Neighbours(screw)) if (n != null && n != rotor.shaft && rotor.parts.Contains(n) && Linkage.Fastens(screw, n)) stop.Add(n);
+                rotor.heldBy = Dynamics.PathTo(new[] { rotor.shaft }, stop, o => o.GetComponent<Shaft>() != null);
+            }
         }
 
         /// <summary>Whether a point is on the rotor's shaft (on its line, within its length).</summary>
@@ -285,9 +293,21 @@ namespace Protobot.Motion {
             foreach (var free in freeOnShaft) if (free.on == rotor) stop.Add(free.part);
             var fastened = Dynamics.Fastened(locked, stop, o => o.GetComponent<Shaft>() != null, out var frame);
             rotor.fixedToFrame = frame;
+            if (frame) rotor.heldBy = Dynamics.PathTo(locked, stop, o => o.GetComponent<Shaft>() != null);
             rotor.parts.Add(rotor.shaft);
             foreach (var part in locked.Concat(fastened))
                 if (!rotor.parts.Contains(part) && !stop.Contains(part)) rotor.parts.Add(part);
+        }
+
+        // V2 (build 219): a player swinging a lift by its gear was told only that "what's locked on a shaft is also fastened to
+        // the frame it turns in" and didn't know what to change: say which parts, and that a swinging bar's screw is a joint.
+        private static string HeldReason(Rotor rotor) {
+            var path = rotor.heldBy;
+            if (path == null || path.Count < 2) return "what's locked on its shaft is also screwed to the frame it turns in";
+            var bar = path.Skip(1).FirstOrDefault(p => p != null && !Interface.AssemblyOrder.IsFastener(p) && p != path[^1]);
+            var to = Interface.PartLabels.Short(path[^1]);
+            return (bar != null ? "the " + Interface.PartLabels.Short(bar) + " on it is" : "it's") + " screwed tight to the " + to
+                   + " that holds its shaft. If a bar should swing, right-click its pivot screw (outlined) > Make it a joint";
         }
 
         /// <summary>A wheel, gear or sprocket: it turns with the shaft through it (a square insert holds it).</summary>
@@ -511,7 +531,8 @@ namespace Protobot.Motion {
             var stuck = system.rotors.FirstOrDefault(r => r.fixedToFrame);
             if (stuck != null && !system.jammed) {
                 system.jammed = true;
-                system.jamReason = "what's locked on a shaft is also fastened to the frame it turns in";
+                system.jamReason = HeldReason(stuck);
+                system.jamParts = stuck.heldBy;
             }
             // A part turning with two rotors at different speeds can't.
             var owner = new Dictionary<GameObject, Rotor>();

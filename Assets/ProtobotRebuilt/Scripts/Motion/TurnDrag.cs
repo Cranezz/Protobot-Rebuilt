@@ -62,7 +62,13 @@ namespace Protobot.Motion {
             ToolRail.Current == "Transform" && !Placement.IsPlacing && !Sandbox.Running && !InputEvents.TextInput.ShortcutsPaused
             && !InputEvents.TextInput.IsTyping && !HistoryView.IsOpen && !Game.SkillsGame.Active && Interface.Interface.Root != null;
 
+        private float heldUntil;   // V2 (build 219): the screws that hold a refused part stay outlined until then
+
         private void Update() {
+            if (heldUntil > 0f && Time.unscaledTime > heldUntil) {
+                heldUntil = 0f;
+                Highlights.Clear("turn refused");
+            }
             if (!Allowed) {
                 Stop();
                 return;
@@ -177,6 +183,10 @@ namespace Protobot.Motion {
             }
             if (refusal != null) {
                 Interface.Interface.Say("Can't turn " + PartLabels.Short(t.part) + ": " + refusal, false);
+                if (t.kind == Kind.Rotor && GearTrain.SystemOf(t.rotor, GearTrain.Current())?.jamParts is { } held) {   // V2 (build 219)
+                    Highlights.Set("turn refused", held.Where(p => p != null && p.GetComponent<Screw>() != null), Highlights.Unpaired, true);
+                    heldUntil = Time.unscaledTime + 8f;
+                }
                 Audio.Sounds.Play(Audio.Sounds.Error);
                 return;
             }

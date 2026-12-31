@@ -1,0 +1,2 @@
+# jams219.sh FILE...: opens each build and lists the gear trains that can't turn
+cd "$(dirname "$0")"; . ./lib.sh; i=0; for f in "$@"; do i=$((i+1)); n="j$(date +%H%M%S)$i.pbb"; cp "$f" ../../Temp/pt/$n; echo "$(cd ../..; pwd -W)/Temp/pt/$n" > ../../Temp/openfile.txt; u cs/t_closewin.cs >/dev/null; u cs/t_openfile.cs >/dev/null; echo "## $(echo "$f" | grep -o '2026[^/]*app' | head -1): $(u cs/_jams219.cs)"; done

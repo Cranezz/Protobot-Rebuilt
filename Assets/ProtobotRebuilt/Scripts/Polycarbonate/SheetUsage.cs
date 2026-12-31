@@ -110,7 +110,7 @@ namespace Protobot.Polycarb {
 
         public static Piece Shape(CustomPartData part) {
             var hull = PolyPart.TopOutline(part, out var points, out var top);
-            var (size, angle) = PolyPart.SmallestBox(hull);
+            var (size, angle) = PolyPart.FittingBox(hull, MaxPiece);
             // Prefer the box standing the long way up (it matters only for packing, which turns as needed).
             var fits = Fits(size, MaxPiece);
             return new Piece { part = part, hull = hull, points = points, top = top, size = size, angle = angle, tooBig = !fits };
