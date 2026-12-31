@@ -1,0 +1,13 @@
+var log = "";
+var o = Protobot.PartsManager.FindLoadedObjects().First(x => Protobot.Tools.PartNibble.CanNibble(x) && x.GetComponent<Protobot.SavedObject>().id.StartsWith("CCHN") || Protobot.Tools.PartNibble.CanNibble(x) && x.GetComponentsInChildren<Protobot.HoleCollider>().Length > 30);
+var h = o.GetComponentsInChildren<Protobot.HoleCollider>()[8].transform; var mf = o.GetComponent<MeshFilter>(); var old = mf.sharedMesh; var saved = o.GetComponent<Protobot.SavedObject>(); var state = saved.state;
+var f = new Protobot.Tools.PartNibble.Frame { origin = h.localPosition, axis = h.localRotation * Vector3.forward, right = h.localRotation * Vector3.right, thickness = Mathf.Abs(h.localScale.z) };
+System.Func<Mesh, float> Vol = m => { var v = m.vertices; var t = m.triangles; var s = 0.0; for (var i = 0; i < t.Length; i += 3) s += Vector3.Dot(v[t[i]], Vector3.Cross(v[t[i + 1]], v[t[i + 2]])) / 6.0; return (float)s; };
+System.Func<int> On = () => o.GetComponentsInChildren<Protobot.HoleCollider>().Length;
+var cells = new System.Collections.Generic.HashSet<Vector2Int>(); for (var x = -4; x < 12; x++) for (var y = -4; y < 4; y++) cells.Add(new Vector2Int(x, y));
+log += saved.id + " thickness " + f.thickness + " volume " + Vol(old) + " holes " + On();
+var ok = Protobot.Tools.PartNibble.Nibble(o, f, cells);
+var v1 = Vol(mf.sharedMesh); log += " | cut " + ok + " volume " + v1 + " holes " + On() + " state " + saved.state;
+var st = UnityEngine.Object.FindAnyObjectByType<Protobot.StateSystems.StateSystem>(); st.Undo(); log += " | undo " + Vol(mf.sharedMesh) + " holes " + On() + " same state " + (saved.state == state);
+st.Redo(); log += " | redo " + Vol(mf.sharedMesh) + " holes " + On();
+return log + " | at " + o.transform.TransformPoint(f.origin);

@@ -533,3 +533,8 @@ Add new entries at the end. Newer entries win over older ones.
   one undo step. `Popup.Open` opens upward and stays on the screen. Test: `Tools/AgentTesting/cs/t_ins49.cs`. (`ins.sh "rig ID" "saw 0 0.5 0" list`),
   the rows: `cs/_insui.cs`, `_insdrag.cs` (pause first), `_insmenu.cs`. `cs/_gvsize.cs`: the Game view at another size ("1024 768", "back").
   `Inserts.Shows`: a 1/8" gear has no insert to see (no None, no color); `Offered`: no row for a piece cut off without the hole.
+
+## Text, splitting and the nibbler (for build 219, unreleased)
+- Text in the plastic editor (`SketchText`, `SheetEditor.Text`, `Tool.Text`): letters are `EntityKind.Outline` entities, never screw holes. Our fonts are in `Resources/Sketch Letters.txt`, made by `Tools/SketchLetters/bake.py`; fonts installed on the computer are read by `TrueType`. "Bridges" cut A, 0, 4 as a stencil. Tested: Gothic and Block, bridges, making the piece (`text219.sh`). Not tested: Old English, angle, editing and moving a text, mirror/pattern, save and load.
+- Split (`SheetEditor.Split`, a plastic piece's menu): a line across it makes each side its own piece, in place, one undo step; the original stays in the library. Tested with undo (`split219.sh`).
+- Nibbler (`PartNibble`, Drill tool > Nibble): cells of 1/16" -> rectangles -> `HoleDrilling.CutAway` + `Line`; saved as `nib:` in `SavedObject.state`. Tested by script on an L-channel: cut, holes eaten, undo, redo (`cs/_nib219.cs`). Not tested: the mouse drag, how the cut looks, plastic pieces, loading a saved one.

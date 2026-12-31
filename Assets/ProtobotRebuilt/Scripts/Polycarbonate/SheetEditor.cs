@@ -25,6 +25,7 @@ namespace Protobot.Polycarb {
     // The wheel zooms anywhere on the screen; right or middle drag pans.
     public partial class SheetEditor : MonoBehaviour {
         private enum Tool {
+            Text,   // V2 (build 219, #59): SheetEditor.Text
             Select, Line, Centerline, MidpointLine, Rectangle, CenterRectangle, ThreePointRectangle, Circle, PerimeterCircle,
             Arc, TangentArc, ThreePointArc, Slot, Polygon, Point, Trim, Extend, Fillet, Chamfer, Offset, Mirror,
             LinearPattern, CircularPattern, Move, Copy, Rotate, Scale, Dimension, Project,
@@ -110,6 +111,7 @@ namespace Protobot.Polycarb {
             else
                 Instance.pieceName = "Plastic piece " + (CustomParts.OfKind(CustomParts.Polycarbonate).Count() + 1);
             Instance.sketch.Upgrade();
+            Instance.RememberOpened();   // V2 (build 219)
             Instance.FindBuildPiece(piece);   // V2 (#44)
             Instance.Build();
             Instance.AnalyzeDefinition();
@@ -363,14 +365,12 @@ namespace Protobot.Polycarb {
             backButton.gameObject.SetActive(stage != Stage.Sketch);
             if (placeButton != null) placeButton.gameObject.SetActive(stage != Stage.Draw);
             backButton.GetComponentInChildren<TextMeshProUGUI>().text = stage == Stage.Draw ? "Done drawing" : "Back to sketch";
-            makeButton.GetComponentInChildren<TextMeshProUGUI>().text = stage == Stage.Sketch ? "Make piece" : editing != null ? "Save piece" : "Create";
+            makeButton.GetComponentInChildren<TextMeshProUGUI>().text = stage == Stage.Sketch ? "Make piece" : editing != null && !splitting ? "Save piece" : "Create";
             if (stage == Stage.Piece) {
                 Interface.Interface.Say(regions != null && regions.Areas.Any()
                     ? "Click the areas that make the piece"
                     : "There's no closed area yet: close the outline first", regions != null && regions.Areas.Any());
-                // One area only: it's the piece.
-                if (sketch.chosen.Count == 0 && regions != null && regions.Areas.Count() == 1)
-                    sketch.chosen.Add(InsidePoint(regions.Areas.First()));
+                ChooseAtStart();   // V2 (build 219): the outline drawn is the piece, with what's inside it cut out
             }
             if (stage == Stage.Draw) EnterPaint();
             BuildSide();
@@ -385,6 +385,7 @@ namespace Protobot.Polycarb {
 
         private void BuildPieceSide() {
             Dialog.Heading(side, "Make piece");
+            if (splitting) Wrapped("Each side of the line you drew becomes a piece of its own. The piece you started from stays in the library.", Theme.Text);   // V2 (build 219)
             Wrapped(placingHole ? "Click a circle or an arc (even half a circle on the edge): a screw hole goes at its centre, its size." :
                 "Click the areas that make the piece (click again to leave one out). Holes are found as you go: click a blue one to leave it out.", Theme.TextDim, 58f);
 
@@ -428,6 +429,12 @@ namespace Protobot.Polycarb {
                         Inch.Format(Mathf.Max(box.x, box.y)) + " · " + area.ToString("0.##", CultureInfo.InvariantCulture) + " sq in", Theme.Text, 22f);
                 if (SheetUsage.CurrentRules == SheetUsage.Rules.Current && !SheetUsage.Fits(box, SheetUsage.MaxPiece))
                     Wrapped("Bigger than 4\" × 8\": the rules don't allow a piece this size", Theme.Danger, 36f);
+                if (chosen.Count > 1 && !inPlace) {   // V2 (build 219, #55)
+                    ToolOptions.Segmented(side, new[] { "One piece", chosen.Count + " pieces" }, splitting ? 1 : 0, i => {
+                        splitting = i == 1;
+                        BuildSide();
+                    }, 130f);
+                }
                 var holes = Holes(chosen);
                 Dialog.Heading(side, "Screw holes");
                 Wrapped(holes.Count == 0 ? "None yet: cut-outs up to 1 1/4\" across inside the piece become holes, or use Hole on a curve" :
@@ -437,7 +444,7 @@ namespace Protobot.Polycarb {
                 Wrapped(regions != null && regions.Areas.Any() ? "No areas picked yet: click them in the view" :
                     "There's no closed area: go back to the sketch and close the outline (open ends show red).", regions != null && regions.Areas.Any() ? Theme.TextFaint : Theme.Warning, 40f);
             var open = sketch.OpenEnds();
-            if (open.Count > 0)
+            if (open.Count > 0 && !splitting)   // V2 (build 219): a cut line may run on past the edge
                 Wrapped(open.Count + (open.Count == 1 ? " end isn't" : " ends aren't") + " joined (red): that outline doesn't make an area.", Theme.Warning, 36f);
 
             var holeButton = Ui.Button(side, "Hole on a curve", placingHole ? "Click a circle or arc…" : "Hole on a curve", () => {
@@ -1287,6 +1294,10 @@ namespace Protobot.Polycarb {
                     sketch.OpenEnds().Count > 0 ? "The outline isn't closed (red ends): go back to the sketch and join them" : "Draw a closed shape first", false);
                 return;
             }
+            if (splitting && chosen.Count > 1 && !inPlace) {   // V2 (build 219)
+                CreateSplit(chosen);
+                return;
+            }
             var loops = regions.Outline(chosen);
             var part = PolyPart.Make(pieceName, sketch, loops, thickness, editing?.key, finish);
             if (part == null) {
@@ -1299,6 +1310,7 @@ namespace Protobot.Polycarb {
             var updated = editing != null ? CustomParts.UpdateInScene(part) : 0;
             var onPart = inPlace;
             if (onPart) PlaceOnFace(part, loops);
+            else if (editing != null) KeepPlace(part, loops);   // V2 (build 219)
             Close();
             if (onPart) {
                 Interface.Interface.Say((editing != null ? "Saved " : "Made ") + part.name + " on the part, with " + part.holes.Length + (part.holes.Length == 1 ? " hole" : " holes")

@@ -441,7 +441,7 @@ namespace Protobot.Tools {
         }
 
         // V2: the mesh's triangles around a hole, for finding the wall it's in.
-        private class Wall {
+        internal class Wall {
             private readonly List<(Vector3 a, Vector3 b, Vector3 c)> triangles = new();
 
             public Wall(Mesh mesh, Vector3 center, float reach) {
@@ -570,6 +570,7 @@ namespace Protobot.Tools {
             foreach (var entry in saved.state.Split(';')) {
                 if (GearChamfer.ApplyEntry(part, entry)) continue;   // chamfered gear teeth
                 if (GearTeeth.ApplyEntry(part, entry)) continue;     // V2: teeth taken off
+                if (PartNibble.ApplyEntry(part, entry)) continue;    // V2 (build 219): nibbled openings
                 if (FlexWheelCut.ApplyEntry(part, entry)) continue;  // V2 (build 164): a flex wheel's outer ring taken off
                 if (PartBend.TryParse(entry, out _)) continue;        // V2: bends, all at once below
                 if (TryParseCross(entry, out var crossCenter, out var crossAxis, out var crossDiameter)) {   // V2: holes across
@@ -617,6 +618,7 @@ namespace Protobot.Tools {
         private readonly List<(MeshCollider collider, Mesh shape, Vector3 scale)> holes = new();
         private readonly Mesh straight;   // V2: a bent part's mesh before its bends
         private readonly List<GameObject> drilled;   // V2: holes drilled across it
+        private readonly List<(GameObject hole, bool on)> open = new();   // V2 (build 219): a hole nibbled away is switched off
 
         public DrillElement(GameObject part) {
             this.part = part;
@@ -627,6 +629,7 @@ namespace Protobot.Tools {
             foreach (var hole in PartDrilling.Holes(part)) {
                 var collider = hole.GetComponent<MeshCollider>();
                 holes.Add((collider, collider.sharedMesh, hole.transform.localScale));
+                if (hole.GetComponent<DrilledHole>() == null) open.Add((hole.gameObject, hole.gameObject.activeSelf));
             }
         }
 
@@ -640,6 +643,7 @@ namespace Protobot.Tools {
             if (straight != null) PartBend.SetStraight(part, straight);
             foreach (var hole in part.GetComponentsInChildren<DrilledHole>(true))
                 hole.gameObject.SetActive(drilled.Contains(hole.gameObject));
+            foreach (var (hole, on) in open) if (hole != null) hole.SetActive(on);   // V2 (build 219)
             foreach (var (holeCollider, shape, scale) in holes) {
                 if (holeCollider == null)
                     continue;

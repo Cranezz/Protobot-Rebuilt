@@ -40,6 +40,26 @@ namespace Protobot.Tools {
         // V2: one dropdown with every bit (the quick sizes beside it doubled it); the mouse wheel over it steps
         // through the sizes.
         private static void BuildOptions(RectTransform bar) {
+            // V2 (build 219, #56): the nibbler shares the drill's place in the tool rail
+            ToolOptions.Segmented(bar, new[] { "Drill", "Nibble" }, PartNibble.On ? 1 : 0, i => {
+                PartNibble.On = i == 1;
+                ToolOptions.Rebuild();
+            });
+            if (PartNibble.On) {
+                ToolOptions.Note(bar, "Bite");
+                var sizes = PartNibble.Bites.Select(b => Inch.Format(b / 16f)).ToArray();
+                var bite = Popup.Choice(bar, sizes, System.Array.IndexOf(PartNibble.Bites, PartNibble.Bite), i => {
+                    PartNibble.Bite = PartNibble.Bites[i];
+                    ToolOptions.Rebuild();
+                }, 90f);
+                bite.gameObject.AddComponent<WheelStep>().step = direction => {
+                    PartNibble.Bite = PartNibble.Bites[Mathf.Clamp(System.Array.IndexOf(PartNibble.Bites, PartNibble.Bite) + direction, 0, PartNibble.Bites.Length - 1)];
+                    ToolOptions.Rebuild();
+                };
+                Ui.Tip(bite, "Bite", "Wheel", "How wide a square the nibbler takes.");
+                Ui.Hint(bar, "Hold and drag", "over a wall: it's cut when you let go", "Shift", "off the grid");
+                return;
+            }
             ToolOptions.Note(bar, "Bit");
             var all = Bits.Select(b => Inch.Format(b) + "  (" + b.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + "\")").ToArray();
             var index = System.Array.FindIndex(Bits, b => Mathf.Abs(b - Diameter) < 0.0001f);
@@ -65,12 +85,19 @@ namespace Protobot.Tools {
         private void OnDisable() {
             if (preview != null)
                 preview.SetActive(false);
+            PartNibble.Stop();   // V2 (build 219)
         }
 
         private static bool CanDrill(HoleCollider hole) =>
             !PartDrilling.IsRound(hole) || Diameter > hole.transform.localScale.x + 0.001f;
 
         private void Update() {
+            if (PartNibble.On) {   // V2 (build 219)
+                if (preview != null) preview.SetActive(false);
+                PartNibble.Tick(mouseCast, feedback, previewMaterial);
+                return;
+            }
+            PartNibble.Stop();
             HoleCollider hole = null;
             if (MouseInput.withinScreen && !MouseInput.overUI && mouseCast.overObj)
                 hole = mouseCast.gameObject.GetComponent<HoleCollider>();

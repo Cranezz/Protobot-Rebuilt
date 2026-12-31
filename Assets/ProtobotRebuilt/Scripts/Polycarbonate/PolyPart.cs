@@ -127,6 +127,7 @@ namespace Protobot.Polycarb {
             var found = new List<CustomHole>();
             foreach (var loop in holeLoops) {
                 if (!outers.Any(o => MeshSlicer.Contains(o, loop[0]))) continue;
+                if (sketch.IsLetter(loop)) continue;   // V2 (build 219): cut-out text isn't for screws
                 if (sketch.notHoles != null && sketch.notHoles.Any(n => MeshSlicer.Contains(loop, n))) continue;
                 var fit = FitHole(loop);
                 if (!fit.valid || Mathf.Max(fit.size, fit.size2) > MaxHoleSize) continue;

@@ -166,6 +166,9 @@ namespace Protobot.Polycarb {
             var p = snap.p;
             var preview = new Color(Theme.Accent.r, Theme.Accent.g, Theme.Accent.b, 0.9f);
             switch (tool) {
+                case Tool.Text:   // V2 (build 219)
+                    DrawTextPreview(p, preview);
+                    break;
                 case Tool.Line when chainLast >= 0:
                 case Tool.Centerline when chainLast >= 0: {
                     var start = sketch.P(chainLast);

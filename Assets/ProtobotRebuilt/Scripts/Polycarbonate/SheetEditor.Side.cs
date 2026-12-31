@@ -51,6 +51,10 @@ namespace Protobot.Polycarb {
                 BuildPaintSide();
                 return;
             }
+            if (splitting) {   // V2 (build 219, #55)
+                Dialog.Heading(side, "Split the piece");
+                Wrapped("Draw a line right across it, from edge to edge (past the edge is fine), then press Make piece: each side becomes a piece of its own.", Theme.Text);
+            }
             var def = Def(tool);
             Dialog.Heading(side, def.name);
             Wrapped(def.help, Theme.TextDim);
@@ -66,7 +70,9 @@ namespace Protobot.Polycarb {
             }
 
             var count = selectedEntities.Count + selectedPoints.Count;
-            if (count > 0 && tool == Tool.Select) {
+            var picked = tool == Tool.Select && selectedPoints.Count == 0 && selectedEntities.Count > 0 && selectedEntities.All(e => e.a == selectedEntities[0].a) ? sketch.TextOf(selectedEntities[0]) : null;
+            if (picked != null) TextFields(picked, true);   // V2 (build 219)
+            else if (count > 0 && tool == Tool.Select) {
                 Dialog.Heading(side, count == 1 && selectedEntities.Count == 1 ? "Selected " + Describe(selectedEntities[0]) : "Selected: " + count + (count == 1 ? " item" : " items"));
                 if (selectedEntities.Count == 1 && selectedPoints.Count == 0) {
                     var selected = selectedEntities[0];
@@ -180,6 +186,9 @@ namespace Protobot.Polycarb {
 
         private void ToolOptionsPanel() {
             switch (tool) {
+                case Tool.Text:   // V2 (build 219)
+                    TextFields(newText, false);
+                    break;
                 case Tool.Polygon:
                     NumberField("Sides", polygonSides, v => polygonSides = Mathf.Clamp(Mathf.RoundToInt(v), 3, 40), "", false);
                     break;

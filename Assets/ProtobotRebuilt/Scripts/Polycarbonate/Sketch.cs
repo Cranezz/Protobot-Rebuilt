@@ -38,7 +38,8 @@ namespace Protobot.Polycarb {
     }
 
     // V2: Point is a sketch point on its own (a hole's place, a reference), as SolidWorks' Point tool makes.
-    public enum EntityKind { Line, Rectangle, Circle, Arc, Point }
+    // V2 (build 219): Outline is one closed outline of a text (SketchText), round the point it hangs on.
+    public enum EntityKind { Line, Rectangle, Circle, Arc, Point, Outline }
 
     [Serializable]
     public class SketchEntity {
@@ -47,6 +48,7 @@ namespace Protobot.Polycarb {
         public int a, b, c, d;     // points: line a-b; rectangle corners a,b,c,d (a-b along x); circle centre a; arc centre a, start b, end c
         public float radius;       // circle and arc
         public bool construction;  // drawn dashed, not part of any region
+        public List<Vector2> outline;   // V2 (build 219): an Outline's corners, from point a
         public bool projected;     // V2: brought in from a part's edges (Convert Entities): fixed where it is
     }
 
@@ -129,6 +131,7 @@ namespace Protobot.Polycarb {
             EntityKind.Rectangle => new[] { e.a, e.b, e.c, e.d },
             EntityKind.Circle => new[] { e.a },
             EntityKind.Point => new[] { e.a },
+            EntityKind.Outline => new[] { e.a },
             _ => new[] { e.a, e.b, e.c },
         };
 
@@ -147,6 +150,7 @@ namespace Protobot.Polycarb {
             if (origin != 0) used.Add(origin);
             var gone = points.Where(p => !used.Contains(p.id)).Select(p => p.id).ToList();
             points.RemoveAll(p => gone.Contains(p.id));
+            texts?.RemoveAll(t => !used.Contains(t.point));   // V2 (build 219)
             dimensions.RemoveAll(d => (d.kind == DimensionKind.Distance || d.kind == DimensionKind.Horizontal || d.kind == DimensionKind.Vertical || d.kind == DimensionKind.PointLine)
                                       && (gone.Contains(d.from) || gone.Contains(d.to)));
             var ids = new HashSet<int>(entities.Select(e => e.id));
@@ -212,6 +216,7 @@ namespace Protobot.Polycarb {
         /// short or split in two. False when nothing crosses it (then the whole curve goes).
         /// </summary>
         public bool Trim(SketchEntity e, Vector2 at) {
+            if (e.kind == EntityKind.Outline) return false;   // V2 (build 219): letters aren't cut up
             if (e.kind == EntityKind.Point) {
                 Remove(e);
                 return false;
@@ -413,6 +418,7 @@ namespace Protobot.Polycarb {
                 if (r.p1 == from) r.p1 = into;
                 if (r.p2 == from) r.p2 = into;
             }
+            foreach (var t in texts ?? new List<SketchText>()) if (t.point == from) t.point = into;   // V2 (build 219)
             points.RemoveAll(p => p.id == from);
         }
 
@@ -512,6 +518,12 @@ namespace Protobot.Polycarb {
                 case EntityKind.Point:
                     list.Add(P(e.a));
                     break;
+                case EntityKind.Outline: {   // V2 (build 219)
+                    var from = P(e.a);
+                    if (e.outline != null) foreach (var p in e.outline) list.Add(from + p);
+                    closed = true;
+                    break;
+                }
                 case EntityKind.Circle: {
                     var c = P(e.a);
                     var segments = Mathf.Clamp(Mathf.RoundToInt(e.radius * 120f), 24, CircleSegments * 2);

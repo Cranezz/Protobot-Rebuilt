@@ -28,6 +28,7 @@ namespace Protobot.Polycarb {
             (Tool.Slot, "Straight slot", "S", "Slot", "Click one end's centre, the other end's centre, then how wide it is."),
             (Tool.Polygon, "Polygon", null, "Polygon", "Click the centre, then a corner. Set how many sides on the right."),
             (Tool.Point, "Point", null, "Point", "Click to put a sketch point (a reference to dimension to, or a hole's place)."),
+            (Tool.Text, "Text", null, "Text", "Type what it says on the right, then click where its middle goes: team numbers, names, alliance marks, cut through the plastic. Click a text with Select to change it."),   // V2 (build 219, #59)
             (Tool.Trim, "Trim", "T", "Trim", "Click the part of a curve to cut away, or drag across pieces: each is trimmed back to where other curves cross it."),
             (Tool.Extend, "Extend", null, "Extend", "Click a line near the end to lengthen: it runs on to the next curve."),
             (Tool.Fillet, "Sketch fillet", null, "Fillet", "Click corners where two lines meet: each is rounded with the radius on the right."),
@@ -81,6 +82,7 @@ namespace Protobot.Polycarb {
             ("Sketch", new[] { Tool.Arc, Tool.TangentArc, Tool.ThreePointArc }),
             ("Sketch", new[] { Tool.Polygon }),
             ("Sketch", new[] { Tool.Point }),
+            ("Sketch", new[] { Tool.Text }),   // V2 (build 219)
             ("Modify", new[] { Tool.Trim }),
             ("Modify", new[] { Tool.Extend }),
             ("Modify", new[] { Tool.Fillet, Tool.Chamfer }),
@@ -210,7 +212,7 @@ namespace Protobot.Polycarb {
             if (intersections != null && intersectionsVersion == version) return intersections;
             intersectionsVersion = version;
             intersections = new List<(Vector2, SketchEntity, SketchEntity)>();
-            var lines = sketch.entities.Where(e => e.kind != EntityKind.Point).Select(e => (e, poly: sketch.Polyline(e, out var closed), closed)).ToList();
+            var lines = sketch.entities.Where(e => e.kind != EntityKind.Point && e.kind != EntityKind.Outline).Select(e => (e, poly: sketch.Polyline(e, out var closed), closed)).ToList();
             if (lines.Count > 120) return intersections;
             for (var i = 0; i < lines.Count; i++)
                 for (var j = i + 1; j < lines.Count; j++) {
@@ -283,7 +285,7 @@ namespace Protobot.Polycarb {
             if (s.kind != SnapKind.None) return s;
             best = CurvePixels;
             foreach (var e in sketch.entities) {
-                if (e.kind == EntityKind.Point) continue;
+                if (e.kind == EntityKind.Point || e.kind == EntityKind.Outline) continue;
                 var line = sketch.Polyline(e, out var closed);
                 for (var i = 0; i < line.Count - (closed ? 0 : 1); i++) {
                     var a = line[i];
@@ -689,6 +691,9 @@ namespace Protobot.Polycarb {
                     Changed();
                     break;
                 }
+                case Tool.Text:   // V2 (build 219)
+                    if (pressed) PlaceText(snap);
+                    break;
                 case Tool.Trim:
                     HandleTrim(mouse, canvasMouse);
                     break;
@@ -818,8 +823,10 @@ namespace Protobot.Polycarb {
                     var entity = HoverEntity(canvasMouse);
                     if (entity != null) {
                         if (!add && !selectedEntities.Contains(entity)) ClearSelection();
-                        if (add && selectedEntities.Contains(entity)) selectedEntities.Remove(entity);
-                        else if (!selectedEntities.Contains(entity)) selectedEntities.Add(entity);
+                        // V2 (build 219): a text is picked whole
+                        var whole = sketch.Together(entity);
+                        if (add && selectedEntities.Contains(entity)) selectedEntities.RemoveAll(whole.Contains);
+                        else selectedEntities.AddRange(whole.Where(w => !selectedEntities.Contains(w)));
                         selectedDimension = null;
                         if (!entity.projected) {
                             draggingEntity = entity;
@@ -896,7 +903,7 @@ namespace Protobot.Polycarb {
                 foreach (var e in sketch.entities) {
                     var line = sketch.Polyline(e, out _).Select(q => ToCanvas(q)).ToList();
                     var inside = crossing ? line.Any(rect.Contains) : line.All(rect.Contains);
-                    if (inside && !selectedEntities.Contains(e)) selectedEntities.Add(e);
+                    if (inside) selectedEntities.AddRange(sketch.Together(e).Where(w => !selectedEntities.Contains(w)));
                 }
                 BuildSide();
                 Interface.Interface.Say("Selected " + selectedEntities.Count + (selectedEntities.Count == 1 ? " item" : " items"), true);
@@ -938,7 +945,8 @@ namespace Protobot.Polycarb {
                 trimmedCount = 0;
                 trimLast = at;
                 var entity = HoverEntity(canvasMouse);
-                if (entity != null && !entity.projected) {
+                if (entity != null && entity.kind == EntityKind.Outline) Interface.Interface.Say("Letters can't be trimmed: click the text with Select to change it", false);
+                else if (entity != null && !entity.projected) {
                     sketch.Trim(entity, at);
                     trimmedCount++;
                     Changed();

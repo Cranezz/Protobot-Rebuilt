@@ -111,6 +111,7 @@ namespace Protobot.Interface {
             if (custom != null && custom.kind == CustomParts.Polycarbonate) {
                 var piece = saved.gameObject;
                 options.Add(("Edit sketch on the robot", () => Polycarb.SheetEditor.EditInPlace(custom, piece)));
+                options.Add(("Split into pieces…", () => Polycarb.SheetEditor.Split(custom, piece)));   // V2 (build 219, #55)
             }
             if (saved.TryGetComponent(out Motion.UniversalJoint uj) && uj.enabled)
                 options.Add(("Bend joint…", () => Motion.UniversalJoint.Edit(uj)));

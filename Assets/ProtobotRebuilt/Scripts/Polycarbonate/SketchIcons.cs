@@ -224,6 +224,11 @@ namespace Protobot.Polycarb {
                     g.Ring(Vector2.zero, 10f, faint, 1f, 24);
                     break;
                 }
+                case "Text":   // V2 (build 219)
+                    g.Line(new Vector2(-9, -9), new Vector2(0, 10), c, 2.4f);
+                    g.Line(new Vector2(9, -9), new Vector2(0, 10), c, 2.4f);
+                    g.Line(new Vector2(-5.5f, -2.5f), new Vector2(5.5f, -2.5f), c, 2f);
+                    break;
                 case "Point":
                     g.Disc(Vector2.zero, 3.5f, c, 14);
                     g.Ring(Vector2.zero, 7f, faint, 1f, 16);

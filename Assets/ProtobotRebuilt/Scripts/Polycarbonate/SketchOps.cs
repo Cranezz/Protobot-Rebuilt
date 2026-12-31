@@ -423,7 +423,8 @@ namespace Protobot.Polycarb {
                 if (e.projected) continue;
                 var c = new SketchEntity { id = nextId++, kind = e.kind, construction = e.construction };
                 c.a = Copy(e.a);
-                c.b = e.kind == EntityKind.Circle || e.kind == EntityKind.Point ? 0 : Copy(e.b);
+                c.b = e.kind == EntityKind.Circle || e.kind == EntityKind.Point || e.kind == EntityKind.Outline ? 0 : Copy(e.b);
+                if (e.kind == EntityKind.Outline) c.outline = Moved(e, map);   // V2 (build 219)
                 c.c = e.kind == EntityKind.Arc ? Copy(e.c) : e.kind == EntityKind.Rectangle ? Copy(e.c) : 0;
                 c.d = e.kind == EntityKind.Rectangle ? Copy(e.d) : 0;
                 if (e.kind == EntityKind.Circle || e.kind == EntityKind.Arc)
@@ -447,6 +448,13 @@ namespace Protobot.Polycarb {
             }
             pointMap = mapped;
             return made;
+        }
+
+        // V2 (build 219): an outline's corners after a map, from where its point goes.
+        private List<Vector2> Moved(SketchEntity e, Func<Vector2, Vector2> map) {
+            var from = P(e.a);
+            var to = map(from);
+            return e.outline.Select(p => map(from + p) - to).ToList();
         }
 
         /// <summary>Mirror Entities about a line (copies, symmetric to the originals; points on the line shared).</summary>
@@ -498,6 +506,13 @@ namespace Protobot.Polycarb {
             ids.Remove(origin);
             foreach (var e in source.Where(e => !e.projected && (e.kind == EntityKind.Circle || e.kind == EntityKind.Arc)))
                 e.radius = Vector2.Distance(map(P(e.a)), map(P(e.a) + Vector2.right * e.radius));
+            // V2 (build 219): a turned or resized text is only outlines from then on (its size and angle aren't what it says).
+            foreach (var e in source.Where(e => e.kind == EntityKind.Outline)) {
+                var turned = (map(P(e.a) + Vector2.right) - map(P(e.a)) - Vector2.right).sqrMagnitude > 1e-8f;
+                if (!turned) continue;
+                e.outline = Moved(e, map);
+                texts?.RemoveAll(t => t.point == e.a);
+            }
             foreach (var id in ids) {
                 var point = Point(id);
                 if (point != null) point.p = map(point.p);

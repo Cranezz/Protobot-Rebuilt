@@ -468,6 +468,121 @@ namespace Protobot.Geometry
             return mesh;
         }
 
+        // ------------------------------------------------------------------ V2 (build 219): the nibbler's square openings
+
+        /// <summary>A straight piece of a new opening's side: from a to b in the wall's middle plane, facing into the opening,
+        /// between two heights along the wall's normal.</summary>
+        public class Edge
+        {
+            public Vector3 a, b, facing;
+            public float top, bottom;
+        }
+
+        /// <summary>Takes rectangles out of a flat wall (its skin only; <see cref="Line"/> adds the opening's sides). Triangles
+        /// that aren't wholly between the wall's faces are left alone. Null if nothing was there.</summary>
+        /// <param name="top">A point on the wall's front face, where the rectangles are measured from along right and up.</param>
+        public static Mesh CutAway(Mesh source, Vector3 top, Vector3 normal, float depth, Vector3 right, Vector3 up, IList<Rect> openings)
+        {
+            var srcV = source.vertices;
+            var srcN = source.normals;
+            var verts = new List<Vector3>(srcV);
+            var normals = new List<Vector3>(srcN != null && srcN.Length == srcV.Length ? srcN : new Vector3[srcV.Length]);
+            var submeshes = new List<List<int>>();
+            var changed = false;
+            var sides = new[] { Vector2.right, Vector2.left, Vector2.up, Vector2.down };
+            float Depth(Vector3 p) => Vector3.Dot(p - top, normal);
+            Vector2 Flat(Vector3 p) => new(Vector3.Dot(p - top, right), Vector3.Dot(p - top, up));
+            for (var s = 0; s < source.subMeshCount; s++)
+            {
+                var tris = source.GetTriangles(s);
+                var output = new List<int>(tris.Length);
+                for (var t = 0; t < tris.Length; t += 3)
+                {
+                    int i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
+                    Vector3 p0 = srcV[i0], p1 = srcV[i1], p2 = srcV[i2];
+                    Vector2 f0 = Flat(p0), f1 = Flat(p1), f2 = Flat(p2);
+                    List<List<(Vector3 p, Vector2 f)>> left = null;
+                    if (InSlab(Depth(p0), depth) && InSlab(Depth(p1), depth) && InSlab(Depth(p2), depth))
+                    {
+                        Vector2 low = Vector2.Min(f0, Vector2.Min(f1, f2)), high = Vector2.Max(f0, Vector2.Max(f1, f2));
+                        foreach (var o in openings)
+                        {
+                            if (low.x >= o.xMax || high.x <= o.xMin || low.y >= o.yMax || high.y <= o.yMin) continue;
+                            left ??= new List<List<(Vector3, Vector2)>> { new() { (p0, f0), (p1, f1), (p2, f2) } };
+                            var kept = new List<List<(Vector3 p, Vector2 f)>>();
+                            foreach (var piece in left)
+                            {
+                                var remaining = piece;
+                                foreach (var side in sides)
+                                {
+                                    var at = side.x > 0f ? o.xMax : side.x < 0f ? -o.xMin : side.y > 0f ? o.yMax : -o.yMin;
+                                    var outside = Clip(remaining, side, at, keepOutside: true);
+                                    if (outside.Count >= 3 && Size(outside) > 1e-9f) kept.Add(outside);
+                                    remaining = Clip(remaining, side, at, keepOutside: false);
+                                    if (remaining.Count < 3) break;
+                                }
+                            }
+                            left = kept;
+                        }
+                    }
+                    if (left == null)
+                    {
+                        output.Add(i0);
+                        output.Add(i1);
+                        output.Add(i2);
+                        continue;
+                    }
+                    changed = true;
+                    var cross = Vector3.Cross(p1 - p0, p2 - p0);
+                    var length = cross.magnitude;
+                    var faceNormal = length > 0f ? cross / length : normals[i0];
+                    foreach (var piece in left) AddFan(piece, faceNormal, verts, normals, output);
+                }
+                submeshes.Add(output);
+            }
+            return changed ? Made(source.name, verts, normals, submeshes) : null;
+        }
+
+        static float Size(List<(Vector3 p, Vector2 f)> poly)
+        {
+            var sum = Vector3.zero;
+            for (var i = 1; i + 1 < poly.Count; i++) sum += Vector3.Cross(poly[i].p - poly[0].p, poly[i + 1].p - poly[0].p);
+            return sum.magnitude;
+        }
+
+        /// <summary>The opening's sides, added to the mesh.</summary>
+        public static Mesh Line(Mesh source, Vector3 normal, List<Edge> edges)
+        {
+            if (edges.Count == 0) return source;
+            var verts = new List<Vector3>(source.vertices);
+            var normals = new List<Vector3>(source.normals);
+            var submeshes = new List<List<int>>();
+            for (var s = 0; s < source.subMeshCount; s++) submeshes.Add(new List<int>(source.GetTriangles(s)));
+            var list = submeshes[0];
+            foreach (var e in edges)
+            {
+                var start = verts.Count;
+                Vector3 p0 = e.a + normal * e.top, p1 = e.b + normal * e.top, p2 = e.b + normal * e.bottom, p3 = e.a + normal * e.bottom;
+                verts.AddRange(new[] { p0, p1, p2, p3 });
+                normals.AddRange(new[] { e.facing, e.facing, e.facing, e.facing });
+                if (Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), e.facing) >= 0f) list.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
+                else list.AddRange(new[] { start, start + 2, start + 1, start, start + 3, start + 2 });
+            }
+            return Made(source.name, verts, normals, submeshes);
+        }
+
+        static Mesh Made(string name, List<Vector3> verts, List<Vector3> normals, List<List<int>> submeshes)
+        {
+            var mesh = new Mesh { name = name };
+            if (verts.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetNormals(normals);
+            mesh.subMeshCount = submeshes.Count;
+            for (var s = 0; s < submeshes.Count; s++) mesh.SetTriangles(submeshes[s], s);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         static bool InSlab(float d, float depth) => d <= 0.0001f && d >= -depth - 0.0001f;
 
         /// <summary>Quick reject: the triangle is entirely outside one side of the drill's polygon.</summary>
