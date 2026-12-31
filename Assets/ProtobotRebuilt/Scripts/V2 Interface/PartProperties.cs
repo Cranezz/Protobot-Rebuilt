@@ -142,6 +142,10 @@ namespace Protobot.Interface {
                     var none = Ui.Text(body, "None", "These parts have no settings in common.", 13f, Theme.TextDim, null, TextAlignmentOptions.Center);
                     none.Size(-1, 40f);
                 }
+                var picks = shownPicked;   // V2 (build 219)
+                var together = Ui.Button(body, "Group", "Group them (they move together)", () => Tools.PartTogether.Group(picks), false, 8f);
+                together.Size(-1, 36f);
+                Ui.Tip(together, "Group", Tools.Keybinds.Label("GroupParts"), "Selecting one of them then selects and moves them all. In Simulate they're only held by their screws.");
                 return;
             }
 
@@ -166,12 +170,33 @@ namespace Protobot.Interface {
         private static bool SameParts(List<GameObject> a, List<GameObject> b) => a == null || b == null ? a == b : a.SequenceEqual(b);
 
         private bool Properties(List<GameObject> parts) {
-            if (!parts.All(Motion.Inserts.Offered)) return false;
+            // V2 (build 219, #52): what it's made of, and which nut it is
+            var inserts = parts.All(Motion.Inserts.Offered);
+            var metals = parts.All(Builds.PartMetal.Offered);
+            var nuts = parts.All(p => Tools.HardwareSwap.NutKind(p) >= 0);
+            if (!inserts && !metals && !nuts) return false;
             var rows = Ui.Rect("Settings", body);
             var column = Ui.Column(rows, 6f);
             column.childControlWidth = column.childControlHeight = column.childForceExpandWidth = true;
             column.childForceExpandHeight = false;
 
+            if (nuts) {
+                var nut = Popup.Choice(Property(rows, "Nut"), Tools.HardwareSwap.NutNames, Shared(parts, Tools.HardwareSwap.NutKind, -1), i => {
+                    Tools.HardwareSwap.SetNut(parts, i);
+                    shownVersion = -1;
+                }, 296f, "Mixed");
+                ((RectTransform)nut.transform).Fill();
+                Ui.Tip(nut, "Nut", null, "Which nut it is: swapped in place, still tight against the same face.");
+            }
+            if (metals) {
+                var metal = Popup.Choice(Property(rows, "Metal"), Builds.PartMetal.Names, Shared(parts, Builds.PartMetal.Of, -1), i => {
+                    Builds.PartMetal.Set(parts, i);
+                    shownVersion = -1;
+                }, 296f, "Mixed");
+                ((RectTransform)metal.transform).Fill();
+                Ui.Tip(metal, "Metal", null, "Aluminum weighs about a third of steel. The weight, balance and parts list follow.");
+            }
+            if (!inserts) return true;
             var seen = parts.All(Motion.Inserts.Shows);
             var kind = Shared(parts, p => (int)Motion.Inserts.KindOf(p), -1);
             var choice = Popup.Choice(Property(rows, "Insert"), seen ? Motion.Inserts.Names : Motion.Inserts.Names.Take((int)Motion.Inserts.Kind.None).ToArray(), kind, i => {

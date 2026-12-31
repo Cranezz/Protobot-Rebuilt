@@ -90,7 +90,7 @@ namespace Protobot {
         public static List<GameObject> GetMovingGroup(this GameObject obj, bool includeObj = true, bool onlyParts = false) {
             var group = obj.GetConnectedObjects(includeObj, onlyParts);
             if (group == null) return null;
-            return WithShafts(group, obj);
+            return Tools.PartTogether.Grow(WithShafts(group, obj), obj);   // V2 (build 219): and the parts it's grouped with
         }
 
         public static List<GameObject> WithShafts(List<GameObject> group, GameObject obj = null) {

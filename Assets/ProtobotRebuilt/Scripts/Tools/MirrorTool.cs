@@ -345,6 +345,7 @@ namespace Protobot.Tools {
                 return;
             }
 
+            PartTogether.Renew(made);   // V2 (build 219)
             // One undo step: the copies didn't exist before.
             foreach (var copy in made) StateSystem.AddElement(new ObjectElement(copy) { existing = false });
             StateSystem.AddState(new State(made.Select(c => (IElement)new ObjectElement(c)).ToList()));

@@ -21,6 +21,9 @@ namespace Protobot.Interface {
         }
 
         private RectTransform card;
+        private static RectTransform shownCard;
+        /// <summary>V2 (build 219): how high its card reaches from the bottom (0 when it isn't shown).</summary>
+        public static float CardTop => shownCard != null && shownCard.gameObject.activeInHierarchy ? shownCard.anchoredPosition.y + shownCard.rect.height : 0f;
         private TextMeshProUGUI text;
         private Balance.State state;
         private int frame;
@@ -41,6 +44,7 @@ namespace Protobot.Interface {
             var fit = card.gameObject.AddComponent<ContentSizeFitter>();
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             card.sizeDelta = new Vector2(290f, 0f);
+            shownCard = card;
             text = Ui.Text(card, "Text", "", Theme.FontSmall, Theme.Text);
             text.textWrappingMode = TextWrappingModes.Normal;
             text.richText = true;

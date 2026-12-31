@@ -85,6 +85,8 @@ namespace Protobot.Interface {
             if (l.Contains("insert")) return "hexagon";
             if (l.StartsWith("mirror")) return "flip-horizontal-2";
             if (l.StartsWith("put flush") || l.StartsWith("stacks on")) return "layers";   // V2 (build 184, 206)
+            if (l.StartsWith("group") || l.StartsWith("ungroup")) return l[0] == 'g' ? "box-select" : "square-dashed";   // V2 (build 219)
+            if (l.StartsWith("select all")) return "mouse-pointer-click";
             if (l.StartsWith("save group")) return "save";
             if (l.Contains("chain")) return "link";
             if (l.Contains("string")) return "spline";
@@ -201,6 +203,16 @@ namespace Protobot.Interface {
             // (V2 build 186: "Put flush against…" moved into the Move tool: click a face, then the face it goes against)
             options.Add(("Mirror…", () => Tools.MirrorTool.OpenFor(part)));   // V2: was in the Select tool
             if (part.TryGetComponent(out SavedObject goalPart) && StackPlaceDisplacement.Base(goalPart.id)) options.Add(("Stacks on goals…", GoalStacks.Open));   // V2 (build 206, #34)
+            // V2 (build 219): parts that move together without being screwed to each other, and every part of a type
+            var several = Tools.MultiSelect.Picked(part) ?? (Tools.MultiSelect.Active && System.Linq.Enumerable.Contains(Tools.MultiSelect.Extra, part) ? Tools.MultiSelect.Picked(Tools.SelectTool.SelectedPart) : null);
+            if (several != null) options.Add(("Group " + several.Count + " parts (they move together)", () => Tools.PartTogether.Group(several)));
+            var grouped = Tools.PartTogether.Members(part).Count;
+            if (grouped > 0) options.Add(("Ungroup (" + grouped + " parts)", () => Tools.PartTogether.Ungroup(part)));
+            if (Tools.HardwareSwap.AllLike(part) is { } alike)
+                options.Add(("Select all " + alike.name + " (" + alike.parts.Count + ")", () => {
+                    Tools.PartLength.Select(part);
+                    Tools.MultiSelect.Pick(part, alike.parts);
+                }));
             options.Add(("Save group…", () => Builds.SavedGroups.SaveDialog(part)));   // V2: a sub-assembly to place again
             return options;
         }

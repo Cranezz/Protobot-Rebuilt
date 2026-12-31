@@ -53,6 +53,7 @@ namespace Protobot.Tools {
                 Apply(copy, item);
                 Placement.PlacedWith.Add(copy);
             }
+            PartTogether.Renew(Placement.PlacedWith.Append(part));   // V2 (build 219): a copied group is a group of its own
             var list = FindAnyObjectByType<PartListOutput>();
             if (list != null) list.CalculatePartsList();
         }

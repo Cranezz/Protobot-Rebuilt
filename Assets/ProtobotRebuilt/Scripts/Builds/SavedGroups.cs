@@ -103,6 +103,7 @@ namespace Protobot.Builds {
                     }
                 }
             if (made.Count == 0) return;
+            Tools.PartTogether.Renew(made);   // V2 (build 219)
             // At the middle of the view, standing on the grid.
             var low = made.Select(o => o.GetComponent<Renderer>()).Where(r => r != null).Select(r => r.bounds.min.y).DefaultIfEmpty(0f).Min();
             var shift = new Vector3(focus.x, 0f, focus.z) + Vector3.up * (0f - low);

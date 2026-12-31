@@ -78,6 +78,14 @@ namespace Protobot.Tools {
             Motion.Highlights.Clear("multiselect");
         }
 
+        /// <summary>V2 (build 219): picks these parts, <paramref name="main"/> (the selection already) the main one.</summary>
+        public static void Pick(GameObject main, IEnumerable<GameObject> parts) {
+            extra.Clear();
+            primary = main;
+            foreach (var p in parts) if (p != null && p != main && !extra.Contains(p)) extra.Add(p);
+            Show();
+        }
+
         private static void Show() {
             if (extra.Count == 0) {
                 Motion.Highlights.Clear("multiselect");

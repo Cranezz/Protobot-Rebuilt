@@ -114,7 +114,7 @@ namespace Protobot.Interface {
             if (root.gameObject.activeSelf == hide) root.gameObject.SetActive(!hide);
             if (hide) return;
             var left = 76f;
-            root.anchoredPosition = new Vector2(left, 44f);
+            root.anchoredPosition = new Vector2(left, Mathf.Max(44f, Mathf.Max(AdvancedView.CardTop, SizeBox.CardTop) + 10f));   // V2 (build 219): over the cards in this corner
             // Hold still while the mouse is on it (its choices can be clicked) or a choice list is open.
             var over = RectTransformUtility.RectangleContainsScreenPoint(root, MouseInput.Position, null);
             group.alpha = Mathf.MoveTowards(group.alpha, over ? 1f : 0.86f, Time.unscaledDeltaTime * 4f);

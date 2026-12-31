@@ -599,6 +599,7 @@ namespace Protobot.Tools {
                     Drill(part, index, diameter);
             }
             PartBend.ApplySaved(part);   // V2
+            Builds.PartMetal.Refresh(part);   // V2 (build 219): aluminum or steel, after the cuts changed its weight
         }
     }
 

@@ -69,6 +69,29 @@ namespace Protobot.Interface {
             // V2 (build 182): an animated theme's background round the edges of the build view (BuildFx)
             var fxRow = ToolOptions.Switch(list, "Show animated themes round the edges of the build view", BuildFx.Enabled, on => BuildFx.Enabled = on);
             Ui.Tip(fxRow, "Animated themes", null, "Only themes that move. Turn it off to keep the build view plain, or on a slow computer.");
+            // V2 (build 219, a player's ask): the 3D view's own background color
+            Dialog.Heading(list, "3D view");
+            var backRow = Ui.Rect("Background", list);
+            Ui.Row(backRow, 10f, null, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            backRow.Size(-1, 36f);
+            Ui.Text(backRow, "Label", "Background color", Theme.FontBody, Theme.TextDim).Size(160f, 36f);
+            var swatch = Ui.Image(backRow, "Swatch", ViewLook.ViewColor, 6f, true);
+            swatch.gameObject.AddComponent<ThemeKeep>();
+            swatch.Size(64f, 30f);
+            var pick = swatch.gameObject.AddComponent<Button>();
+            pick.onClick.AddListener(() => {
+                if (ColorPickerPanel.JustClosed) return;
+                ColorPickerPanel.Toggle(swatch.rectTransform, ViewLook.ViewColor, color => {
+                    ViewLook.Background = color;
+                    swatch.color = new Color(color.r, color.g, color.b, 1f);
+                });
+            });
+            Ui.Tip(swatch, "Background color", null, "Behind the robot in the 3D view. Click to choose one.");
+            Ui.Button(backRow, "Reset", "Use the view's own", () => {
+                ViewLook.Background = null;
+                ViewLook.Repaint();
+                swatch.color = ViewLook.ViewColor;
+            }, false, 6f, Theme.FontSmall).Size(160f, 30f);
             dialog.Footer.gameObject.SetActive(true);
             Ui.Button(dialog.Footer, "Done", "Done", dialog.Close, true).Size(96f, 38f);
             Refresh();

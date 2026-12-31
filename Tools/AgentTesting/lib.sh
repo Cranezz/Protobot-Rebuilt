@@ -74,6 +74,7 @@ compile() {
   if [ "$P" = "True" ]; then u cs/t_playstop.cs >/dev/null; wait_play False 90; fi
   local n m s start=$SECONDS
   n=$(grep -a -c "Domain Reload Profiling" "$LOG")
+  local from; from=$(wc -l < "$LOG")   # (only what Unity logs from here on counts: an older reload near the end kept this waiting)
   u cs/t_refresh.cs >/dev/null
   while :; do
     sleep 5
@@ -85,7 +86,7 @@ compile() {
     fi
     if [ "$m" -gt "$n" ]; then break; fi
     # nothing to compile: the refresh finished without a reload
-    if [ $((SECONDS - start)) -ge 30 ] && ! tail -n 200 "$LOG" | grep -a -q "Reloading assemblies\|Compiling"; then
+    if [ $((SECONDS - start)) -ge 30 ] && ! tail -n +"$((from + 1))" "$LOG" | grep -a -q "Reloading assemblies\|Compiling"; then
       state; [ "$P" = "False" ] && { note "no reload needed"; break; }
     fi
     [ $((SECONDS - start)) -ge 300 ] && stall "the scripts didn't reload in 300s"

@@ -8,6 +8,7 @@ namespace Protobot.Interface {
     // the parts list opens). They flip the original's hidden toggles, so the keys and saved settings work as before.
     public class ViewToggles : MonoBehaviour {
         private const float Size = 30f, Gap = 6f;
+        private const int PerRow = 2;
         private readonly List<(Toggle source, Image background, Image icon, RectTransform rect)> buttons = new();
         private RectTransform ortho, focus;
         private int frame;
@@ -33,8 +34,18 @@ namespace Protobot.Interface {
                 Ui.Tip(button, tip, key, description);
                 holder.buttons.Add((s, background, button.transform.Find("Icon").GetComponent<Image>(), (RectTransform)button.transform));
             }
+            // V2 (build 219): even light, a V2 setting of its own (no original toggle behind it)
+            holder.even = Ui.IconButton(options, "Even light", Theme.Icon("sun"), () => ViewLook.EvenLight = !ViewLook.EvenLight, Size, 15f);
+            var evenBack = (Image)holder.even.targetGraphic;
+            evenBack.sprite = Theme.Rounded;
+            evenBack.type = Image.Type.Sliced;
+            evenBack.pixelsPerUnitMultiplier = Theme.RadiusMultiplier(7f);
+            Ui.Tip(holder.even, "Even light", Tools.Keybinds.Label("EvenLight"), "No shadows or dark sides: see into the robot");
+            holder.buttons.Add((null, evenBack, holder.even.transform.Find("Icon").GetComponent<Image>(), (RectTransform)holder.even.transform));
             holder.Place();
         }
+
+        private Button even;
 
         // Under the ortho/focus row, centred on it (CameraButtons places that row after the top bar is made).
         private void Place() {
@@ -47,7 +58,7 @@ namespace Protobot.Interface {
                 rect.anchorMax = focus.anchorMax;
                 rect.pivot = new Vector2(0.5f, 0.5f);
                 rect.sizeDelta = new Vector2(Size, Size);
-                rect.anchoredPosition = new Vector2(centre.x + (i - (buttons.Count - 1) / 2f) * (Size + Gap), y);
+                rect.anchoredPosition = new Vector2(centre.x + (i % PerRow - (PerRow - 1) / 2f) * (Size + Gap), y - i / PerRow * (Size + Gap));   // V2 (build 219): two by two (four in a row went under the parts panel)
             }
         }
 
@@ -71,8 +82,9 @@ namespace Protobot.Interface {
             }
             foreach (var (source, background, icon, rect) in buttons) {
                 if (rect.gameObject.activeSelf != shown) rect.gameObject.SetActive(shown);
-                if (source == null || !shown) continue;
-                var on = source.isOn;
+                var v2 = even != null && rect == even.transform;
+                if (source == null && !v2 || !shown) continue;
+                var on = v2 ? ViewLook.EvenLight : source.isOn;
                 var color = on ? Theme.Accent : Theme.PanelRaised;
                 if (background.color != color) background.color = color;
                 var tint = on ? Color.white : Theme.TextDim;

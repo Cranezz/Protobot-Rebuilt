@@ -64,7 +64,7 @@ namespace Protobot.Tools {
 
         // How far a nut reaches from its origin along its own -z (C puts it with z back toward the screw's head):
         // x = nearest, y = farthest, read once from a made copy.
-        private static Vector2 NutSpan(string id) {
+        internal static Vector2 NutSpan(string id) {
             if (nutSpans.TryGetValue(id, out var known)) return known;
             var span = new Vector2(0f, KepsLength);
             if (PartsManager.GetPartType(id) != null) {
