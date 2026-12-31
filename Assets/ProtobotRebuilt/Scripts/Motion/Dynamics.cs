@@ -29,6 +29,7 @@ namespace Protobot.Motion {
                 if (ClawMotion.Is(id) && part.GetComponent<ClawMotion>() == null) part.AddComponent<ClawMotion>();   // V2: opens and closes
             }
             else if (VexHoleFixes.Handles(id)) VexHoleFixes.Apply(part, id);
+            if (Devices.BrainPicture.Is(id) && part.GetComponent<Devices.BrainPicture>() == null) part.AddComponent<Devices.BrainPicture>();   // V2 (#53): the player's picture on its screen
             if (BatteryClip.IsBattery(id) && part.GetComponent<BatteryHold>() == null) part.AddComponent<BatteryHold>();   // V2: held by battery clips
             if (id.StartsWith("MCMS-")) PartColors.Apply(part, id);   // V2: the original's gear kit in VEX's colors
             if (id.StartsWith("FWHL-") || id.StartsWith("SPCR-") || id.StartsWith("PSPC-")) PartColors.Apply(part, id);   // V2: flex wheels by hardness, gray spacers
@@ -129,10 +130,7 @@ namespace Protobot.Motion {
         // ------------------------------------------------------------------ saved state tokens
 
         public static string Token(GameObject part, string key) {
-            if (part == null || !part.TryGetComponent(out SavedObject saved) || string.IsNullOrEmpty(saved.state)) return null;
-            foreach (var entry in saved.state.Split(';'))
-                if (entry.StartsWith(key + ":")) return entry.Substring(key.Length + 1);
-            return null;
+            return part != null && part.TryGetComponent(out SavedObject saved) ? TokenIn(saved.state, key) : null;
         }
 
         public static void SetToken(GameObject part, string key, string value) {
@@ -147,8 +145,14 @@ namespace Protobot.Motion {
         /// <summary>V2 (build 214): a token out of a saved part's edits, or null.</summary>
         public static string TokenIn(string states, string key) {
             if (string.IsNullOrEmpty(states)) return null;
-            foreach (var entry in states.Split(';'))
-                if (entry.StartsWith(key + ":")) return entry.Substring(key.Length + 1);
+            // V2 (#53): read in place: a Brain's picture makes its state 40 KB long, and splitting it copied all of that
+            // every time any setting was read.
+            for (int at = 0, end; at < states.Length; at = end + 1) {
+                end = states.IndexOf(';', at);
+                if (end < 0) end = states.Length;
+                if (end - at > key.Length && states[at + key.Length] == ':' && string.CompareOrdinal(states, at, key, 0, key.Length) == 0)
+                    return states.Substring(at + key.Length + 1, end - at - key.Length - 1);
+            }
             return null;
         }
 

@@ -93,6 +93,7 @@ namespace Protobot.Interface {
             if (l.Contains("tubing")) return "droplet";
             if (l.Contains("band")) return "infinity";
             if (l.StartsWith("team number")) return "hash";
+            if (l.Contains("screen")) return l.StartsWith("remove") ? "trash-2" : "image";   // V2 (#53)
             if (l.StartsWith("change length")) return "ruler";
             if (l.Contains("sketch") || l.Contains("holes") || l.StartsWith("edit")) return "pencil";
             if (l.StartsWith("rod position")) return "sliders-horizontal";
@@ -138,6 +139,11 @@ namespace Protobot.Interface {
             if (Motion.LicensePlate.Is(saved.gameObject)) {
                 var plate = saved.gameObject;
                 options.Add(("Team number…", () => Motion.LicensePlate.Edit(plate)));
+            }
+            // V2 (#53): the player's own picture on the Brain's screen.
+            if (saved.TryGetComponent(out Devices.BrainPicture brain)) {
+                options.Add((brain.HasPicture ? "Change the screen picture…" : "Put a picture on the screen…", brain.Choose));
+                if (brain.HasPicture) options.Add(("Remove the screen picture", brain.Remove));
             }
             // Moving parts: a cylinder extends and retracts, a motor runs.
             if (saved.TryGetComponent(out Motion.PneumaticCylinder cylinder) && cylinder.enabled) {

@@ -892,3 +892,16 @@ Add new entries at the end. Newer entries win over older ones.
   Other ropes are unchanged (samples and 5 reported cascades, `frames58.sh` with `cs/_s58flag.cs` 1/0). Tried and dropped: on a tie,
   taking for the frame the body the pulleys turn on (still 136 lbf spikes). Tests: `loop58.sh FILE [0|1] [N]` (1 = `CascadeLoopsOff`),
   `cs/_s58.cs`, `cs/_s58pos.cs`, `cs/_s58hide.cs` (takes the strings out); `DebugStrings` adds each coupling's step to `CascadeRopesText()`.
+- #53, a picture on the V5 Brain's screen (`Devices/BrainPicture`, on every BRAN part by `Dynamics.Attach`; NOT yet play-tested):
+  Devices > Brain screen card (`DevicesPanel.Brain.cs`, not while simulating) or right-click the Brain. The file is fitted into
+  480 x 240 (EXIF turned, black round it, cropped only when nearly 2:1) and kept as token `screen:<base64>` (PNG, or JPG when over
+  30 KB), so undo, copies and build files carry it; older apps ignore the token. Drawn as an Unlit quad (480 x 272, the picture in
+  its middle) over the model's screen: local x -1.70..2.11, z +-1.09, glass y 0.541, rim 0.556; read with the power button on the
+  right, right = -X, up = -Z. Simulate's copy shares the material, so its texture is swapped for the program's screen
+  (`ProgramScreen`: pixels + texts through a hidden camera, 10 Hz, only when it changed) while a program has drawn something.
+  `BrainPicture.Without` keeps it out of online matches and replays (own photos to strangers); Build together sends it.
+  `Dynamics.TokenIn` reads tokens in place now (splitting a 40 KB state on every read was garbage).
+- #46, motor card: Stopping = Coast | Brake | Hold in view (was one stepping button whose label didn't follow: the panel's
+  `Signature` left it out); Sandbox already ran all three. Key speed is out of 127 (`Controls.KeySpeed`/`SetKeySpeed`), dragged or
+  typed. The `speed` token is still a share of full speed (0.75 = 95), so old builds run the same; it's only rewritten when the
+  number really changes. NOT yet play-tested.

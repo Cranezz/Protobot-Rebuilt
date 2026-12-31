@@ -82,22 +82,27 @@ namespace Protobot.Devices {
             }, reversed, 5f, Theme.FontSmall);
             rev.Size(88f, 26f);   // V2 (build 181): "Reversed" fits
             Ui.Tip(rev, "Direction", null, "Reversed: forward turns it the other way (the two sides of a drive face opposite ways).");
-            // V2: the brake mode when it isn't driven: Brake slows it, Hold keeps it where it is (arms and lifts).
-            // V2 (build 128): and Coast (a click steps Brake > Hold > Coast)
-            var stopping = Controls.Stopping(motor.gameObject);
-            var hold = Ui.Button(nameRow, "Hold", stopping, () => {
-                var now = Controls.Stopping(motor.gameObject);
-                Controls.SetStopping(motor.gameObject, now == "Brake" ? "Hold" : now == "Hold" ? "Coast" : "Brake");
-                Audio.Sounds.Play(Audio.Sounds.Tick);
-            }, stopping != "Brake", 5f, Theme.FontSmall);
-            hold.Size(64f, 26f);
-            Ui.Tip(hold, "When it stops", null, "Click to change. Brake: it slows to a stop and can be pushed round. Hold: it stays where it stopped (for arms and lifts). Coast: it spins on freely and a load can turn it back (a winch lets its load down), as the V5 motor's three stopping modes.");
             var zero = Ui.Button(nameRow, "Zero", "Zero", () => {
                 m.Zero();
                 Audio.Sounds.Play(Audio.Sounds.Tick);
             }, false, 5f, Theme.FontSmall);
             zero.Size(56f, 26f);
             Ui.Tip(zero, "Zero", null, "Revolutions and degrees start from 0 here.");
+
+            // V2 (#46): what it does when it isn't driven, the V5 motor's three brake modes, all in view (was one button that
+            // stepped through them).
+            var stopRow = ButtonRow(card);
+            stopRow.Size(-1, 30f);
+            Ui.Text(stopRow, "Label", "Stopping", Theme.FontSmall, Theme.TextDim).Size(70f, 28f);
+            var stopHolder = Ui.Rect("Mode", stopRow);
+            Ui.Row(stopHolder, 0f);
+            stopHolder.Size(-1, 28f, 1f);
+            var modes = ToolOptions.Segmented(stopHolder, StopModes, Array.IndexOf(StopModes, Controls.Stopping(motor.gameObject)), i => {
+                Controls.SetStopping(motor.gameObject, StopModes[i]);
+                Audio.Sounds.Play(Audio.Sounds.Tick);
+            });
+            for (var i = 0; i < StopModes.Length; i++)
+                Ui.Tip(modes.Find(StopModes[i]), StopModes[i], null, StopTips[i]);
 
             var runs = ButtonRow(card);
             runs.Size(-1, 30f);
@@ -120,8 +125,7 @@ namespace Protobot.Devices {
                 MotionUi.KeyChip(keys, Controls.ReverseKey(motor.gameObject), key => SetKey(motor, key, false), "Reverse key", "Hold it to run " + motor.Label + " in reverse.").Size(54f, 26f);
                 var speedRow = ButtonRow(card);
                 Ui.Text(speedRow, "Label", "Key speed", Theme.FontSmall, Theme.TextDim).Size(70f, 28f);
-                MotionUi.Slider(speedRow, Controls.Speed(motor.gameObject), 0.05f, 0.05f, v => Mathf.RoundToInt(v * 100f) + "%  ·  " + Mathf.RoundToInt(v * motor.Rpm) + " rpm",
-                    v => Controls.SetSpeed(motor.gameObject, v)).Size(-1, 26f, 1f);
+                KeySpeed(speedRow, motor);
             }
             else Ui.Text(runs, "Drive", side == "L" ? "the left stick" : "the right stick", Theme.FontSmall, Theme.TextDim).Size(-1, 28f, 1f);
 
@@ -134,6 +138,38 @@ namespace Protobot.Devices {
                 var others = system.Motors.Where(o => o != motor).Select(o => o.Label).ToList();
                 Note(card, shafts + (shafts == 1 ? " shaft turns" : " shafts turn") + (others.Count > 0 ? ", with " + string.Join(", ", others) : "") + ".", Theme.TextFaint);
             }
+        }
+
+        private static readonly string[] StopModes = { "Coast", "Brake", "Hold" };
+        private static readonly string[] StopTips = {
+            "It spins on freely when it isn't driven, and a load can turn it back (a winch lets its load down).",
+            "It slows to a stop when it isn't driven, and can still be pushed round.",
+            "It stays where it stopped and pushes back (for arms and lifts).",
+        };
+
+        // V2 (#46): how fast the keys run it, out of 127 as robot code gives it: dragged, or typed in the box.
+        private void KeySpeed(RectTransform row, MotorDrive motor) {
+            var part = motor.gameObject;
+            TMP_InputField number = null;
+            const float step = 1f / Controls.FullSpeed;
+            var slider = MotionUi.Slider(row, Controls.Speed(part), step, step,
+                v => "/ " + Controls.FullSpeed + (docked ? "" : " · " + Mathf.RoundToInt(v * motor.Rpm) + " rpm"), v => {
+                Controls.SetKeySpeed(part, Mathf.RoundToInt(v * Controls.FullSpeed));
+                if (number != null) number.SetTextWithoutNotify(Controls.KeySpeed(part).ToString());
+            });
+            slider.Size(-1, 26f, 1f);
+            slider.Find("Value").Size(docked ? 36f : 98f, 26f);   // docked: a narrow card, the bar needs the room
+            number = Ui.Field(slider, "Speed", Controls.KeySpeed(part).ToString(), typed => {
+                var was = Controls.KeySpeed(part);
+                if (int.TryParse(typed, out var value)) Controls.SetKeySpeed(part, value);
+                var now = Controls.KeySpeed(part);
+                if (now != was || typed != now.ToString()) shown = null;   // the slider moves; what isn't a speed goes back to the number it was
+            }, Theme.FontSmall, TextAlignmentOptions.Center);
+            number.characterLimit = 3;
+            number.contentType = TMP_InputField.ContentType.IntegerNumber;
+            number.Size(50f, 26f);
+            number.transform.SetSiblingIndex(1);   // the bar, the box, "/ 127 · 200 rpm"
+            Ui.Tip(number, "Key speed", null, "How fast its keys run it, from 1 to 127 (full speed), as in robot code.");
         }
 
         private static void SetKey(MotorDrive motor, Key key, bool forward) {

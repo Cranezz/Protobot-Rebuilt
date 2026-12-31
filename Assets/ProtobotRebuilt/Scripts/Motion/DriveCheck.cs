@@ -58,9 +58,9 @@ namespace Protobot.Motion {
                     p.motors.AddRange(odd);
                     found.Add(p);
                 }
-                var speeds = sided.Select(m => Mathf.Round(Controls.Speed(m.gameObject) * 100f)).Distinct().ToList();
+                var speeds = sided.Select(m => Controls.KeySpeed(m.gameObject)).Distinct().ToList();
                 if (speeds.Count > 1) {
-                    var p = new Problem { text = "The " + side + " motors run at different speeds (" + string.Join(", ", sided.Select(m => m.Label + " " + Mathf.Round(Controls.Speed(m.gameObject) * 100f) + "%")) + "): the slower ones hold the others back. Set them the same in Devices" };
+                    var p = new Problem { text = "The " + side + " motors run at different speeds (" + string.Join(", ", sided.Select(m => m.Label + " " + Controls.KeySpeed(m.gameObject))) + " out of 127): the slower ones hold the others back. Set them the same in Devices" };
                     p.motors.AddRange(sided);
                     found.Add(p);
                 }

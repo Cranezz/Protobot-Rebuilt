@@ -134,6 +134,7 @@ namespace Protobot.Builds {
             if (!string.IsNullOrEmpty(objectData.states) && generatedObject.TryGetComponent(out SavedObject savedObject)) {
                 savedObject.state = objectData.states;
                 Tools.PartDrilling.ApplySaved(generatedObject);
+                if (generatedObject.TryGetComponent(out Devices.BrainPicture brain)) brain.Refresh();   // V2 (#53): there before a simulation started this frame
             }
             return generatedObject;
         }

@@ -275,11 +275,12 @@ namespace Protobot.Devices {
 
         private string Signature() {
             var sb = new System.Text.StringBuilder();
-            sb.Append(page).Append(Sandbox.Running).Append(Controls.Drive).Append(Columns).Append(Mathf.RoundToInt(width / 24f)).Append(AirSignature()).Append('|');
+            sb.Append(page).Append(Sandbox.Running).Append(Controls.Drive).Append(Columns).Append(Mathf.RoundToInt(width / 24f)).Append(AirSignature()).Append(BrainSignature()).Append('|');
             foreach (var d in V5Brain.Devices) {
                 sb.Append(d.Key).Append(d.port).Append(d.wired).Append(d.Name).Append(expanded.Contains(d.Key));
                 if (d.part != null) sb.Append(Dynamics.Token(d.part, "cartridge")).Append(Dynamics.Token(d.part, "side")).Append(Dynamics.Token(d.part, "rev"))
                     .Append(Dynamics.Token(d.part, "fkey")).Append(Dynamics.Token(d.part, "rkey"));
+                if (d is MotorDevice && d.part != null) sb.Append(Controls.Stopping(d.part));   // V2 (#46): changed here or in the part's menu
                 if (d is SolenoidDevice s)
                     foreach (var c in s.cylinders) if (c != null) sb.Append(c.Label).Append(c.Ports).Append(Controls.CylinderKey(c.gameObject));
                 if (d is MotorDevice m) sb.Append(MotorControls.IsControlled(m.motor));
@@ -488,6 +489,7 @@ namespace Protobot.Devices {
                 var device = devices.FirstOrDefault(d => !d.threeWire && d.port == p);
                 PortTile(grid, p, device);
             }
+            BrainCards();   // V2 (#53): the picture on its screen
             if (devices.Count == 0) {
                 Note(content, "No motors, sensors or cylinders in the build yet. Add them from the parts list (Electronics, Pneumatics): each takes a port, as if plugged in; wiring them to the brain picks the port.", null, 52f);
                 return;
@@ -536,7 +538,7 @@ namespace Protobot.Devices {
         private float Estimate(V5Device d) {
             if (!expanded.Contains(d.Key)) return 42f;
             return d switch {
-                MotorDevice => 520f,
+                MotorDevice => 554f,
                 DistanceSensor => 210f,
                 OpticalSensor => 180f,
                 ShaftSensor => 190f,
