@@ -30,7 +30,7 @@ namespace Protobot.Online {
             Stretch(word.rectTransform, 60f, 20f);
             // V2 (build 159): as wide as the amount needs ("1,000,035" ran into GEARS).
             chip.Size(Mathf.Max(250f, 66f + amount.GetPreferredValues(amount.text).x + 20f + word.GetPreferredValues("GEARS").x + 26f), 56f);
-            Ui.Tip(chip, "Gears", null, "Earned by playing: 10 for every 5 minutes in Protobot (up to 120 a day), 25 a match, 25 more for a win, 50 for your first match of the day, 15 a skills run. They can't be bought.");
+            Ui.Tip(chip, "Gears", null, Cosmetics.HowToEarn);
         }
 
         private void TabBar(RectTransform parent) {

@@ -11,7 +11,7 @@ namespace Protobot.Online {
     // sections. The Inventory shows only what the player owns (the user's rule: no locked items); a case's window shows
     // what can come out of it, with its odds.
     public partial class OnlineScreen {
-        private enum ShopSection { Featured, Themes, Profile, Robot, Skins, Crates }
+        private enum ShopSection { Featured, Earn, Themes, Profile, Robot, Skins, Crates }
         private enum InvSection { Themes, Profile, Skins, Charms, Effects }
         private ShopSection shopSection;
         private InvSection invSection;
@@ -20,8 +20,8 @@ namespace Protobot.Online {
         private RectTransform caseWindow;
         private TextMeshProUGUI menuTitle, menuSub;
 
-        private static readonly string[] ShopNames = { "Featured", "Theme cases", "Profile cases", "Robot cases", "Skins and colors", "Crates" };
-        private static readonly string[] ShopIcons = { "star", "palette", "user", "sparkles", "paintbrush", "package" };
+        private static readonly string[] ShopNames = { "Featured", "Earn Gears", "Theme cases", "Profile cases", "Robot cases", "Skins and colors", "Crates" };
+        private static readonly string[] ShopIcons = { "star", "trophy", "palette", "user", "sparkles", "paintbrush", "package" };
         private static readonly string[] InvNames = { "Themes", "Profile", "Skins", "Charms", "Robot effects" };
         private static readonly string[] InvIcons = { "palette", "user", "paintbrush", "link", "sparkles" };
 
@@ -125,7 +125,7 @@ namespace Protobot.Online {
             var word = Ui.Text(rect, "Word", "Gears", 15f, Theme.TextFaint);
             word.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(46f + aw + 8f, 0f), new Vector2(60f, 30f));
             pill.Size(46f + aw + 8f + 46f + 12f, 44f, 0f);
-            Ui.Tip(pill, "Gears", null, "Earned by playing: 10 for every 5 minutes in Protobot (up to 120 a day), 25 a match, 25 more for a win, 50 for your first match of the day, 15 a skills run. They can't be bought.");
+            Ui.Tip(pill, "Gears", null, Cosmetics.HowToEarn);
         }
 
         private void PageHead(string title, string sub, System.Action<RectTransform> right) {
@@ -144,6 +144,10 @@ namespace Protobot.Online {
         // ------------------------------------------------------------------ the Shop
 
         private void ShopScreen() {
+            if (shopSection == ShopSection.Earn) {   // V2 (build 219): EarnGears.cs
+                EarnScreen();
+                return;
+            }
             PageHead(shopSection == ShopSection.Featured ? "Shop" : ShopNames[(int)shopSection],
                 "Earn Gears by playing. Every case shows its odds.", GearsPill);
             if (lockerProblem != null) Ui.Text(content, "Problem", lockerProblem, 15f, Theme.Danger).Size(-1, 22f);
@@ -152,6 +156,7 @@ namespace Protobot.Online {
             Ui.Column(list, 14f, new RectOffset(0, 10, 0, 16));
             if (shopSection == ShopSection.Featured) {
                 Hero2(list, Cosmetics.Cases.First(c => c.id == "theme"));
+                EarnStrip(list);   // V2 (build 219)
                 Group(list, "THEME AND PROFILE CASES", "New: themes, profile pictures and backgrounds", CasesOf(ShopSection.Themes).Concat(CasesOf(ShopSection.Profile)));
                 Group(list, "ROBOT CASES", "Charms, hats, neon and name plates", CasesOf(ShopSection.Robot));
                 Group(list, "SKINS AND COLORS", "Several at a time: each copy goes on one part", CasesOf(ShopSection.Skins));
@@ -1039,13 +1044,7 @@ namespace Protobot.Online {
             var section = invSection switch { InvSection.Charms => ShopSection.Robot, InvSection.Skins => ShopSection.Skins, InvSection.Profile => ShopSection.Profile, InvSection.Themes => ShopSection.Themes, _ => ShopSection.Robot };
             var see = Ui.Button(buttons, "See", "See the cases", () => { shopMode = true; shopSection = section; Rebuild(); }, true, Theme.Radius, 16f);
             see.Size(170f, 44f);
-            var earn = Ui.Button(buttons, "Earn", "How to earn Gears", () => {
-                var d = OnlineWindow.GlassDialog("Earning Gears", new Vector2(520f, 260f));
-                var t = Ui.Text(d.Body, "Text", "10 for every 5 minutes in Protobot (up to 120 a day), 25 a match, 25 more for a win, 50 for your first match of the day, 15 a skills run. Only accounts earn Gears, and they can't be bought.", 16f, Theme.TextDim);
-                t.textWrappingMode = TextWrappingModes.Normal;
-                t.rectTransform.Fill();
-                Ui.Button(d.Footer, "OK", "OK", d.Close, true, Theme.Radius).Size(90f, 36f);
-            }, false, Theme.Radius, 16f);
+            var earn = Ui.Button(buttons, "Earn", "How to earn Gears", () => { shopMode = true; shopSection = ShopSection.Earn; Rebuild(); }, false, Theme.Radius, 16f);
             earn.targetGraphic.color = Theme.Hover;
             earn.Size(190f, 44f);
         }
