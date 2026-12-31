@@ -138,7 +138,8 @@ namespace Protobot.Polycarb {
                 foreach (var loop in Clean(letter, text.bridges ? BridgeWidth(text.height) : 0f)) made.Add(loop.Select(p => p + new Vector2(x, y)).ToList());
                 x += (advance + text.spacing) * scale;
             }
-            if (missing.Length > 0) why = "This font has no " + string.Join(" ", missing.ToCharArray());
+            if (missing.Length > 0 && text.font.StartsWith("file:") && TrueType.Open(text.font.Substring(5)) == null) why = "The font " + text.fontName + " isn't on this computer: pick another one to change this text";
+            else if (missing.Length > 0) why = "This font has no " + string.Join(" ", missing.ToCharArray());
             if (made.Count == 0) return made;
             var min = new Vector2(made.Min(r => r.Min(p => p.x)), made.Min(r => r.Min(p => p.y)));
             var max = new Vector2(made.Max(r => r.Max(p => p.x)), made.Max(r => r.Max(p => p.y)));
