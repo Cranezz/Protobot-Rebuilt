@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace Protobot.Online {
     // V2 (build 219, issue #62: Gears are hard to earn when nobody is online): the Shop's Earn Gears page: today's solo
-    // goals with what each pays, then everything else that pays, with how much of its day is used. The goals and the
+    // goals with what each pays, the multiplayer quests (build 220), then everything else that pays, with how much of its day is used. The goals and the
     // numbers come from the server (`Cosmetics.Solo`, null with scripts that don't know them: the page then lists only
     // what pays anyway). Nothing here counts down, reminds or is lost by missing a day.
     public partial class OnlineScreen {
@@ -19,6 +19,19 @@ namespace Protobot.Online {
             PageHead("Earn Gears", "You don't need anyone online: skills runs, building and driving all pay.", GearsPill);
             if (lockerProblem != null) Ui.Text(content, "Problem", lockerProblem, 15f, Theme.Danger).Size(-1, 22f);
             Ui.Rect("Space", content).Size(-1, 8f);
+            // (above the list, so they're in view however long it is)
+            if (MatchSessions.Current == null && !Game.SkillsGame.Active) {
+                var buttons = Ui.Rect("Buttons", content);
+                Ui.Row(buttons, 10f, null, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+                buttons.Size(-1, 46f);
+                buttons.GetComponent<LayoutElement>().flexibleHeight = 0f;
+                IconTextButton(buttons, "play", "Play a skills run", () => {
+                    Close();
+                    Game.GameUi.OpenPlay();
+                }, true);
+                IconTextButton(buttons, "users", "Play online", () => Show(Page.Servers));   // V2 (build 220)
+                Ui.Rect("Space", content).Size(-1, 8f);
+            }
             var list = ListIn(ListFrame());
             Ui.Column(list, 14f, new RectOffset(0, 10, 0, 16));
 
@@ -41,21 +54,18 @@ namespace Protobot.Online {
                 solo != null ? solo.runs + " of " + solo.runsMost : null, "+" + (solo?.runGears ?? 15) + " each", false, true);
             EarnRow(own, "clock", "Time in Protobot", "For every 5 minutes of building or driving, up to 120 a day.",
                 solo != null && solo.playedMost > 0 ? solo.played + " of " + solo.playedMost : null, "+10", false, false);
-            EarnHead(list, "WITH OTHERS", "When someone is online");
-            var others = EarnCard(list, 1);
-            EarnRow(others, "users", "Online matches", "25 more for a win, and 50 more for your first match of the day.", null, "+25 each", false, false);
+            // V2 (build 220): with today's quests, when the server has them (the first is the day's first-match bonus)
+            var quests = guest ? null : Cosmetics.Together?.quests;
+            EarnHead(list, quests != null ? "TODAY'S MULTIPLAYER QUESTS" : "WITH OTHERS", "When someone is online");
+            var others = EarnCard(list, 1 + (quests?.Count ?? 0));
+            if (quests != null) foreach (var q in quests)
+                EarnRow(others, q.done ? "circle-check" : "circle", Cosmetics.QuestName(q.id), Cosmetics.QuestAbout(q.id),
+                    q.done ? "Done" : q.need > 1 ? q.have + " of " + q.need : null, "+" + q.gears, q.done, true);
+            EarnRow(others, "users", "Online matches", quests != null ? "25 more for a win." : "25 more for a win, and 50 more for your first match of the day.",
+                null, "+25 each", false, false);
 
-            if (MatchSessions.Current == null && !Game.SkillsGame.Active) {
-                var buttons = Ui.Rect("Buttons", list);
-                Ui.Row(buttons, 10f, null, TextAnchor.MiddleLeft).childForceExpandWidth = false;
-                buttons.Size(-1, 46f);
-                IconTextButton(buttons, "play", "Play a skills run", () => {
-                    Close();
-                    Game.GameUi.OpenPlay();
-                }, true);
-            }
             var note = Ui.Text(list, "Note", "Skills runs pay in " + SeasonName + ", with a robot inside the 18-inch starting size. "
-                + "Goals, runs and matches together pay up to " + (solo?.cap ?? 500) + " a day. Gears can't be bought, traded or cashed out.",
+                + "Goals, quests, runs and matches together pay up to " + (solo?.cap ?? 500) + " a day. Gears can't be bought, traded or cashed out.",
                 14f, Theme.TextFaint);
             note.textWrappingMode = TextWrappingModes.Normal;
             note.Size(-1, 44f);
@@ -75,6 +85,30 @@ namespace Protobot.Online {
             var see = Ui.Button(strip.transform, "See", "See how", () => { shopSection = ShopSection.Earn; Rebuild(); }, false, Theme.Radius, 16f);
             see.targetGraphic.color = Theme.Hover;
             ((RectTransform)see.transform).Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(120f, 42f));
+        }
+
+        // V2 (build 220): one quiet line on the Play online page: how many of today's quests are done; click: the Earn Gears
+        // page. Nothing for guests (they earn no Gears) or while the server hasn't said.
+        private void QuestStrip() {
+            if (Accounts.IsGuest) return;
+            if (!Cosmetics.Loaded && !lockerLoading && lockerProblem == null) LoadLocker();
+            var quests = Cosmetics.Together?.quests;
+            if (quests == null) return;
+            var done = quests.Count(q => q.done);
+            var all = done == quests.Count;
+            Ui.Rect("Space", content).Size(-1, 10f);
+            var strip = Ui.Button(content, "Quests", "", () => { SetLockerTab(true); shopSection = ShopSection.Earn; Show(Page.Locker); }, false, Theme.RadiusPanel, 15f);
+            strip.targetGraphic.color = Theme.PanelRaised;
+            Edge(strip.targetGraphic);
+            strip.Size(-1, 44f);
+            strip.GetComponent<LayoutElement>().flexibleHeight = 0f;
+            var icon = Ui.Image(strip.transform, "Icon", all ? Theme.Success : GearGold);
+            icon.sprite = Theme.Icon(all ? "circle-check" : "trophy");
+            icon.raycastTarget = false;
+            icon.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(20f, 20f));
+            Ui.Text(strip.transform, "Words", "Today's quests: " + (all ? "done" : done + " of " + quests.Count + " done"), 15f, Theme.Text, Theme.SemiBold)
+                .rectTransform.Fill(52f, 0f, 260f, 0f);
+            Ui.Text(strip.transform, "See", "See what pays", 14.5f, Theme.TextDim, null, TextAlignmentOptions.MidlineRight).rectTransform.Fill(260f, 0f, 20f, 0f);
         }
 
         // A guest earns none: said once, plainly, on top.

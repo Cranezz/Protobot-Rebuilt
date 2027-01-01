@@ -534,6 +534,7 @@ namespace Protobot.Online {
                 PlayerPrefs.SetString(TrackersKey, JsonConvert.SerializeObject(Trackers));
             }
             StoreSolo(result);   // build 219
+            StoreTogether(result);   // build 220
             PlayerPrefs.SetString(OwnedKey, string.Join(",", Owned));
             PlayerPrefs.SetString(CountsKey, JsonConvert.SerializeObject(Counts));
             PlayerPrefs.SetInt(GearsKey, Gears);
@@ -632,8 +633,12 @@ namespace Protobot.Online {
             Gears = gears.Value<int>("gears");
             PlayerPrefs.SetInt(GearsKey, Gears);
             StoreSolo(gears);   // build 219
+            StoreTogether(gears);   // build 220
             Changed?.Invoke();
-            if (announce && earned > 0) Interface.Interface.Announce("+" + earned + " Gears (" + Gears + " in your Locker)");
+            // V2 (build 220): and the daily quests the match finished
+            var quests = (gears["quests"] as JArray)?.Count ?? 0;
+            if (announce && earned > 0) Interface.Interface.Announce("+" + earned + " Gears"
+                + (quests == 0 ? "" : quests == 1 ? " with a daily quest" : " with " + quests + " daily quests") + " (" + Gears + " in your Locker)");
             // V2 (build 155): the same players pay Gears 3 times a day (RecordMatch.js REPEAT_CAP)
             else if (announce && gears.Value<bool?>("repeat") == true) Interface.Interface.Say("No Gears this time: matches with the same players pay Gears 3 times a day", false);
             return earned;
@@ -696,6 +701,55 @@ namespace Protobot.Online {
             "score" => "Driver Skills or Programming Skills, any score above 0.",
             "program" => "One Programming Skills run where the code does the driving.",
             "best" => "Driver and Programming Skills each have their own best. Your first run sets it.",
+            _ => "",
+        };
+
+        // ------------------------------------------------------------------ daily quests with others (V2, build 220)
+
+        /// <summary>Today's quests for online matches (Locker.js / RecordMatch.js "together").</summary>
+        public class QuestDay {
+            public class Quest { public string id; public int gears, need, have; public bool done; }
+            public string day;
+            public List<Quest> quests = new();
+        }
+
+        private static QuestDay together;
+        private static string togetherPlayer;
+
+        /// <summary>Null when the server hasn't said (not asked yet, or scripts from before the quests). A new day (UTC, as
+        /// the server counts) starts them over.</summary>
+        public static QuestDay Together {
+            get {
+                if (together == null || togetherPlayer != OnlineServices.PlayerId) return null;
+                var today = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                if (together.day != today) {
+                    together.day = today;
+                    foreach (var q in together.quests) { q.done = false; q.have = 0; }
+                }
+                return together;
+            }
+        }
+
+        private static void StoreTogether(JObject result) {
+            if (!(result.GetValue("together") is JObject told)) return;
+            try {
+                var now = told.ToObject<QuestDay>();
+                if (now?.quests == null) return;
+                now.quests.RemoveAll(q => q == null || QuestName(q.id) == null);   // (a newer version's quest)
+                together = now.quests.Count > 0 ? now : null;
+                togetherPlayer = OnlineServices.PlayerId;
+            }
+            catch (Exception e) { Debug.LogWarning("[Online] quests: " + e.Message); }
+        }
+
+        public static string QuestName(string id) => id switch {
+            "match" => "Play an online match",
+            "three" => "Play 3 online matches",
+            _ => null,
+        };
+        public static string QuestAbout(string id) => id switch {
+            "match" => "Any match with at least one other player. Win or lose.",
+            "three" => "The same friends are fine. Win or lose.",
             _ => "",
         };
 

@@ -1,4 +1,4 @@
-# Protobot Rebuilt V2, v2.0 Beta 3 (build 219)
+# Protobot Rebuilt V2, v2.0 Beta 3 (build 220)
 
 Your requests: cut out your team number, split plastic, nibble holes, test your robot's reach, put a picture on the Brain, and lifts that behave in Simulate.
 
@@ -14,7 +14,8 @@ Your requests: cut out your team number, split plastic, nibble holes, test your 
 - **Group parts without screws,** so they move together: pick several, then Group them.
 - **Change metal and nut type after placing,** for one part or every screw at once (Select all screws).
 - **Size box:** View > Size box shows how much room is left on each side. Move it, resize it or turn it off.
-- **Earn Gears on your own:** Shop > Earn Gears shows everything that pays when nobody is online.
+- **Earn Gears on your own:** three small goals a day for skills runs. Shop > Earn Gears shows everything that pays.
+- **Daily multiplayer quests:** play an online match, and play three. They're on Multiplayer > Play online. Losing counts too.
 - **For pictures:** even light (Shift+S), hide the interface (F10) and your own background color (Settings > Appearance).
 
 ## Fixed

@@ -19,6 +19,7 @@
 // Build 191: more of every kind (12 skins, 4 colors, 5 hats, auras, trails, underglows, neon, 5 plates, 4 charms, 6 themes,
 // 7 profile pictures, 5 backgrounds).
 // Build 219: "get" also answers solo (today's goals, paid runs and time played: Solo below).
+// Build 220: and together (today's quests with others: Quests below).
 // The item ids must match Online/Cosmetics.cs (cs/_lockercheck.cs compares them).
 const axios = require("axios-1.6");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
@@ -168,7 +169,8 @@ module.exports = async ({ params, context, logger }) => {
   const cases = Object.keys(CASES).map((id) => ({ id, name: CASES[id].name, price: CASES[id].price, odds: CASES[id].odds || null, slots: CASES[id].slots ? CASES[id].slots.length : 1 }));
   const action = String(params.action || "get");
   const answer = (extra) => Object.assign({ gears: locker.gears, owned: locker.owned, counts: locker.counts, trackers: locker.trackers }, extra);
-  if (action === "get") return answer(locker.unread ? { cases } : { cases, solo: Solo(locker, new Date().toISOString().slice(0, 10)) });   // (solo: build 219)
+  const today = new Date().toISOString().slice(0, 10);
+  if (action === "get") return answer(locker.unread ? { cases } : { cases, solo: Solo(locker, today), together: { day: today, quests: Quests(locker, today) } });   // (builds 219, 220)
   if (action === "track") return track(data, context, locker, params, answer, logger);   // build 182
   if (action !== "open") return { error: "unknown action" };
 
@@ -266,6 +268,19 @@ function Solo(locker, today) {
     earned: same ? Number(locker.earnedToday) || 0 : 0, cap: EARN_CAP,
     played, playedMost: PLAY_DAY_CAP,
   };
+}
+
+// V2 (build 220): the day's quests with others, paid by RecordMatch.js, which has the same QUESTS and Quests().
+const QUESTS = [{ id: "match", gears: 50, need: 1 }, { id: "three", gears: 75, need: 3 }];
+function Quests(locker, today) {
+  const q = locker.quests && locker.quests.day === today ? locker.quests : {};
+  const done = Array.isArray(q.done) ? q.done : [];
+  const first = locker.firstMatchDay === today;
+  const have = { match: first ? 1 : 0, three: Number(q.matches) || 0 };
+  return QUESTS.map((x) => {
+    const paid = x.id === "match" ? first : done.includes(x.id);
+    return { id: x.id, gears: x.gears, need: x.need, have: paid ? x.need : Math.min(x.need, have[x.id] || 0), done: paid };
+  });
 }
 
 async function read(data, projectId, playerId) {

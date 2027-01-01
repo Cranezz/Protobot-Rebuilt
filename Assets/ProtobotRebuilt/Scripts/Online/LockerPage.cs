@@ -87,6 +87,7 @@ namespace Protobot.Online {
             lockerProblem = await Cosmetics.Refresh();
             lockerLoading = false;
             if (this != null && page == Page.Locker) Rebuild();
+            else if (this != null && page == Page.Servers) dirty = true;   // V2 (build 220): its quests strip
         }
 
         private void WornRow(RectTransform parent, Cosmetics.Kind kind) {

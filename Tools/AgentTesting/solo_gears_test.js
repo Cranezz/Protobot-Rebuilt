@@ -169,6 +169,50 @@ const tests = {
     later(24 * 3600);
     assert.strictEqual((await get()).solo.played, 0);
   },
+  // ---- the daily quests with others (build 220)
+  async "quests: each pays once, the first match's bonus isn't paid twice, both scripts say the same"() {
+    let g = (await play(5, 10, "a")).gears;
+    assert.deepStrictEqual([g.earned, g.quests], [75, ["match"]], "a loss: 25 + 50");
+    later(); g = (await play(5, 10, "a")).gears;
+    assert.deepStrictEqual([g.earned, g.quests], [25, []]);
+    later(); g = (await play(5, 10, "b")).gears;
+    assert.deepStrictEqual([g.earned, g.quests], [100, ["three"]]);
+    later(); g = (await play(10, 5, "c")).gears;
+    assert.deepStrictEqual([g.earned, g.quests, g.gears], [50, [], 250]);
+    assert.ok(g.together.quests.every((q) => q.done && q.have === q.need));
+    assert.deepStrictEqual((await get()).together, g.together);
+  },
+  async "quests: progress shows; repeats and bots don't count; the next day starts over"() {
+    await play(1, 0, "a"); later(); await play(1, 0, "a");
+    const have = async () => (await get()).together.quests.map((q) => q.have + "/" + q.need).join();
+    assert.strictEqual(await have(), "1/1,2/3");
+    later(); await match({ params: { mine: 5, theirs: 0, bots: "1" }, context, logger });
+    assert.strictEqual(await have(), "1/1,2/3", "a bot match");
+    later(); assert.deepStrictEqual((await play(1, 0, "a")).gears.quests, ["three"]);
+    later(); const g = (await play(1, 0, "a")).gears;
+    assert.deepStrictEqual([g.earned, g.repeat, g.quests], [0, true, []]);
+    later(24 * 3600); assert.strictEqual(await have(), "0/1,0/3");
+    assert.deepStrictEqual((await play(0, 1, "a")).gears.quests, ["match"]);
+  },
+  async "quests: a first match played before they came isn't paid again"() {
+    store.locker = { value: { gears: 75, owned: [], day: "2027-01-10", earnedToday: 75, firstMatchDay: "2027-01-10", met: { day: "2027-01-10", groups: { a: 1 } } }, lock: "v0" };
+    assert.strictEqual((await get()).together.quests[0].done, true);
+    const g = (await play(5, 10, "b")).gears;
+    assert.deepStrictEqual([g.earned, g.quests], [25, []], "no first match again");
+  },
+  async "quests: a match with nobody else in it finishes none"() {
+    const g = (await play(5, 10, "")).gears;
+    assert.deepStrictEqual([g.earned, g.quests, store.locker.value.quests], [25, [], undefined]);
+  },
+  async "quests: the cap, a clash and guests"() {
+    store.locker = { value: { gears: 9, owned: ["x"], day: "2027-01-10", earnedToday: 460 }, lock: "v0" };
+    let clashes = 2;
+    onWrite = (item) => { if (item.key === "locker" && clashes-- > 0) throw fail(409); };
+    assert.deepStrictEqual([(await play(10, 5, "a")).gears.earned, store.locker.value.gears, store.locker.value.quests.matches], [40, 49, 1]);
+    assert.deepStrictEqual(store.locker.value.owned, ["x"]);
+    later(); account = false;
+    assert.deepStrictEqual((await play(10, 5, "b")).gears, { earned: 0, guest: true });
+  },
 };
 
 (async () => {

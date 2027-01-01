@@ -179,7 +179,7 @@ Add new entries at the end. Newer entries win over older ones.
   case label was missing (it drew nothing). Pictures: `cs/_newitems.cs` (Play; Temp/newitems.txt hats|charms|skins|plates|
   clear -> Temp/newitems_<what>.png), ids checked by `cs/_lockercheck.cs`.
 
-- Build 219 (issue #62, Gears alone; Cloud Code NOT published yet): solo play already paid (15 a run, playtime), but only a
+- Build 219 (issue #62, Gears alone; Cloud Code published 2026-12-31: SubmitSkillsRun v11, RecordMatch v9, Locker v13): solo play already paid (15 a run, playtime), but only a
   tooltip said so and guests were never told runs pay accounts. Three daily goals (UTC day) that a skills run meets, 50
   each, once a day: `score` (above 0), `program` (Programming Skills above 0), `best` (beats that kind's best; a first run
   has none). Paid by `SubmitSkillsRun.js` inside the 500 a day (protected locker.goals {day, done}); a run pays only 55 s
@@ -191,3 +191,11 @@ Add new entries at the end. Newer entries win over older ones.
   Earn Gears, a strip under the featured case, the empty Inventory's "How to earn Gears"), the skills run message ("+65
   Gears with a daily goal"). No streaks, countdowns or reminders on purpose. Test: `node
   Tools/AgentTesting/solo_gears_test.js` (fake Cloud Save: caps, clashes, failed reads, guests).
+- Build 220 (the owner: daily quests to get people into multiplayer; the Players director's list): two quests a UTC day, paid by
+  `RecordMatch.js` inside the 500 a day: `match` 50 (the first-match bonus there always was, now shown; locker.firstMatchDay) and
+  `three` 75 (locker.quests {day, matches, done}; matches past REPEAT_CAP, bot matches and matches with nobody else don't count).
+  No "other groups" or "win" quest on purpose: few people are online. `QUESTS` and `Quests()` are the same in RecordMatch.js and
+  Locker.js; the answers' `together` -> `Cosmetics.Together`, names in `Cosmetics.QuestName`. Shown on Earn Gears and as one
+  strip on Play online (`QuestStrip`); nothing for guests. Tests: `node Tools/AgentTesting/solo_gears_test.js` (17), live with a
+  throwaway account `cs/_livequests.cs` (395 Gears for 3 runs + 3 lost matches, then deletes it). Before publishing, save the live
+  scripts with `cs/t_cc_backup.cs`; the editor needs Unity Hub running when it starts, or it isn't signed in and everything says 404.

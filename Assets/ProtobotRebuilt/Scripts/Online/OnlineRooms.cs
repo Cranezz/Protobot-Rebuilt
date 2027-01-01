@@ -52,6 +52,7 @@ namespace Protobot.Online {
             sub.Size(-1, 26f);
             Ui.Rect("Space", content).Size(-1, 12f);
             LookingToPlayStrip();   // V2 (build 183): the waiting list
+            QuestStrip();   // V2 (build 220)
             Ui.Rect("Space", content).Size(-1, 14f);
 
             // Three ways in, side by side.

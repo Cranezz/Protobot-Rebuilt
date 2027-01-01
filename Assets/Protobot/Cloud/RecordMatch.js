@@ -145,10 +145,26 @@ module.exports.RankStep = RankStep;   // (tests)
 module.exports.NewRank = NewRank;
 
 // V2 (Phase C): Gears for playing, into the player's protected "locker" (Locker.js spends them). Per day (UTC): at most
-// EARN_CAP from matches and skills runs (stops farming in private rooms), the first match of the day gives FIRST_BONUS.
+// EARN_CAP from matches and skills runs (stops farming in private rooms), and the daily quests (QUESTS).
 // V2 (build 155): matches against exactly the same players pay REPEAT_CAP times a day (locker.met: that day's counts by
 // the sorted ids of the others); later ones still count in the stats.
-const EARN_CAP = 500, FIRST_BONUS = 50, REPEAT_CAP = 3;
+const EARN_CAP = 500, REPEAT_CAP = 3;
+// V2 (build 220): daily quests for playing with others, each paid once a day inside EARN_CAP: "match" is the first match
+// of the day (the bonus there always was, now shown), "three" counts matches that paid (not repeats past REPEAT_CAP, not
+// bots). Only matches with someone else in them count; the same friends are fine. No third quest (other groups, a win) on
+// purpose: with few people online it would fail through no fault of the player. locker.quests: that day's { matches, done }.
+// The app makes the results, so quests are limited, not trusted. QUESTS and Quests() are the same in Locker.js.
+const QUESTS = [{ id: "match", gears: 50, need: 1 }, { id: "three", gears: 75, need: 3 }];
+function Quests(locker, today) {
+  const q = locker.quests && locker.quests.day === today ? locker.quests : {};
+  const done = Array.isArray(q.done) ? q.done : [];
+  const first = locker.firstMatchDay === today;
+  const have = { match: first ? 1 : 0, three: Number(q.matches) || 0 };
+  return QUESTS.map((x) => {
+    const paid = x.id === "match" ? first : done.includes(x.id);
+    return { id: x.id, gears: x.gears, need: x.need, have: paid ? x.need : Math.min(x.need, have[x.id] || 0), done: paid };
+  });
+}
 const BOT_SHARE = 0.4;   // V2 (build 156): a bot match pays this part of an online match
 // V2 (build 156): written with the locker's write lock (a case opened or playtime paid at the same moment isn't undone;
 // tried again on a clash), and a locker that can't be read is never overwritten (it wiped the player's Gears and items).
@@ -182,13 +198,29 @@ async function earnGearsOnce(data, projectId, playerId, amount, kind, group) {
     if (Date.now() - (Number(locker.lastBot) || 0) < 60000) give = 0;
     else locker.lastBot = Date.now();
   }
-  if (kind === "match" && !repeat && locker.firstMatchDay !== today) { locker.firstMatchDay = today; give += FIRST_BONUS; }
+  const met = [];
+  if (kind === "match" && !repeat && group) {
+    const before = Quests(locker, today);   // (what's done; its counts may be one ahead)
+    const was = (id) => before.find((q) => q.id === id).done;
+    if (!locker.quests || locker.quests.day !== today || !Array.isArray(locker.quests.done)) locker.quests = { day: today, matches: 0, done: [] };
+    locker.quests.matches += 1;
+    const have = { match: 1, three: locker.quests.matches };
+    for (const q of QUESTS) {
+      if (was(q.id) || have[q.id] < q.need) continue;
+      if (q.id === "match") locker.firstMatchDay = today;
+      else locker.quests.done.push(q.id);
+      met.push(q.id);
+      give += q.gears;
+    }
+  }
   if (kind === "skills") { locker.skillsToday += 1; if (locker.skillsToday > 10) give = 0; }
   give = Math.max(0, Math.min(give, EARN_CAP - locker.earnedToday));
   locker.earnedToday += give;
   locker.gears = Math.max(0, Math.round(Number(locker.gears) || 0)) + give;
   await data.setProtectedItem(projectId, playerId, lock ? { key: "locker", value: locker, writeLock: lock } : { key: "locker", value: locker });
-  return repeat ? { earned: 0, gears: locker.gears, repeat: true } : { earned: give, gears: locker.gears };
+  const answer = { earned: give, gears: locker.gears, quests: met, together: { day: today, quests: Quests(locker, today) } };
+  if (repeat) answer.repeat = true;
+  return answer;
 }
 
 async function readStats(data, projectId, playerId) {
