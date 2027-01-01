@@ -112,3 +112,5 @@ Add new entries at the end. Newer entries win over older ones.
   draft release, both deleted after): `Tools/Release/mac_update_test/`.
 - Build 218 (2026-12-27): builds 209-218 (#47, #48, #49, #50, #51, #54, #57) released for Windows and Mac, with a ping. Macs update themselves from this
   build on; older Mac copies need it by hand once. 216 was packed but never released (`Releases/unpublished 2.0.0-beta.3.216`).
+- Bump and build from a freshly started editor that isn't in Play: a bump made in Play is undone when Play ends (build.txt says the new
+  number, `bundleVersion` the old one), and after a long test session URP's build step can't read its asset ("errors 1": shaders may be left out).
