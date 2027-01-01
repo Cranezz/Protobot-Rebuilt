@@ -2,6 +2,7 @@
 Pings and is published to servers following the channel.
 
     python -I Tools/Discord/post_release.py 70 [--no-ping] [--video FILE.mp4] [--image FILE.png]
+    python -I Tools/Discord/post_release.py 220 --points 1,2,4     which headlines, by their number in the notes
     python -I Tools/Discord/post_release.py 73 --short      a bug-fix build: one line, no ping, the notes on GitHub
 
 Big releases (new features, a new beta) get the headlines post with an Update Pings mention; bug-fix builds get a
@@ -42,7 +43,7 @@ def headlines(text):
         m = re.match(r"-\s+\*\*(.+?)\*\*:?\s*(.*)", line.strip())
         if not m:
             continue
-        head, rest = m.group(1).rstrip(":"), m.group(2)
+        head, rest = m.group(1).rstrip(":,"), m.group(2)
         # Just the headline, plus its first sentence when that's short ("New name for versions: this is v2.0 Beta 1").
         first = re.split(r"(?<=[.!?])\s", rest, maxsplit=1)[0].strip().rstrip(".")
         short = first and len(first) <= 50 and not first.startswith("(")
@@ -51,7 +52,7 @@ def headlines(text):
 
 
 def main():
-    args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] not in ("--video", "--image")]
+    args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] not in ("--video", "--image", "--points")]
     if not args or not args[0].isdigit():
         sys.exit(__doc__)
     build = int(args[0])
@@ -61,8 +62,11 @@ def main():
     lines = text.replace("\r", "").split("\n")
     summary = next((l.strip("* ").strip() for l in lines[1:] if l.strip() and not l.lstrip().startswith("-")), "")
     points = headlines(text)
-    more = len(points) - MAX_POINTS
-    body = (summary + "\n\n" if summary else "") + "\n".join(points[:MAX_POINTS])
+    shown = points[:MAX_POINTS]
+    if "--points" in sys.argv:
+        shown = [points[int(n) - 1] for n in sys.argv[sys.argv.index("--points") + 1].split(",")]
+    more = len(points) - len(shown)
+    body = (summary + "\n\n" if summary else "") + "\n".join(shown)
     if more > 0:
         body += f"\n…and {more} more."
     url = f"{C.REPO}/releases/tag/{tag_for(label, build)}"
@@ -78,6 +82,9 @@ def main():
         "description": body[:4000],
         "fields": [{"name": "Get it", "value": f"Protobot updates itself (Help > Check for updates). On a Mac that starts with build 218: if you have an older one, download it once more. [Full notes and download]({url})", "inline": False}],
     }
+    if "--show" in sys.argv:   # (only prints it)
+        print(body)
+        return
     state = load_state()
     channel = state["channels"]["releases"]
     role = state["roles"]["ping_updates"]
