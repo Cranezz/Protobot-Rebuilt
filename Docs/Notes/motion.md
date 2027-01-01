@@ -944,3 +944,4 @@ All of it is marked `V2 (build 219)` in the code; switches named `…Off` are fo
   number really changes. A drive motor's card shows it too ("Top speed"). Tested: `cs/_motorcard.cs`, `cs/_armmode.cs` (arm up, let go:
   Hold and Brake stay, Coast sinks).
 - Not done: `WirePorts` may have the Brain's two port rows swapped (1-10 should be the top row); changing it moves old builds' wires.
+- Build 221: gears on a four-bar's middle bar stay in step in Simulate (#66): each step's turn is read from the quaternion's vector part, not ToAngleAxis.
