@@ -481,3 +481,6 @@ Add new entries at the end. Newer entries win over older ones.
   parts that stick out are outlined. Its card sits at the bottom left (`CardTop`; `ContextKeys` goes above it). Test: `cs/_view219.cs`.
 - `ViewLook`: Even light (Shift+S: extra shadowless lights, as metal ignores ambient light), Hide interface (F10, Esc brings it back),
   Background color (Settings > Appearance > 3D view).
+- Messages (`FeedbackDisplay`): a long one wraps beside the parts panel (it ran under it and its end was lost), stays up longer (16 letters a
+  second) and a new message gets its whole time. `cs/_toast.cs` prints its size. Other tests: `cs/_screen219.cs` (Shift+S, F10/Esc, a size
+  box arrow), `cs/_groupbtn.cs` (the Group button), `cs/_jamdrag.cs` (turning a jammed gear by hand: message and outline).

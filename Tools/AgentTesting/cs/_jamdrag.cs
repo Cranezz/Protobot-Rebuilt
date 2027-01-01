@@ -1,0 +1,7 @@
+// (Play, a build with a jammed train) grabs a gear on it as the Turn by hand tool does: says the message and outlines what holds it; returns what's outlined and where
+var F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static; var D = typeof(Protobot.Motion.TurnDrag);
+var rs = Protobot.Motion.GearTrain.Current(); var r = rs.FirstOrDefault(x => { var s = Protobot.Motion.GearTrain.SystemOf(x, rs); return s != null && s.jammed && s.jamParts != null; }); if (r == null) return "no jam";
+var tool = UnityEngine.Object.FindAnyObjectByType(D); if (tool == null) return "no TurnDrag"; var T = D.GetNestedType("Target", F); var t = System.Activator.CreateInstance(T, true);
+T.GetField("kind").SetValue(t, System.Enum.Parse(D.GetNestedType("Kind", F), "Rotor")); T.GetField("part").SetValue(t, r.parts.First(p => p.GetComponent<Protobot.SavedObject>().id.StartsWith("GEAR"))); T.GetField("rotor").SetValue(t, r); T.GetField("axis").SetValue(t, r.axis.normalized); T.GetField("center").SetValue(t, r.start);
+D.GetField("pressed", F).SetValue(tool, t); D.GetMethod("StartDrag", F).Invoke(tool, new object[] { Camera.main });
+var held = Protobot.Motion.GearTrain.SystemOf(r, rs).jamParts; return "dragging " + D.GetField("dragging", F).GetValue(tool) + " | holds: " + string.Join(", ", held.Select(p => p.GetComponent<Protobot.SavedObject>().id + " " + p.transform.position.ToString("F1")).ToArray());
