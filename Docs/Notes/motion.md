@@ -852,8 +852,8 @@ Add new entries at the end. Newer entries win over older ones.
   The two winch motors of that build face each other: drive ONE of them (`drive 1 0`), with both at the same power they hold each other still.
 - Build 219: pull-down strings checked on the same build (`Tools/AgentTesting/pull219.sh FILE [none|"tie 3"|"drum 1"|"drum -1"]`, `cs/_pull219.cs`):
   a string tied from the tower to the stage stops it when it's tight, and a second string on the same drum wound the other way pays out
-  while the first lifts (12.5" up). The part panel counted neither the turns nor the string the simulation winds ("stretched 11 1/4\" too
-  far"): `StringLine.windShift`, `Describe` uses `TurnsNow`.
+  while the first lifts (12.5" up). `Describe`/`Slack` counted neither the turns nor the string the simulation winds (only tests read
+  them there: the string panel is hidden in Simulate): `StringLine.windShift`, `Describe` uses `TurnsNow`.
 - Build 212 (fixed in 215, below): the sample "Cascade Lift (chain)" flies apart in Simulate about one start in four (208's code 12 of
   40, build 212 9 of 40; Simulate builds the same 73 bodies and 30 joints in both). `Tools/AgentTesting/flyapart.sh NAME N` counts it (one
   run proves nothing), `cs/_simdump.cs` writes down everything Simulate built, to compare two versions of the code.
