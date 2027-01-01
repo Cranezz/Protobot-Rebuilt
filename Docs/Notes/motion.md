@@ -921,6 +921,14 @@ All of it is marked `V2 (build 219)` in the code; switches named `…Off` are fo
 - Turning a lift by a gear that can't: the message names the part and screw holding it and outlines them (`GearSystem.jamParts`, `Rotor.heldBy`).
 - `jams219.sh FILE...`: where a double reverse four-bar snags. One reported lift snags at -17 degrees: its pivot spacers wedge on a screw.
 - Everything in one run: `sims219.sh OUTDIR` (about an hour, one Unity).
+- #66 (reopened after 220): a DR4B whose stages are tied only by two gears meshed on its middle bar drifted out of step more every
+  trip. `Sandbox.TwistAbout` (the per-step turn that `GearLink`, the "mesh" couplings and chain ties add up) used `ToAngleAxis`, whose
+  acos(w) reads 0 for a step under ~0.05 degrees: slow turns weren't counted, faster ones short and unequally, and the gear joints
+  pulled the gears to those counts. Now 2 atan2(vector part along the axis, w) (`TwistOld` = before). Test rig: `dr4b66.sh [OLD]
+  [CYCLES]` (`cs/t_dr4b66.cs`: plates, 60T gears, tower motor; steps the physics exactly, `cs/_trains66.cs` lists trains and frames):
+  old -1.1, -2.7 ... -7.2 degrees after three trips, new within 0.07 over five and live. Note: in a motorless gear train on a middle
+  bar, `HingedTo` gives one gear the tower as its frame and the other the middle bar (fine while the bar stays parallel).
+  Stepping with the editor paused: set `MotorDrive.Command` too (Update copies `Manual` into it).
 - #53, a picture on the V5 Brain's screen (`Devices/BrainPicture`, on every BRAN part by `Dynamics.Attach`; tested Dec 31 with `cs/_brainpic.cs`, `cs/_brain2.cs`):
   Devices > Brain screen card, last on the page (`DevicesPanel.Brain.cs`, not while simulating) or right-click the Brain. The file is fitted into
   480 x 240 (EXIF turned, black round it, cropped only when nearly 2:1) and kept as token `screen:<base64>` (PNG, or JPG when over

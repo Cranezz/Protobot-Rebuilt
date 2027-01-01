@@ -162,11 +162,22 @@ namespace Protobot.Motion {
         internal static int GearIterations = 255, GearVelocityIterations = 40;
         internal static float SlipGain = 1f;   // (tests) the slip shown to the solver, times this (3 made a lift sink: the lock fought itself)
 
+        // V2 (#66): the turn about the axis from the quaternion's vector part (swing-twist), not ToAngleAxis: its angle
+        // comes from acos(w), and a step's turn under ~0.05 degrees left w at exactly 1 in floats, so it read 0. A lift
+        // moving slowly wasn't counted at all and a faster one was counted short, by a different amount on each gear:
+        // the gear joints pulled the gears to those wrong counts, and a four-bar's two stages geared on its middle bar
+        // drifted out of step (16 degrees in 1.5 s with the motor braking, -94 after one trip up).
+        internal static bool TwistOld;   // tests: the old way
         private static float TwistAbout(Quaternion delta, Vector3 axis) {
-            delta.ToAngleAxis(out var angle, out var about);
-            if (float.IsNaN(about.x) || float.IsInfinity(about.x)) return 0f;
-            if (angle > 180f) angle -= 360f;
-            return angle * Vector3.Dot(about.normalized, axis.normalized);
+            if (TwistOld) {
+                delta.ToAngleAxis(out var angle, out var about);
+                if (float.IsNaN(about.x) || float.IsInfinity(about.x)) return 0f;
+                if (angle > 180f) angle -= 360f;
+                return angle * Vector3.Dot(about.normalized, axis.normalized);
+            }
+            var n = axis.normalized;
+            if (delta.w < 0f) delta = new Quaternion(-delta.x, -delta.y, -delta.z, -delta.w);   // (the short way round)
+            return 2f * Mathf.Atan2(delta.x * n.x + delta.y * n.y + delta.z * n.z, delta.w) * Mathf.Rad2Deg;
         }
 
         // radians a body turned about its axis in its frame since `last` (then `last` = now)
