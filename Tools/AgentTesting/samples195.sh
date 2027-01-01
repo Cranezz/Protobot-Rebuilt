@@ -8,7 +8,7 @@ ls "${DIR:-../../Sample Builds}"/*.pbb | while read f; do
   cp "$f" ../../Temp/pt/sample.pbb; echo "$(cd ../..; pwd -W)/Temp/pt/sample.pbb" > ../../Temp/openfile.txt
   u cs/t_openfile.cs >/dev/null </dev/null; for i in $(seq 1 12); do st 30 </dev/null; done
   u cs/_heldcheck.cs </dev/null | cut -c1-230 | head -12
-  echo sim > ../../Temp/b35.txt; u cs/_b35.cs </dev/null >/dev/null
+  u cs/_notnow.cs </dev/null >/dev/null; echo sim > ../../Temp/b35.txt; u cs/_b35.cs </dev/null >/dev/null
   for i in 1 2 3; do st 30 </dev/null; echo read > ../../Temp/b35.txt; u cs/_b35.cs </dev/null | head -3 | tr '\n' ' ' | cut -c1-200; echo; done
   echo stop > ../../Temp/b35.txt; u cs/_b35.cs </dev/null >/dev/null
 done
