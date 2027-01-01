@@ -1,10 +1,12 @@
-// (Play, simulating) each train with motors: drive, its rotors' speeds and frames, hinges' holds, motors' commands and speeds
-var inst = typeof(Protobot.Motion.Sandbox).GetField("instance", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
-var trains = (System.Collections.IList)typeof(Protobot.Motion.Sandbox).GetField("trains", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(inst);
-var sb = new System.Text.StringBuilder();
-foreach (var t in trains) { var T = t.GetType(); var ms = (System.Collections.IList)T.GetField("motors").GetValue(t); if (ms.Count == 0) continue;
-  sb.Append("train drive " + T.GetField("drive").GetValue(t) + " holding " + T.GetField("holding").GetValue(t) + " byJoint " + T.GetField("byJoint").GetValue(t) + " motors");
-  foreach (var m in ms) { var md = (Protobot.Motion.MotorDrive)m.GetType().GetField("Item1").GetValue(m); sb.Append(" " + md.Command.ToString("F2") + "@" + m.GetType().GetField("Item2").GetValue(m)); }
-  foreach (var r in (System.Collections.IList)T.GetField("rotors").GetValue(t)) { var rb = (Rigidbody)r.GetType().GetField("Item1").GetValue(r); sb.Append(" | rotor m" + rb.mass.ToString("F3") + " w " + rb.angularVelocity.ToString("F1") + " k " + r.GetType().GetField("Item5").GetValue(r)); }
-  sb.Append("\n"); }
+// (Simulating) every train with a motor: its rotors (mass, ratio, place, inertia), then 24 frames of each train's first rotor's own turn (rad/s) and the base's speed
+var S = UnityEngine.Object.FindFirstObjectByType<Protobot.Motion.Sandbox>(); var F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static;
+var T = typeof(Protobot.Motion.Sandbox); S = (Protobot.Motion.Sandbox)T.GetField("instance", F).GetValue(null); var sb = new System.Text.StringBuilder();
+var trains = ((System.Collections.IEnumerable)T.GetField("trains", F).GetValue(S)).Cast<object>().ToList(); var first = new System.Collections.Generic.List<object[]>();
+foreach (var t in trains) { var ms = ((System.Collections.IEnumerable)t.GetType().GetField("motors", F).GetValue(t)).Cast<object>().ToList(); if (ms.Count == 0) continue;
+ sb.Append("train " + string.Join(",", ms.Select(m => { var mo = (Protobot.Motion.MotorDrive)m.GetType().GetField("Item1").GetValue(m); return Protobot.Motion.Controls.Side(mo.gameObject) + "[" + Protobot.Motion.Controls.ForwardKey(mo.gameObject) + "]hold" + Protobot.Motion.Controls.Hold(mo.gameObject) + " k" + ((float)m.GetType().GetField("Item2").GetValue(m)).ToString("F2"); }).ToArray()) + ": ");
+ var k0 = 0; foreach (var r in ((System.Collections.IEnumerable)t.GetType().GetField("rotors", F).GetValue(t)).Cast<object>()) { var rb = (Rigidbody)r.GetType().GetField("Item1").GetValue(r); var fr = (Rigidbody)r.GetType().GetField("Item2").GetValue(r); var ax = (Vector3)r.GetType().GetField("Item3").GetValue(r); var pt = (Vector3)r.GetType().GetField("Item4").GetValue(r); var k = (float)r.GetType().GetField("Item5").GetValue(r);
+  if (k0++ == 0) first.Add(new object[] { rb, fr, ax }); sb.Append("(m" + rb.mass.ToString("F3") + " k" + k.ToString("F2") + " at " + rb.worldCenterOfMass.ToString("F1") + " in m" + (fr != null ? fr.mass.ToString("F2") : "-") + " I" + rb.inertiaTensor.ToString("F3") + ") "); }
+ sb.Append("\n"); }
+var main = UnityEngine.Object.FindObjectsByType<Rigidbody>(FindObjectsSortMode.None).Where(r => r.gameObject.layer == 16 && !r.isKinematic).OrderByDescending(r => r.mass).First(); var pf = System.Type.GetType("Protobot.Editor.Playtest, Protobot.Editor").GetMethod("Frames");
+for (var i = 0; i < 24; i++) { pf.Invoke(null, new object[] { 1 }); sb.Append(Time.time.ToString("F3") + " base " + main.linearVelocity.x.ToString("F2") + " | " + string.Join(" ", first.Select(f => { var rb = (Rigidbody)f[0]; var fr = (Rigidbody)f[1]; return Vector3.Dot(rb.angularVelocity - (fr != null ? fr.angularVelocity : Vector3.zero), rb.transform.TransformDirection((Vector3)f[2])).ToString("F2"); }).ToArray()) + "\n"); }
 return sb.ToString();

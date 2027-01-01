@@ -854,6 +854,15 @@ Add new entries at the end. Newer entries win over older ones.
   a string tied from the tower to the stage stops it when it's tight, and a second string on the same drum wound the other way pays out
   while the first lifts (12.5" up). `Describe`/`Slack` counted neither the turns nor the string the simulation winds (only tests read
   them there: the string panel is hidden in Simulate): `StringLine.windShift`, `Describe` uses `TurnsNow`.
+- Build 219: robots that rolled or crept by themselves in Simulate. Two causes. (1) `Turn` set an arm's or shaft's speed about its pivot without giving
+  the frame the opposite push when its weight is off the pivot (`Spin` now returns how much its travel changed; `SpinBackOff` = before): the
+  demo robot slid 2.5" while its arm worked, now under 0.1". (2) The floor's grip sent through a STOPPED drive train (`gripThrough`) overshot its
+  light shafts and flipped its speed every step (±0.4 in/s, a cycle that keeps itself going, never still enough for `HoldStill`); a reported 6
+  motor robot stood shaking or rolled off at 7 in/s. A stopped train whose turning flips now takes the floor straight at its wheels for 24
+  steps (`Train.shaking`, `ShakeStopOff` = before). Driving is the same (`slide219.sh`). Small loose parts (< 0.05 kg, no joint) have
+  rolling resistance (angular damping 3). Tests: `drift219.sh FILE "SWITCH=0|1"...`, `who219.sh`, `chatter219.sh` (speed flips frame by
+  frame, `cs/_rec219.cs`), `cs/_setany.cs` (any of Sandbox's test switches). The app's "Make a free account" window can open during a long
+  test and Simulate then refuses to start: `cs/_notnow.cs`.
 - Build 212 (fixed in 215, below): the sample "Cascade Lift (chain)" flies apart in Simulate about one start in four (208's code 12 of
   40, build 212 9 of 40; Simulate builds the same 73 bodies and 30 joints in both). `Tools/AgentTesting/flyapart.sh NAME N` counts it (one
   run proves nothing), `cs/_simdump.cs` writes down everything Simulate built, to compare two versions of the code.

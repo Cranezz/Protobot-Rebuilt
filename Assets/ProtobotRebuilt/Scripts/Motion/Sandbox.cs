@@ -142,6 +142,8 @@ namespace Protobot.Motion {
         // A gear train: shafts (bodies, hinged to their frames) that turn together at their ratios k (of the train's
         // turn), and the motors driving it (k: the motor's own turn per turn of the train).
         private class Train {
+            public int shaking;          // V2 (build 219): steps left taking the floor straight (Turn)
+            public float turnedLast;     // its speed the step before
             public readonly List<(Rigidbody rb, Rigidbody frame, Vector3 axisLocal, Vector3 pointLocal, float k)> rotors = new();
             public readonly List<(MotorDrive motor, float k)> motors = new();
             // V2: its shafts' hinges (with each one's ratio), whose drives hold a stopped train (GearboxFriction).
@@ -966,6 +968,10 @@ namespace Protobot.Motion {
                 linked.Add(joint.GetComponent<Rigidbody>());
                 linked.Add(joint.connectedBody);
             }
+            // V2 (build 219): a small loose part (a spacer, a nut nothing holds) lying on the floor: foam tiles stop it
+            // rolling; on the hard floor here one rolled 40" away, faster and faster over its flats.
+            foreach (var body in bodies)
+                if (body.rb != null && body != main && !linked.Contains(body.rb) && body.rb.mass < 0.05f) body.rb.angularDamping = 3f;
             // An arm coming down moves half an inch a step at its end, through a wall 1/16" thick: its contacts look ahead
             // along its path. (Not wheels and rollers, which turn in place, nor a slide's stages: looking ahead, they
             // snagged on the members they slide along and a chain lift stayed up.)
@@ -2997,6 +3003,7 @@ namespace Protobot.Motion {
         internal static float GearboxFriction = 0.05f;
         // V2: below this share of its free speed a braking motor's pull fades to the gearbox's hold (tests set it).
         internal static float BrakeBand = 0.03f;
+        internal static bool ShakeStopOff;   // tests (build 219): a shaking stopped train keeps its grip through its motors, as before
 
         private static void Turn(Train train) {
             var dt = Time.fixedDeltaTime;
@@ -3070,7 +3077,15 @@ namespace Protobot.Motion {
             foreach (var (motor, k) in train.motors) turning = Mathf.Max(turning, Mathf.Abs(k * speed) / Mathf.Max(FreeSpeed(motor), 1e-3f));
             var brake = coasting ? GearboxFriction : Mathf.Clamp(turning / BrakeBand, GearboxFriction, 1f);
             if (instance != null) {   // V2 (build 96): which wheels take the floor's grip through the train next step
-                var through = GripThroughMotors && (!stopped || turning > BrakeBand);
+                // V2 (build 219): a stopped train that turns one way and then the other isn't rolling, it's shaking: the grip
+                // through its light shafts overshot and turned it back harder every step (a reported 6 motor robot stood
+                // shaking at 0.4 in/s, never still enough for HoldStill, and crept or rolled away). Its wheels take the
+                // floor straight for a tenth of a second then, and it settles.
+                if (!stopped) train.shaking = 0;
+                else if (turning > BrakeBand && speed * train.turnedLast < 0f && !ShakeStopOff) train.shaking = StillSteps;
+                else if (train.shaking > 0) train.shaking--;
+                train.turnedLast = speed;
+                var through = GripThroughMotors && (!stopped || (turning > BrakeBand && train.shaking == 0));
                 foreach (var rotor in train.rotors)
                     if (rotor.rb != null) {
                         if (through) instance.gripThrough.Add(rotor.rb);
@@ -3106,9 +3121,13 @@ namespace Protobot.Motion {
                 var change = k * next - now[i];
                 if (Mathf.Abs(change) < 1e-6f) continue;
                 var n = rb.transform.TransformDirection(axisLocal);
-                Spin(rb, n, change, rb.transform.TransformPoint(pointLocal));
+                var pivot = rb.transform.TransformPoint(pointLocal);
+                var carried = Spin(rb, n, change, pivot);
                 // (the frame takes the motor's share only: the floor's twist is the floor's, not the motor's)
-                if (frame != null) frame.AddTorque(-n * ((change - floor[i]) * spin[i]), ForceMode.Impulse);
+                if (frame != null) {
+                    frame.AddTorque(-n * ((change - floor[i]) * spin[i]), ForceMode.Impulse);
+                    if (!SpinBackOff) frame.AddForceAtPosition(-rb.mass * carried, pivot, ForceMode.Impulse);
+                }
                 rb.WakeUp();
             }
             for (var i = 0; i < train.sliders.Count; i++) {
@@ -3255,10 +3274,16 @@ namespace Protobot.Motion {
             return Mathf.Max(local.x * local.x * tensor.x + local.y * local.y * tensor.y + local.z * local.z * tensor.z + body.mass * off.sqrMagnitude, 1e-7f);
         }
 
-        private static void Spin(Rigidbody body, Vector3 axis, float change, Vector3 point) {
+        // V2 (build 219): returns how much its weight's travel changed (none for a shaft balanced on its axis). The body it
+        // turns in must get the opposite push at the pivot: without it an arm braked off its pivot pushed the whole robot
+        // along the floor (a reported lift slid 7 in/s by itself, its wheels locked).
+        internal static bool SpinBackOff;   // tests: no push back, as before
+        private static Vector3 Spin(Rigidbody body, Vector3 axis, float change, Vector3 point) {
             var w = axis * change;
+            var carried = Vector3.Cross(w, body.worldCenterOfMass - point);
             body.angularVelocity += w;
-            body.linearVelocity += Vector3.Cross(w, body.worldCenterOfMass - point);
+            body.linearVelocity += carried;
+            return carried;
         }
 
         // Omni wheels: no friction across them (the rollers), the tire's grip along the way they roll.
