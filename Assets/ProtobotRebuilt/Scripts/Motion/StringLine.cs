@@ -348,10 +348,11 @@ namespace Protobot.Motion {
         public static readonly List<StringLine> All = new();
         public StringPath Path { get; private set; }
         public List<Vector3> Line { get; private set; } = new();
-        public float Slack => Path != null ? length - Path.tight : 0f;
+        public float Slack => Path != null ? length + windShift - Path.tight : 0f;
+        private float windShift;   // V2 (build 219): the simulation's drum took (-) or gave (+) this much of it
         /// <summary>The length to cut: the free length, what's wound on and the knots.</summary>
         public float CutLength => kind.IsChain ? Mathf.Max(length, Path?.tight ?? 0f)
-            : Mathf.Max(length, Path?.tight ?? 0f) + (Path?.wound ?? 0f) + KnotLength * (Path?.knots.Count ?? 0);
+            : Mathf.Max(length, Sandbox.Running ? 0f : Path?.tight ?? 0f) + (Path?.wound ?? 0f) + windShift + KnotLength * (Path?.knots.Count ?? 0);
         /// <summary>V2: an open chain's links (its cut length in whole links).</summary>
         public int LinkCount => kind.IsChain ? Mathf.CeilToInt(CutLength / kind.chain.pitch - 0.01f) : 0;
         private string PartTitle => kind.IsChain ? "Chain: " + kind.name : "String: " + kind.name;
@@ -410,7 +411,7 @@ namespace Protobot.Motion {
             var text = Inch.Format(Mathf.Round(length * 8f) / 8f) + " " + (kind.IsChain ? kind.shortName.ToLowerInvariant() + " (" + LinkCount + " links)" : kind.shortName.ToLowerInvariant());
             var slack = Slack;
             text += slack > 0.06f ? " · " + Inch.Format(Mathf.Round(slack * 8f) / 8f) + " slack" : slack < -0.06f ? " · stretched " + Inch.Format(Mathf.Round(-slack * 8f) / 8f) + " too far" : " · tight";
-            if (Path.wound > 0f) text += " · " + turns.ToString("0.#", CultureInfo.InvariantCulture) + (nodes.Any(n => n.spool && StringUi.IsPulley(n.post)) ? turns > 0.95f && turns < 1.05f ? " turn on the pulley" : " turns on the pulley" : " turns on the drum");   // V2 (#48)
+            if (Path.wound > 0f) text += " · " + TurnsNow.ToString("0.#", CultureInfo.InvariantCulture) + (nodes.Any(n => n.spool && StringUi.IsPulley(n.post)) ? TurnsNow > 0.95f && TurnsNow < 1.05f ? " turn on the pulley" : " turns on the pulley" : " turns on the drum");   // V2 (#48)
             text += kind.IsChain ? "\n" + LinkCount + " links of " + kind.chain.name.ToLowerInvariant() + ", its ends bolted to their parts"
                 : "\nCut it " + Inch.Format(Mathf.Ceil(CutLength * 4f) / 4f) + " (knots and turns included) · " + kind.RatingText;
             return text;
@@ -589,7 +590,8 @@ namespace Protobot.Motion {
             }
             Path = StringPath.Of(nodes, world, kind.PathRadius, kind.IsChain ? 0f : turnsNow);
             // (winding in the simulation: the free length is what isn't on the drum)
-            var free = length - (Path.Valid && turnsNow != turns ? Path.wound - StringPath.Of(nodes, world, kind.PathRadius, turns).wound : 0f);
+            windShift = Path.Valid && turnsNow != turns ? StringPath.Of(nodes, world, kind.PathRadius, turns).wound - Path.wound : 0f;
+            var free = length + windShift;
             Line = Path.Valid ? Path.Hanging(free - Path.tight) : new List<Vector3>();
             if (broken && Path.Valid) Line = released >= 0 ? LooseEnd(Path.line, released != 0) : LooseEnds(Path.line);
             Draw(!Sandbox.Running);
