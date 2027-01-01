@@ -20,7 +20,7 @@ namespace Protobot.Interface {
         private const string PieceKey = "V2.Practice.Piece";
         private const float Near = 0.25f;        // close enough to count as reaching
         private const float FirstGap = 6f;
-        private static readonly Color Reaches = new(0.35f, 0.85f, 0.55f, 1f), Short = new(1f, 0.62f, 0.2f, 1f);
+        private static readonly Color Reaches = new(0.35f, 0.85f, 0.55f, 1f);   // (in the 3D view; the card uses the theme's)
         private static readonly string[] Sides = { "front", "right side", "back", "left side" };
         private static readonly Vector3[] Ways = { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
 
@@ -81,7 +81,7 @@ namespace Protobot.Interface {
             card.GetChild(0).gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             Ui.Column(card, 6f, new RectOffset(14, 14, 10, 12));
             card.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            card.sizeDelta = new Vector2(316f, 0f);
+            card.sizeDelta = new Vector2(352f, 0f);
             shownCard = card;
 
             var head = Ui.Rect("Head", card);
@@ -147,14 +147,14 @@ namespace Protobot.Interface {
                 kind = stack = 0;
                 turn = 0f;
                 Change();
-            }, 116f);
+            }, 126f);
             var kinds = PracticePiece.KindsOf(games[game]);
             Popup.Choice(what, kinds.Select(k => PracticePiece.NameOf(games[game], k)).ToArray(), kind, i => {
                 kind = i;
                 stack = 0;
                 turn = 0f;
                 Change();
-            }, 166f);
+            }, 192f);
 
             var where = Row("Where");
             Label(where, "At the robot's", 92f);
@@ -391,7 +391,7 @@ namespace Protobot.Interface {
                 text += missing > Near ? "\nDriven up against it, it's still " + Length(missing) + " short." : "\nDriving closer gets it out far enough.";
             }
             verdict.text = text;
-            verdict.color = reaches ? Reaches : spotPart != null ? Short : Theme.TextDim;
+            verdict.color = reaches ? Theme.Success : spotPart != null ? Theme.Warning : Theme.TextDim;
             Draw(from, target, ahead, right, up, reaches ? Reaches : Theme.Dimension);
         }
 

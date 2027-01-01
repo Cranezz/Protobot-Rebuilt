@@ -489,8 +489,8 @@ namespace Protobot.Devices {
                 var device = devices.FirstOrDefault(d => !d.threeWire && d.port == p);
                 PortTile(grid, p, device);
             }
-            BrainCards();   // V2 (#53): the picture on its screen
             if (devices.Count == 0) {
+                BrainCards();
                 Note(content, "No motors, sensors or cylinders in the build yet. Add them from the parts list (Electronics, Pneumatics): each takes a port, as if plugged in; wiring them to the brain picks the port.", null, 52f);
                 return;
             }
@@ -499,6 +499,7 @@ namespace Protobot.Devices {
             AirCard();   // V2: the tanks
             Section("Pneumatics", devices.Where(d => d is SolenoidDevice));
             Section("3-wire devices", devices.Where(d => d.threeWire && !(d is SolenoidDevice)));
+            BrainCards();   // V2 (#53): the picture on its screen (last: the motors are what this is opened for)
             var off = devices.Where(d => !d.OnBrain).ToList();
             if (off.Count > 0)
                 Note(content, off.Count + (off.Count == 1 ? " device has" : " devices have") + " no free port on the brain (21 smart, 8 three-wire): a real robot couldn't plug " + (off.Count == 1 ? "it" : "them") + " in.", Theme.Warning, 36f);

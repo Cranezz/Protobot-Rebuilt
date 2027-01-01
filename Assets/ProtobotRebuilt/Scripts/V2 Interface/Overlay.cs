@@ -202,6 +202,8 @@ namespace Protobot.Interface {
             if (Instance == null) return null;
             var label = Instance.NextLabel();
             label.text.text = value;
+            // V2 (build 219): the label is dark in every theme, so the light theme's near-black text is drawn light on it.
+            if (!emphasize && color.maxColorComponent < 0.55f) color = new Color(0.93f, 0.94f, 0.96f, color.a);
             label.text.color = emphasize ? Color.black : color;
             label.background.color = emphasize ? color : new Color(0.08f, 0.09f, 0.1f, 0.88f);
             var size = label.text.GetPreferredValues(value);

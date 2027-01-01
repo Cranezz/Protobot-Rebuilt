@@ -484,7 +484,7 @@ Add new entries at the end. Newer entries win over older ones.
 - Messages (`FeedbackDisplay`): a long one wraps beside the parts panel (it ran under it and its end was lost), stays up longer (16 letters a
   second) and a new message gets its whole time. `cs/_toast.cs` prints its size. Other tests: `cs/_screen219.cs` (Shift+S, F10/Esc, a size
   box arrow), `cs/_groupbtn.cs` (the Group button), `cs/_jamdrag.cs` (turning a jammed gear by hand: message and outline).
-## Practice field (for build 219, #45, unreleased)
+## Practice field (build 219, #45)
 - View > Practice field: `V2 Interface/PracticeField` (card, placing, arrows, the measuring; `RobotReach` = the robot's floor, base and
   nearest point) + `Game/PracticePiece` (one goal, stake or piece copied out of the light field model, layer 2, no colliders, not a
   `SavedObject`: so not selected, saved, weighed, listed, exported or in pictures). Add an element: a line in `PracticePiece.Override`/`HighStakes`.
@@ -492,4 +492,6 @@ Add new entries at the end. Newer entries win over older ones.
   numbers go from a clicked spot (kept in its part's own space, so turning by hand moves them) or the robot's nearest point to the target.
 - Destroyed while Simulate, a game, a replay or another page is up, and back after; off when a build is opened (`OnGenerateBuild`).
   It turns View > Field off while on and puts it back; choosing a field turns it off.
-- Checked against the field FBX (scripts only): goal tops 3.25 / 5.77 / 8.77", rungs 18.2 / 32.2 / 46.2". Never run in Unity yet.
+- Tested in Unity (Dec 31): all 24 pieces load with the FBX's heights (goal tops 3.25 / 5.77 / 8.77", rungs 18.2 / 32.2 / 46.2"), four sides, a clicked
+  spot, Esc, an arm turning, Simulate, another build, View > Field, mesh count flat. Scripts: `cs/_practice.cs`, `cs/_prpick.cs` (real queued clicks).
+- `Overlay.Text` labels are dark in every theme: a dark color (the light theme's `Theme.Text`) is drawn light on them.

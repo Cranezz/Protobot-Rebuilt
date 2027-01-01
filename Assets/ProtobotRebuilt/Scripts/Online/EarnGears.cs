@@ -109,15 +109,15 @@ namespace Protobot.Online {
         private static void EarnRow(RectTransform card, string icon, string title, string about, string progress, string pays, bool done, bool divider) {
             var row = Ui.Rect(title, card);
             row.Size(-1, 68f);
-            EarnWords(row, icon, done ? Theme.Success : Theme.TextDim, title, about, 270f);
+            EarnWords(row, icon, done ? Theme.Success : Theme.TextDim, title, about, 286f);
             if (progress != null) {
                 var p = Ui.Text(row, "Progress", progress, 15f, done ? Theme.Success : Theme.TextDim, Theme.SemiBold, TextAlignmentOptions.MidlineRight);
                 p.textWrappingMode = TextWrappingModes.NoWrap;
-                p.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-140f, 0f), new Vector2(120f, 30f));
+                p.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-156f, 0f), new Vector2(120f, 30f));
             }
             var pill = Ui.Image(row, "Pays", Theme.Hover, 15f);
             pill.raycastTarget = false;
-            pill.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(112f, 32f));
+            pill.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(128f, 32f));
             var cog = Ui.Image(pill.transform, "Icon", new Color(GearGold.r, GearGold.g, GearGold.b, done ? 0.45f : 1f));
             cog.sprite = Theme.Icon("cog");
             cog.raycastTarget = false;

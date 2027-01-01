@@ -111,7 +111,7 @@ namespace Protobot.Devices {
             var holder = Ui.Rect("Role", runs);
             Ui.Row(holder, 0f);
             holder.Size(170f, 28f);
-            ToolOptions.Segmented(holder, new[] { "Keys", "Left", "Right" }, side == "L" ? 1 : side == "R" ? 2 : 0, i => {
+            var roles = ToolOptions.Segmented(holder, new[] { "Keys", "Left", "Right" }, side == "L" ? 1 : side == "R" ? 2 : 0, i => {
                 Controls.SetSide(motor.gameObject, i == 1 ? "L" : i == 2 ? "R" : "");
                 Audio.Sounds.Play(Audio.Sounds.Tick);
             });
@@ -123,11 +123,15 @@ namespace Protobot.Devices {
                 MotionUi.KeyChip(keys, Controls.ForwardKey(motor.gameObject), key => SetKey(motor, key, true), "Forward key", "Hold it to run " + motor.Label + " forward.").Size(54f, 26f);
                 Ui.Text(keys, "Reverse", "Reverse", Theme.FontSmall - 1f, Theme.TextFaint).Size(52f, 28f);
                 MotionUi.KeyChip(keys, Controls.ReverseKey(motor.gameObject), key => SetKey(motor, key, false), "Reverse key", "Hold it to run " + motor.Label + " in reverse.").Size(54f, 26f);
-                var speedRow = ButtonRow(card);
-                Ui.Text(speedRow, "Label", "Key speed", Theme.FontSmall, Theme.TextDim).Size(70f, 28f);
-                KeySpeed(speedRow, motor);
             }
-            else Ui.Text(runs, "Drive", side == "L" ? "the left stick" : "the right stick", Theme.FontSmall, Theme.TextDim).Size(-1, 28f, 1f);
+            // V2 (build 219): said when pointed at (there was no room beside the three: "the ...")
+            Ui.Tip(roles.Find("Keys"), "Keys", null, "Its own two keys, held down.");
+            Ui.Tip(roles.Find("Left"), "Left", null, "On the drive's left side: it drives with the sticks (see Controller, above).");
+            Ui.Tip(roles.Find("Right"), "Right", null, "On the drive's right side: it drives with the sticks (see Controller, above).");
+            // V2 (build 219): a drive motor's too: it runs at it, and the drive check names motors whose speeds differ.
+            var speedRow = ButtonRow(card);
+            Ui.Text(speedRow, "Label", side == "" ? "Key speed" : "Top speed", Theme.FontSmall, Theme.TextDim).Size(70f, 28f);
+            KeySpeed(speedRow, motor);
 
             // What it turns.
             var system = GearTrain.SystemOf(motor, GearTrain.Current());
@@ -153,12 +157,12 @@ namespace Protobot.Devices {
             TMP_InputField number = null;
             const float step = 1f / Controls.FullSpeed;
             var slider = MotionUi.Slider(row, Controls.Speed(part), step, step,
-                v => "/ " + Controls.FullSpeed + (docked ? "" : " · " + Mathf.RoundToInt(v * motor.Rpm) + " rpm"), v => {
+                _ => "/ " + Controls.FullSpeed, v => {
                 Controls.SetKeySpeed(part, Mathf.RoundToInt(v * Controls.FullSpeed));
                 if (number != null) number.SetTextWithoutNotify(Controls.KeySpeed(part).ToString());
             });
             slider.Size(-1, 26f, 1f);
-            slider.Find("Value").Size(docked ? 36f : 98f, 26f);   // docked: a narrow card, the bar needs the room
+            slider.Find("Value").Size(36f, 26f);   // (a narrow card: the bar needs the room)
             number = Ui.Field(slider, "Speed", Controls.KeySpeed(part).ToString(), typed => {
                 var was = Controls.KeySpeed(part);
                 if (int.TryParse(typed, out var value)) Controls.SetKeySpeed(part, value);
@@ -168,8 +172,8 @@ namespace Protobot.Devices {
             number.characterLimit = 3;
             number.contentType = TMP_InputField.ContentType.IntegerNumber;
             number.Size(50f, 26f);
-            number.transform.SetSiblingIndex(1);   // the bar, the box, "/ 127 · 200 rpm"
-            Ui.Tip(number, "Key speed", null, "How fast its keys run it, from 1 to 127 (full speed), as in robot code.");
+            number.transform.SetSiblingIndex(1);   // the bar, the box, "/ 127"
+            Ui.Tip(number, "Key speed", null, (Controls.Side(part) == "" ? "How fast its keys run it" : "How fast it runs with the stick all the way") + ", from 1 to 127 (full speed), as in robot code.");
         }
 
         private static void SetKey(MotorDrive motor, Key key, bool forward) {
