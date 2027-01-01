@@ -329,6 +329,7 @@ namespace Protobot.Interface {
             new Item { label = "Shadows", check = shadowsToggle != null && shadowsToggle.isOn, action = () => Flip(shadowsToggle) },
             new Item { label = "Even light (no shadows or dark sides)", shortcut = Tools.Keybinds.Label("EvenLight"), check = ViewLook.EvenLight, action = () => ViewLook.EvenLight = !ViewLook.EvenLight },   // V2 (build 219)
             new Item { label = "Size box (18 in, or any size)", check = SizeBox.On, action = () => SizeBox.On = !SizeBox.On },   // V2 (build 219, #60)
+            new Item { label = "Practice field (does it reach?)", check = PracticeField.On, action = () => PracticeField.On = !PracticeField.On },   // V2 (build 219, #45)
             new Item { label = "Hide the interface", shortcut = Tools.Keybinds.Label("HideInterface"), action = () => ViewLook.Hide(true) },   // V2 (build 219)
             new Item { label = "Full screen", check = fullscreenToggle != null && fullscreenToggle.isOn, action = () => Flip(fullscreenToggle) },
             new Item { label = "Advanced view", check = AdvancedView.On, action = () => AdvancedView.On = !AdvancedView.On },   // V2 (build 95)
@@ -413,7 +414,7 @@ namespace Protobot.Interface {
             ("Custom parts", "library"), ("Exit", "log-out"), ("Undo", "undo-2"), ("Redo", "redo-2"), ("Copy", "copy"), ("Paste", "clipboard"),
             ("Mirror", "flip-horizontal-2"), ("Settings", "settings"), ("Controller", "gamepad-2"), ("Devices", "cpu"), ("Robot code", "code"),
             ("Make a chain", "link"), ("String", "spline"), ("Mechanism check", "gauge"), ("Check for collisions", "scan-search"),
-            ("Even light", "sun"), ("Size box", "box"), ("Hide the interface", "eye"),
+            ("Even light", "sun"), ("Size box", "box"), ("Practice field", "target"), ("Hide the interface", "eye"),
             ("Parts list", "list"), ("Plastic sheets", "layout-grid"), ("New polycarbonate", "pen-tool"), ("Look at the origin", "crosshair"),
             ("Move the field", "map"), ("Report a bug", "bug"), ("Request a part", "package"), ("Suggest a feature", "sparkles"), ("Patch notes", "scroll-text"),
             ("Check for updates", "refresh-cw"), ("Join the Protobot Discord", "message-square"), ("Protobot V2 on GitHub", "external-link"),

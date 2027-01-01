@@ -290,7 +290,7 @@ namespace Protobot.Motion {
         }
 
         // Ericson's closest point on a triangle.
-        private static Vector3 ClosestOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c) {
+        internal static Vector3 ClosestOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c) {
             Vector3 ab = b - a, ac = c - a, ap = p - a;
             float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
             if (d1 <= 0f && d2 <= 0f) return a;

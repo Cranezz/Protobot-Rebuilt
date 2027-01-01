@@ -74,6 +74,7 @@ namespace Protobot.Interface {
             TopBar.Create(Root);
             SimulateBar.Create(Root);
             SizeBox.Create(Root);        // V2 (build 219, #60): the size limit as a box
+            PracticeField.Create(Root);  // V2 (build 219, #45): a goal or piece to reach
             AdvancedView.Create(Root);   // V2 (build 95): centre of gravity and tipping   // V2 (build 91): the Simulate workspace's run bar
             ToolRail.Create(Root);
             ToolOptions.Create(Root);
