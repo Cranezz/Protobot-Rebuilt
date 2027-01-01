@@ -533,6 +533,7 @@ namespace Protobot.Online {
                                                                                 n = t.Value<long?>("n") ?? 0 }).Where(t => !string.IsNullOrEmpty(t.id)).ToList();
                 PlayerPrefs.SetString(TrackersKey, JsonConvert.SerializeObject(Trackers));
             }
+            StoreSolo(result);   // build 219
             PlayerPrefs.SetString(OwnedKey, string.Join(",", Owned));
             PlayerPrefs.SetString(CountsKey, JsonConvert.SerializeObject(Counts));
             PlayerPrefs.SetInt(GearsKey, Gears);
@@ -542,6 +543,7 @@ namespace Protobot.Online {
 
         /// <summary>The player's Gears and items from the server (null: it couldn't be reached).</summary>
         public static async Task<string> Refresh() {
+            RefreshedAt = Time.realtimeSinceStartup;
             if (!await OnlineServices.Start()) return OnlineServices.Problem ?? "Not connected";
             try {
                 var json = await CloudCodeService.Instance.CallEndpointAsync("Locker", new Dictionary<string, object> { { "action", "get" } });
@@ -629,12 +631,78 @@ namespace Protobot.Online {
             }
             Gears = gears.Value<int>("gears");
             PlayerPrefs.SetInt(GearsKey, Gears);
+            StoreSolo(gears);   // build 219
             Changed?.Invoke();
             if (announce && earned > 0) Interface.Interface.Announce("+" + earned + " Gears (" + Gears + " in your Locker)");
             // V2 (build 155): the same players pay Gears 3 times a day (RecordMatch.js REPEAT_CAP)
             else if (announce && gears.Value<bool?>("repeat") == true) Interface.Interface.Say("No Gears this time: matches with the same players pay Gears 3 times a day", false);
             return earned;
         }
+
+        // ------------------------------------------------------------------ Gears alone (V2, build 219, issue #62)
+
+        /// <summary>What a player on their own has earned today (Locker.js / SubmitSkillsRun.js "solo"): the daily goals a
+        /// skills run can meet, the runs that paid and the time in Protobot.</summary>
+        public class SoloDay {
+            public class Goal { public string id; public int gears; public bool done; }
+            public string day;
+            public List<Goal> goals = new();
+            public int runs, runsMost, runGears, earned, cap, played, playedMost;
+        }
+
+        private static SoloDay solo;
+        private static string soloPlayer;
+        /// <summary>When the server was last asked for the Locker (realtimeSinceStartup).</summary>
+        public static float RefreshedAt { get; private set; } = float.NegativeInfinity;
+
+        /// <summary>Today so far; null when the server hasn't said (not asked yet, or scripts from before the goals), so
+        /// goals are only shown while they pay. A new day (UTC, as the server counts) starts them over.</summary>
+        public static SoloDay Solo {
+            get {
+                if (solo == null || soloPlayer != OnlineServices.PlayerId) return null;
+                var today = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                if (solo.day != today) {
+                    solo.day = today;
+                    solo.runs = solo.earned = solo.played = 0;
+                    foreach (var g in solo.goals) g.done = false;
+                }
+                return solo;
+            }
+        }
+
+        private static void StoreSolo(JObject result) {
+            if (!(result.GetValue("solo") is JObject told)) return;
+            try {
+                var now = told.ToObject<SoloDay>();
+                if (now?.goals == null || now.goals.Count == 0) return;
+                now.goals.RemoveAll(g => g == null || GoalName(g.id) == null);   // (a newer version's goal)
+                if (now.playedMost == 0 && Solo != null) {   // a run's answer leaves the time out
+                    now.played = solo.played;
+                    now.playedMost = solo.playedMost;
+                }
+                solo = now;
+                soloPlayer = OnlineServices.PlayerId;
+            }
+            catch (Exception e) { Debug.LogWarning("[Online] solo goals: " + e.Message); }
+        }
+
+        public static string GoalName(string id) => id switch {
+            "score" => "Score points in a skills run",
+            "program" => "Score points with your robot's program",
+            "best" => "Beat your best skills score",
+            _ => null,
+        };
+        public static string GoalAbout(string id) => id switch {
+            "score" => "Driver Skills or Programming Skills, any score above 0.",
+            "program" => "One Programming Skills run where the code does the driving.",
+            "best" => "Driver and Programming Skills each have their own best. Your first run sets it.",
+            _ => "",
+        };
+
+        /// <summary>How Gears are earned, in a sentence or two (tooltips).</summary>
+        public static string HowToEarn => "Earned by playing, alone or online: 15 a skills run (10 runs a day), "
+            + (Solo != null ? "daily goals, " : "") + "10 for every 5 minutes in Protobot (up to 120 a day), 25 a match, 25 more for a win and "
+            + "50 for your first match of the day. They can't be bought.";
 
         // ------------------------------------------------------------------ models
 

@@ -178,3 +178,16 @@ Add new entries at the end. Newer entries win over older ones.
   ghost, ringed planet), 6 themes (`ThemeCatalog`), 7 profile pictures, 5 backgrounds. Fixed: the Mythic Crystal charm's
   case label was missing (it drew nothing). Pictures: `cs/_newitems.cs` (Play; Temp/newitems.txt hats|charms|skins|plates|
   clear -> Temp/newitems_<what>.png), ids checked by `cs/_lockercheck.cs`.
+
+- Build 219 (issue #62, Gears alone; Cloud Code NOT published yet): solo play already paid (15 a run, playtime), but only a
+  tooltip said so and guests were never told runs pay accounts. Three daily goals (UTC day) that a skills run meets, 50
+  each, once a day: `score` (above 0), `program` (Programming Skills above 0), `best` (beats that kind's best; a first run
+  has none). Paid by `SubmitSkillsRun.js` inside the 500 a day (protected locker.goals {day, done}); a run pays only 55 s
+  after the last paid one (locker.lastRun), so the most a made-up run can get is 300 a day. The server can't tell a real
+  score or program from a made-up one: that's why goals are capped, not trusted. Stats that can't be read are no longer
+  written over. `solo` in the answers of SubmitSkillsRun.js and Locker.js "get" (`Solo()` and `SOLO_*` are the same in both:
+  change both; names in `Cosmetics.GoalName`) -> `Cosmetics.Solo`, null with older scripts: the app then hides the goals.
+  Publish SubmitSkillsRun.js first, then Locker.js (goals show once Locker.js tells them). App: `Online/EarnGears.cs` (Shop >
+  Earn Gears, a strip under the featured case, the empty Inventory's "How to earn Gears"), the skills run message ("+65
+  Gears with a daily goal"). No streaks, countdowns or reminders on purpose. Test: `node
+  Tools/AgentTesting/solo_gears_test.js` (fake Cloud Save: caps, clashes, failed reads, guests).

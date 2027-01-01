@@ -258,6 +258,8 @@ namespace Protobot.Online {
             set => PlayerPrefs.SetInt("V2.Online.DiscordBoards", value ? 1 : 0);
         }
 
+        private static bool toldGuest;
+
         /// <summary>Sends a finished skills run; Cloud Code checks it and posts it to the leaderboard. Returns the
         /// message for the player (null: nothing to say).</summary>
         public static async Task<string> SubmitSkills(int score, IEnumerable<(string kind, int points)> items, Vector3 footprint, float seconds, string robot, bool programming = false) {
@@ -281,6 +283,14 @@ namespace Protobot.Online {
                 // V2 (Phase C): the Gears it paid go with the message
                 var earned = result.TryGetValue("gears", out var g) ? Cosmetics.Earned(g as Newtonsoft.Json.Linq.JObject, false) : 0;
                 var gears = earned > 0 ? "+" + earned + " Gears" : null;
+                // V2 (build 219): the daily goals it met; a guest hears once that runs pay accounts
+                var paid = g as Newtonsoft.Json.Linq.JObject;
+                var goals = (paid?["goals"] as Newtonsoft.Json.Linq.JArray)?.Count ?? 0;
+                if (gears != null && goals > 0) gears += goals == 1 ? " with a daily goal" : " with " + goals + " daily goals";
+                if (paid?.Value<bool?>("guest") == true && IsGuest && !toldGuest) {
+                    toldGuest = true;
+                    gears = "A free account (Multiplayer > Profile) earns Gears for runs";
+                }
                 var posted = result.TryGetValue("rank", out var rank) && rank != null ? "Posted to the " + (programming ? "programming " : "") + "skills leaderboard: #" + (Convert.ToInt32(rank) + 1) : null;
                 return posted != null && gears != null ? posted + " · " + gears : posted ?? gears;
             }

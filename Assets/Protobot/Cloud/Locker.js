@@ -18,6 +18,7 @@
 //   action "track": params.adds = JSON { trackerId: amount }. Returns the usual answer with trackers.
 // Build 191: more of every kind (12 skins, 4 colors, 5 hats, auras, trails, underglows, neon, 5 plates, 4 charms, 6 themes,
 // 7 profile pictures, 5 backgrounds).
+// Build 219: "get" also answers solo (today's goals, paid runs and time played: Solo below).
 // The item ids must match Online/Cosmetics.cs (cs/_lockercheck.cs compares them).
 const axios = require("axios-1.6");
 const { DataApi } = require("@unity-services/cloud-save-1.4");
@@ -167,7 +168,7 @@ module.exports = async ({ params, context, logger }) => {
   const cases = Object.keys(CASES).map((id) => ({ id, name: CASES[id].name, price: CASES[id].price, odds: CASES[id].odds || null, slots: CASES[id].slots ? CASES[id].slots.length : 1 }));
   const action = String(params.action || "get");
   const answer = (extra) => Object.assign({ gears: locker.gears, owned: locker.owned, counts: locker.counts, trackers: locker.trackers }, extra);
-  if (action === "get") return answer({ cases });
+  if (action === "get") return answer(locker.unread ? { cases } : { cases, solo: Solo(locker, new Date().toISOString().slice(0, 10)) });   // (solo: build 219)
   if (action === "track") return track(data, context, locker, params, answer, logger);   // build 182
   if (action !== "open") return { error: "unknown action" };
 
@@ -248,13 +249,34 @@ async function track(data, context, locker, params, answer, logger) {
   return answer({});
 }
 
+// V2 (build 219, issue #62): the day so far for someone playing alone, shown on the Shop's Earn Gears page: the daily
+// goals and skills runs (paid by SubmitSkillsRun.js, which has the same SOLO_* and Solo()) and the time in Protobot
+// (Presence.js "playtime", PLAY_GEARS a PLAY_SECONDS up to PLAY_DAY_CAP). Only told here: nothing is paid.
+const EARN_CAP = 500, PLAY_DAY_CAP = 120;
+const SOLO_RUN = 15, SOLO_RUNS = 10;
+const SOLO_GOALS = [{ id: "score", gears: 50 }, { id: "program", gears: 50 }, { id: "best", gears: 50 }];
+function Solo(locker, today) {
+  const same = locker.day === today;
+  const done = locker.goals && locker.goals.day === today && Array.isArray(locker.goals.done) ? locker.goals.done : [];
+  const played = locker.played && locker.played.day === today ? Number(locker.played.paid) || 0 : 0;
+  return {
+    day: today,
+    goals: SOLO_GOALS.map((g) => ({ id: g.id, gears: g.gears, done: done.includes(g.id) })),
+    runs: Math.min(SOLO_RUNS, same ? Number(locker.skillsToday) || 0 : 0), runsMost: SOLO_RUNS, runGears: SOLO_RUN,
+    earned: same ? Number(locker.earnedToday) || 0 : 0, cap: EARN_CAP,
+    played, playedMost: PLAY_DAY_CAP,
+  };
+}
+
 async function read(data, projectId, playerId) {
   const blank = { gears: 0, owned: [], counts: {}, trackers: [], day: "", earnedToday: 0, skillsToday: 0, firstMatchDay: "", opened: 0 };
   try {
-    const got = await data.getProtectedItems(projectId, playerId, ["locker"]);
+    const got = await data.getProtectedItems(projectId, playerId, ["locker", "playtime"]);
     const found = got.data.results.find((r) => r.key === "locker");
     const value = Object.assign(blank, found ? found.value : {});
     Object.defineProperty(value, "lock", { value: found ? found.writeLock : undefined, enumerable: false });   // build 156
+    const played = got.data.results.find((r) => r.key === "playtime");
+    Object.defineProperty(value, "played", { value: played ? played.value : null, enumerable: false });   // build 219
     if (!Array.isArray(value.owned)) value.owned = [];
     if (!value.counts || typeof value.counts !== "object") value.counts = {};
     if (!Array.isArray(value.trackers)) value.trackers = [];   // build 182
