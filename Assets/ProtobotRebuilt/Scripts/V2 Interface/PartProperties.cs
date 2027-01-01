@@ -1115,6 +1115,9 @@ namespace Protobot.Interface {
             public static Sprite Bolt() => Make("Bolt", p => Max(Tri(p, new(36, 60), new(16, 28), new(34, 28)), Tri(p, new(28, 4), new(48, 36), new(30, 36)), Box(p, 32, 32, 9f, 4f)));
             public static Sprite Tag() => Make("Tag", p => Max(Box(p, 34, 32, 18f, 14f), Tri(p, new(16, 18), new(16, 46), new(4, 32))) - Mathf.Max(0f, Circle(p, 14, 32, 3.5f)) * 3f);
 
+            public static Sprite Picture() => Make("Picture", p => Max(Mathf.Min(Box(p, 32, 32, 26f, 20f), -Box(p, 32, 32, 21.5f, 15.5f)),
+                Tri(p, new(14, 19), new(29, 40), new(45, 19)), Circle(p, 43, 40, 4.5f)));   // V2 (#53)
+
             /// <summary>An action's color and icon by its words (PartMenu's labels).</summary>
             public static (Color, Sprite) For(string label) {
                 var l = label.ToLowerInvariant();
@@ -1137,6 +1140,7 @@ namespace Protobot.Interface {
                 if (l.StartsWith("save group")) return (Chunky.Purple, Stack());
                 if (l.Contains("chain")) return (Chunky.Gold, Chain());
                 if (l.StartsWith("team number")) return (Chunky.Gold, Tag());
+                if (l.Contains("screen")) return (l.StartsWith("remove") ? Chunky.Red : Chunky.Blue, Picture());   // V2 (#53)
                 if (l.StartsWith("run ")) return (Chunky.Teal, Play());
                 return (Chunky.Blue, Pencil());
             }

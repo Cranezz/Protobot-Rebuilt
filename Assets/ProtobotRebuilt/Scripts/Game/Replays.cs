@@ -250,7 +250,8 @@ namespace Protobot.Game {
                 var renderer = t.GetComponent<Renderer>();
                 var color = renderer != null && renderer.sharedMaterial != null ? renderer.sharedMaterial.color : Color.white;
                 data[i] = new ObjectData {
-                    partId = saved != null ? saved.id : "Error", states = saved != null ? saved.state : null,
+                    partId = saved != null ? saved.id : "Error",
+                    states = saved != null ? Devices.BrainPicture.Without(saved.id, saved.state) : null,   // V2 (#53): replays are shared: no own photos
                     xPos = t.position.x, yPos = t.position.y, zPos = t.position.z,
                     xRot = t.eulerAngles.x, yRot = t.eulerAngles.y, zRot = t.eulerAngles.z,
                     rColor = color.r, gColor = color.g, bColor = color.b,

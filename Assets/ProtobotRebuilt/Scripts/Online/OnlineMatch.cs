@@ -395,7 +395,7 @@ namespace Protobot.Online {
                 var renderer = t.GetComponent<Renderer>();
                 var color = renderer != null && renderer.sharedMaterial != null ? renderer.sharedMaterial.color : Color.white;
                 data[i] = new ObjectData {
-                    partId = saved.id, states = saved.state,
+                    partId = saved.id, states = Devices.BrainPicture.Without(saved.id, saved.state),   // V2 (#53): own photos stay out of matches
                     xPos = t.position.x, yPos = t.position.y, zPos = t.position.z,
                     xRot = t.eulerAngles.x, yRot = t.eulerAngles.y, zRot = t.eulerAngles.z,
                     rColor = color.r, gColor = color.g, bColor = color.b,

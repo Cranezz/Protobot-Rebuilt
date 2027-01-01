@@ -126,6 +126,7 @@ namespace Protobot.Builds {
                         continue;
                     }
                     if (Polycarb.PieceDrawing.IsDrawing(renderer)) continue;   // V2 (#24): a plastic piece's drawing (a picture, not a shape)
+                    if (Devices.BrainPicture.IsPicture(renderer)) continue;   // V2 (#53): the same for the Brain's screen
                     if (renderer.sharedMaterial == Motion.Dynamics.Highlight) continue;
                     if (!renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null || !filter.sharedMesh.isReadable) continue;
                     shapes.Add(new Shape { part = part, mesh = filter.sharedMesh, matrix = renderer.localToWorldMatrix, materials = renderer.sharedMaterials });

@@ -163,13 +163,24 @@ namespace Protobot.Motion {
             SetCoast(part, mode == "Coast");
         }
 
-        /// <summary>Share of full speed, 0.05 to 1.</summary>
+        /// <summary>V2 (#46): full speed as robot code says it (PROS's motor.move, the controller's sticks): 127.</summary>
+        public const int FullSpeed = 127;
+
+        /// <summary>Share of full speed, up to 1 (saved as the share, so builds from before the 127 scale run as they did).</summary>
         public static float Speed(GameObject part) =>
-            float.TryParse(Dynamics.Token(part, "speed"), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? Mathf.Clamp(v, 0.05f, 1f) : 1f;
+            float.TryParse(Dynamics.Token(part, "speed"), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? Mathf.Clamp(v, 1f / FullSpeed, 1f) : 1f;
 
         public static void SetSpeed(GameObject part, float value) {
-            value = Mathf.Clamp(Mathf.Round(value * 20f) / 20f, 0.05f, 1f);
-            Dynamics.SetToken(part, "speed", value >= 0.999f ? null : value.ToString("0.##", CultureInfo.InvariantCulture));
+            value = Mathf.Clamp(value, 1f / FullSpeed, 1f);
+            Dynamics.SetToken(part, "speed", value >= 0.999f ? null : value.ToString("0.####", CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>V2 (#46): the same out of 127. Setting the number it already shows changes nothing: an old build's 75%
+        /// shows as 95 and stays exactly 75%.</summary>
+        public static int KeySpeed(GameObject part) => Mathf.RoundToInt(Speed(part) * FullSpeed);
+        public static void SetKeySpeed(GameObject part, int value) {
+            value = Mathf.Clamp(value, 1, FullSpeed);
+            if (value != KeySpeed(part)) SetSpeed(part, value / (float)FullSpeed);
         }
 
         /// <summary>"L", "R" or "" (not on the drivetrain).</summary>
